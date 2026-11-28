@@ -63,7 +63,7 @@ it('无任何活动时返回空页与可读的计数，不造数', async () => {
   expect([counts.releaseWorkingAhead, null]).toContain(null);
 });
 
-it('读者反馈与后台操作按事实时间倒序归并；过时/需补充反馈计入待跟进并回指文章 slug', async () => {
+it('读者反馈与搜空词按事实时间倒序归并；过时/需补充反馈计入待跟进并回指文章 slug', async () => {
   const olderFeedback = await db.contentFeedback.create({
     data: {
       id: 'fb-useful-1',
@@ -84,33 +84,34 @@ it('读者反馈与后台操作按事实时间倒序归并；过时/需补充反
       createdAt: new Date('2026-11-28T02:00:00.000Z'),
     },
   });
-  await db.adminRequestLog.create({
+  await db.searchMiss.create({
     data: {
-      id: crypto.randomUUID(),
-      actor: 'owner',
-      method: 'PUT',
-      path: '/admin/content/:slug',
-      statusCode: 409,
-      durationMs: 5,
+      id: 'miss-1',
+      query: '  本地   部署  ',
       createdAt: new Date('2026-11-28T01:30:00.000Z'),
     },
   });
 
-  const page = (await (await fetch(base + '/ops/activity?kinds=feedback,admin', { headers })).json()) as {
-    events: Array<{ kind: string; severity: string; ts: string; key: string; title: string; provenance: { id: string; ref: string | null } }>;
+  const page = (await (await fetch(base + '/ops/activity?kinds=feedback,search', { headers })).json()) as {
+    events: Array<{ kind: string; severity: string; ts: string; key: string; title: string; provenance: { kind: string; id: string; ref: string | null } }>;
   };
   const keys = page.events.map((event) => event.key);
   expect(keys).toContain('feedback:' + olderFeedback.id);
   expect(keys).toContain('feedback:' + newerFeedback.id);
+  expect(keys).toContain('search:miss-1');
 
   const fbNew = page.events.find((event) => event.key === 'feedback:' + newerFeedback.id)!;
   const fbOld = page.events.find((event) => event.key === 'feedback:' + olderFeedback.id)!;
+  const searchMiss = page.events.find((event) => event.key === 'search:miss-1')!;
   expect(fbNew.severity).toBe('warn');
   expect(fbNew.title).toBe('已过时 · dora-gear：某款耳机已停产');
   expect(fbNew.provenance).toEqual({ kind: 'feedback', id: newerFeedback.id, ref: 'dora-gear' });
   expect(fbOld.severity).toBe('info');
-  expect(page.events.indexOf(fbNew)).toBeLessThan(page.events.indexOf(fbOld));
-  expect(page.events.some((event) => event.kind === 'admin' && event.severity === 'warn')).toBe(true);
+  expect(searchMiss.severity).toBe('warn');
+  expect(searchMiss.title).toBe('搜索无结果：「本地 部署」');
+  expect(searchMiss.provenance).toEqual({ kind: 'search', id: 'miss-1', ref: '  本地   部署  ' });
+  expect(page.events.indexOf(fbNew)).toBeLessThan(page.events.indexOf(searchMiss));
+  expect(page.events.indexOf(searchMiss)).toBeLessThan(page.events.indexOf(fbOld));
 
   const counts = (await (await fetch(base + '/ops/activity/counts', { headers })).json()) as { feedbackActionable: number };
   expect(counts.feedbackActionable).toBe(1);
@@ -118,6 +119,7 @@ it('读者反馈与后台操作按事实时间倒序归并；过时/需补充反
 
 it('参数非法一律 400，不静默兜默认值', async () => {
   expect((await fetch(base + '/ops/activity?kinds=unknown', { headers })).status).toBe(400);
+  expect((await fetch(base + '/ops/activity?kinds=admin', { headers })).status).toBe(400);
   expect((await fetch(base + '/ops/activity?kinds=reminder', { headers })).status).toBe(400);
   expect((await fetch(base + '/ops/activity?limit=0', { headers })).status).toBe(400);
   expect((await fetch(base + '/ops/activity?limit=51', { headers })).status).toBe(400);
