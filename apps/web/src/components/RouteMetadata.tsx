@@ -20,6 +20,7 @@ import {
   siteAbsoluteUrl,
   wrapJsonLdGraph,
 } from '@walker/shared';
+import { getArticleVersion, getArticleVersions } from '../article-versions';
 import { getBrowseItems, getPostBySlug, type ContentItem } from '../content';
 import { WEB_ROUTES } from '../shared/routes';
 
@@ -164,14 +165,27 @@ function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
   syncSchema(metadata, item);
 }
 
-function itemFromPath(pathname: string): ContentItem | undefined {
+type PostSubroute =
+  | { slug: string; kind: 'detail' }
+  | { slug: string; kind: 'history' }
+  | { slug: string; kind: 'version'; version: number };
+
+function parsePostSubroute(pathname: string): PostSubroute | null {
   const prefix = `${WEB_ROUTES.browse}/`;
-  if (!pathname.startsWith(prefix)) return undefined;
-  const encodedSlug = pathname.slice(prefix.length).split('/')[0];
+  if (!pathname.startsWith(prefix)) return null;
+  const parts = pathname.slice(prefix.length).split('/');
   try {
-    return getPostBySlug(decodeURIComponent(encodedSlug));
+    const slug = decodeURIComponent(parts[0] ?? '');
+    if (!slug) return null;
+    if (parts.length === 1) return { slug, kind: 'detail' };
+    if (parts.length === 2 && parts[1] === 'history') return { slug, kind: 'history' };
+    if (parts.length === 3 && parts[1] === 'v') {
+      const version = Number(parts[2]);
+      if (Number.isInteger(version) && version >= 1) return { slug, kind: 'version', version };
+    }
+    return null;
   } catch {
-    return undefined;
+    return null;
   }
 }
 
@@ -180,18 +194,47 @@ export function RouteMetadata() {
 
   useEffect(() => {
     const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-    const item = itemFromPath(normalizedPath);
-    if (item) {
-      syncMetadata(
-        {
-          title: `${item.title} · Walker`,
-          description: item.summary,
-          canonicalPath: `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`,
-          type: 'article',
-        },
-        item,
-      );
-      return;
+    const subroute = parsePostSubroute(normalizedPath);
+    if (subroute) {
+      const item = getPostBySlug(subroute.slug);
+      if (subroute.kind === 'detail' && item) {
+        syncMetadata(
+          {
+            title: `${item.title} · Walker`,
+            description: item.summary,
+            canonicalPath: `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`,
+            type: 'article',
+          },
+          item,
+        );
+        return;
+      }
+      if (subroute.kind === 'history') {
+        const versions = getArticleVersions(subroute.slug);
+        if (item || versions.length > 0) {
+          const title = item?.title ?? versions[versions.length - 1]?.title ?? subroute.slug;
+          syncMetadata({
+            title: `版本历史 · ${title} · Walker`,
+            description: `${title} 的公开版本演进史，共 ${versions.length} 个版本`,
+            canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(subroute.slug)}` : normalizedPath,
+            indexable: Boolean(item),
+          });
+          return;
+        }
+      }
+      if (subroute.kind === 'version') {
+        const entry = getArticleVersion(subroute.slug, subroute.version);
+        if (entry) {
+          const title = item?.title ?? entry.title ?? subroute.slug;
+          syncMetadata({
+            title: `${title} v${entry.version} · Walker`,
+            description: `${title} 的历史版本 v${entry.version}`,
+            canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(subroute.slug)}` : normalizedPath,
+            indexable: Boolean(item),
+          });
+          return;
+        }
+      }
     }
 
     syncMetadata(

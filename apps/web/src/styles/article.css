@@ -258,11 +258,95 @@
   color: var(--muted);
 }
 
+.article-md-link {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+}
+
+.article-md-link:hover {
+  color: var(--ink);
+  text-decoration-color: var(--accent);
+}
+
 .version-notice {
   margin: 1rem 0 0;
   padding-left: 0.75rem;
   border-left: 2px solid var(--accent);
   font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.version-item {
+  border-bottom: 1px solid var(--rule);
+}
+
+.version-item .entry {
+  border-bottom: 0;
+}
+
+.version-diff {
+  margin: 0 0 0.75rem;
+}
+
+.version-diff-summary {
+  cursor: pointer;
+  font: 400 0.78rem/1.5 var(--mono);
+  color: var(--muted);
+}
+
+.version-diff-summary:hover {
+  color: var(--ink);
+}
+
+.version-diff-body {
+  margin-top: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+  overflow-x: auto;
+}
+
+.version-diff-lines {
+  margin: 0;
+  padding: 0.5rem 0;
+  list-style: none;
+  font: 400 0.78rem/1.55 var(--mono);
+}
+
+.version-diff-line {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.05rem 0.75rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.version-diff-line.is-added {
+  background: color-mix(in srgb, #2f7d4d 14%, transparent);
+  color: var(--ink);
+}
+
+.version-diff-line.is-removed {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--soft);
+}
+
+.version-diff-line.is-unchanged {
+  color: var(--muted);
+}
+
+.version-diff-marker {
+  flex: none;
+  user-select: none;
+  opacity: 0.8;
+}
+
+.version-diff-truncated,
+.version-diff-empty {
+  margin: 0.35rem 0.75rem 0.5rem;
+  font: 400 0.78rem/1.5 var(--mono);
   color: var(--muted);
 }
 
@@ -302,6 +386,12 @@
   color: var(--ink);
   text-decoration-color: var(--accent);
   text-decoration-thickness: 2px;
+}
+
+.prose .wikilink-unresolved {
+  border-bottom: 1px dashed var(--rule-strong);
+  color: var(--muted);
+  cursor: help;
 }
 
 .prose :is(ul, ol) { padding-left: 1.4em; }
@@ -467,6 +557,14 @@
 
 .article-related {
   margin-top: 1rem;
+}
+
+.backlink-snippet {
+  margin-top: 0.25rem;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--rule-strong);
+  font-size: 0.86rem;
+  color: var(--soft);
 }
 
 @media (max-width: 40rem) {

@@ -7,9 +7,10 @@ import { Link, useParams } from 'react-router-dom';
 import { marked } from 'marked';
 import { articleHistoryLabel, articleVersionListPath, expandWikiLinks } from '@walker/shared';
 import {
+  getBacklinksForPost,
+  getOutgoingRelatedPosts,
   getPostBySlug,
   getPostsBySeries,
-  getRelatedPosts,
   getSeriesNeighborsForSlug,
   type ContentItem,
 } from '../content';
@@ -56,17 +57,23 @@ function PostDetailBody({ post }: { post: ContentItem }) {
   const chapter = chapterById(chapterOf(post));
   const chapterHref = `${WEB_ROUTES.browse}?${CHAPTER_QUERY_KEY}=${chapter.id}`;
   const neighbors = getSeriesNeighborsForSlug(post.slug);
-  const related = getRelatedPosts(post.slug, [neighbors.prev?.slug, neighbors.next?.slug]);
+  const excludeNeighbors = [neighbors.prev?.slug, neighbors.next?.slug];
+  const backlinks = getBacklinksForPost(post.slug, excludeNeighbors);
+  const outgoing = getOutgoingRelatedPosts(post.slug, excludeNeighbors);
   const seriesItems = post.series?.trim() ? getPostsBySeries(post.series.trim()) : [];
   const seriesIndex = seriesItems.findIndex((item) => item.slug === post.slug);
   const historyLabel = articleHistoryLabel(getArticleVersions(post.slug).length);
   const statusLabel = post.status ? (STATUS_LABELS[post.status] ?? '') : '';
 
   const { html, toc } = useMemo(() => {
-    const markdown = expandWikiLinks(post.body, (target) => {
-      const hit = getPostBySlug(target);
-      return hit ? postHref(hit.slug) : undefined;
-    });
+    const markdown = expandWikiLinks(
+      post.body,
+      (target) => {
+        const hit = getPostBySlug(target);
+        return hit ? postHref(hit.slug) : undefined;
+      },
+      { unresolvedHtml: true },
+    );
     return buildArticleOutline(sanitizeHtml(marked.parse(markdown, { async: false }) as string));
   }, [post.body]);
 
@@ -147,6 +154,17 @@ function PostDetailBody({ post }: { post: ContentItem }) {
                   ) : (
                     '首版'
                   )}
+                  {post.aiUsePolicy?.readable ? (
+                    <>
+                      {' · '}
+                      <a
+                        href={`${WEB_ROUTES.browse}/${encodeURIComponent(post.slug)}/index.md`}
+                        className="article-md-link"
+                      >
+                        纯文本 .md
+                      </a>
+                    </>
+                  ) : null}
                 </dd>
               </div>
             </dl>
@@ -173,7 +191,7 @@ function PostDetailBody({ post }: { post: ContentItem }) {
             </section>
           ) : null}
 
-          <ArticleEnd post={post} neighbors={neighbors} related={related} />
+          <ArticleEnd post={post} neighbors={neighbors} backlinks={backlinks} outgoing={outgoing} />
         </article>
       </div>
     </div>

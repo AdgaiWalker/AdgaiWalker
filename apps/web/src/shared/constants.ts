@@ -85,6 +85,7 @@ export const SITE_LINKS = {
   xiaohongshu:
     'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e',
   rss: '/rss.xml',
+  llms: '/llms.txt',
 } as const;
 
 /** 中文阅读速度（字/分钟），用于估算阅读时长 */

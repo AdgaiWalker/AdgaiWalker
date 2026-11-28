@@ -1,0 +1,12 @@
+{
+  "slug": "bot-physical-body",
+  "versions": [
+    {
+      "version": 1,
+      "contentHash": "98d94ad1786846ad95c1b7f40bdbe85105f43e17e3a29dc61ca5e7bda694bb0f",
+      "note": "初始版本入库",
+      "publishedAt": "2026-11-28T08:44:01.430Z",
+      "releaseId": "backfill_5503fb75-33a"
+    }
+  ]
+}

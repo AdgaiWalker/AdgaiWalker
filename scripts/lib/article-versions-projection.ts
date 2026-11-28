@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import matter from 'gray-matter';
 import {
   isArticleVersionIndex,
   verifyArticleVersionIndex,
@@ -21,6 +22,7 @@ export interface ProjectedArticleVersion {
   note: string;
   publishedAt: string;
   releaseId: string;
+  title?: string;
   body: string;
 }
 
@@ -53,12 +55,16 @@ export function projectArticleVersions(): ArticleVersionsProjection {
         if (!fs.existsSync(blobPath)) {
           throw new Error(`article-version-blob-missing: ${name} v${v.version} (${v.contentHash.slice(0, 12)})`);
         }
+        const body = fs.readFileSync(blobPath, 'utf8');
+        const { data } = matter(body);
+        const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : name;
         return {
           version: v.version,
           note: v.note,
           publishedAt: v.publishedAt,
           releaseId: v.releaseId,
-          body: fs.readFileSync(blobPath, 'utf8'),
+          title,
+          body,
         };
       });
       if (versions.length > 0) articles[name] = versions;

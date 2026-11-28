@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PUBLIC_SUMMARY_PLACEHOLDER } from '../packages/shared/src/content';
 import type { GeneratedContent } from './lib/content-model';
 import { getBrowseItems } from './lib/content-model';
-import { contentJsonPath, webDistDir } from './lib/paths';
+import { contentJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
 import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SPA_SHELL_ROUTES } from './lib/site';
 import { HOMEPAGE_HEADLINE } from './lib/prerender-pages';
 
@@ -214,6 +214,40 @@ for (const entry of manifest.items) {
   );
 }
 
+// 文章版本基线与归档静态页门禁：
+// (a) 每篇 browseItem 至少有 1 个版本；
+// (b) article-versions.json 中每个 slug（含已下架文章）均已生成 history 与全部 v/N 静态 HTML 且无裸 [[...]]。
+const articleVersionsPath = path.join(webGeneratedDir, 'article-versions.json');
+assert(fs.existsSync(articleVersionsPath), 'missing article-versions.json');
+const articleVersionsData = JSON.parse(fs.readFileSync(articleVersionsPath, 'utf8')) as {
+  articles?: Record<string, Array<{ version: number }>>;
+};
+const versionArticles = articleVersionsData.articles ?? {};
+for (const item of browseItems) {
+  const versions = versionArticles[item.slug] ?? [];
+  assert(
+    versions.length >= 1,
+    `${item.slug} has no published article version in article-versions.json`,
+  );
+}
+let totalVersionPages = 0;
+for (const [slug, versions] of Object.entries(versionArticles)) {
+  assert(versions.length > 0, `${slug} has empty version list in article-versions.json`);
+  const baseDir = path.join('posts', encodeURIComponent(slug));
+  const historyHtml = read(path.join(baseDir, 'history', 'index.html'));
+  assert(historyHtml.includes('<header>'), `${slug}/history missing header`);
+  assert(!/\[\[[^\]]+\]\]/.test(historyHtml), `${slug}/history still has unresolved wiki links`);
+  for (const v of versions) {
+    const versionHtml = read(path.join(baseDir, 'v', String(v.version), 'index.html'));
+    assert(versionHtml.includes('<article>'), `${slug}/v/${v.version} missing article element`);
+    assert(
+      !/\[\[[^\]]+\]\]/.test(versionHtml),
+      `${slug}/v/${v.version} still has unresolved wiki links`,
+    );
+    totalVersionPages += 1;
+  }
+}
+
 console.log(
-  `GEO & I1 verified: ${manifest.items.length} manifest HTML pages (${browseItems.length} indexable), ${readableItems.length} Markdown alternates, sitemap + RSS + JSON Feed + JSON-LD`,
+  `GEO & I1 verified: ${manifest.items.length} manifest HTML pages (${browseItems.length} indexable), ${readableItems.length} Markdown alternates, ${Object.keys(versionArticles).length} versioned articles (${totalVersionPages} snapshots), sitemap + RSS + JSON Feed + JSON-LD`,
 );

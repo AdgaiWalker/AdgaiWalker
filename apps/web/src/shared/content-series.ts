@@ -2,7 +2,11 @@
  * 主题线 / 系列邻篇 / related 解析 — 纯函数，无 IO。
  * 职责：在已发布内容集合上推导筛选键、同线邻居与双向关联文章（出链 + 反链 ∪ 存量 related）。
  */
-import { deriveRelatedSlugs } from '@walker/shared';
+import {
+  deriveRelatedSlugs,
+  extractContextualBacklinks,
+  extractOutgoingSlugs,
+} from '@walker/shared';
 
 export type SeriesContentItem = {
   slug: string;
@@ -97,6 +101,38 @@ export function getRelatedItems(
 ): SeriesContentItem[] {
   const bySlug = new Map(items.map((i) => [i.slug, i]));
   return deriveRelatedSlugs(items, slug, { excludeSlugs })
+    .map((target) => bySlug.get(target))
+    .filter((item): item is SeriesContentItem => Boolean(item));
+}
+
+export interface ContextualBacklinkItem {
+  item: SeriesContentItem;
+  snippet: string;
+}
+
+/** 仅返回引用当前文章的公开来源及原句语境摘录（支持排除上下篇） */
+export function getContextualBacklinkItems(
+  items: readonly SeriesContentItem[],
+  slug: string,
+  excludeSlugs?: ReadonlySet<string>,
+): ContextualBacklinkItem[] {
+  const bySlug = new Map(items.map((i) => [i.slug, i]));
+  return extractContextualBacklinks(items, slug, { excludeSlugs })
+    .map((hit) => {
+      const item = bySlug.get(hit.slug);
+      return item ? { item, snippet: hit.snippet } : null;
+    })
+    .filter((entry): entry is ContextualBacklinkItem => Boolean(entry));
+}
+
+/** 仅返回当前文章的主动出链与存量 related（支持排除上下篇） */
+export function getOutgoingRelatedItems(
+  items: readonly SeriesContentItem[],
+  slug: string,
+  excludeSlugs?: ReadonlySet<string>,
+): SeriesContentItem[] {
+  const bySlug = new Map(items.map((i) => [i.slug, i]));
+  return extractOutgoingSlugs(items, slug, { excludeSlugs })
     .map((target) => bySlug.get(target))
     .filter((item): item is SeriesContentItem => Boolean(item));
 }

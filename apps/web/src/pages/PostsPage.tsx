@@ -2,8 +2,9 @@
  * 文章目录（/posts）— Wiki 检索 + 三章筛选 + 按年归档；右上角进入脉络。
  * 章节与检索词都放在 URL（?c=see|use|make&q=...），单入口 navigate(replace) 同步，可分享可回退。
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { publicApi } from '../api/public-api';
 import { getBrowseItems } from '../content';
 import { EntryList } from '../components/paper/EntryList';
 import { CHAPTERS, chapterById, chapterOf, parseChapterId } from '../shared/chapters';
@@ -11,6 +12,9 @@ import { dualEntry } from '../shared/dual-entry';
 import { parseIsoDate } from '../shared/format';
 import { groupPostsByYear } from '../shared/posts-timeline';
 import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';
+
+const reportedSearchMisses = new Set<string>();
+const SEARCH_MISS_DEBOUNCE_MS = 600;
 
 export function PostsPage() {
   const [params] = useSearchParams();
@@ -35,6 +39,20 @@ export function PostsPage() {
     });
   }, [all, active, needle]);
   const byYear = useMemo(() => groupPostsByYear(visible), [visible]);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2 || visible.length > 0) return;
+    const dedupKey = term.toLowerCase();
+    if (reportedSearchMisses.has(dedupKey)) return;
+    const timer = window.setTimeout(() => {
+      reportedSearchMisses.add(dedupKey);
+      void publicApi.searchMiss(term).catch(() => {
+        /* 统计上报失败静默忽略，不影响浏览 */
+      });
+    }, SEARCH_MISS_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [query, visible.length]);
 
   const buildBrowseHref = (nextChapter?: string, nextQ = query) => {
     const next = new URLSearchParams();

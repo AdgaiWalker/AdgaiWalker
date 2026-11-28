@@ -36,6 +36,10 @@ export const CONTENT_PATHS = [
   'content/support-config.json',
 ] as const;
 
+export function existingContentPaths(repoRoot = root): string[] {
+  return CONTENT_PATHS.filter((p) => fs.existsSync(path.join(repoRoot, p)));
+}
+
 /** --json 模式下回报的输出尾部行数（够定位失败原因，不塞整段构建日志） */
 const JSON_TAIL_LINES = 20;
 
@@ -259,6 +263,7 @@ function runPipeline(
     json,
   });
   if (json) reporter.child(backfill.stdout);
+  if (backfill.status !== 0) return backfill.status;
 
   const gen = run('pnpm', ['content:gen'], {
     shell: process.platform === 'win32',
@@ -267,11 +272,17 @@ function runPipeline(
   if (json) reporter.child(gen.stdout);
   if (gen.status !== 0) return gen.status;
 
+  const activePaths = existingContentPaths();
+  if (activePaths.length === 0) {
+    reporter.log('\n未检测到磁盘内容路径，跳过 Git 检查。');
+    return 0;
+  }
+
   reporter.log('\n== 2/3 Git 状态（内容相关）==');
-  const status = run('git', ['status', '--short', ...CONTENT_PATHS], { json });
+  const status = run('git', ['status', '--short', ...activePaths], { json });
   if (json) reporter.child(status.stdout);
 
-  const porcelain = run('git', ['status', '--porcelain', ...CONTENT_PATHS], {
+  const porcelain = run('git', ['status', '--porcelain', ...activePaths], {
     capture: true,
   });
   const dirty = porcelain.stdout
@@ -320,7 +331,7 @@ function runPipeline(
     return 1;
   }
 
-  const add = run('git', ['add', ...CONTENT_PATHS], { json });
+  const add = run('git', ['add', ...activePaths], { json });
   if (json) reporter.child(add.stdout);
   if (add.status !== 0) return add.status;
 
@@ -330,7 +341,7 @@ function runPipeline(
     reporter.log('暂存区无内容变更，跳过 commit。');
   } else {
     // pathspec 限定提交范围：无论暂存区状态如何，提交永远只包含内容路径
-    const c = run('git', ['commit', '-m', message, '--', ...CONTENT_PATHS], { json });
+    const c = run('git', ['commit', '-m', message, '--', ...activePaths], { json });
     if (json) reporter.child(c.stdout);
     if (c.status !== 0) return c.status;
   }

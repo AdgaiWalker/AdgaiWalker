@@ -5,8 +5,10 @@
 import { isBrowsePostType } from '@walker/shared';
 import data from './generated/content.json';
 import {
+  getContextualBacklinkItems,
   getItemsBySeries,
   getItemsWithoutSeries,
+  getOutgoingRelatedItems,
   getRelatedItems,
   getSeriesNeighbors,
   listSeriesNames,
@@ -141,6 +143,42 @@ export function getRelatedPosts(
     ? new Set(excludeSlugs.filter((s): s is string => Boolean(s)))
     : undefined;
   return getRelatedItems(
+    asSeriesItems(getPublishedPosts()),
+    slug,
+    exclude,
+  ) as ContentItem[];
+}
+
+export interface BacklinkEntry {
+  post: ContentItem;
+  snippet: string;
+}
+
+export function getBacklinksForPost(
+  slug: string,
+  excludeSlugs?: ReadonlyArray<string | null | undefined>,
+): BacklinkEntry[] {
+  const exclude = excludeSlugs?.length
+    ? new Set(excludeSlugs.filter((s): s is string => Boolean(s)))
+    : undefined;
+  return getContextualBacklinkItems(
+    asSeriesItems(getPublishedPosts()),
+    slug,
+    exclude,
+  ).map(({ item, snippet }) => ({
+    post: item as ContentItem,
+    snippet,
+  }));
+}
+
+export function getOutgoingRelatedPosts(
+  slug: string,
+  excludeSlugs?: ReadonlyArray<string | null | undefined>,
+): ContentItem[] {
+  const exclude = excludeSlugs?.length
+    ? new Set(excludeSlugs.filter((s): s is string => Boolean(s)))
+    : undefined;
+  return getOutgoingRelatedItems(
     asSeriesItems(getPublishedPosts()),
     slug,
     exclude,

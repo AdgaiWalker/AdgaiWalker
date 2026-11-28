@@ -1,0 +1,12 @@
+{
+  "slug": "dora-gear",
+  "versions": [
+    {
+      "version": 1,
+      "contentHash": "693b0d9d09ac02be269fe23f5e8cb87d916224ab9797094adeba6a15ffba8759",
+      "note": "初始版本入库",
+      "publishedAt": "2026-11-28T08:44:01.451Z",
+      "releaseId": "backfill_59f47fce-794"
+    }
+  ]
+}

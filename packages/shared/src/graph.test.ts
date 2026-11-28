@@ -5,6 +5,8 @@ import {
   computeGraphIssues,
   deriveRelatedSlugs,
   extractBodyLinks,
+  extractContextualBacklinks,
+  extractOutgoingSlugs,
   ghostNodeId,
   graphNeighbors,
   noteNodeId,
@@ -250,5 +252,38 @@ describe('关联文章派生（deriveRelatedSlugs）', () => {
     expect(
       deriveRelatedSlugs(corpus, 'old-essay', { excludeSlugs: new Set(['neighbor-prev', 'legacy-ref']) }),
     ).toEqual(['new-essay']);
+  });
+});
+
+describe('主动出链与原句语境反向链接（extractOutgoingSlugs / extractContextualBacklinks）', () => {
+  const corpus = [
+    { slug: 'target', body: '主动引用 [[ref-a]]，自环 [[target]]，未成篇 [[ghost]]。', related: ['ref-b', 'missing'] },
+    { slug: 'ref-a', body: '第一段无关。\n\n这里引用了 **[[target|目标核心]]** 并配了 `代码` 和 [外链](https://example.com)。' },
+    { slug: 'ref-b', body: '- 第一项\n- 第二项提到 [目标](/posts/target) 的落地做法\n- 第三项' },
+    {
+      slug: 'long-cite',
+      body: `${'这是一段很长的前情铺垫内容用来测试超长自然段截取时是否会保留真正的引用位置并且不超过一百二十字的硬上限。'.repeat(2)}最后在这里明确提及 [[target|关键方法]] 的落地实践与检验标准。`,
+    },
+  ];
+
+  it('extractOutgoingSlugs 仅提取本文主动出链与存量 related，不包含反向入链', () => {
+    expect(extractOutgoingSlugs(corpus, 'target')).toEqual(['ref-a', 'ref-b']);
+    expect(extractOutgoingSlugs(corpus, 'target', { excludeSlugs: new Set(['ref-a']) })).toEqual(['ref-b']);
+    expect(extractOutgoingSlugs(corpus, 'ref-a')).toEqual(['target']);
+    expect(extractOutgoingSlugs(corpus, 'unknown')).toEqual([]);
+  });
+
+  it('extractContextualBacklinks 抽取引用自然段、清理 Markdown 与 [[]] 且裁剪至 <=120 字', () => {
+    const backlinks = extractContextualBacklinks(corpus, 'target', { excludeSlugs: new Set(['ref-b']) });
+    expect(backlinks.map((b) => b.slug)).toEqual(['ref-a', 'long-cite']);
+    expect(backlinks[0]!.snippet).toBe('这里引用了 目标核心 并配了 代码 和 外链。');
+    expect(backlinks[0]!.snippet).not.toContain('[[');
+    expect(backlinks[0]!.snippet).not.toContain('**');
+    expect(backlinks[1]!.snippet.length).toBeLessThanOrEqual(120);
+    expect(backlinks[1]!.snippet).toContain('关键方法');
+
+    const withList = extractContextualBacklinks(corpus, 'target');
+    const listHit = withList.find((b) => b.slug === 'ref-b');
+    expect(listHit?.snippet).toBe('第二项提到 目标 的落地做法');
   });
 });

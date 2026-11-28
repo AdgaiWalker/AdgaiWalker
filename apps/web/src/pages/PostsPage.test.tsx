@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { publicApi } from '../api/public-api';
 import { getBrowseItems } from '../content';
 import { chapterOf } from '../shared/chapters';
 import { WEB_ROUTES } from '../shared/routes';
@@ -15,6 +16,11 @@ function renderAt(path: string) {
 }
 
 describe('PostsPage 文章目录（Wiki 索引）', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   it('默认列出全部文章，并按年分组', () => {
     renderAt('/posts');
     const total = getBrowseItems().length;
@@ -50,5 +56,34 @@ describe('PostsPage 文章目录（Wiki 索引）', () => {
       'href',
       `/posts?q=${encodeURIComponent('烧烤架散热')}`,
     );
+  });
+
+  it('搜空词 >=2 字在 600ms 防抖后上报 searchMiss，且同会话内去重不重复上报', async () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(publicApi, 'searchMiss').mockResolvedValue({ ok: true });
+
+    const first = renderAt('/posts?q=%E7%BC%BA%E5%A4%B1%E8%AF%8D%E6%9D%A1%E4%B8%80');
+    expect(spy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith('缺失词条一');
+    first.unmount();
+
+    const second = renderAt('/posts?q=%E7%BC%BA%E5%A4%B1%E8%AF%8D%E6%9D%A1%E4%B8%80');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(700);
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    second.unmount();
+
+    // 单字符不触发上报
+    renderAt('/posts?q=x');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(700);
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

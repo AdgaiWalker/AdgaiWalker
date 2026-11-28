@@ -17,6 +17,7 @@ export function SiteFooter() {
             </Link>
           ))}
           <a href={SITE_LINKS.rss}>RSS</a>
+          <a href={SITE_LINKS.llms}>llms.txt</a>
         </nav>
         <Link to={dualEntry.ask.path} className="header-pill">
           {dualEntry.ask.cta}

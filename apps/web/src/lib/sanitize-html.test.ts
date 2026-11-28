@@ -12,4 +12,9 @@ describe('sanitizeHtml', () => {
     const out = sanitizeHtml('<img src=x onerror="alert(1)">');
     expect(out.toLowerCase()).not.toContain('onerror');
   });
+
+  it('放行待写双链 span 的 class 与 title 属性', () => {
+    const out = sanitizeHtml('<p>见 <span class="wikilink-unresolved" title="待写词条">自然语言编程心法</span></p>');
+    expect(out).toContain('<span class="wikilink-unresolved" title="待写词条">自然语言编程心法</span>');
+  });
 });

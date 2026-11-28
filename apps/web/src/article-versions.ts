@@ -9,6 +9,7 @@ export interface ArticleVersionEntry {
   note: string;
   publishedAt: string;
   releaseId: string;
+  title?: string;
   body: string;
 }
 

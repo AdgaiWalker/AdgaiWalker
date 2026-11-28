@@ -1,12 +1,56 @@
 /**
  * 版本历史列表（页）— /posts/:slug/history
- * 倒序列出版本号 / 发布时间 / 变更说明，不带正文。
+ * 倒序列出版本号 / 发布时间 / 变更说明，v2+ 提供零依赖行级折叠 Diff；
+ * 已下架但曾公开过版本的文章按公开承诺继续展示历史归档。
  */
+import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { articleCurrentPath, articleHistorySummary, articleVersionPath } from '@walker/shared';
+import {
+  articleCurrentPath,
+  articleHistorySummary,
+  articleVersionPath,
+  computeTextDiff,
+  stripFrontmatterBlock,
+  type DiffLine,
+  type TextDiffSummary,
+} from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { getArticleVersions } from '../article-versions';
 import { formatDateLocale, parseIsoDate } from '../shared/format';
+import { WEB_ROUTES } from '../shared/routes';
+
+const MAX_DIFF_LINES = 120;
+
+interface VersionDiffView {
+  prevVersion: number;
+  addedCount: number;
+  removedCount: number;
+  hasChanges: boolean;
+  lines: DiffLine[];
+  truncatedCount: number;
+}
+
+function extractVisibleDiffLines(diff: TextDiffSummary): {
+  lines: DiffLine[];
+  truncatedCount: number;
+} {
+  const keep = new Set<number>();
+  diff.lines.forEach((line, idx) => {
+    if (line.type !== 'unchanged') {
+      if (idx > 0) keep.add(idx - 1);
+      keep.add(idx);
+      if (idx + 1 < diff.lines.length) keep.add(idx + 1);
+    }
+  });
+  const selected = diff.lines.filter((_, idx) => keep.has(idx));
+  if (selected.length <= MAX_DIFF_LINES) {
+    return { lines: selected, truncatedCount: 0 };
+  }
+  return {
+    lines: selected.slice(0, MAX_DIFF_LINES),
+    truncatedCount: selected.length - MAX_DIFF_LINES,
+  };
+}
 
 export function PostHistoryPage() {
   const { slug = '' } = useParams();
@@ -14,7 +58,29 @@ export function PostHistoryPage() {
   const post = getPostBySlug(decodedSlug);
   const versions = getArticleVersions(decodedSlug);
 
-  if (!post) {
+  const diffsByVersion = useMemo(() => {
+    const map = new Map<number, VersionDiffView>();
+    for (let i = 1; i < versions.length; i += 1) {
+      const prev = versions[i - 1]!;
+      const curr = versions[i]!;
+      const diff = computeTextDiff(
+        stripFrontmatterBlock(prev.body),
+        stripFrontmatterBlock(curr.body),
+      );
+      const { lines, truncatedCount } = extractVisibleDiffLines(diff);
+      map.set(curr.version, {
+        prevVersion: prev.version,
+        addedCount: diff.addedCount,
+        removedCount: diff.removedCount,
+        hasChanges: diff.hasChanges,
+        lines,
+        truncatedCount,
+      });
+    }
+    return map;
+  }, [versions]);
+
+  if (!post && versions.length === 0) {
     return (
       <div className="measure page-head">
         <h1 className="page-title">文章不存在</h1>
@@ -22,13 +88,29 @@ export function PostHistoryPage() {
     );
   }
 
+  const isArchived = !post;
+  const displayTitle = post?.title ?? versions[versions.length - 1]?.title ?? decodedSlug;
+
   return (
     <div className="measure">
       <header className="page-head">
         <p className="kicker">
-          <Link to={articleCurrentPath(decodedSlug)}>◂ {post.title}</Link>
+          {isArchived ? (
+            <>
+              <Link to={WEB_ROUTES.browse}>◂ 返回文章目录</Link>
+              {' · '}
+              {displayTitle}
+            </>
+          ) : (
+            <Link to={articleCurrentPath(decodedSlug)}>◂ {displayTitle}</Link>
+          )}
         </p>
         <h1 className="page-title">版本历史</h1>
+        {isArchived ? (
+          <p className="version-notice" role="note">
+            原文章已下架，本历史版本按公开承诺永久保留。
+          </p>
+        ) : null}
         <p className="page-dek">
           {versions.length > 1
             ? articleHistorySummary({
@@ -43,19 +125,57 @@ export function PostHistoryPage() {
       </header>
 
       <ol className="entry-list version-list" reversed>
-        {[...versions].reverse().map((v) => (
-          <li key={v.version}>
-            <Link to={articleVersionPath(decodedSlug, v.version)} className="entry">
-              <span className="entry-title">v{v.version}</span>
-              <span className="entry-meta">{formatDateLocale(parseIsoDate(v.publishedAt))}</span>
-              <span className="entry-dek">{v.note}</span>
-            </Link>
-          </li>
-        ))}
+        {[...versions].reverse().map((v) => {
+          const diff = diffsByVersion.get(v.version);
+          return (
+            <li key={v.version} className="version-item">
+              <Link to={articleVersionPath(decodedSlug, v.version)} className="entry">
+                <span className="entry-title">v{v.version}</span>
+                <span className="entry-meta">{formatDateLocale(parseIsoDate(v.publishedAt))}</span>
+                <span className="entry-dek">{v.note}</span>
+              </Link>
+              {diff ? (
+                <details className="version-diff">
+                  <summary className="version-diff-summary">
+                    查看与 v{diff.prevVersion} 的正文改动（+{diff.addedCount} / -{diff.removedCount} 行）
+                  </summary>
+                  {diff.hasChanges ? (
+                    <div className="version-diff-body">
+                      <ol className="version-diff-lines">
+                        {diff.lines.map((line, index) => (
+                          <li
+                            key={`${v.version}-${index}`}
+                            className={`version-diff-line is-${line.type}`}
+                          >
+                            <span className="version-diff-marker" aria-hidden="true">
+                              {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
+                            </span>
+                            <span className="version-diff-text">{line.text || ' '}</span>
+                          </li>
+                        ))}
+                      </ol>
+                      {diff.truncatedCount > 0 ? (
+                        <p className="version-diff-truncated">
+                          仅展示前 {MAX_DIFF_LINES} 行改动，其余 {diff.truncatedCount} 行已截断。
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="meta version-diff-empty">仅元信息调整，正文无增删行。</p>
+                  )}
+                </details>
+              ) : null}
+            </li>
+          );
+        })}
       </ol>
 
       <p className="inline-actions">
-        <Link to={articleCurrentPath(decodedSlug)}>回到当前版本</Link>
+        {isArchived ? (
+          <Link to={WEB_ROUTES.browse}>回到文章目录</Link>
+        ) : (
+          <Link to={articleCurrentPath(decodedSlug)}>回到当前版本</Link>
+        )}
       </p>
     </div>
   );

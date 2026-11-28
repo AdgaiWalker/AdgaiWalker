@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   compareSeriesOrder,
+  getContextualBacklinkItems,
   getItemsBySeries,
+  getOutgoingRelatedItems,
   getRelatedItems,
   getSeriesNeighbors,
   listSeriesNames,
@@ -91,5 +93,25 @@ describe('getRelatedItems', () => {
     expect(getRelatedItems(graphFixture, 'old').map((i) => i.slug)).toEqual(['next', 'ref']);
     expect(getRelatedItems(graphFixture, 'next').map((i) => i.slug)).toEqual(['old', 'ref']);
     expect(getRelatedItems(graphFixture, 'old', new Set(['next'])).map((i) => i.slug)).toEqual(['ref']);
+  });
+});
+
+describe('getContextualBacklinkItems & getOutgoingRelatedItems', () => {
+  const corpus = [
+    { slug: 'target', title: 'Target', date: '2026-01-01', body: '主动引用 [[out]]', related: ['legacy'] },
+    { slug: 'out', title: 'Out', date: '2026-01-02', body: '' },
+    { slug: 'legacy', title: 'Legacy', date: '2026-01-03', body: '' },
+    { slug: 'citing', title: 'Citing', date: '2026-01-04', body: '此处直接引用 [[target|目标文章]] 来佐证。' },
+    { slug: 'neighbor', title: 'Neighbor', date: '2026-01-05', body: '同系列引用 [[target]]。' },
+  ];
+
+  it('拆分被谁引用（含原句语境）与延伸阅读（主动出链+存量 related），均排除上下篇', () => {
+    const exclude = new Set(['neighbor']);
+    const backlinks = getContextualBacklinkItems(corpus, 'target', exclude);
+    expect(backlinks.map((b) => b.item.slug)).toEqual(['citing']);
+    expect(backlinks[0]!.snippet).toBe('此处直接引用 目标文章 来佐证。');
+
+    const outgoing = getOutgoingRelatedItems(corpus, 'target', exclude);
+    expect(outgoing.map((o) => o.slug)).toEqual(['out', 'legacy']);
   });
 });

@@ -127,4 +127,19 @@ describe('RouteMetadata', () => {
       document.querySelector('meta[name="robots"]')?.getAttribute('content'),
     ).toBe('index, follow');
   });
+
+  it('已下架文章历史页与版本页输出归档标题与 noindex', async () => {
+    renderAt('/posts/diary-2026-11-23/history');
+    await waitFor(() => {
+      expect(document.title).toContain('版本历史');
+    });
+    expect(document.title).not.toContain('没有这页');
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, follow');
+
+    renderAt('/posts/diary-2026-11-23/v/1');
+    await waitFor(() => {
+      expect(document.title).toContain('v1');
+    });
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, follow');
+  });
 });

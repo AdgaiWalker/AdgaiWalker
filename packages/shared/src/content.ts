@@ -203,10 +203,25 @@ export function wikiLinkPattern(): RegExp {
   return new RegExp(WIKI_LINK_SOURCE, 'g');
 }
 
+export interface ExpandWikiLinksOptions {
+  /** 为 true 且目标未公开时，输出 `<span class="wikilink-unresolved" title="待写词条">...</span>` */
+  unresolvedHtml?: boolean;
+}
+
+function escapeWikiHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /** Turn `[[slug]]` / `[[slug|label]]` into markdown links when the slug is public. */
 export function expandWikiLinks(
   markdown: string,
   resolveHref: WikiLinkResolver,
+  options?: ExpandWikiLinksOptions,
 ): string {
   return markdown.replace(
     wikiLinkPattern(),
@@ -215,7 +230,12 @@ export function expandWikiLinks(
       const label = (rawLabel ?? slug).trim();
       if (!slug || !label) return full;
       const href = resolveHref(slug);
-      if (!href) return label;
+      if (!href) {
+        if (options?.unresolvedHtml) {
+          return `<span class="wikilink-unresolved" title="待写词条">${escapeWikiHtml(label)}</span>`;
+        }
+        return label;
+      }
       return `[${label}](${href})`;
     },
   );

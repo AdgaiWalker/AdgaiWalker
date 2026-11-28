@@ -1,0 +1,96 @@
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as articleVersions from '../article-versions';
+import { PostDetailPage } from './PostDetailPage';
+import { PostHistoryPage } from './PostHistoryPage';
+import { PostVersionPage } from './PostVersionPage';
+
+function renderRoute(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/posts/:slug" element={<PostDetailPage />} />
+        <Route path="/posts/:slug/history" element={<PostHistoryPage />} />
+        <Route path="/posts/:slug/v/:version" element={<PostVersionPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('Wiki 详情 / 版本历史 / 归档页', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('已下架文章的历史页与版本页按永久保留承诺正常展示，不误报不存在', () => {
+    const historyView = renderRoute('/posts/diary-2026-11-23/history');
+    expect(screen.queryByRole('heading', { name: '文章不存在' })).toBeNull();
+    expect(screen.getByText(/原文章已下架，本历史版本按公开承诺永久保留/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /v1/ })).toHaveAttribute('href', '/posts/diary-2026-11-23/v/1');
+    historyView.unmount();
+
+    const versionView = renderRoute('/posts/diary-2026-11-23/v/1');
+    expect(screen.queryByRole('heading', { name: '版本不存在' })).toBeNull();
+    expect(screen.getByText(/原文章已下架，本历史版本按公开承诺永久保留/)).toBeInTheDocument();
+    expect(versionView.container.querySelector('h1.article-title')).toHaveTextContent('测试');
+  });
+
+  it('历史页对 v2+ 计算行级折叠 Diff，超出阈值诚实提示截断', () => {
+    const bigOld = Array.from({ length: 130 }, (_, i) => `old-line-${i + 1}`).join('\n');
+    const bigNew = Array.from({ length: 130 }, (_, i) => `new-line-${i + 1}`).join('\n');
+    vi.spyOn(articleVersions, 'getArticleVersions').mockReturnValue([
+      {
+        version: 1,
+        note: '初稿',
+        publishedAt: '2026-11-01T00:00:00Z',
+        releaseId: 'r1',
+        title: '测试文章',
+        body: `---\ntitle: 测试文章\n---\n第一行\n第二行\n${bigOld}`,
+      },
+      {
+        version: 2,
+        note: '小改',
+        publishedAt: '2026-11-02T00:00:00Z',
+        releaseId: 'r2',
+        title: '测试文章',
+        body: `---\ntitle: 测试文章\n---\n第一行\n第二行改\n${bigOld}`,
+      },
+      {
+        version: 3,
+        note: '大改',
+        publishedAt: '2026-11-03T00:00:00Z',
+        releaseId: 'r3',
+        title: '测试文章',
+        body: `---\ntitle: 测试文章\n---\n第一行\n${bigNew}`,
+      },
+    ]);
+
+    renderRoute('/posts/diary-2026-11-23/history');
+    expect(screen.getByText('查看与 v1 的正文改动（+1 / -1 行）')).toBeInTheDocument();
+    expect(screen.getByText(/查看与 v2 的正文改动（\+\d+ \/ -\d+ 行）/)).toBeInTheDocument();
+    expect(screen.getByText(/仅展示前 120 行改动，其余 \d+ 行已截断/)).toBeInTheDocument();
+  });
+
+  it('文章详情页露出纯文本 .md 链接，并将关联拆分为「被谁引用」与「延伸阅读」', () => {
+    renderRoute('/posts/ferry-theory');
+    expect(screen.getByRole('link', { name: '纯文本 .md' })).toHaveAttribute(
+      'href',
+      '/posts/ferry-theory/index.md',
+    );
+    expect(screen.getByText('被谁引用')).toBeInTheDocument();
+    expect(screen.getByText('延伸阅读')).toBeInTheDocument();
+
+    const backlinkSection = screen.getByText('被谁引用').closest('section');
+    expect(backlinkSection).not.toBeNull();
+    expect(within(backlinkSection!).getAllByRole('link').length).toBeGreaterThan(0);
+  });
+
+  it('未成篇双链在详情页渲染为待写态 span 而不是裸 [[...]]', () => {
+    const { container } = renderRoute('/posts/419a2f');
+    const unresolved = container.querySelector('span.wikilink-unresolved[title="待写词条"]');
+    expect(unresolved).not.toBeNull();
+    expect(unresolved?.textContent).toBe('工具库');
+    expect(container.textContent).not.toContain('[[');
+  });
+});

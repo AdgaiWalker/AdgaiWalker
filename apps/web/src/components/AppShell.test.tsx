@@ -43,11 +43,12 @@ describe('AppShell 纸页壳', () => {
     expect(meNav.getByRole('link', { name: '关于' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('页脚再给一次全站入口（含脉络、RSS 与问一步）', () => {
+  it('页脚再给一次全站入口（含脉络、RSS、llms.txt 与问一步）', () => {
     renderShell('/');
     const footer = within(screen.getByRole('navigation', { name: '页脚' }));
     expect(footer.getByRole('link', { name: '脉络' })).toHaveAttribute('href', WEB_ROUTES.graph);
     expect(footer.getByRole('link', { name: 'RSS' })).toHaveAttribute('href', '/rss.xml');
+    expect(footer.getByRole('link', { name: 'llms.txt' })).toHaveAttribute('href', '/llms.txt');
     expect(screen.getByRole('contentinfo').querySelector(`a[href="${dualEntry.ask.path}"]`)).toBeTruthy();
   });
 

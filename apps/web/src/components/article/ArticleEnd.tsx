@@ -4,7 +4,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Link2 } from 'lucide-react';
-import type { ContentItem } from '../../content';
+import type { BacklinkEntry, ContentItem } from '../../content';
 import { useContentFeedback } from '../../hooks/useContentFeedback';
 import { useLike } from '../../hooks/useLike';
 import { trackWebEvent } from '../../lib/web-telemetry';
@@ -13,7 +13,7 @@ import { dualEntry } from '../../shared/dual-entry';
 import { ContentFeedback } from '../ui/ContentFeedback';
 import { LikeButton } from '../ui/LikeButton';
 import { AskPostcard } from '../paper/AskPostcard';
-import { EntryList, postHref } from '../paper/EntryList';
+import { EntryList, postHref, shortDate } from '../paper/EntryList';
 
 const ArticleAssistantPanel = lazy(() =>
   import('../ui/ArticleAssistantPanel').then((m) => ({ default: m.ArticleAssistantPanel })),
@@ -22,7 +22,9 @@ const ArticleAssistantPanel = lazy(() =>
 type Props = {
   post: ContentItem;
   neighbors: SeriesNeighbors;
-  related: readonly ContentItem[];
+  backlinks?: readonly BacklinkEntry[];
+  outgoing?: readonly ContentItem[];
+  related?: readonly ContentItem[];
 };
 
 function CopyLinkButton() {
@@ -47,10 +49,11 @@ function CopyLinkButton() {
   );
 }
 
-export function ArticleEnd({ post, neighbors, related }: Props) {
+export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related = [] }: Props) {
   const like = useLike(`${dualEntry.browse.path}/${post.slug}`);
   const feedback = useContentFeedback(post.slug);
   const [pendingAsk, setPendingAsk] = useState<{ slug: string; text: string } | null>(null);
+  const outgoingList = outgoing ?? related;
 
   return (
     <footer className="article-end">
@@ -107,12 +110,31 @@ export function ArticleEnd({ post, neighbors, related }: Props) {
         />
       )}
 
-      {related.length > 0 ? (
+      {backlinks.length > 0 ? (
+        <section className="article-related article-backlinks" aria-labelledby="backlinks-label">
+          <p id="backlinks-label" className="rail-label">
+            被谁引用
+          </p>
+          <ul className="entry-list backlink-list">
+            {backlinks.map(({ post: source, snippet }) => (
+              <li key={source.slug}>
+                <Link to={postHref(source.slug)} className="entry backlink-entry">
+                  <span className="entry-title">{source.title}</span>
+                  <span className="entry-meta">{shortDate(source.date)}</span>
+                  {snippet ? <span className="entry-dek backlink-snippet">{snippet}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {outgoingList.length > 0 ? (
         <section className="article-related" aria-labelledby="related-label">
           <p id="related-label" className="rail-label">
-            与此篇相连
+            延伸阅读
           </p>
-          <EntryList items={related.slice(0, 5)} />
+          <EntryList items={outgoingList.slice(0, 5)} />
         </section>
       ) : null}
     </footer>
