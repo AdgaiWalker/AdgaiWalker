@@ -3,12 +3,11 @@ import { useLocation } from "react-router-dom";
 import { KeyRound } from "lucide-react";
 import { getAdminUsername, requestJson, REQUEST_TIMEOUTS, setAdminToken } from "../../api/http";
 import { getAdminUiEvents, subscribeAdminUiEvents } from "../../api/telemetry";
-import { useAgents, useCapabilities } from "../../api/queries";
+import { useCapabilities } from "../../api/queries";
 import { LoadingState } from "../../components/States";
 
 const ModelConfigPanel = lazy(() => import("./ModelConfigPanel").then((m) => ({ default: m.ModelConfigPanel })));
 const GuestQuotaPanel = lazy(() => import("./GuestQuotaPanel").then((m) => ({ default: m.GuestQuotaPanel })));
-const AgentListPage = lazy(() => import("../agents/AgentListPage").then((m) => ({ default: m.AgentListPage })));
 const RuntimeMonitorPanel = lazy(() => import("../records/RuntimeMonitorPanel").then((m) => ({ default: m.RuntimeMonitorPanel })));
 const ContentBackupPanel = lazy(() => import("./ContentBackupPanel").then((m) => ({ default: m.ContentBackupPanel })));
 
@@ -101,16 +100,12 @@ function ClientTelemetryPreview() {
 export function SettingsPage() {
   const location = useLocation();
   const hash = location.hash.replace(/^#/, "");
-  const agents = useAgents();
   const caps = useCapabilities();
   const okCount = caps.data?.items.filter((i) => i.state === "available").length ?? 0;
   const totalCount = caps.data?.items.length ?? 0;
 
   return (
     <section className="sys-accordion" aria-label="系统与低频配置">
-      <LazyAccordionItem id="agents" title="小影与 Agent 管理" summaryMeta={agents.data ? `${agents.data.total} 个 Agent` : undefined} defaultOpen={hash === "agents"} navKey={location.key}>
-        <AgentListPage />
-      </LazyAccordionItem>
       <LazyAccordionItem id="model" title="模型连接" summaryMeta="API 与默认模型" defaultOpen={hash === "model"} navKey={location.key}>
         <ModelConfigPanel />
       </LazyAccordionItem>

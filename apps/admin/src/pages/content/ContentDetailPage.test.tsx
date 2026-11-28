@@ -18,7 +18,6 @@ const {
   useRecordSocialShareMock,
   useLatestContentReleaseMock,
   useContentVersionMock,
-  useContentChangesMock,
   useContentVersionHistoryMock,
   fetchContentDetailMock,
   exportAdminContentMock,
@@ -37,7 +36,6 @@ const {
   useRecordSocialShareMock: vi.fn(),
   useLatestContentReleaseMock: vi.fn(),
   useContentVersionMock: vi.fn(),
-  useContentChangesMock: vi.fn(),
   useContentVersionHistoryMock: vi.fn(),
   fetchContentDetailMock: vi.fn(),
   exportAdminContentMock: vi.fn(),
@@ -63,10 +61,7 @@ vi.mock("../../api/queries", () => ({
   useRecordSocialShare: useRecordSocialShareMock,
   useLatestContentRelease: useLatestContentReleaseMock,
   useContentVersion: useContentVersionMock,
-  useContentChanges: useContentChangesMock,
   useContentVersionHistory: useContentVersionHistoryMock,
-  useApproveContentChange: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useApplyContentChange: () => ({ isPending: false, mutateAsync: vi.fn() }),
   fetchContentDetail: fetchContentDetailMock,
   exportAdminContent: exportAdminContentMock,
   downloadTextFile: downloadTextFileMock,
@@ -175,7 +170,6 @@ beforeEach(() => {
     data: { workingHash: "hash-1", publishedHash: null, indexedHash: null },
     refetch: vi.fn(),
   });
-  useContentChangesMock.mockReturnValue({ isPending: false, isError: false, data: { items: [] }, refetch: vi.fn() });
   useContentVersionHistoryMock.mockReturnValue({ isPending: false, isError: false, data: { slug: "demo-post", versions: [] }, refetch: vi.fn() });
 });
 

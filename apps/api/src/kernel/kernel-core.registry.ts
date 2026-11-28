@@ -23,8 +23,6 @@ import { RuntimeMonitorController } from '../operations/runtime-monitor.controll
 import { ActivityController } from '../operations/activity.controller';
 import { ActivityService } from '../operations/activity.service';
 import { OutboxDispatcher } from '../operations/outbox-dispatcher';
-import { MetricsController } from '../metrics/metrics.controller';
-import { MetricsService } from '../metrics/metrics.service';
 import { ObservabilityController } from '../observability/observability.controller';
 import { ObservabilityService } from '../observability/observability.service';
 import { GraphController } from '../graph/graph.controller';
@@ -41,7 +39,6 @@ import { LegacyDataMigrationService } from '../migration/legacy-data-migration.s
 export const kernelCoreRegistry = {
   controllers: [
     OperationsController,
-    MetricsController,
     ObservabilityController,
     AdminRequestLogController,
     RuntimeMonitorController,
@@ -80,6 +77,5 @@ export const kernelCoreRegistry = {
     { provide: KNOWLEDGE_GRAPH, useClass: FsKnowledgeGraph },
     GraphService,
     ArchitectureService,
-    MetricsService,
   ] satisfies NonNullable<ModuleMetadata['providers']>,
 };

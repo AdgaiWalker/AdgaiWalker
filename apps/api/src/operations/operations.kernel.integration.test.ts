@@ -102,7 +102,7 @@ it("真实 Kernel 接线拒绝匿名管理读取，Basic 凭据可复用", async
     body.items
       .filter((x: { state: string }) => x.state === "available")
       .map((x: { key: string }) => x.key),
-  ).toEqual(["contentRead", "agentsRead", "runsRead", "agentExecute", "agentDeploy", "conversations", "contentWrite", "contentPublish", "reminders"]);
+  ).toEqual(["contentRead", "agentsRead", "runsRead", "agentExecute", "agentDeploy", "conversations", "contentWrite", "contentPublish"]);
   expect(
     body.items.find((x: { key: string }) => x.key === "contentWrite").state,
   ).toBe("available");

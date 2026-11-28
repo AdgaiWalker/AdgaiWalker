@@ -10,10 +10,6 @@ import { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-conten
 import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import { PrismaReminderOccurrenceRepository } from '../adapters/prisma-reminder.repository';
-import { PrismaReviewEntryRepository } from '../adapters/prisma-review-entry.repository';
-import { PrismaReminderDispositionRepository } from '../adapters/prisma-reminder-disposition.repository';
-import { PrismaConversationActionCommit } from '../adapters/prisma-conversation-action-commit';
 import { CONTENT_FILE_REPOSITORY } from '../ports/content-file.repository';
 import { CANDIDATE_FILE_REPOSITORY } from '../ports/candidate-file.repository';
 import { CONTENT_LEDGER_REPOSITORY } from '../ports/content-ledger.repository';
@@ -26,26 +22,17 @@ import { ARTICLE_VERSION_STORE } from '../ports/article-version-store.port';
 import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
 import { WEBSITE_DEPLOYMENT_VERIFIER } from '../ports/website-deployment-verifier.port';
 import { PUBLIC_SNAPSHOT_REPOSITORY } from '../ports/public-snapshot.repository';
-import { REMINDER_OCCURRENCE_REPOSITORY } from '../ports/reminder.repository';
-import { REVIEW_ENTRY_REPOSITORY } from '../ports/review-entry.repository';
-import { REMINDER_DISPOSITION } from '../ports/reminder-disposition.port';
-import { CONVERSATION_ACTION_COMMIT } from '../ports/conversation-action-commit.port';
 import { ContentLedgerController } from '../content-ledger/content-ledger.controller';
 import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ContentSyncController, GithubWebhookController } from '../content-sync/content-sync.controller';
 import { ContentSyncService } from '../content-sync/content-sync.service';
 import { ContentAdminController } from '../content-admin/content-admin.controller';
 import { ContentAdminService } from '../content-admin/content-admin.service';
-import { ContentChangeController } from '../content-mutation/content-change.controller';
 import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { ContentReleaseController } from '../content-release/content-release.controller';
 import { ContentReleaseService } from '../content-release/content-release.service';
-import { ReminderController } from '../reminder/reminder.controller';
-import { ReminderService } from '../reminder/reminder.service';
-import { ReminderScanService } from '../reminder/reminder-scan.service';
-import { ConversationActionService } from '../reminder/conversation-action.service';
 
-/** 内容工作台、双端同步、原子发布、版本演进、变更审核与提醒复盘 */
+/** 内容工作台、双端同步、单篇原子发布与不可变版本演进 */
 export const kernelContentRegistry = {
   controllers: [
     // 路由顺序约束：ledger 与 sync 必须在 ContentAdminController 之前注册 ——
@@ -54,13 +41,10 @@ export const kernelContentRegistry = {
     ContentSyncController,
     GithubWebhookController,
     ContentAdminController,
-    ContentChangeController,
     ContentReleaseController,
-    ReminderController,
   ] satisfies NonNullable<ModuleMetadata['controllers']>,
   providers: [
     ContentSyncService,
-    { provide: CONVERSATION_ACTION_COMMIT, useClass: PrismaConversationActionCommit },
     { provide: CONTENT_FILE_REPOSITORY, useClass: FsContentFileRepository },
     { provide: CONTENT_LEDGER_REPOSITORY, useClass: FsContentLedgerRepository },
     { provide: GIT_STATUS, useClass: NodeGitStatusRepository },
@@ -69,15 +53,9 @@ export const kernelContentRegistry = {
     { provide: CONTENT_CHANGE_REPOSITORY, useClass: PrismaContentChangeRepository },
     { provide: CONTENT_RELEASE_REPOSITORY, useClass: PrismaContentReleaseRepository },
     { provide: ARTICLE_VERSION_STORE, useClass: FsArticleVersionStore },
-    { provide: REMINDER_OCCURRENCE_REPOSITORY, useClass: PrismaReminderOccurrenceRepository },
-    { provide: REVIEW_ENTRY_REPOSITORY, useClass: PrismaReviewEntryRepository },
-    { provide: REMINDER_DISPOSITION, useClass: PrismaReminderDispositionRepository },
     { provide: CONTENT_MUTATION_SERVICE, useClass: ContentMutationService },
     ContentLedgerService,
     ContentReleaseService,
-    ReminderService,
-    ReminderScanService,
-    ConversationActionService,
     { provide: CONTENT_RELEASE_RUNNER, useClass: GitPlumbingContentReleaseRunner },
     ContentAdminService,
     { provide: WEBSITE_DEPLOYMENT_VERIFIER, useClass: HttpWebsiteDeploymentVerifier },

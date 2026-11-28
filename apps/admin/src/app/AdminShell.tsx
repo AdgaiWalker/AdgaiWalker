@@ -15,7 +15,7 @@ const DEFAULT_BUILD_VERSION = typeof __ADMIN_BUILD_VERSION__ === "string" ? __AD
 function surfaceFromPath(pathname: string): "content" | "editor" | "signals" | "settings" {
   if (pathname.startsWith("/content/") && pathname.length > "/content/".length) return "editor";
   if (pathname.startsWith(R.records)) return "signals";
-  if (pathname.startsWith(R.settings) || pathname.startsWith(R.agents)) return "settings";
+  if (pathname.startsWith(R.settings)) return "settings";
   return "content";
 }
 
@@ -28,7 +28,10 @@ export function AdminShell({ buildVersion = DEFAULT_BUILD_VERSION }: { buildVers
 
   const remoteVersion = deployedVersion.data?.trim();
   const hasVersionDrift = Boolean(remoteVersion && buildVersion && buildVersion !== "dev" && remoteVersion !== buildVersion);
-  const attentionCount = (counts.data?.runsFailed ?? 0) + (counts.data?.answersDegraded ?? 0);
+  const attentionCount =
+    (counts.data?.runsFailed ?? 0) +
+    (counts.data?.answersDegraded ?? 0) +
+    (counts.data?.feedbackActionable ?? 0);
 
   useEffect(() => {
     const viewport = typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "desktop";

@@ -8,22 +8,16 @@ import { RunListPage } from "./RunListPage";
 
 const {
   useConversationLogDetailMock,
-  useConversationActionPreviewMock,
-  useConvertConversationToActionMock,
   useActivityMock,
   useActivityCountsMock,
 } = vi.hoisted(() => ({
   useConversationLogDetailMock: vi.fn(),
-  useConversationActionPreviewMock: vi.fn(),
-  useConvertConversationToActionMock: vi.fn(),
   useActivityMock: vi.fn(),
   useActivityCountsMock: vi.fn(),
 }));
 
 vi.mock("../../api/queries", () => ({
   useConversationLogDetail: useConversationLogDetailMock,
-  useConversationActionPreview: useConversationActionPreviewMock,
-  useConvertConversationToAction: useConvertConversationToActionMock,
   useActivity: useActivityMock,
   useActivityCounts: useActivityCountsMock,
 }));
@@ -102,7 +96,6 @@ beforeEach(() => {
           title: "访客询问退款到账时间",
           detail: "2 轮 · post-a",
           provenance: { kind: "visitor", id: "conversation-v20", ref: null },
-          isTodo: false,
         },
       ],
     },
@@ -111,18 +104,10 @@ beforeEach(() => {
   useActivityCountsMock.mockReturnValue({
     isPending: false,
     isError: false,
-    data: { remindersPending: 0, answersDegraded: 0, runsFailed: 0, releaseWorkingAhead: null },
+    data: { feedbackActionable: 0, answersDegraded: 0, runsFailed: 0, releaseWorkingAhead: null },
     refetch: vi.fn(),
   });
   useConversationLogDetailMock.mockReturnValue({ isPending: false, isError: false, data: detail, refetch: vi.fn() });
-  useConversationActionPreviewMock.mockReturnValue({
-    data: { conversationId: "conversation-v20", contentSlug: "post-a", title: "回应访客：访客问题内容", summary: "访客问题内容", messageIds: ["visitor-v20"], turnCount: 1 },
-    isPending: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  });
-  useConvertConversationToActionMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
 });
 
 describe("V20 conversation log UI", () => {

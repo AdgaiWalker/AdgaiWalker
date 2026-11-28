@@ -8,7 +8,6 @@ export const capabilityLabels: Record<OpsCapabilityKey, string> = {
   contentWrite: "修改内容",
   contentPublish: "发布内容",
   conversations: "访客对话",
-  reminders: "更新提醒",
 };
 export const typeLabel = (value: string) => {
   const builtin: Record<string, string> = {

@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useCapabilitiesMock.mockReturnValue({ isPending: false, isError: false, data: { items: [] } });
   useDeployedAdminVersionMock.mockReturnValue({ data: "same-sha" });
-  useActivityCountsMock.mockReturnValue({ data: { remindersPending: 0, runsFailed: 0, answersDegraded: 0, releaseWorkingAhead: 3 } });
+  useActivityCountsMock.mockReturnValue({ data: { feedbackActionable: 0, runsFailed: 0, answersDegraded: 0, releaseWorkingAhead: 3 } });
   useContentMock.mockReturnValue({ data: { data: [{ id: "hello", slug: "hello", title: "测试标题" }] } });
 });
 

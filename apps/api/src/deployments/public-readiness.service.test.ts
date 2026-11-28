@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HOME_XIAOYING_PLACEMENT, PUBLIC_SITE_SCOPE, READ_ONLY_PROFILE, type DeploymentView } from '@walker/shared';
+import { READ_ONLY_PROFILE, type DeploymentView } from '@walker/shared';
 import { PublicReadinessService } from './public-readiness.service';
 import type { DeploymentRepositoryPort } from '../ports/deployment.repository';
 import type { AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
@@ -78,13 +78,13 @@ describe('PublicReadinessService', () => {
     });
   });
 
-  it('首页小影用已核验的公开内容集合通过快照门，不要求存在名为 site-public 的文章', async () => {
+  it('已下线位置 home-xiaoying 不再通过快照就绪门', async () => {
     vi.stubEnv('WALKER_RUNTIME_PROBE_REPORT', path.join(os.tmpdir(), `walker-readiness-missing-${randomUUID()}.json`));
     const { service } = createService();
     const report = await service.inspectDeployment({
-      ...deployment, placementKey: HOME_XIAOYING_PLACEMENT, scopeKind: 'site', scopeSlug: PUBLIC_SITE_SCOPE,
+      ...deployment, placementKey: 'home-xiaoying', scopeKind: 'site', scopeSlug: 'site-public',
     });
-    expect(report.gates.find((gate) => gate.key === 'verifiedSnapshot')?.state).toBe('ready');
+    expect(report.gates.find((gate) => gate.key === 'verifiedSnapshot')?.state).toBe('blocked');
   });
 
   it('blocks enablement when deletion recovery is unfinished or the public route source drifts', async () => {

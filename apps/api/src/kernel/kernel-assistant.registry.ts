@@ -1,5 +1,8 @@
 import path from 'node:path';
 import type { ModuleMetadata } from '@nestjs/common';
+import { PrismaClueRepository } from '../adapters/prisma-clue.repository';
+import { AiNextStepAdapter } from '../adapters/ai-nextstep.adapter';
+import { DshAgentRunner } from '../adapters/dsh-agent.runner';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
@@ -18,6 +21,10 @@ import { PrismaConversationQueryRepository } from '../adapters/prisma-conversati
 import { PrismaConversationExportRepository } from '../adapters/prisma-conversation-export.repository';
 import { FsConversationExportFileStore } from '../adapters/fs-conversation-export-file-store';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
+import { CLUE_REPOSITORY } from '../ports/clue.repository';
+import { NEXT_STEP_STRATEGY } from '../ports/nextstep.port';
+import { AGENT_RUNNER, type AgentRunnerPort } from '../ports/agent-runner.port';
+import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
 import { CONVERSATION_REPOSITORY } from '../ports/conversation.repository';
 import { ASSISTANT_EVENT_SPOOL } from '../ports/assistant-event-spool.port';
 import { ASSISTANT_EVENT_RECORDER } from '../ports/assistant-event-recorder.port';
@@ -62,7 +69,7 @@ import { ConversationQueryService } from '../log-resources/conversation-query.se
 import { ConversationExportController } from '../log-resources/conversation-export.controller';
 import { ConversationExportService } from '../log-resources/conversation-export.service';
 
-/** 访客问答、对话归档/导出/删除、日志资源治理、互动与问答洞察 */
+/** 访客问答、提问卡口、对话归档/导出/删除、日志资源治理与读者反馈 */
 export const kernelAssistantRegistry = {
   controllers: [
     IntakeController,
@@ -77,6 +84,18 @@ export const kernelAssistantRegistry = {
     SearchEventsController,
   ] satisfies NonNullable<ModuleMetadata['controllers']>,
   providers: [
+    { provide: CLUE_REPOSITORY, useClass: PrismaClueRepository },
+    {
+      provide: AGENT_RUNNER,
+      inject: [APP_CONFIG, MODEL_DIRECTORY],
+      useFactory: (config: AppConfigPort, directory: ModelDirectoryPort) => new DshAgentRunner(config, null, directory),
+    },
+    {
+      provide: NEXT_STEP_STRATEGY,
+      inject: [APP_CONFIG, AGENT_RUNNER, SITE_CONTENT_INDEX],
+      useFactory: (config: AppConfigPort, runner: AgentRunnerPort, index: SiteContentIndexPort) =>
+        new AiNextStepAdapter(config, runner, index),
+    },
     { provide: CONVERSATION_REPOSITORY, useClass: PrismaConversationRepository },
     {
       provide: ASSISTANT_EVENT_SPOOL,
@@ -110,8 +129,6 @@ export const kernelAssistantRegistry = {
     { provide: RuleAssistantAdapter, useClass: RuleAssistantAdapter },
     { provide: RULE_ASSISTANT, useExisting: RuleAssistantAdapter },
     {
-      // 助手双实现：harness AI 内嵌规则兜底（AI 可关/超时/坏输出全降级）；
-      // 每日预算熔断在 AssistantService 前置，触顶直接路由到规则版
       provide: ASSISTANT_RUNNER,
       inject: [APP_CONFIG, SITE_CONTENT_INDEX, RuleAssistantAdapter],
       useFactory: (

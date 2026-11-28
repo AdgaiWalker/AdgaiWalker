@@ -35,14 +35,9 @@ export type PublicPlacementManifest = {
 
 export type DeploymentMemberInput = { agentRevisionId: string; isDefault: boolean };
 
-/** 首页小影只服务已核验的全站公开内容，不把访客传入的 slug 当任意范围。 */
-export const HOME_XIAOYING_PLACEMENT = 'home-xiaoying';
-export const PUBLIC_SITE_SCOPE = 'site-public';
-
 /** 服务端登记的位置清单；未登记的位置一律拒绝。 */
 export const REGISTERED_PLACEMENTS = [
   { key: 'post-detail', scopeKind: 'post', label: '文章详情' },
-  { key: HOME_XIAOYING_PLACEMENT, scopeKind: 'site', label: '首页小影' },
 ] as const;
 export type RegisteredPlacement = (typeof REGISTERED_PLACEMENTS)[number];
 
@@ -50,15 +45,12 @@ export function findPlacement(key: string): RegisteredPlacement | null {
   return REGISTERED_PLACEMENTS.find((placement) => placement.key === key) ?? null;
 }
 
-/** 文章位置只读该文；首页小影只读至少含一篇文章的已核验公开集合。 */
+/** 文章位置只读该文已核验公开快照。 */
 export function placementContentAvailable(
   placementKey: string,
   scopeSlug: string,
   citableSlugs: readonly string[],
 ): boolean {
-  if (placementKey === HOME_XIAOYING_PLACEMENT) {
-    return scopeSlug === PUBLIC_SITE_SCOPE && citableSlugs.length > 0;
-  }
   return placementKey === 'post-detail' && citableSlugs.includes(scopeSlug);
 }
 
@@ -77,7 +69,6 @@ export function parseDeploymentSave(body: unknown): DeploymentSaveInput | null {
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (typeof body.placementKey !== 'string' || !findPlacement(body.placementKey)) return null;
   if (typeof body.scopeSlug !== 'string' || body.scopeSlug.trim() === '') return null;
-  if (body.placementKey === HOME_XIAOYING_PLACEMENT && body.scopeSlug.trim() !== PUBLIC_SITE_SCOPE) return null;
   if (!Array.isArray(body.members) || body.members.length === 0) return null;
   const members: DeploymentMemberInput[] = [];
   for (const member of body.members) {

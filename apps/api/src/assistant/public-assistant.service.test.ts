@@ -10,7 +10,7 @@ import { ApiError } from '../common/http-error';
 import { hashAnonId } from '../auth/anon-cookie';
 import { AgentExecutionService, type PublicChatExecutionResult } from '../execution/agent-execution.service';
 import { PublicAssistantService } from './public-assistant.service';
-import { HOME_XIAOYING_PLACEMENT, PUBLIC_SITE_SCOPE, assistantStreamEventId } from '@walker/shared';
+import { assistantStreamEventId } from '@walker/shared';
 
 const anonId = 'visitor-cookie-token';
 const deployment = {
@@ -205,27 +205,16 @@ describe('PublicAssistantService V10', () => {
       { type: 'done', sequence: 2, runId: 'run-1' },
     ]);
   });
-  it('首页全站位置可记录公开部件事件', async () => {
+  it('已下线位置 home-xiaoying 请求直接降级到规则回答，不调用模型', async () => {
     const h = makeService();
-    await expect(h.service.recordInteraction(anonId, 'ip-hash', {
-      schemaVersion: 1, eventId: 'home-open-20260928', event: 'open',
-      placementKey: HOME_XIAOYING_PLACEMENT, scopeSlug: PUBLIC_SITE_SCOPE,
-    })).resolves.toMatchObject({ recorded: true });
-  });
-  it('首页小影通过当前部署修订读取全站可引用快照并调用模型', async () => {
-    const h = makeService();
+    vi.mocked(h.deployments.resolvePublicMember).mockResolvedValue(null);
     const result = await h.service.ask({
-      body: 'Dora 是谁？', anonId, ipKey: 'ip-hash', requestKey: 'home-xiaoying-model-1',
-      placementKey: HOME_XIAOYING_PLACEMENT, scopeSlug: PUBLIC_SITE_SCOPE,
-      memberKey: 'public-member-1', deploymentGeneration: 4,
+      body: '这篇文章讲了什么具体方法？', anonId, ipKey: 'ip-hash', requestKey: 'home-xiaoying-retired-1',
+      placementKey: 'home-xiaoying', scopeSlug: 'site-public',
     });
-    expect(result).toMatchObject({ aiUsedFlag: true, answer: '模型给出的具体回答。' });
-    expect(h.execution.runPublicChat).toHaveBeenCalledWith(expect.objectContaining({
-      placementKey: HOME_XIAOYING_PLACEMENT,
-      targetSlug: PUBLIC_SITE_SCOPE,
-      contentSnapshotId: snapshot.collectionHash,
-      freshPrompt: expect.stringContaining('站点资料（只有这些可引用）：'),
-    }));
+    expect(result.aiUsedFlag).toBe(false);
+    expect(h.execution.runPublicChat).not.toHaveBeenCalled();
+    expect(h.repo.saveRun).toHaveBeenCalledWith(expect.objectContaining({ degradeReason: 'deployment-disabled' }));
   });
 
   it('does not recreate, answer, or restore a conversation after its deletion tombstone', async () => {

@@ -1,13 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Check, Code2, Copy, Download, ExternalLink, History, MoreHorizontal, RefreshCw, RotateCcw, Save, Share2, SlidersHorizontal, Sparkles, Trash2, UploadCloud,
+  ArrowLeft, ArrowRight, Check, Code2, Copy, Download, ExternalLink, History, MoreHorizontal, RefreshCw, RotateCcw, Save, Share2, SlidersHorizontal, Trash2, UploadCloud,
 } from "lucide-react";
 import type { ContentVisibility, OpsContentDetail } from "@walker/shared";
 import { buildSocialCopyText, buildXShareIntentUrl, extractSummaryFromRaw, getPublicPostUrl, isValidContentSlug } from "@walker/shared";
 import { ApiError } from "../../api/http";
 import {
-  downloadTextFile, exportAdminContent, fetchContentDetail, useCancelContentRelease, useContent, useContentChanges, useContentDetail,
+  downloadTextFile, exportAdminContent, fetchContentDetail, useCancelContentRelease, useContent, useContentDetail,
   useContentVersion, useContentVersionHistory, useDeleteContent, useLatestContentRelease, usePrepareContentRelease, useReconcileContentRelease,
   useRecordSocialShare, useSaveContent, useTriggerContentRelease, useVerifyContentRelease,
 } from "../../api/queries";
@@ -20,11 +20,10 @@ import {
   buildContinuationDraft, computeNextSeriesOrder, parseDocFrontmatter, promoteDraftForPublish, sanitizeMarkdownBody, updateDocFrontmatter,
 } from "../../shared/frontmatter";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
-import { ContentChangeReviewPanel } from "./ContentChangeReviewPanel";
 import { ContentDetailDialogs } from "./ContentDetailDialogs";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
 
-type DrawerSection = "meta" | "history" | "ai" | "share" | "delete";
+type DrawerSection = "meta" | "history" | "share" | "delete";
 
 const RELEASE_POLL_INTERVAL_MS = 5_000;
 const VERIFYING_FRESH_WINDOW_MS = 10 * 60_000;
@@ -79,7 +78,6 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const latestRelease = useLatestContentRelease(item.slug, { refetchInterval: pollActive ? RELEASE_POLL_INTERVAL_MS : false });
   const versionQuery = useContentVersion(item.slug, { refetchInterval: pollActive ? RELEASE_POLL_INTERVAL_MS : false });
   const historyQuery = useContentVersionHistory(item.slug);
-  const changesQuery = useContentChanges(item.slug, { enabled: drawerOpen && drawerSection === "ai" });
 
   const release = latestRelease.data;
   const stage = release?.stage;
@@ -309,7 +307,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
           <button type="button" className={isDirty || isLive ? "btn" : "btn btn-primary"} disabled={isGitBusy || publishing} onClick={openPublish}>
             <UploadCloud size={14} aria-hidden="true" />{isGitBusy || publishing ? "发布中…" : isLive || isStaleVerifying ? "重新发布" : "发布"}
           </button>
-          <button type="button" className="icon-btn" aria-label="更多操作" title="元信息 · 历史 · AI 建议 · 宣发 · 删除" onClick={() => openDrawer("meta")}>
+          <button type="button" className="icon-btn" aria-label="更多操作" title="元信息 · 历史 · 宣发 · 删除" onClick={() => openDrawer("meta")}>
             <MoreHorizontal size={17} aria-hidden="true" />
           </button>
         </div>
@@ -399,7 +397,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
       <SlideDrawer open={drawerOpen} title="文章选项" onClose={() => setDrawerOpen(false)}>
         <div className="chip-row" role="tablist" aria-label="抽屉功能">
-          {([["meta", "元信息", SlidersHorizontal], ["history", "历史", History], ["ai", "AI 建议", Sparkles], ["share", "宣发", Share2], ["delete", "删除", Trash2]] as const).map(([key, label, Icon]) => (
+          {([["meta", "元信息", SlidersHorizontal], ["history", "历史", History], ["share", "宣发", Share2], ["delete", "删除", Trash2]] as const).map(([key, label, Icon]) => (
             <button key={key} type="button" className={`chip ${drawerSection === key ? "is-active" : ""}`} onClick={() => openDrawer(key)}>
               <Icon size={12} aria-hidden="true" style={{ marginRight: 4 }} />{label}
             </button>
@@ -444,15 +442,6 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
           </div>
         ) : drawerSection === "history" ? (
           <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setTagsInput(parseDocFrontmatter(raw).tags.join(", ")); setDrawerOpen(false); setStatusMessage(`已载入 v${v} 内容为草稿，保存并发布后成为新版本`); }} />
-        ) : drawerSection === "ai" ? (
-          <ContentChangeReviewPanel slug={item.slug} currentDoc={{ ...item, raw: draft, hash: baseHash }} onApplied={() => {
-            void fetchContentDetail(item.slug)
-              .then((fresh) => {
-                setDraft(fresh.raw); setSavedRaw(fresh.raw); setTagsInput(parseDocFrontmatter(fresh.raw).tags.join(", ")); setBaseHash(fresh.hash || ""); setDrawerOpen(false);
-              })
-              .catch((err) => setErrorMessage(err instanceof Error ? err.message : "应用建议后刷新失败"));
-            void changesQuery.refetch();
-          }} />
         ) : drawerSection === "share" ? (
           <div className="stack">
             <pre className="panel mono" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{buildSocialCopyText({ title: displayTitle, slug: item.slug, summary: extractSummaryFromRaw(draft) })}</pre>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bot, FileText, MessageSquare, Search, Settings, Terminal } from "lucide-react";
+import { FileText, MessageSquare, Search, Settings, Terminal } from "lucide-react";
 import { useContent } from "../api/queries";
 import { ADMIN_ROUTES as R } from "../shared/routes";
 import { ModalDialog } from "./ModalDialog";
@@ -15,9 +15,8 @@ interface PaletteItem {
 
 const STATIC_ITEMS: PaletteItem[] = [
   { id: "nav-content", label: "文章列表", hint: "写作与发布", to: R.content, icon: FileText },
-  { id: "nav-signals", label: "访客信号", hint: "对话与异常", to: R.records, icon: MessageSquare },
+  { id: "nav-signals", label: "访客与反馈", hint: "提问与读者反馈", to: R.records, icon: MessageSquare },
   { id: "nav-settings", label: "系统设置", hint: "模型 · 额度 · 密码", to: R.settings, icon: Settings },
-  { id: "nav-agents", label: "小影与 Agent", hint: "部署 · 试跑 · 授权", to: `${R.settings}#agents`, icon: Bot },
   { id: "nav-diag", label: "运行诊断日志", hint: "进程内指标与日志", to: `${R.settings}#diagnostics`, icon: Terminal },
 ];
 

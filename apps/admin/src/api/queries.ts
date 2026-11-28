@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  ActivityCounts, ActivityPage, AgentRevisionDetail, ContentBundle, ContentChangeView, ContentDeleteMode,
+  ActivityCounts, ActivityPage, ContentBundle, ContentDeleteMode,
   ContentDeleteResult, ContentDraftBackupResult, ContentImportRequest, ContentImportResult, ContentLedger,
   ContentLedgerEntry, ContentRelease, ContentSocialStats, ContentSyncPullResult, ContentSyncStatus,
-  ContentVersionSnapshot, ConversationLogDetail, ExecutionEventView, ExecutionRunView, OpsAgent,
-  OpsCapabilities, OpsContentDetail, PublicDeploymentReadiness, ReleaseCancelResult, ReleaseReconcileResult,
+  ContentVersionSnapshot, ConversationLogDetail,
+  OpsCapabilities, OpsContentDetail, ReleaseCancelResult, ReleaseReconcileResult,
   ReleaseResult, ReleaseVerificationResult, RuntimeLogChannel, RuntimeLogPage, RuntimeMetrics,
   RuntimeRequestPage, SocialShareRecord, TextDiffSummary,
 } from "@walker/shared";
@@ -131,68 +131,9 @@ export const useImportContent = () => {
   });
 };
 
-export function useAgents() {
-  return useQuery<{ data: OpsAgent[]; total: number }>({
-    queryKey: ["agents"],
-    queryFn: async ({ signal }) => {
-      const res = await requestJson<{ items: OpsAgent[]; total: number }>("/ops/agents", { signal });
-      if (!Array.isArray(res.items)) throw new ApiError("invalid-response", "Agent 数据格式不正确");
-      return { data: res.items, total: res.total };
-    },
-  });
-}
-
-export const useAgentDetail = (id: string) => useQuery<{ data: AgentRevisionDetail }>({
-  queryKey: ["agent-detail", id], enabled: Boolean(id),
-  queryFn: async ({ signal }) => ({ data: await requestJson<AgentRevisionDetail>(`/ops/agents/${enc(id)}`, { signal }) }),
-});
-
-export const useExecutionRun = (id: string) => useQuery({
-  queryKey: ["execution-run", id], enabled: Boolean(id),
-  queryFn: ({ signal }) => requestJson<ExecutionRunView>(`/ops/execution-runs/${enc(id)}`, { signal }),
-});
-
-export const useExecutionEvents = (id: string) => useQuery({
-  queryKey: ["execution-events", id], enabled: Boolean(id),
-  queryFn: ({ signal }) => requestJson<{ items: ExecutionEventView[] }>(`/ops/execution-runs/${enc(id)}/events`, { signal }),
-});
-
 export const useConversationLogDetail = (id: string) => useQuery({
   queryKey: ["conversation-log", id], enabled: Boolean(id),
   queryFn: ({ signal }) => requestJson<ConversationLogDetail>(`/ops/conversations/${enc(id)}`, { signal }),
-});
-
-export const useConversationActionPreview = (conversationId: string) => useQuery({
-  queryKey: ["conversation-action-preview", conversationId], enabled: conversationId.length > 0,
-  queryFn: ({ signal }) => requestJson<{ conversationId: string; contentSlug: string; title: string; summary: string; messageIds: string[]; turnCount: number }>(`/ops/conversations/${enc(conversationId)}/action-preview`, { signal }),
-});
-
-export const useConvertConversationToAction = () => useMutation({
-  mutationFn: (input: { conversationId: string; title: string; note?: string | null; plannedDate?: string | null; messageIds: string[]; requestKey: string }) =>
-    requestJson<{ replayed: boolean; action: { id: string } }>(`/ops/conversations/${enc(input.conversationId)}/action`, {
-      method: "POST", timeoutMs: REQUEST_TIMEOUTS.write,
-      body: { title: input.title, note: input.note ?? null, plannedDate: input.plannedDate ?? null, messageIds: input.messageIds, requestKey: input.requestKey },
-    }),
-});
-
-export const usePublicDeploymentReadiness = (id: string) => useQuery({
-  queryKey: ["public-deployment-readiness", id], enabled: Boolean(id), staleTime: 5_000,
-  queryFn: ({ signal }) => requestJson<PublicDeploymentReadiness>(`/ops/deployments/${enc(id)}/readiness`, { signal }),
-});
-
-export const useContentChanges = (slug?: string, options?: { enabled?: boolean }) => useQuery({
-  queryKey: ["content-changes", slug], enabled: options?.enabled !== false,
-  queryFn: ({ signal }) => requestJson<{ items: ContentChangeView[] }>(slug ? `/ops/content-changes?slug=${enc(slug)}` : "/ops/content-changes", { signal }),
-});
-
-export const useApproveContentChange = () => useMutation({
-  mutationFn: ({ id, grantId }: { id: string; grantId: string }) =>
-    requestJson<ContentChangeView>(`/ops/content-changes/${enc(id)}/approve`, { method: "POST", body: { grantId }, timeoutMs: REQUEST_TIMEOUTS.write }),
-});
-
-export const useApplyContentChange = () => useMutation({
-  mutationFn: ({ id, requestId }: { id: string; requestId?: string }) =>
-    requestJson<ContentChangeView>(`/ops/content-changes/${enc(id)}/apply`, { method: "POST", body: { requestId }, timeoutMs: REQUEST_TIMEOUTS.write }),
 });
 
 export const useContentVersion = (slug: string, options?: { enabled?: boolean; refetchInterval?: number | false }) => useQuery({

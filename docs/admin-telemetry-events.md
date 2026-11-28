@@ -22,7 +22,7 @@ applies_to: [admin]
 | `publish.flow_started` | 打开一键发布浮层 | `slug: string`, `dirty: boolean` | 发布漏斗起点 |
 | `publish.flow_completed` | 自动串行 `save→prepare→release` 成功 | `slug: string`, `durationMs: number` | 发布完成率与端到端交互耗时 |
 | `publish.flow_abandoned` | 打开发布浮层后取消或失败离开 | `slug: string`, `reason: cancel \| error` | 定位发布摩擦点 |
-| `drawer.opened` | 打开文章 `···` 滑出抽屉的某个区块 | `section: history \| ai \| share \| meta \| delete` | 检验按需收纳是否合理（若某区块高频打开可评估外置） |
+| `drawer.opened` | 打开文章 `···` 滑出抽屉的某个区块 | `section: history \| share \| meta \| delete` | 检验按需收纳是否合理（若某区块高频打开可评估外置） |
 | `ai.silent_degraded` | AI 能力超时/502/未启用，无声降级回手动 UI | `feature: string`, `reason: string` | 验证优雅降级次数与健康度 |
 | `app.version_drift_refreshed` | 检测到静态 `/version.json` 与构建 SHA 漂移并点击刷新 | `from: string`, `to: string` | 验证静默版本漂移提示生效 |
 

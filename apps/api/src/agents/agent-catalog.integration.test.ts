@@ -11,7 +11,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module';
 import { PRISMA } from '../ports/prisma.port';
 import { READ_ONLY_PROFILE } from '@walker/shared';
-import { DEFAULT_AGENT_MODEL_ID } from './agent-unit.service';
+import { DEFAULT_AGENT_MODEL_ID } from './agent-config';
 
 let app: INestApplication, db: PrismaClient, dir: string, base: string;
 const headers = { 'x-admin-token': 'catalog-test', 'content-type': 'application/json' };

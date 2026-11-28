@@ -3,10 +3,9 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useConversationLogDetail } from "../../api/queries";
 import { MarkdownPreview } from "../../components/MarkdownPreview";
 import { EmptyState, ErrorState, LoadingState, PageHeading } from "../../components/States";
-import { findPlacement, HOME_XIAOYING_PLACEMENT, PUBLIC_SITE_SCOPE, type ConversationLogDetail, type ConversationLogRun } from "@walker/shared";
+import { findPlacement, type ConversationLogDetail, type ConversationLogRun } from "@walker/shared";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 import { statusLabel, timeLabel } from "../../shared/labels";
-import { ConversationActionPanel } from "./ConversationActionPanel";
 
 const DELIVERY: Record<string, string> = { pending: "待发送", partial: "部分发送", sent: "已发送", ack: "访客已确认收到", unknown: "送达未知" };
 const EVENTS: Record<string, string> = {
@@ -51,13 +50,17 @@ export function ConversationLogDetailPage() {
 }
 
 function ConversationDetail({ detail }: { detail: ConversationLogDetail }) {
-  const placementLabel = findPlacement(detail.placementKey)?.label ?? detail.placementKey;
-  const scopeLabel = detail.placementKey === HOME_XIAOYING_PLACEMENT && detail.contentSlug === PUBLIC_SITE_SCOPE ? "全站公开内容" : detail.contentSlug;
+  const placementLabel =
+    findPlacement(detail.placementKey)?.label ??
+    (detail.placementKey === "home-xiaoying" ? "首页小影" : detail.placementKey);
+  const scopeLabel =
+    detail.placementKey === "home-xiaoying" && detail.contentSlug === "site-public"
+      ? "全站公开内容"
+      : detail.contentSlug;
   return (
     <>
       <PageHeading title={`访客对话 · ${scopeLabel}`} description={`${placementLabel} · 开始 ${timeLabel(detail.createdAt)} · 最近活动 ${timeLabel(detail.lastActivityAt)}`} />
       <div className="notice"><MessageSquareText size={16} aria-hidden="true" /><span>显示仍在保留期内的已登记正文；Token 的“未知”表示无可靠记录，0 表示明确为 0。</span></div>
-      <ConversationActionPanel key={detail.conversationId} conversationId={detail.conversationId} />
       {detail.turns.length === 0 ? <EmptyState title="没有问答轮次">当前会话未记录消息正文。</EmptyState> : detail.turns.map((turn) => (
         <section className="panel conversation-turn" key={turn.id}>
           <header className="panel-heading"><h2>第 {turn.seq} 轮</h2><span className="muted">{timeLabel(turn.createdAt)}</span></header>

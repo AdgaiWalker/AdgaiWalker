@@ -8,8 +8,7 @@ export type OpsCapabilityKey =
   | "agentDeploy"
   | "contentWrite"
   | "contentPublish"
-  | "conversations"
-  | "reminders";
+  | "conversations";
 export interface OpsCapability {
   key: OpsCapabilityKey;
   state: OpsCapabilityState;

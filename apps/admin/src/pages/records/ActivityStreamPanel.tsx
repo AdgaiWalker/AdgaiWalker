@@ -14,23 +14,19 @@ import { ADMIN_ROUTES as R } from "../../shared/routes";
 import { timeLabel } from "../../shared/labels";
 
 const SEVERITY_STYLE: Record<string, { color?: string; fontWeight?: number }> = {
-  todo: { color: "#1d4ed8" },
   error: { color: "#b91c1c", fontWeight: 600 },
-  warn: { color: "#92400e" },
+  warn: { color: "#92400e", fontWeight: 500 },
   info: {},
 };
 
 const KIND_BADGE: Record<ActivityKind, string> = {
   visitor: "badge purple",
-  run: "badge blue",
-  reminder: "badge amber",
-  review: "badge green",
+  feedback: "badge amber",
   admin: "badge",
 };
 
 const SEVERITY_BADGE: Record<string, string> = {
   error: "badge red",
-  todo: "badge blue",
   warn: "badge amber",
   info: "badge",
 };
@@ -51,7 +47,7 @@ function CountCard({ label, value, hint, onPick }: { label: string; value: numbe
 
 function eventHref(event: ActivityEvent): string | null {
   if (event.kind === "visitor") return event.provenance.ref === "clue" ? null : R.conversationDetail(event.provenance.id);
-  if (event.kind === "run") return R.runDetail(event.provenance.id);
+  if (event.kind === "feedback") return event.provenance.ref ? R.contentDetail(event.provenance.ref) : null;
   return null;
 }
 
@@ -63,7 +59,6 @@ export function ActivityStreamPanel() {
   const kinds = searchParams.get("kind") ?? "";
   const before = searchParams.get("before");
 
-  // 单入口 replace 写全量 URL，避免双写覆盖旧闭包
   const go = (nextKinds: string, nextBefore: string | null) => {
     const url = new URLSearchParams(nextKinds ? { kind: nextKinds } : {});
     if (nextBefore) url.set("before", nextBefore);
@@ -91,9 +86,9 @@ export function ActivityStreamPanel() {
 
   return (
     <>
-      <Panel title="运营记录" action={<button type="button" className="btn" onClick={refresh}><RefreshCw size={15} />刷新</button>}>
+      <Panel title="访客与读者反馈" action={<button type="button" className="btn" onClick={refresh}><RefreshCw size={15} />刷新</button>}>
         <p className="muted" style={{ margin: "0 0 12px" }}>
-          一条时间线看全部：待办置顶，其余按事实时间倒序（每源取最近 {data?.sourceLimit ?? 30} 条归并，深处翻页建议按类型筛）。
+          按事实时间倒序汇总访客提问、文章反馈与后台操作（每源取最近 {data?.sourceLimit ?? 30} 条归并，深处翻页可按类型筛）。
         </p>
         {counts.isPending ? (
           <LoadingState />
@@ -101,14 +96,14 @@ export function ActivityStreamPanel() {
           <ErrorState error={counts.error} retry={counts.refetch} />
         ) : counts.data ? (
           <div className="metrics">
-            <CountCard label="未完成事项" value={counts.data.remindersPending} hint="待处理事项 · 点它只看提醒" onPick={() => go("reminder", null)} />
+            <CountCard label="待跟进反馈（30 天）" value={counts.data.feedbackActionable} hint="需补充或已过时 · 点它只看反馈" onPick={() => go("feedback", null)} />
             <CountCard label="降级回答（7 天）" value={counts.data.answersDegraded} hint="近 7 天访客降级 · 点它只看访客" onPick={() => go("visitor", null)} />
             <CountCard label="失败回答（7 天）" value={counts.data.runsFailed} hint="近 7 天访客失败 · 点它只看访客" onPick={() => go("visitor", null)} />
             <CountCard
-              label="发布未确证"
+              label="未发布改动"
               value={counts.data.releaseWorkingAhead}
-              hint={counts.data.releaseWorkingAhead === null ? "没有已确证发布事实，待核对" : "工作区领先最近一次确证发布"}
-              onPick={() => go("admin", null)}
+              hint={counts.data.releaseWorkingAhead === null ? "没有已确证发布事实，待核对" : "工作区领先线上版本 · 点它去文章列表"}
+              onPick={() => navigate(R.content)}
             />
           </div>
         ) : null}
@@ -129,8 +124,8 @@ export function ActivityStreamPanel() {
         ) : query.isError ? (
           <ErrorState error={query.error} retry={query.refetch} />
         ) : events.length === 0 ? (
-          <EmptyState title={selected.length ? "该类型暂无记录" : "暂无运营记录"}>
-            {selected.length ? "换一个类型，或点「全部」看完整时间线。" : "有访客提问、执行运行、提醒到期或后台操作后，这里会出现。"}
+          <EmptyState title={selected.length ? "该类型暂无记录" : "暂无访客或反馈记录"}>
+            {selected.length ? "换一个类型，或点「全部」看完整时间线。" : "有访客提问、读者点文章反馈或后台写入后，这里会出现。"}
           </EmptyState>
         ) : (
           <div className="table-wrap">
@@ -140,7 +135,7 @@ export function ActivityStreamPanel() {
                   <th style={{ width: 130 }}>时间</th>
                   <th style={{ width: 90 }}>类型</th>
                   <th>事件</th>
-                  <th style={{ width: 110 }}>结果</th>
+                  <th style={{ width: 110 }}>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -148,6 +143,7 @@ export function ActivityStreamPanel() {
                   const style = SEVERITY_STYLE[event.severity] ?? {};
                   const href = eventHref(event);
                   const sevCls = SEVERITY_BADGE[event.severity] ?? "badge";
+                  const actionLabel = event.kind === "feedback" ? "去改文章" : ACTIVITY_SEVERITY_LABELS[event.severity];
                   return (
                     <tr key={event.key}>
                       <td className="muted" style={{ whiteSpace: "nowrap" }}>{timeLabel(event.ts)}</td>
@@ -159,7 +155,7 @@ export function ActivityStreamPanel() {
                       <td>
                         {href ? (
                           <Link to={href} className={sevCls} style={style}>
-                            {ACTIVITY_SEVERITY_LABELS[event.severity]}
+                            {actionLabel}
                             <ArrowRight size={12} />
                           </Link>
                         ) : (

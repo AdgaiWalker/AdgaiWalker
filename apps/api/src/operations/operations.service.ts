@@ -71,10 +71,6 @@ export class OperationsService {
     const deploymentReady = deployment.status === "fulfilled";
     const conversationsReady = conversations.status === "fulfilled";
     const db = this.prisma.getClient();
-    const reminderHealth = db
-      ? await Promise.allSettled([db.action.count(), db.reminderOccurrence.count()])
-      : null;
-    const remindersReady = Boolean(reminderHealth?.every((result) => result.status === "fulfilled"));
     const contentWriteReady = Boolean(contentReady && db && this.mutations);
     const contentPublishReady = Boolean(contentWriteReady && this.releasesRepo);
     return {
@@ -120,11 +116,6 @@ export class OperationsService {
           key: "contentPublish",
           state: contentPublishReady ? "available" : "unavailable",
           reason: contentPublishReady ? "发布入口已接通；每次仍须通过审批和范围预检" : "发布记录或内容写入暂不可用",
-        },
-        {
-          key: "reminders",
-          state: remindersReady ? "available" : "unavailable",
-          reason: remindersReady ? "可在内容详情设置提醒并在提醒箱处理" : "提醒存储暂不可用",
         },
       ],
     };

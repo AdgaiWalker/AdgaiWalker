@@ -28,9 +28,6 @@ export class AgentCatalogController {
 
   @Post('agents/:id/revisions') revise(@Param('id') id: string, @Body() body: unknown) { return this.catalog.save(id, body, 'owner'); }
   @Post('agents/:id/archive') async archive(@Param('id') id: string) { await this.catalog.archive(id, 'owner'); return { archived: true }; }
-  @Post('agents/:id/import-skill/:skillId') importSkill(@Param('id') id: string, @Param('skillId') skillId: string, @Body() body: unknown) {
-    return this.catalog.importSkill(id, skillId, body, 'owner');
-  }
   @Get('agents/:id/revisions/:revisionId/export') export(@Param('id') id: string, @Param('revisionId') revisionId: string) {
     return this.catalog.exportRevision(id, revisionId);
   }

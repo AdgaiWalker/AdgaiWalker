@@ -5,7 +5,6 @@ import { SameOriginMiddleware } from './auth/same-origin.middleware';
 import { ConfigModule } from './config/config.module';
 import { HealthModule } from './health/health.module';
 import { KernelModule } from './kernel.module';
-import { WorkstationModule } from './workstation/workstation.module';
 import { PUBLIC_ROUTE_EXCLUSIONS } from './auth/public-route-contract';
 
 /**
@@ -14,7 +13,7 @@ import { PUBLIC_ROUTE_EXCLUSIONS } from './auth/public-route-contract';
  * 修改任一侧时必须同步另一侧。
  */
 @Module({
-  imports: [ConfigModule, KernelModule, HealthModule, WorkstationModule],
+  imports: [ConfigModule, KernelModule, HealthModule],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

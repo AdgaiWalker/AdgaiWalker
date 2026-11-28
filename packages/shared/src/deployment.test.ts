@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { findPlacement, parseDeploymentSave, parseGeneration, REGISTERED_PLACEMENTS, HOME_XIAOYING_PLACEMENT, PUBLIC_SITE_SCOPE, placementContentAvailable } from './deployment.js';
+import { findPlacement, parseDeploymentSave, parseGeneration, REGISTERED_PLACEMENTS, placementContentAvailable } from './deployment.js';
 
 describe('位置注册表', () => {
-  it('文章与首页小影是仅有的公开部署位置；未登记位置返回 null', () => {
-    expect(REGISTERED_PLACEMENTS.map((p) => p.key)).toEqual(['post-detail', HOME_XIAOYING_PLACEMENT]);
+  it('文章详情是唯一的公开部署位置；已下线的首页小影与未登记位置返回 null', () => {
+    expect(REGISTERED_PLACEMENTS.map((p) => p.key)).toEqual(['post-detail']);
     expect(findPlacement('post-detail')?.scopeKind).toBe('post');
-    expect(findPlacement(HOME_XIAOYING_PLACEMENT)?.scopeKind).toBe('site');
+    expect(findPlacement('home-xiaoying')).toBeNull();
     expect(findPlacement('any-script')).toBeNull();
   });
 
-  it('首页只可用非空公开快照，文章位置仍只认对应 slug', () => {
-    expect(placementContentAvailable(HOME_XIAOYING_PLACEMENT, PUBLIC_SITE_SCOPE, ['post-a'])).toBe(true);
-    expect(placementContentAvailable(HOME_XIAOYING_PLACEMENT, PUBLIC_SITE_SCOPE, [])).toBe(false);
-    expect(placementContentAvailable(HOME_XIAOYING_PLACEMENT, 'post-a', ['post-a'])).toBe(false);
+  it('文章位置只认对应已核验公开 slug', () => {
     expect(placementContentAvailable('post-detail', 'post-a', ['post-a'])).toBe(true);
     expect(placementContentAvailable('post-detail', 'post-b', ['post-a'])).toBe(false);
+    expect(placementContentAvailable('home-xiaoying', 'site-public', ['post-a'])).toBe(false);
   });
 });
 
@@ -36,9 +34,8 @@ describe('parseDeploymentSave', () => {
     expect(parsed?.deploymentId).toBeNull();
   });
 
-  it('首页小影只接受固定公开站范围，访客不能创造任意站点范围', () => {
-    expect(parseDeploymentSave({ ...valid, placementKey: HOME_XIAOYING_PLACEMENT, scopeSlug: PUBLIC_SITE_SCOPE })?.scopeSlug).toBe(PUBLIC_SITE_SCOPE);
-    expect(parseDeploymentSave({ ...valid, placementKey: HOME_XIAOYING_PLACEMENT, scopeSlug: 'another-site' })).toBeNull();
+  it('已下线位置 home-xiaoying 一律拒绝保存', () => {
+    expect(parseDeploymentSave({ ...valid, placementKey: 'home-xiaoying', scopeSlug: 'site-public' })).toBeNull();
   });
 
   it('未知字段、未登记位置、空 slug、空成员、坏成员都拒绝', () => {

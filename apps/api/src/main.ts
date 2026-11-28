@@ -12,7 +12,6 @@ import { RunRetentionService } from './execution/run-retention.service';
 import { ConversationDeletionService } from './log-resources/conversation-deletion.service';
 import { DeletionManifestReplayService } from './log-resources/deletion-manifest-replay.service';
 import { LogRetentionCleanupService } from './log-resources/log-retention-cleanup.service';
-import { ReminderScanService } from './reminder/reminder-scan.service';
 import { ConversationExportService } from './log-resources/conversation-export.service';
 import { resolveDeletionManifestPath } from './adapters/fs-deletion-manifest.store';
 import { isRestoreGatePending, resolveRestoreGatePath, restoreGateMiddleware } from './runtime/restore-gate';
@@ -58,10 +57,6 @@ async function bootstrap() {
 
     if (restoring && restoreGateFile) await fs.rm(restoreGateFile);
     process.env.WALKER_STARTUP_RECONCILIATION = '0';
-    // 启动补检：重启期间到期的提醒不等下一个 5 分钟；随后起定时器（每 5 分钟一轮）
-    const reminderScan = app.get(ReminderScanService);
-    await reminderScan.scanOnce();
-    await reminderScan.startScheduler();
     await app.get(AgentExecutionService).startScheduler();
     const host = config.getHost();
     const port = config.getPort();

@@ -18,14 +18,13 @@ vi.mock('../../api/queries', () => ({
 
 function event(overrides: Partial<ActivityEvent> = {}): ActivityEvent {
   return {
-    key: 'run:1',
-    ts: '2026-10-12T10:00:00.000Z',
-    kind: 'run',
+    key: 'visitor:1',
+    ts: '2026-11-28T10:00:00.000Z',
+    kind: 'visitor',
     severity: 'info',
-    title: 'Agent · SUCCEEDED 1.2 s',
-    detail: null,
-    provenance: { kind: 'run', id: '1', ref: null },
-    isTodo: false,
+    title: '这篇文章怎么实践？',
+    detail: '1 轮 · design-principles',
+    provenance: { kind: 'visitor', id: '1', ref: null },
     ...overrides,
   };
 }
@@ -36,7 +35,7 @@ function page(overrides: Partial<ActivityPage> = {}): ActivityPage {
 
 function counts(overrides: Partial<ActivityCounts> = {}): ActivityCounts {
   return {
-    remindersPending: 0,
+    feedbackActionable: 0,
     answersDegraded: 0,
     runsFailed: 0,
     releaseWorkingAhead: null,
@@ -44,9 +43,6 @@ function counts(overrides: Partial<ActivityCounts> = {}): ActivityCounts {
   };
 }
 
-/**
- * 绝大多数用例直接渲染面板；旧 tab 映射那条必须经过 RunListPage（映射 effect 在那）。
- */
 function renderPanel(initialEntry = '/records') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -92,7 +88,7 @@ function mockQueries(input: {
   });
 }
 
-describe('ActivityStreamPanel（运营活动流）', () => {
+describe('ActivityStreamPanel（访客与读者反馈流）', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockQueries();
@@ -101,20 +97,20 @@ describe('ActivityStreamPanel（运营活动流）', () => {
   it('四个计数卡片如实显示：null 是「—」，0 就是 0', () => {
     mockQueries({
       counts: {
-        remindersPending: 3,
+        feedbackActionable: 3,
         answersDegraded: 2,
         runsFailed: 0,
         releaseWorkingAhead: null,
       },
     });
     renderPanel();
-    expect(screen.getByRole('button', { name: /未完成事项：3/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /待跟进反馈（30 天）：3/ })).toBeDefined();
     expect(screen.getByRole('button', { name: /降级回答（7 天）：2/ })).toBeDefined();
     expect(screen.getByRole('button', { name: /失败回答（7 天）：0/ })).toBeDefined();
-    expect(screen.getByRole('button', { name: /发布未确证：待核对/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /未发布改动：待核对/ })).toBeDefined();
   });
 
-  it('时间线按行渲染：待办置顶蓝、失败红、访客行带详情链接', () => {
+  it('访客行链到会话详情，读者反馈行直达对应文章编辑页', () => {
     mockQueries({
       events: [
         event({
@@ -126,43 +122,32 @@ describe('ActivityStreamPanel（运营活动流）', () => {
           provenance: { kind: 'visitor', id: 'c1', ref: null },
         }),
         event({
-          key: 'run:2',
-          severity: 'error',
-          title: 'Agent · FAILED 2 s',
-          detail: '停止原因：runtime-error',
-          provenance: { kind: 'run', id: '2', ref: null },
-        }),
-        event({
-          key: 'reminder:a1',
-          kind: 'reminder',
-          severity: 'todo',
-          title: '到期事项标题',
-          detail: '到期 2026-10-13',
-          provenance: { kind: 'reminder', id: 'a1', ref: null },
-          isTodo: true,
+          key: 'feedback:f1',
+          kind: 'feedback',
+          severity: 'warn',
+          title: '已过时 · dora-gear：价格变了',
+          detail: 'post-detail',
+          provenance: { kind: 'feedback', id: 'f1', ref: 'dora-gear' },
         }),
       ],
     });
     renderPanel();
 
-    // 访客行有链接到会话详情（复用既有详情页，不复制渲染）；
-    // 行内链接的可达名是「异常」，与运行行区分用 href 定位
-    const links = screen.getAllByRole('link', { name: /异常/ }) as HTMLAnchorElement[];
-    const visitorLink = links.find((item) => item.getAttribute('href')?.includes('/records/conversations/c1'));
-    expect(visitorLink).toBeDefined();
-    // 失败运行红、待办蓝
-    expect(screen.getByText('Agent · FAILED 2 s').style.color).toMatch(/#b91c1c|rgb\(185/);
-    expect(screen.getByText('到期事项标题').style.color).toMatch(/#1d4ed8|rgb\(29/);
+    const visitorLink = screen.getByRole('link', { name: /异常/ }) as HTMLAnchorElement;
+    expect(visitorLink.getAttribute('href')).toContain('/records/conversations/c1');
+
+    const editLink = screen.getByRole('link', { name: /去改文章/ }) as HTMLAnchorElement;
+    expect(editLink.getAttribute('href')).toContain('/content/dora-gear');
   });
 
-  it('类型筛选进 URL（可分享）：点「访客」后以 kind=visitor 重新拉取', () => {
+  it('类型筛选进 URL（可分享）：点「读者反馈」后以 kind=feedback 重新拉取', () => {
     renderPanel('/records');
     expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: '' });
-    fireEvent.click(screen.getByRole('button', { name: '访客' }));
-    expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: 'visitor', before: null });
+    fireEvent.click(screen.getByRole('button', { name: '读者反馈' }));
+    expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: 'feedback', before: null });
   });
 
-  it('旧链接 ?tab=visitors 映射为 kind=visitor 筛选（不设重定向表，但语义不丢）', async () => {
+  it('旧链接 ?tab=visitors 映射为 kind=visitor 筛选', async () => {
     renderPage('/records?tab=visitors');
     await waitFor(() => expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: 'visitor' }), {
       timeout: 2_000,
@@ -171,9 +156,9 @@ describe('ActivityStreamPanel（运营活动流）', () => {
 
   it('空结果区分「筛完为空」与「本来就没有」', () => {
     renderPanel('/records');
-    expect(screen.getByText('暂无运营记录')).toBeDefined();
+    expect(screen.getByText('暂无访客或反馈记录')).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: '复盘' }));
+    fireEvent.click(screen.getByRole('button', { name: '读者反馈' }));
     expect(screen.getByText('该类型暂无记录')).toBeDefined();
   });
 

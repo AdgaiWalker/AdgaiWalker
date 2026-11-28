@@ -4,16 +4,13 @@ import { buildAgentModelCatalog, findProvider, parseAgentRevisionInput } from '@
 import { ApiError, validationError } from '../common/http-error';
 import { AGENT_REVISION_REPOSITORY, type AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
 import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
-import { SKILL_CATALOG, type SkillCatalogPort } from '../ports/skill.port';
-import { revisionHash } from './agent-config';
-import { DEFAULT_AGENT_MODEL_ID } from './agent-unit.service';
+import { DEFAULT_AGENT_MODEL_ID, revisionHash } from './agent-config';
 
 @Injectable()
 export class AgentCatalogService {
   constructor(
     @Inject(AGENT_REVISION_REPOSITORY) private readonly revisions: AgentRevisionRepositoryPort,
     @Inject(MODEL_DIRECTORY) private readonly directory: ModelDirectoryPort,
-    @Inject(SKILL_CATALOG) private readonly skills: SkillCatalogPort,
   ) {}
   async save(agentId: string | null, raw: unknown, actor: string) {
     const config = parseAgentRevisionInput(raw);
@@ -46,13 +43,6 @@ export class AgentCatalogService {
   /** Agent 编辑页的提供方/模型目录：直接来自 dsh 原生设置，不落自有库。 */
   async models() {
     return buildAgentModelCatalog(this.directory.snapshot());
-  }
-  async importSkill(agentId: string, skillId: string, raw: unknown, actor: string) {
-    const config = parseAgentRevisionInput(raw);
-    if (!config) throw validationError('导入配置无效');
-    const lookup = await this.skills.find(skillId);
-    if (!lookup.ok) throw validationError('无法读取指定技能');
-    return this.save(agentId, { ...config, prompt: lookup.skill.systemPrompt }, actor);
   }
   async exportRevision(agentId: string, revisionId: string) {
     const detail = await this.detail(agentId);
