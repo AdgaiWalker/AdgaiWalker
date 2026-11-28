@@ -1,5 +1,5 @@
 /**
- * 运营活动流：把访客对话、读者反馈与后台写入流水投影成一条只读时间线。
+ * 运营活动流：把访客对话、读者反馈与站内搜空词投影成一条只读时间线。
  *
  * 读取时聚合，不落第二真相源：每条事件带 provenance 回指，删了源记录流里就没有。
  */
@@ -8,6 +8,7 @@ import {
   beforeCursor,
   feedbackTitle,
   mergeActivity,
+  searchMissTitle,
   visitorTitle,
   type ActivityCounts,
   type ActivityEvent,
@@ -15,7 +16,6 @@ import {
   type ActivityPage,
   type ActivitySeverity,
 } from '@walker/shared';
-import { ADMIN_REQUEST_LOG, type AdminRequestLogPort } from '../ports/admin-request-log.port';
 import { ConversationQueryService } from '../log-resources/conversation-query.service';
 import { OperationsService } from './operations.service';
 import { PRISMA, type PrismaPort } from '../ports/prisma.port';
@@ -27,7 +27,6 @@ const FEEDBACK_ACTIONABLE_WINDOW_MS = 30 * 24 * 60 * 60 * 1_000;
 export class ActivityService {
   constructor(
     @Inject(ConversationQueryService) private readonly conversations: ConversationQueryService,
-    @Inject(ADMIN_REQUEST_LOG) private readonly adminLog: AdminRequestLogPort,
     @Inject(OperationsService) private readonly operations: OperationsService,
     @Optional() @Inject(PRISMA) private readonly prisma?: PrismaPort,
   ) {}
@@ -39,13 +38,13 @@ export class ActivityService {
   }): Promise<ActivityPage> {
     const want = (kind: ActivityKind): boolean => input.kinds.length === 0 || input.kinds.includes(kind);
 
-    const [visitorEvents, feedbackEvents, adminEvents] = await Promise.all([
+    const [visitorEvents, feedbackEvents, searchEvents] = await Promise.all([
       want('visitor') ? this.visitorSource() : Promise.resolve([]),
       want('feedback') ? this.feedbackSource() : Promise.resolve([]),
-      want('admin') ? this.adminSource() : Promise.resolve([]),
+      want('search') ? this.searchSource() : Promise.resolve([]),
     ]);
 
-    const sources = [visitorEvents, feedbackEvents, adminEvents].map((source) =>
+    const sources = [visitorEvents, feedbackEvents, searchEvents].map((source) =>
       beforeCursor(source, input.before),
     );
     const events = mergeActivity(sources, input.limit);
@@ -149,23 +148,26 @@ export class ActivityService {
     }
   }
 
-  private async adminSource(): Promise<ActivityEvent[]> {
-    const rows = await this.adminLog.list({ limit: SOURCE_FETCH, method: 'WRITE' });
-    return rows.map((row) => {
-      const bad = (row.statusCode ?? 0) >= 500;
-      const warn = !bad && (row.statusCode ?? 0) >= 400;
-      return {
-        key: 'admin:' + row.id,
+  private async searchSource(): Promise<ActivityEvent[]> {
+    const db = this.prisma?.getClient();
+    if (!db) return [];
+    try {
+      const rows = await db.searchMiss.findMany({
+        take: SOURCE_FETCH,
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, query: true, createdAt: true },
+      });
+      return rows.map((row) => ({
+        key: 'search:' + row.id,
         ts: row.createdAt.toISOString(),
-        kind: 'admin' as const,
-        severity: (bad ? 'error' : warn ? 'warn' : 'info') as ActivitySeverity,
-        title: row.method + ' ' + row.path,
-        detail:
-          row.statusCode === null
-            ? '进行中 / 待核对'
-            : String(row.statusCode) + (row.durationMs === null ? '' : ' · ' + row.durationMs + ' ms'),
-        provenance: { kind: 'admin' as const, id: row.id, ref: null },
-      };
-    });
+        kind: 'search' as const,
+        severity: 'warn' as ActivitySeverity,
+        title: searchMissTitle(row.query),
+        detail: '站内搜索 0 命中',
+        provenance: { kind: 'search' as const, id: row.id, ref: row.query },
+      }));
+    } catch {
+      return [];
+    }
   }
 }

@@ -2,13 +2,12 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { KeyRound } from "lucide-react";
 import { getAdminUsername, requestJson, REQUEST_TIMEOUTS, setAdminToken } from "../../api/http";
-import { getAdminUiEvents, subscribeAdminUiEvents } from "../../api/telemetry";
-import { useCapabilities } from "../../api/queries";
 import { LoadingState } from "../../components/States";
 
 const ModelConfigPanel = lazy(() => import("./ModelConfigPanel").then((m) => ({ default: m.ModelConfigPanel })));
 const GuestQuotaPanel = lazy(() => import("./GuestQuotaPanel").then((m) => ({ default: m.GuestQuotaPanel })));
 const RuntimeMonitorPanel = lazy(() => import("../records/RuntimeMonitorPanel").then((m) => ({ default: m.RuntimeMonitorPanel })));
+const AdminAuditLogPanel = lazy(() => import("./AdminAuditLogPanel").then((m) => ({ default: m.AdminAuditLogPanel })));
 const ContentBackupPanel = lazy(() => import("./ContentBackupPanel").then((m) => ({ default: m.ContentBackupPanel })));
 
 function LazyAccordionItem({ id, title, summaryMeta, defaultOpen = false, navKey, children }: {
@@ -71,38 +70,9 @@ function AdminPasswordForm() {
   );
 }
 
-function ClientTelemetryPreview() {
-  const [, bump] = useState(0);
-  useEffect(() => subscribeAdminUiEvents(() => bump((n) => n + 1)), []);
-  const events = getAdminUiEvents().slice(-15).reverse();
-  if (events.length === 0) return null;
-  return (
-    <div style={{ marginTop: 14 }}>
-      <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>本次会话交互埋点（已同步上报服务端运行日志，见 docs/admin-telemetry-events.md）</p>
-      <div className="table-scroll">
-        <table>
-          <thead><tr><th>时间</th><th>事件</th><th>参数</th></tr></thead>
-          <tbody>
-            {events.map((ev, i) => (
-              <tr key={`${ev.at}-${i}`}>
-                <td className="mono">{ev.at.slice(11, 19)}</td>
-                <td className="mono">{ev.event}</td>
-                <td className="mono muted">{ev.props ? JSON.stringify(ev.props) : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
 export function SettingsPage() {
   const location = useLocation();
   const hash = location.hash.replace(/^#/, "");
-  const caps = useCapabilities();
-  const okCount = caps.data?.items.filter((i) => i.state === "available").length ?? 0;
-  const totalCount = caps.data?.items.length ?? 0;
 
   return (
     <section className="sys-accordion" aria-label="系统与低频配置">
@@ -118,9 +88,9 @@ export function SettingsPage() {
       <LazyAccordionItem id="password" title="站主账号与密码" defaultOpen={hash === "password"} navKey={location.key}>
         <AdminPasswordForm />
       </LazyAccordionItem>
-      <LazyAccordionItem id="diagnostics" title="运行诊断与系统日志" summaryMeta={totalCount > 0 ? `${okCount}/${totalCount} 能力就绪` : "进程内日志"} defaultOpen={hash === "diagnostics"} navKey={location.key}>
+      <LazyAccordionItem id="diagnostics" title="运行诊断与系统日志" summaryMeta="实时指标 · 800行运行日志 · 持久操作审计" defaultOpen={hash === "diagnostics" || hash === "runtime"} navKey={location.key}>
         <RuntimeMonitorPanel />
-        <ClientTelemetryPreview />
+        <AdminAuditLogPanel />
       </LazyAccordionItem>
     </section>
   );

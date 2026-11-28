@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTIVITY_KIND_LABELS,
   ACTIVITY_KINDS,
   beforeCursor,
   feedbackTitle,
@@ -8,18 +9,31 @@ import {
   parseActivityBefore,
   parseActivityKinds,
   parseActivityLimit,
+  searchMissTitle,
   visitorTitle,
   type ActivityEvent,
 } from './activity.js';
 
 describe('activity 共享契约与纯函数', () => {
-  it('只暴露访客、读者反馈与后台操作三类信号，拒绝已退役的提醒/复盘/运行类型', () => {
-    expect(ACTIVITY_KINDS).toEqual(['visitor', 'feedback', 'admin']);
+  it('只暴露访客提问、读者反馈与搜空词三类信号，拒绝后台操作与已退役类型', () => {
+    expect(ACTIVITY_KINDS).toEqual(['visitor', 'feedback', 'search']);
+    expect(ACTIVITY_KIND_LABELS).toEqual({
+      visitor: '访客提问',
+      feedback: '读者反馈',
+      search: '搜空词',
+    });
     expect(parseActivityKinds('')).toEqual([]);
-    expect(parseActivityKinds('visitor,feedback,visitor')).toEqual(['visitor', 'feedback']);
+    expect(parseActivityKinds('visitor,feedback,search,visitor')).toEqual(['visitor', 'feedback', 'search']);
+    expect(parseActivityKinds('admin')).toBeNull();
     expect(parseActivityKinds('reminder')).toBeNull();
     expect(parseActivityKinds('review')).toBeNull();
     expect(parseActivityKinds('run')).toBeNull();
+  });
+
+  it('searchMissTitle 压缩空白并在 40 字处截断', () => {
+    expect(searchMissTitle('  如何   部署\nWalker  ')).toBe('搜索无结果：「如何 部署 Walker」');
+    const longQuery = 'a'.repeat(45);
+    expect(searchMissTitle(longQuery)).toBe(`搜索无结果：「${'a'.repeat(40)}…」`);
   });
 
   it('按事实时间倒序归并去重，同刻按 key 稳定排序，支持游标与类型过滤', () => {

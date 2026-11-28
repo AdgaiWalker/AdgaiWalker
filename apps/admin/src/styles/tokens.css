@@ -185,6 +185,13 @@ dialog::backdrop { background: rgba(24, 24, 27, 0.36); overflow: hidden; overscr
 .cmd-hint { font-size: 12px; }
 .cmd-empty { padding: 16px; text-align: center; }
 
+/* Wiki link autocomplete & graph drawer */
+.wiki-suggest { position: absolute; left: 26px; right: 26px; top: 112px; z-index: 15; max-width: 420px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.1); padding: 4px; display: grid; gap: 2px; max-height: 260px; overflow-y: auto; }
+.graph-link-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.graph-link-list a { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.graph-link-list a:hover { background: var(--subtle); }
+.graph-ghost-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px dashed var(--line-strong); border-radius: 6px; }
+
 /* Native <details> accordion */
 .sys-accordion { display: grid; gap: 10px; }
 .sys-accordion details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0 16px; }

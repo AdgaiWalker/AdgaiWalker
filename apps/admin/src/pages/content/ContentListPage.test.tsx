@@ -6,6 +6,7 @@ import { ContentListPage } from "./ContentListPage";
 
 const {
   useContentMock,
+  useGraphHealthMock,
   useContentSyncStatusMock,
   useContentSyncPullMock,
   useContentDraftBackupMock,
@@ -13,6 +14,7 @@ const {
   navigateMock,
 } = vi.hoisted(() => ({
   useContentMock: vi.fn(),
+  useGraphHealthMock: vi.fn(),
   useContentSyncStatusMock: vi.fn(),
   useContentSyncPullMock: vi.fn(),
   useContentDraftBackupMock: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock("react-router-dom", async (orig) => {
 
 vi.mock("../../api/queries", () => ({
   useContent: useContentMock,
+  useGraphHealth: useGraphHealthMock,
   useContentSyncStatus: useContentSyncStatusMock,
   useContentSyncPull: useContentSyncPullMock,
   useContentDraftBackup: useContentDraftBackupMock,
@@ -118,6 +121,14 @@ beforeEach(() => {
     isPending: false,
     isError: false,
     data: { data: ITEMS, total: ITEMS.length, generatedAt: "2026-11-23T10:00:00.000Z", gitAvailable: true, publicationAvailable: true },
+    refetch: vi.fn(),
+  });
+  useGraphHealthMock.mockReturnValue({
+    isPending: false,
+    isError: false,
+    data: {
+      issues: [{ kind: "orphan", nodeId: "note:post-pending", slug: "post-pending", title: "Git 新公开待索引文章", detail: "正文内链 0" }],
+    },
     refetch: vi.fn(),
   });
   useContentSyncStatusMock.mockReturnValue({
@@ -286,5 +297,34 @@ describe("ContentListPage（极简默认首页）", () => {
 
     expect(screen.getByRole("heading", { name: "新建草稿" })).toBeTruthy();
     expect(screen.getByPlaceholderText("输入文章标题")).toBeTruthy();
+  });
+
+  it("支持「孤岛」筛选与 ?new= / ?newTitle= 自动打开新建弹窗", () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/content"]}>
+        <ContentListPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "孤岛" }));
+    expect(screen.getByText("Git 新公开待索引文章")).toBeTruthy();
+    expect(screen.queryByText("已确证文章")).toBeNull();
+    unmount();
+
+    const rNew = render(
+      <MemoryRouter initialEntries={["/content?new=ghost-note"]}>
+        <ContentListPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { name: "新建草稿" })).toBeTruthy();
+    expect((screen.getByPlaceholderText("my-article-slug") as HTMLInputElement).value).toBe("ghost-note");
+    rNew.unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/content?newTitle=Wiki%20Guide"]}>
+        <ContentListPage />
+      </MemoryRouter>,
+    );
+    expect((screen.getByPlaceholderText("输入文章标题") as HTMLInputElement).value).toBe("Wiki Guide");
+    expect((screen.getByPlaceholderText("my-article-slug") as HTMLInputElement).value).toBe("wiki-guide");
   });
 });

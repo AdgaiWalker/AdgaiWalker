@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CloudUpload, Plus, RefreshCw, Search } from "lucide-react";
 import { isValidContentSlug } from "@walker/shared";
@@ -7,6 +7,7 @@ import {
   useContentDraftBackup,
   useContentSyncPull,
   useContentSyncStatus,
+  useGraphHealth,
   useSaveContent,
 } from "../../api/queries";
 import { ModalDialog } from "../../components/ModalDialog";
@@ -16,7 +17,7 @@ import { autoSlug, buildContinuationDraft } from "../../shared/frontmatter";
 import { timeLabel } from "../../shared/labels";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 
-type FilterMode = "all" | "draft" | "live";
+type FilterMode = "all" | "draft" | "live" | "orphan";
 type BadgeState = "verified" | "indexed" | "pending" | "private" | "draft";
 
 const BADGE_META: Record<BadgeState, { cls: string; dot: string; text: string; tip?: string }> = {
@@ -29,6 +30,7 @@ const BADGE_META: Record<BadgeState, { cls: string; dot: string; text: string; t
 
 export function ContentListPage() {
   const query = useContent();
+  const healthQuery = useGraphHealth();
   const syncQuery = useContentSyncStatus();
   const pullMutation = useContentSyncPull();
   const backupMutation = useContentDraftBackup();
@@ -45,7 +47,8 @@ export function ContentListPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(() => (location.state as { notice?: string } | null)?.notice ?? null);
 
-  const filter: FilterMode = params.get("filter") === "draft" || params.get("filter") === "live" ? (params.get("filter") as FilterMode) : "all";
+  const rawFilter = params.get("filter");
+  const filter: FilterMode = rawFilter === "draft" || rawFilter === "live" || rawFilter === "orphan" ? rawFilter : "all";
   const setFilter = (next: FilterMode) => {
     const p = new URLSearchParams(params);
     if (next === "all") p.delete("filter");
@@ -55,6 +58,35 @@ export function ContentListPage() {
 
   const items = query.data?.data ?? [];
   const existingSlugs = useMemo(() => new Set(items.map((i) => i.slug)), [items]);
+  const orphanSlugs = useMemo(
+    () => new Set((healthQuery.data?.issues ?? []).filter((i) => i.kind === "orphan").map((i) => i.slug)),
+    [healthQuery.data],
+  );
+
+  const newSlugParam = params.get("new")?.trim() ?? "";
+  const newTitleParam = params.get("newTitle")?.trim() ?? "";
+  useEffect(() => {
+    if (!newSlugParam && !newTitleParam) return;
+    if (newSlugParam) {
+      setNewSlug(newSlugParam.toLowerCase());
+      setSlugTouched(true);
+      setNewTitle(newTitleParam || newSlugParam);
+    } else {
+      setNewTitle(newTitleParam);
+      setNewSlug(autoSlug(newTitleParam, existingSlugs));
+      setSlugTouched(false);
+    }
+    setCreateError(null);
+    setCreateOpen(true);
+    const next = new URLSearchParams(params);
+    next.delete("new");
+    next.delete("newTitle");
+    setParams(next, { replace: true });
+  }, [newSlugParam, newTitleParam, existingSlugs, params, setParams]);
+
+  useEffect(() => {
+    if (createOpen && !slugTouched && newTitle) setNewSlug(autoSlug(newTitle, existingSlugs));
+  }, [createOpen, slugTouched, newTitle, existingSlugs]);
   const dirtyCount = syncQuery.data?.dirtyFiles.length ?? 0;
   const behindCount = syncQuery.data?.behind ?? 0;
   const conflictCount = syncQuery.data?.conflicts?.length ?? 0;
@@ -75,9 +107,10 @@ export function ContentListPage() {
       const state = badgeOf(item);
       const isPublic = state === "verified" || state === "indexed" || state === "pending";
       if ((filter === "live" && !isPublic) || (filter === "draft" && isPublic)) return false;
+      if (filter === "orphan" && !orphanSlugs.has(item.slug)) return false;
       return !q || item.title.toLowerCase().includes(q) || item.slug.toLowerCase().includes(q);
     });
-  }, [items, filter, search]);
+  }, [items, filter, search, orphanSlugs]);
 
   const hasSearch = search.trim().length > 0;
   const emptyTitle =
@@ -87,9 +120,11 @@ export function ContentListPage() {
         ? "暂无草稿"
         : !hasSearch && filter === "live"
           ? "暂无已公开文章"
-          : filter === "draft"
-            ? "没有匹配的草稿"
-            : "没有匹配的文章";
+          : !hasSearch && filter === "orphan"
+            ? "暂无孤岛文章"
+            : filter === "draft"
+              ? "没有匹配的草稿"
+              : "没有匹配的文章";
   const showEmptyCreate = items.length === 0 || (!hasSearch && filter === "draft");
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -130,7 +165,7 @@ export function ContentListPage() {
           <input type="search" aria-label="搜索文章" placeholder="搜索标题或 slug…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div className="chip-row" role="group" aria-label="按状态筛选">
-          {([["all", "全部"], ["draft", "草稿"], ["live", "已公开"]] as const).map(([key, label]) => (
+          {([["all", "全部"], ["draft", "草稿"], ["live", "已公开"], ["orphan", "孤岛"]] as const).map(([key, label]) => (
             <button key={key} type="button" className={`chip ${filter === key ? "is-active" : ""}`} onClick={() => setFilter(key)}>{label}</button>
           ))}
         </div>

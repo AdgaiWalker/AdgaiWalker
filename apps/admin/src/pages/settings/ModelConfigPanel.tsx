@@ -45,11 +45,8 @@ function ProviderForm({ provider, presets, protocols, onSaved }: { provider: Pro
           </select>
         </label>
         <label>API 网址<input required value={baseURL} onChange={(e) => { setBaseURL(e.target.value); dirty(); }} /></label>
-        <label>API Key
-          <input type="password" autoComplete="off" placeholder={provider.hasCredential ? "已配置；留空不修改" : "尚未配置，请填入"} value={apiKey} onChange={(e) => { setApiKey(e.target.value); dirty(); }} />
-        </label>
-        <label>
-          模型列表
+        <label>API Key<input type="password" autoComplete="off" placeholder={provider.hasCredential ? "已配置；留空不修改" : "尚未配置，请填入"} value={apiKey} onChange={(e) => { setApiKey(e.target.value); dirty(); }} /></label>
+        <label>模型列表
           {models.map((m, i) => (
             <span key={i} className="button-row" style={{ marginTop: 4 }}>
               <input aria-label={`模型 ${i + 1} id`} placeholder="模型 id" value={m.id} onChange={(e) => { const next = [...models]; next[i] = { ...m, id: e.target.value }; setModels(next); dirty(); }} />
@@ -64,9 +61,7 @@ function ProviderForm({ provider, presets, protocols, onSaved }: { provider: Pro
             ))}
           </span>
         </label>
-        <p className="muted" style={{ margin: 0 }}>
-          协议 {protocol} · 凭据 {provider.apiKeyRef}（{provider.hasCredential ? "已配置" : "未配置"}）{provider.isDefault ? " · 默认" : ""}
-        </p>
+        <p className="muted" style={{ margin: 0 }}>协议 {protocol} · 凭据 {provider.apiKeyRef}（{provider.hasCredential ? "已配置" : "未配置"}）{provider.isDefault ? " · 默认" : ""}</p>
         {notice ? <p role="status" style={{ margin: 0 }}>{notice}</p> : null}
         {error ? <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p> : null}
         {test ? <p role={test.ok ? "status" : "alert"} style={{ margin: 0 }}>{test.ok ? `连接正常（${test.latencyMs}ms，${test.model}）` : `连接失败：${test.error ?? "未知原因"}`}</p> : null}
@@ -90,24 +85,15 @@ export function ModelConfigPanel() {
   return (
     <div className="stack">
       {config.providers.length > 1 ? (
-        <label className="field-col">
-          提供方
+        <label className="field-col">提供方
           <select value={current?.id ?? ""} onChange={(e) => setSelected(e.target.value)}>
             {config.providers.map((p) => <option key={p.id} value={p.id}>{p.id}{p.isDefault ? "（默认）" : ""}{p.hasCredential ? "" : " · 未配凭据"}</option>)}
           </select>
         </label>
       ) : null}
       {current ? (
-        <ProviderForm
-          key={current.id}
-          provider={current}
-          presets={config.presetsByProvider.find((i) => i.providerId === current.id)?.presets ?? []}
-          protocols={config.protocols}
-          onSaved={() => void query.refetch()}
-        />
-      ) : (
-        <p role="alert">没有可配置的提供方接口。</p>
-      )}
+        <ProviderForm key={current.id} provider={current} presets={config.presetsByProvider.find((i) => i.providerId === current.id)?.presets ?? []} protocols={config.protocols} onSaved={() => void query.refetch()} />
+      ) : <p role="alert">没有可配置的提供方接口。</p>}
     </div>
   );
 }

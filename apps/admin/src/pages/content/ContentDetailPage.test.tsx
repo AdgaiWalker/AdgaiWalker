@@ -19,6 +19,8 @@ const {
   useLatestContentReleaseMock,
   useContentVersionMock,
   useContentVersionHistoryMock,
+  useGraphHealthMock,
+  useKnowledgeGraphMock,
   fetchContentDetailMock,
   exportAdminContentMock,
   downloadTextFileMock,
@@ -37,6 +39,8 @@ const {
   useLatestContentReleaseMock: vi.fn(),
   useContentVersionMock: vi.fn(),
   useContentVersionHistoryMock: vi.fn(),
+  useGraphHealthMock: vi.fn(),
+  useKnowledgeGraphMock: vi.fn(),
   fetchContentDetailMock: vi.fn(),
   exportAdminContentMock: vi.fn(),
   downloadTextFileMock: vi.fn(),
@@ -62,6 +66,8 @@ vi.mock("../../api/queries", () => ({
   useLatestContentRelease: useLatestContentReleaseMock,
   useContentVersion: useContentVersionMock,
   useContentVersionHistory: useContentVersionHistoryMock,
+  useGraphHealth: useGraphHealthMock,
+  useKnowledgeGraph: useKnowledgeGraphMock,
   fetchContentDetail: fetchContentDetailMock,
   exportAdminContent: exportAdminContentMock,
   downloadTextFile: downloadTextFileMock,
@@ -171,6 +177,21 @@ beforeEach(() => {
     refetch: vi.fn(),
   });
   useContentVersionHistoryMock.mockReturnValue({ isPending: false, isError: false, data: { slug: "demo-post", versions: [] }, refetch: vi.fn() });
+  useGraphHealthMock.mockReturnValue({ isPending: false, isError: false, data: { issues: [], hubs: [], totals: { notes: 2, linkEdges: 1, isolatedNotes: 0 } }, refetch: vi.fn() });
+  useKnowledgeGraphMock.mockReturnValue({
+    isPending: false,
+    isError: false,
+    data: {
+      generatedAt: "2026-11-28T00:00:00.000Z",
+      seed: 1,
+      nodes: [
+        { id: "note:demo-post", kind: "note", slug: "demo-post", title: "测试文章", date: "", updated: "", created: "", hall: "", type: "", form: "", domain: "", series: "", seriesOrder: null, tags: [], summary: "", totalDegree: 0, linkDegree: 0, inDegree: 0, outDegree: 0 },
+        { id: "note:first-post", kind: "note", slug: "first-post", title: "首篇", date: "", updated: "", created: "", hall: "", type: "", form: "", domain: "", series: "", seriesOrder: null, tags: [], summary: "", totalDegree: 0, linkDegree: 0, inDegree: 0, outDegree: 0 },
+      ],
+      edges: [{ source: "note:first-post", target: "note:demo-post", kind: "link" }],
+    },
+    refetch: vi.fn(),
+  });
 });
 
 describe("ContentDetailPage（纯净单画布 + 一键自动编排发布 + 按需抽屉）", () => {
@@ -501,5 +522,37 @@ describe("ContentDetailPage（纯净单画布 + 一键自动编排发布 + 按�
     const createdRaw = saveMutate.mock.calls[1]![0].raw as string;
     expect(createdRaw).not.toContain("related:");
     expect(navigateMock).toHaveBeenCalledWith("/content/design-principles");
+  });
+
+  it("支持正文 [[ 双链补全、元信息修改 AI 使用许可，以及「脉络」抽屉查看入链/出链/幽灵并跳转新建", async () => {
+    const saveMutate = vi.fn(async ({ raw }: { raw: string }) => ({ slug: "demo-post", raw, hash: "hash-ai" }));
+    useSaveContentMock.mockReturnValue({ isPending: false, mutateAsync: saveMutate });
+    renderDetail();
+
+    const editor = screen.getByLabelText("文章正文") as HTMLTextAreaElement;
+    fireEvent.change(editor, { target: { value: "参考 [[fir", selectionStart: 9 } });
+    expect(await screen.findByRole("listbox", { name: "双链文章补全" })).toBeTruthy();
+    fireEvent.keyDown(editor, { key: "Enter" });
+    expect(editor.value).toBe("参考 [[first-post]]");
+
+    // 输入未成篇幽灵 [[missing-note]] 供脉络抽屉检测
+    fireEvent.change(editor, { target: { value: "参考 [[first-post]] 与 [[missing-note]]", selectionStart: 36 } });
+    fireEvent.keyDown(editor, { key: "Escape" });
+
+    // 元信息改 AI 使用许可
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.change(screen.getByLabelText("AI 使用许可"), { target: { value: "AI-4" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledWith(expect.objectContaining({
+      raw: expect.stringContaining("  level: AI-4\n  readable: true\n  citable: true\n  actionable: true"),
+    })));
+
+    // 切换到「脉络」抽屉：可见入链 first-post、出链 first-post、未成篇幽灵 missing-note
+    fireEvent.click(screen.getByRole("button", { name: "脉络" }));
+    expect(screen.getByText(/入链 · 被谁引用（1）/)).toBeTruthy();
+    expect(screen.getByText(/出链 · 本文引用（1）/)).toBeTruthy();
+    expect(screen.getByText("[[missing-note]]")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /新建此篇/ }));
+    expect(navigateMock).toHaveBeenCalledWith("/content?new=missing-note");
   });
 });

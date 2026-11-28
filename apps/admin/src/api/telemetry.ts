@@ -15,7 +15,6 @@ export interface AdminUiEventRecord {
 
 const MAX_BUFFER = 200;
 const buffer: AdminUiEventRecord[] = [];
-const listeners = new Set<() => void>();
 
 export function trackAdminUiEvent(
   event: AdminUiEventName,
@@ -24,7 +23,6 @@ export function trackAdminUiEvent(
   try {
     buffer.push({ at: new Date().toISOString(), event, ...(props ? { props } : {}) });
     if (buffer.length > MAX_BUFFER) buffer.shift();
-    listeners.forEach((fn) => fn());
     postTelemetry("/ops/runtime/ui-events", { event, ...(props ? { props } : {}) });
   } catch {
     // fail-open：统计绝不能影响主交互
@@ -37,12 +35,4 @@ export function getAdminUiEvents(): readonly AdminUiEventRecord[] {
 
 export function clearAdminUiEvents(): void {
   buffer.length = 0;
-  listeners.forEach((fn) => fn());
-}
-
-export function subscribeAdminUiEvents(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
 }

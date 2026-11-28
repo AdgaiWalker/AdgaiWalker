@@ -22,7 +22,7 @@ const SEVERITY_STYLE: Record<string, { color?: string; fontWeight?: number }> = 
 const KIND_BADGE: Record<ActivityKind, string> = {
   visitor: "badge purple",
   feedback: "badge amber",
-  admin: "badge",
+  search: "badge blue",
 };
 
 const SEVERITY_BADGE: Record<string, string> = {
@@ -48,6 +48,7 @@ function CountCard({ label, value, hint, onPick }: { label: string; value: numbe
 function eventHref(event: ActivityEvent): string | null {
   if (event.kind === "visitor") return event.provenance.ref === "clue" ? null : R.conversationDetail(event.provenance.id);
   if (event.kind === "feedback") return event.provenance.ref ? R.contentDetail(event.provenance.ref) : null;
+  if (event.kind === "search") return event.provenance.ref ? `${R.content}?newTitle=${encodeURIComponent(event.provenance.ref)}` : null;
   return null;
 }
 
@@ -88,7 +89,7 @@ export function ActivityStreamPanel() {
     <>
       <Panel title="访客与读者反馈" action={<button type="button" className="btn" onClick={refresh}><RefreshCw size={15} />刷新</button>}>
         <p className="muted" style={{ margin: "0 0 12px" }}>
-          按事实时间倒序汇总访客提问、文章反馈与后台操作（每源取最近 {data?.sourceLimit ?? 30} 条归并，深处翻页可按类型筛）。
+          按事实时间倒序汇总访客提问、读者反馈与站内搜空词（每源取最近 {data?.sourceLimit ?? 30} 条归并，深处翻页可按类型筛）。
         </p>
         {counts.isPending ? (
           <LoadingState />
@@ -125,7 +126,7 @@ export function ActivityStreamPanel() {
           <ErrorState error={query.error} retry={query.refetch} />
         ) : events.length === 0 ? (
           <EmptyState title={selected.length ? "该类型暂无记录" : "暂无访客或反馈记录"}>
-            {selected.length ? "换一个类型，或点「全部」看完整时间线。" : "有访客提问、读者点文章反馈或后台写入后，这里会出现。"}
+            {selected.length ? "换一个类型，或点「全部」看完整时间线。" : "有访客提问、读者反馈或站内搜空词后，这里会出现。"}
           </EmptyState>
         ) : (
           <div className="table-wrap">
@@ -143,7 +144,8 @@ export function ActivityStreamPanel() {
                   const style = SEVERITY_STYLE[event.severity] ?? {};
                   const href = eventHref(event);
                   const sevCls = SEVERITY_BADGE[event.severity] ?? "badge";
-                  const actionLabel = event.kind === "feedback" ? "去改文章" : ACTIVITY_SEVERITY_LABELS[event.severity];
+                  const actionLabel =
+                    event.kind === "feedback" ? "去改文章" : event.kind === "search" ? "去写这篇" : ACTIVITY_SEVERITY_LABELS[event.severity];
                   return (
                     <tr key={event.key}>
                       <td className="muted" style={{ whiteSpace: "nowrap" }}>{timeLabel(event.ts)}</td>

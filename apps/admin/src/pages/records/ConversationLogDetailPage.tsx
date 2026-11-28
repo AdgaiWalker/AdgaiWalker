@@ -1,7 +1,9 @@
-import { ArrowLeft, Bot, Clock3, MessageSquareText } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { useConversationLogDetail } from "../../api/queries";
+import { useState } from "react";
+import { ArrowLeft, Bot, Clock3, MessageSquareText, Trash2 } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useConversationLogDetail, useDeleteConversationLog } from "../../api/queries";
 import { MarkdownPreview } from "../../components/MarkdownPreview";
+import { ModalDialog } from "../../components/ModalDialog";
 import { EmptyState, ErrorState, LoadingState, PageHeading } from "../../components/States";
 import { findPlacement, type ConversationLogDetail, type ConversationLogRun } from "@walker/shared";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
@@ -50,6 +52,10 @@ export function ConversationLogDetailPage() {
 }
 
 function ConversationDetail({ detail }: { detail: ConversationLogDetail }) {
+  const navigate = useNavigate();
+  const deleteMut = useDeleteConversationLog();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const placementLabel =
     findPlacement(detail.placementKey)?.label ??
     (detail.placementKey === "home-xiaoying" ? "首页小影" : detail.placementKey);
@@ -57,9 +63,43 @@ function ConversationDetail({ detail }: { detail: ConversationLogDetail }) {
     detail.placementKey === "home-xiaoying" && detail.contentSlug === "site-public"
       ? "全站公开内容"
       : detail.contentSlug;
+
+  const handleDelete = async () => {
+    setDeleteError(null);
+    try {
+      const res = await deleteMut.mutateAsync(detail.conversationId);
+      if (res.state === "blocked") {
+        setDeleteError(`删除受阻（${res.lastErrorCode ?? "unknown"}），请稍后重试`);
+        return;
+      }
+      setConfirmOpen(false);
+      navigate(R.records, { replace: true });
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "删除失败");
+    }
+  };
+
   return (
     <>
-      <PageHeading title={`访客对话 · ${scopeLabel}`} description={`${placementLabel} · 开始 ${timeLabel(detail.createdAt)} · 最近活动 ${timeLabel(detail.lastActivityAt)}`} />
+      <PageHeading
+        title={`访客对话 · ${scopeLabel}`}
+        description={`${placementLabel} · 开始 ${timeLabel(detail.createdAt)} · 最近活动 ${timeLabel(detail.lastActivityAt)}`}
+        action={
+          <button type="button" className="btn btn-danger" onClick={() => { setDeleteError(null); setConfirmOpen(true); }}>
+            <Trash2 size={14} aria-hidden="true" />删除此对话
+          </button>
+        }
+      />
+      <ModalDialog open={confirmOpen} title="确认删除此对话？" onClose={() => setConfirmOpen(false)}>
+        <p className="muted" style={{ margin: 0 }}>将永久清除该会话记录、关联运行日志与对话正文，无法撤销。</p>
+        {deleteError ? <p className="error-text" role="alert">{deleteError}</p> : null}
+        <div className="action-row" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn" onClick={() => setConfirmOpen(false)}>取消</button>
+          <button type="button" className="btn btn-danger" disabled={deleteMut.isPending} onClick={() => void handleDelete()}>
+            {deleteMut.isPending ? "删除中…" : "确认删除"}
+          </button>
+        </div>
+      </ModalDialog>
       <div className="notice"><MessageSquareText size={16} aria-hidden="true" /><span>显示仍在保留期内的已登记正文；Token 的“未知”表示无可靠记录，0 表示明确为 0。</span></div>
       {detail.turns.length === 0 ? <EmptyState title="没有问答轮次">当前会话未记录消息正文。</EmptyState> : detail.turns.map((turn) => (
         <section className="panel conversation-turn" key={turn.id}>

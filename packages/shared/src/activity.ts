@@ -1,10 +1,10 @@
 /**
  * 运营活动流：契约与归并/筛选纯函数（唯一来源）。
  *
- * 个人 Wiki 站主真正要看的只有三类实时信号：
+ * 个人 Wiki 站主真正要看的只有三类访客侧实时信号：
  * - visitor：访客在文章页或工具页的提问
  * - feedback：读者对文章点的「有用 / 需补充 / 已过时」与留言（点击直达对应文章编辑页）
- * - admin：后台写入操作流水
+ * - search：站内搜索 0 命中搜空词（点击直达新建文章并预填标题）
  *
  * 三条纪律：
  * ① 事实时间倒序，不漂移；同刻并列用 key 定序，保证分页稳定。
@@ -12,13 +12,13 @@
  * ③ 分页如实降级：跨源归并只保证每源最近 N 条内有序；翻深建议按类型筛。
  */
 
-export const ACTIVITY_KINDS = ['visitor', 'feedback', 'admin'] as const;
+export const ACTIVITY_KINDS = ['visitor', 'feedback', 'search'] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
 export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
-  visitor: '访客',
+  visitor: '访客提问',
   feedback: '读者反馈',
-  admin: '后台操作',
+  search: '搜空词',
 };
 
 export function isActivityKind(value: unknown): value is ActivityKind {
@@ -45,12 +45,12 @@ export interface ActivityEvent {
   title: string;
   /** 副信息（轮数、状态码、来源等），可空 */
   detail: string | null;
-  /** 来源回指：前端据此跳会话详情或文章编辑页，永不伪造 */
+  /** 来源回指：前端据此跳会话详情、文章编辑页或预填新建文章，永不伪造 */
   provenance: {
     kind: ActivityKind;
-    /** 各源主键：conversationId / feedbackId / adminLog id */
+    /** 各源主键：conversationId / feedbackId / searchMiss id */
     id: string;
-    /** 关联目标参数（如 feedback 对应的文章 slug，clue 标记），没有为 null */
+    /** 关联目标参数（如 feedback 对应的文章 slug、clue 标记、search 对应的搜空词），没有为 null */
     ref: string | null;
   };
 }
@@ -160,4 +160,10 @@ export function feedbackTitle(signal: string, contentId: string, note: string | 
   const cleanNote = (note ?? '').replace(/\s+/gu, ' ').trim();
   const clipped = cleanNote.length > 36 ? cleanNote.slice(0, 36) + '…' : cleanNote;
   return clipped.length > 0 ? `${prefix} · ${contentId}：${clipped}` : `${prefix} · ${contentId}`;
+}
+
+export function searchMissTitle(query: string): string {
+  const clean = query.replace(/\s+/gu, ' ').trim();
+  const clipped = clean.length > 40 ? clean.slice(0, 40) + '…' : clean;
+  return `搜索无结果：「${clipped}」`;
 }

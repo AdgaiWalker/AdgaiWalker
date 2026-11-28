@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,16 +8,26 @@ import { RunListPage } from "./RunListPage";
 
 const {
   useConversationLogDetailMock,
+  useDeleteConversationLogMock,
   useActivityMock,
   useActivityCountsMock,
+  navigateMock,
 } = vi.hoisted(() => ({
   useConversationLogDetailMock: vi.fn(),
+  useDeleteConversationLogMock: vi.fn(),
   useActivityMock: vi.fn(),
   useActivityCountsMock: vi.fn(),
+  navigateMock: vi.fn(),
 }));
+
+vi.mock("react-router-dom", async (orig) => {
+  const actual = await orig<typeof import("react-router-dom")>();
+  return { ...actual, useNavigate: () => navigateMock };
+});
 
 vi.mock("../../api/queries", () => ({
   useConversationLogDetail: useConversationLogDetailMock,
+  useDeleteConversationLog: useDeleteConversationLogMock,
   useActivity: useActivityMock,
   useActivityCounts: useActivityCountsMock,
 }));
@@ -108,6 +118,10 @@ beforeEach(() => {
     refetch: vi.fn(),
   });
   useConversationLogDetailMock.mockReturnValue({ isPending: false, isError: false, data: detail, refetch: vi.fn() });
+  useDeleteConversationLogMock.mockReturnValue({
+    isPending: false,
+    mutateAsync: vi.fn(async () => ({ id: "del-1", state: "completed", lastErrorCode: null })),
+  });
 });
 
 describe("V20 conversation log UI", () => {
@@ -185,5 +199,22 @@ describe("V20 conversation log UI", () => {
     expect(screen.getByText("访客询问退款到账时间")).toBeTruthy();
     const link = screen.getByRole("link", { name: /正常/ }) as HTMLAnchorElement;
     expect(link.getAttribute("href")).toContain("/records/conversations/conversation-v20");
+  });
+
+  it("点击「删除此对话」并确认后调用删除接口并跳回 /records", async () => {
+    const deleteMutate = vi.fn(async () => ({ id: "del-1", state: "completed", lastErrorCode: null }));
+    useDeleteConversationLogMock.mockReturnValue({ isPending: false, mutateAsync: deleteMutate });
+    render(
+      <MemoryRouter initialEntries={["/records/conversations/conversation-v20"]}>
+        <Routes>
+          <Route path="/records/conversations/:id" element={<ConversationLogDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /删除此对话/ }));
+    expect(screen.getByText("确认删除此对话？")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    await waitFor(() => expect(deleteMutate).toHaveBeenCalledWith("conversation-v20"));
+    expect(navigateMock).toHaveBeenCalledWith("/records", { replace: true });
   });
 });

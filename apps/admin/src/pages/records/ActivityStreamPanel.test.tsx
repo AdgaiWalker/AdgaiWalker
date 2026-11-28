@@ -140,6 +140,25 @@ describe('ActivityStreamPanel（访客与读者反馈流）', () => {
     expect(editLink.getAttribute('href')).toContain('/content/dora-gear');
   });
 
+  it('搜空词行显示「搜空词」徽章并提供「去写这篇」预填链接', () => {
+    mockQueries({
+      events: [
+        event({
+          key: 'search:s1',
+          kind: 'search',
+          severity: 'warn',
+          title: '搜索无结果：「本地部署」',
+          detail: '站内搜索 0 命中',
+          provenance: { kind: 'search', id: 's1', ref: '本地部署' },
+        }),
+      ],
+    });
+    renderPanel();
+    expect(screen.getAllByText('搜空词').length).toBeGreaterThanOrEqual(2);
+    const writeLink = screen.getByRole('link', { name: /去写这篇/ }) as HTMLAnchorElement;
+    expect(writeLink.getAttribute('href')).toBe('/content?newTitle=%E6%9C%AC%E5%9C%B0%E9%83%A8%E7%BD%B2');
+  });
+
   it('类型筛选进 URL（可分享）：点「读者反馈」后以 kind=feedback 重新拉取', () => {
     renderPanel('/records');
     expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: '' });

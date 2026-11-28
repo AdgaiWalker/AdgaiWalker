@@ -201,4 +201,32 @@ describe("frontmatter 剥离与无损回写", () => {
     expect(withoutSeries).not.toContain("seriesOrder:");
     expect(withoutSeries).toContain("承接自 [[old-note|旧笔记]]。");
   });
+
+  it("支持读写 aiLevel 并无损更新 aiUsePolicy 嵌套块且保留已有 reason", () => {
+    const withReason = [
+      "---",
+      "title: 许可测试",
+      "summary: 摘要",
+      "aiUsePolicy:",
+      "  level: AI-3",
+      "  readable: true",
+      "  citable: true",
+      "  actionable: false",
+      "  reason: 公开教程可引用",
+      "---",
+      "",
+      "正文",
+    ].join("\n");
+
+    expect(parseDocFrontmatter(withReason).aiLevel).toBe("AI-3");
+    expect(parseDocFrontmatter("---\ntitle: 无策略\n---\n\n正文").aiLevel).toBe("AI-2");
+
+    const ai1 = updateDocFrontmatter(withReason, { aiLevel: "AI-1" });
+    expect(ai1).toContain("  level: AI-1\n  readable: false\n  citable: false\n  actionable: false\n  reason: 公开教程可引用");
+    expect(parseDocFrontmatter(ai1).aiLevel).toBe("AI-1");
+
+    const ai4 = updateDocFrontmatter(ai1, { aiLevel: "AI-4" });
+    expect(ai4).toContain("  level: AI-4\n  readable: true\n  citable: true\n  actionable: true\n  reason: 公开教程可引用");
+    expect(parseDocFrontmatter(ai4).aiLevel).toBe("AI-4");
+  });
 });

@@ -1,5 +1,7 @@
 import { isValidContentSlug, normalizeLf, resolveVisibility, type ContentVisibility } from "@walker/shared";
 
+export type AiUseLevel = "AI-1" | "AI-2" | "AI-3" | "AI-4";
+
 export interface ParsedDocFrontmatter {
   hasFrontmatter: boolean;
   yaml: string | null;
@@ -10,6 +12,7 @@ export interface ParsedDocFrontmatter {
   tags: string[];
   visibility: ContentVisibility;
   published: boolean | undefined;
+  aiLevel: AiUseLevel;
   series: string;
   seriesOrder: number | null;
   hall: string;
@@ -21,6 +24,7 @@ export interface FrontmatterPatch {
   summary?: string;
   type?: string;
   visibility?: ContentVisibility;
+  aiLevel?: AiUseLevel;
   tags?: string[];
   updated?: string;
   series?: string;
@@ -126,11 +130,24 @@ function readTags(yaml: string): string[] {
     .filter(Boolean);
 }
 
+const AI_LEVELS: ReadonlySet<string> = new Set(["AI-1", "AI-2", "AI-3", "AI-4"]);
+
+function readAiPolicy(yaml: string): { level: AiUseLevel; reasonLine?: string } {
+  const lines = yaml.split("\n");
+  const range = findKeyRange(lines, "aiUsePolicy");
+  if (!range) return { level: "AI-2" };
+  const sub = lines.slice(range.start + 1, range.end);
+  const rawLevel = unquote(sub.find((l) => /^[ \t]+level:/.test(l))?.replace(/^[ \t]+level:[ \t]*/, "") ?? "");
+  const level = (AI_LEVELS.has(rawLevel) ? rawLevel : "AI-2") as AiUseLevel;
+  const reasonLine = sub.find((l) => /^[ \t]+reason:/.test(l));
+  return { level, reasonLine };
+}
+
 export function parseDocFrontmatter(raw: string): ParsedDocFrontmatter {
   const norm = normalizeLf(raw);
   const match = norm.match(FM_RE);
   if (!match) {
-    return { hasFrontmatter: false, yaml: null, body: norm, title: "", summary: "", type: "knowledge", tags: [], visibility: "public", published: undefined, series: "", seriesOrder: null, hall: "", domain: "" };
+    return { hasFrontmatter: false, yaml: null, body: norm, title: "", summary: "", type: "knowledge", tags: [], visibility: "public", published: undefined, aiLevel: "AI-2", series: "", seriesOrder: null, hall: "", domain: "" };
   }
   const yaml = match[1];
   const rawPub = readScalar(yaml, "published");
@@ -142,6 +159,7 @@ export function parseDocFrontmatter(raw: string): ParsedDocFrontmatter {
     title: readScalar(yaml, "title") ?? "", summary: readScalar(yaml, "summary") ?? "",
     type: readScalar(yaml, "type") ?? "knowledge", tags: readTags(yaml),
     visibility: resolveVisibility({ visibility: readScalar(yaml, "visibility"), published }), published,
+    aiLevel: readAiPolicy(yaml).level,
     series: readScalar(yaml, "series") ?? "", seriesOrder: Number.isFinite(orderNum) ? orderNum : null,
     hall: readScalar(yaml, "hall") ?? "", domain: readScalar(yaml, "domain") ?? "",
   };
@@ -151,7 +169,7 @@ export function updateDocFrontmatter(raw: string, patch: FrontmatterPatch): stri
   const parsed = parseDocFrontmatter(raw);
   const nextBody = patch.body !== undefined ? sanitizeMarkdownBody(patch.body) : parsed.body;
   let yaml = parsed.yaml;
-  const hasMeta = patch.title !== undefined || patch.summary !== undefined || patch.type !== undefined || patch.visibility !== undefined || patch.tags !== undefined || patch.updated !== undefined || patch.series !== undefined || patch.seriesOrder !== undefined;
+  const hasMeta = patch.title !== undefined || patch.summary !== undefined || patch.type !== undefined || patch.visibility !== undefined || patch.aiLevel !== undefined || patch.tags !== undefined || patch.updated !== undefined || patch.series !== undefined || patch.seriesOrder !== undefined;
   if (yaml === null) {
     if (!hasMeta) return nextBody;
     yaml = `title: ${quote(patch.title ?? "")}`;
@@ -164,6 +182,16 @@ export function updateDocFrontmatter(raw: string, patch: FrontmatterPatch): stri
   if (patch.series !== undefined) yaml = replaceKeyLines(yaml, "series", patch.series ? [`series: ${quote(patch.series)}`] : null);
   if (patch.seriesOrder !== undefined) yaml = replaceKeyLines(yaml, "seriesOrder", patch.seriesOrder !== null && Number.isFinite(patch.seriesOrder) ? [`seriesOrder: ${patch.seriesOrder}`] : null);
   if (patch.visibility !== undefined) yaml = replaceKeyLines(replaceKeyLines(yaml, "published", null), "visibility", [`visibility: ${patch.visibility}`]);
+  if (patch.aiLevel !== undefined) {
+    const { reasonLine } = readAiPolicy(yaml);
+    const readable = patch.aiLevel !== "AI-1";
+    const citable = patch.aiLevel !== "AI-1";
+    const actionable = patch.aiLevel === "AI-4";
+    yaml = replaceKeyLines(yaml, "aiUsePolicy", [
+      "aiUsePolicy:", `  level: ${patch.aiLevel}`, `  readable: ${readable}`, `  citable: ${citable}`, `  actionable: ${actionable}`,
+      ...(reasonLine ? [reasonLine] : []),
+    ]);
+  }
   return `---\n${yaml.trimEnd()}\n---\n\n${nextBody}`;
 }
 

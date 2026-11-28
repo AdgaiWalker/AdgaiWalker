@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Check, Code2, Copy, Download, ExternalLink, History, MoreHorizontal, RefreshCw, RotateCcw, Save, Share2, SlidersHorizontal, Trash2, UploadCloud,
+  ArrowLeft, ArrowRight, Check, Code2, Copy, Download, ExternalLink, History, MoreHorizontal, Network, RefreshCw, RotateCcw, Save, Share2, SlidersHorizontal, Trash2, UploadCloud,
 } from "lucide-react";
 import type { ContentVisibility, OpsContentDetail } from "@walker/shared";
 import { buildSocialCopyText, buildXShareIntentUrl, extractSummaryFromRaw, getPublicPostUrl, isValidContentSlug } from "@walker/shared";
@@ -17,13 +17,15 @@ import { SlideDrawer } from "../../components/SlideDrawer";
 import { ErrorState, LoadingState } from "../../components/States";
 import { DEFAULT_CONTENT_TYPES } from "../../shared/content-types";
 import {
-  buildContinuationDraft, computeNextSeriesOrder, parseDocFrontmatter, promoteDraftForPublish, sanitizeMarkdownBody, updateDocFrontmatter,
+  type AiUseLevel, buildContinuationDraft, computeNextSeriesOrder, parseDocFrontmatter, promoteDraftForPublish, sanitizeMarkdownBody, updateDocFrontmatter,
 } from "../../shared/frontmatter";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 import { ContentDetailDialogs } from "./ContentDetailDialogs";
+import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
+import { WikiLinkSuggest } from "./WikiLinkSuggest";
 
-type DrawerSection = "meta" | "history" | "share" | "delete";
+type DrawerSection = "meta" | "graph" | "history" | "share" | "delete";
 
 const RELEASE_POLL_INTERVAL_MS = 5_000;
 const VERIFYING_FRESH_WINDOW_MS = 10 * 60_000;
@@ -67,6 +69,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const [continueOpen, setContinueOpen] = useState(false);
   const [continueError, setContinueError] = useState<string | null>(null);
   const seriesListId = useId();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const parsed = useMemo(() => parseDocFrontmatter(draft), [draft]);
   const [tagsInput, setTagsInput] = useState(() => parseDocFrontmatter(item.raw).tags.join(", "));
@@ -265,10 +268,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     if (existingSlugs.has(cleanSlug)) return setContinueError(`Slug「${cleanSlug}」已存在，请更换`);
     setContinueError(null);
     const cleanSeries = series.trim();
-    const raw = buildContinuationDraft({
-      title: cleanTitle, slug: cleanSlug, sourceSlug: item.slug, sourceTitle: displayTitle, type: parsed.type,
-      hall: parsed.hall, domain: parsed.domain, series: cleanSeries, seriesOrder: cleanSeries ? computeNextOrder(cleanSeries) : null,
-    });
+    const raw = buildContinuationDraft({ title: cleanTitle, slug: cleanSlug, sourceSlug: item.slug, sourceTitle: displayTitle, type: parsed.type, hall: parsed.hall, domain: parsed.domain, series: cleanSeries, seriesOrder: cleanSeries ? computeNextOrder(cleanSeries) : null });
     try { await saveMutation.mutateAsync({ slug: cleanSlug, raw, expectedHash: null }); setContinueOpen(false); navigate(R.contentDetail(cleanSlug)); }
     catch (err) { setContinueError(err instanceof Error ? err.message : "创建失败"); }
   };
@@ -307,9 +307,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
           <button type="button" className={isDirty || isLive ? "btn" : "btn btn-primary"} disabled={isGitBusy || publishing} onClick={openPublish}>
             <UploadCloud size={14} aria-hidden="true" />{isGitBusy || publishing ? "发布中…" : isLive || isStaleVerifying ? "重新发布" : "发布"}
           </button>
-          <button type="button" className="icon-btn" aria-label="更多操作" title="元信息 · 历史 · 宣发 · 删除" onClick={() => openDrawer("meta")}>
-            <MoreHorizontal size={17} aria-hidden="true" />
-          </button>
+          <button type="button" className="icon-btn" aria-label="更多操作" title="元信息 · 脉络 · 历史 · 宣发 · 删除" onClick={() => openDrawer("meta")}><MoreHorizontal size={17} aria-hidden="true" /></button>
         </div>
       </div>
 
@@ -320,15 +318,11 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
             {showPublishedConfirm ? (
               <>
                 <a className="btn btn-ghost" href={getPublicPostUrl(item.slug)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 打开文章</a>
-                <button type="button" className="btn btn-ghost" onClick={() => void handleCopyShare()}>
-                  {copiedShare ? <Check size={13} /> : <Copy size={13} />}{copiedShare ? "已复制" : "复制推文"}
-                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => void handleCopyShare()}>{copiedShare ? <Check size={13} /> : <Copy size={13} />}{copiedShare ? "已复制" : "复制推文"}</button>
               </>
             ) : null}
             {release && (stage === "UNKNOWN" || stage === "VERIFYING") ? (
-              <button type="button" className="btn" disabled={reconcileMutation.isPending || verifyMutation.isPending} onClick={() => void handleCheckRelease()}>
-                <RefreshCw size={13} /> 立即核对
-              </button>
+              <button type="button" className="btn" disabled={reconcileMutation.isPending || verifyMutation.isPending} onClick={() => void handleCheckRelease()}><RefreshCw size={13} /> 立即核对</button>
             ) : null}
             {release && (stage === "PREPARED" || stage === "UNKNOWN") ? (
               <button type="button" className="btn btn-ghost" disabled={cancelMutation.isPending} onClick={() => void handleCancelRelease()}>取消发布单</button>
@@ -369,9 +363,15 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
             <textarea aria-label={rawYamlMode ? "原始 Markdown 源码" : "文章正文"} className="editor-canvas" value={draft} onChange={(e) => { setDraft(sanitizeMarkdownBody(e.target.value)); setStatusMessage(null); setPublishedReleaseId(null); }} />
           </div>
         ) : (
-          <div className="editor-sheet">
-            <input type="text" aria-label="文章标题" className="editor-title-input" placeholder="无标题文章" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
-            <textarea aria-label="文章正文" className="editor-canvas editor-canvas-body" placeholder="开始写作 Markdown 正文…" value={parsed.body} onChange={(e) => patchDoc({ body: e.target.value })} />
+          <div style={{ position: "relative" }}>
+            <div className="editor-sheet">
+              <input type="text" aria-label="文章标题" className="editor-title-input" placeholder="无标题文章" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
+              <textarea ref={bodyRef} aria-label="文章正文" className="editor-canvas editor-canvas-body" placeholder="开始写作 Markdown 正文…（输入 [[ 插入双链）" value={parsed.body} onChange={(e) => patchDoc({ body: e.target.value })} />
+            </div>
+            <WikiLinkSuggest textareaRef={bodyRef} body={parsed.body} currentSlug={item.slug} items={ledgerItems} onSelect={(nextBody, cursor) => {
+              patchDoc({ body: nextBody });
+              requestAnimationFrame(() => { bodyRef.current?.focus(); bodyRef.current?.setSelectionRange(cursor, cursor); });
+            }} />
           </div>
         )
       ) : (
@@ -397,7 +397,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
       <SlideDrawer open={drawerOpen} title="文章选项" onClose={() => setDrawerOpen(false)}>
         <div className="chip-row" role="tablist" aria-label="抽屉功能">
-          {([["meta", "元信息", SlidersHorizontal], ["history", "历史", History], ["share", "宣发", Share2], ["delete", "删除", Trash2]] as const).map(([key, label, Icon]) => (
+          {([["meta", "元信息", SlidersHorizontal], ["graph", "脉络", Network], ["history", "历史", History], ["share", "宣发", Share2], ["delete", "删除", Trash2]] as const).map(([key, label, Icon]) => (
             <button key={key} type="button" className={`chip ${drawerSection === key ? "is-active" : ""}`} onClick={() => openDrawer(key)}>
               <Icon size={12} aria-hidden="true" style={{ marginRight: 4 }} />{label}
             </button>
@@ -417,6 +417,14 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
                 <option value="public">公开 (public)</option>
                 <option value="draft">草稿 (draft)</option>
                 <option value="private">私密 (private)</option>
+              </select>
+            </label>
+            <label className="field-col">AI 使用许可
+              <select value={parsed.aiLevel} onChange={(e) => patchDoc({ aiLevel: e.target.value as AiUseLevel })}>
+                <option value="AI-1">AI-1（仅人类阅读 · 不可引）</option>
+                <option value="AI-2">AI-2（可读可引用 · 推荐）</option>
+                <option value="AI-3">AI-3（可引用与摘要）</option>
+                <option value="AI-4">AI-4（完全开放 · 含操作建议）</option>
               </select>
             </label>
             <label className="field-col">所属系列（可选）
@@ -440,6 +448,8 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
               <Download size={14} /> 导出 Markdown
             </button>
           </div>
+        ) : drawerSection === "graph" ? (
+          <ContentGraphDrawer slug={item.slug} body={parsed.body} items={ledgerItems} onClose={() => setDrawerOpen(false)} />
         ) : drawerSection === "history" ? (
           <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setTagsInput(parseDocFrontmatter(raw).tags.join(", ")); setDrawerOpen(false); setStatusMessage(`已载入 v${v} 内容为草稿，保存并发布后成为新版本`); }} />
         ) : drawerSection === "share" ? (

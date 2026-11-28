@@ -22,14 +22,9 @@ export function ContentHistoryPanel({ slug, onRestore }: { slug: string; onResto
 
   const handleView = async (version: number) => {
     setBusy(true); setError(null);
-    try {
-      const detail = await fetchContentVersionDetail(slug, version);
-      setViewing({ version, body: detail.body });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "读取版本失败");
-    } finally {
-      setBusy(false);
-    }
+    try { setViewing({ version, body: (await fetchContentVersionDetail(slug, version)).body }); }
+    catch (err) { setError(err instanceof Error ? err.message : "读取版本失败"); }
+    finally { setBusy(false); }
   };
 
   const handleDiffPick = (version: number) => {
@@ -64,18 +59,10 @@ export function ContentHistoryPanel({ slug, onRestore }: { slug: string; onResto
                   </button>
                   {confirmRestore === v.version ? (
                     <>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => {
-                          setConfirmRestore(null);
-                          void fetchContentVersionDetail(slug, v.version)
-                            .then((d) => onRestore(d.body, v.version))
-                            .catch((err) => setError(err instanceof Error ? err.message : "读取历史版本失败"));
-                        }}
-                      >
-                        确认回退
-                      </button>
+                      <button type="button" className="btn btn-primary" onClick={() => {
+                        setConfirmRestore(null);
+                        void fetchContentVersionDetail(slug, v.version).then((d) => onRestore(d.body, v.version)).catch((err) => setError(err instanceof Error ? err.message : "读取历史版本失败"));
+                      }}>确认回退</button>
                       <button type="button" className="btn" onClick={() => setConfirmRestore(null)}>取消</button>
                     </>
                   ) : (
@@ -85,33 +72,24 @@ export function ContentHistoryPanel({ slug, onRestore }: { slug: string; onResto
               </li>
             ))}
           </ul>
-
           {viewing ? (
             <details open className="panel">
               <summary style={{ cursor: "pointer", fontWeight: 600 }}>v{viewing.version} 正文预览</summary>
-              <div style={{ maxHeight: 380, overflowY: "auto", marginTop: 10 }}>
-                <MarkdownPreview raw={stripFrontmatterBlock(viewing.body)} />
-              </div>
+              <div style={{ maxHeight: 380, overflowY: "auto", marginTop: 10 }}><MarkdownPreview raw={stripFrontmatterBlock(viewing.body)} /></div>
             </details>
           ) : null}
-
           {diff ? (
             <details open className="panel">
-              <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-                v{diff.a} ↔ v{diff.b} 差异（+{diff.result.addedCount} / -{diff.result.removedCount}）
-              </summary>
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>v{diff.a} ↔ v{diff.b} 差异（+{diff.result.addedCount} / -{diff.result.removedCount}）</summary>
               <div className="diff-view" style={{ marginTop: 10 }}>
-                <table className="diff-table">
-                  <tbody>
-                    {diff.result.lines.map((l, idx) => (
-                      <tr key={idx} className={l.type === "added" ? "diff-added" : l.type === "removed" ? "diff-removed" : "diff-unchanged"}>
-                        <td className="diff-line-no">{l.oldLineNumber ?? ""}</td>
-                        <td className="diff-line-no">{l.newLineNumber ?? ""}</td>
-                        <td>{l.type === "added" ? "+ " : l.type === "removed" ? "- " : "  "}{l.text}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <table className="diff-table"><tbody>
+                  {diff.result.lines.map((l, idx) => (
+                    <tr key={idx} className={l.type === "added" ? "diff-added" : l.type === "removed" ? "diff-removed" : "diff-unchanged"}>
+                      <td className="diff-line-no">{l.oldLineNumber ?? ""}</td><td className="diff-line-no">{l.newLineNumber ?? ""}</td>
+                      <td>{l.type === "added" ? "+ " : l.type === "removed" ? "- " : "  "}{l.text}</td>
+                    </tr>
+                  ))}
+                </tbody></table>
               </div>
             </details>
           ) : null}

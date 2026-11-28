@@ -3,7 +3,7 @@ import type {
   ActivityCounts, ActivityPage, ContentBundle, ContentDeleteMode,
   ContentDeleteResult, ContentDraftBackupResult, ContentImportRequest, ContentImportResult, ContentLedger,
   ContentLedgerEntry, ContentRelease, ContentSocialStats, ContentSyncPullResult, ContentSyncStatus,
-  ContentVersionSnapshot, ConversationLogDetail,
+  ContentVersionSnapshot, ConversationLogDetail, GraphIssue, KnowledgeGraph,
   OpsCapabilities, OpsContentDetail, ReleaseCancelResult, ReleaseReconcileResult,
   ReleaseResult, ReleaseVerificationResult, RuntimeLogChannel, RuntimeLogPage, RuntimeMetrics,
   RuntimeRequestPage, SocialShareRecord, TextDiffSummary,
@@ -135,6 +135,59 @@ export const useConversationLogDetail = (id: string) => useQuery({
   queryKey: ["conversation-log", id], enabled: Boolean(id),
   queryFn: ({ signal }) => requestJson<ConversationLogDetail>(`/ops/conversations/${enc(id)}`, { signal }),
 });
+
+export function useDeleteConversationLog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      requestJson<{ id: string; state: string; lastErrorCode?: string | null }>(
+        `/admin/log-resources/conversations/${enc(id)}`,
+        { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write },
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["activity"] });
+      void qc.invalidateQueries({ queryKey: ["activity-counts"] });
+    },
+  });
+}
+
+export interface GraphHealthView {
+  generatedAt: string;
+  nodeCounts: Record<string, number>;
+  edgeCounts: Record<string, number>;
+  issueCounts: Record<string, number>;
+  issues: GraphIssue[];
+  hubs: Array<{ slug: string; title: string; inDegree: number }>;
+  totals: { notes: number; linkEdges: number; isolatedNotes: number };
+}
+
+export const useGraphHealth = (options?: { enabled?: boolean }) => useQuery({
+  queryKey: ["graph-health"], enabled: options?.enabled !== false,
+  queryFn: ({ signal }) => requestJson<GraphHealthView>("/graph/health", { signal }),
+});
+
+export const useKnowledgeGraph = (options?: { enabled?: boolean }) => useQuery({
+  queryKey: ["knowledge-graph"], enabled: options?.enabled !== false, retry: false,
+  queryFn: ({ signal }) => requestJson<KnowledgeGraph>("/graph", { signal }),
+});
+
+export interface AdminAuditLogItem {
+  id: string; actor: string; method: string; path: string;
+  statusCode: number | null; durationMs: number | null; createdAt: string;
+}
+
+export function useAdminAuditLog(input: { writeOnly: boolean; before: string | null; limit?: number }) {
+  const limit = input.limit ?? 30;
+  return useQuery({
+    queryKey: ["admin-audit-log", input.writeOnly, input.before, limit],
+    queryFn: ({ signal }) => {
+      const p = new URLSearchParams({ limit: String(limit) });
+      if (input.writeOnly) p.set("method", "WRITE");
+      if (input.before) p.set("before", input.before);
+      return requestJson<{ items: AdminAuditLogItem[]; next: string | null }>(`/ops/admin-log?${p}`, { signal });
+    },
+  });
+}
 
 export const useContentVersion = (slug: string, options?: { enabled?: boolean; refetchInterval?: number | false }) => useQuery({
   queryKey: ["content-version", slug], enabled: options?.enabled !== false && Boolean(slug), refetchInterval: options?.refetchInterval,
