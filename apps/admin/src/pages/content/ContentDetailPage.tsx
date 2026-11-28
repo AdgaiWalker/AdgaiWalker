@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Check, Code2, Copy, Download, ExternalLink, History, MoreHorizontal, Network, RefreshCw, RotateCcw, Save, Share2, SlidersHorizontal, Trash2, UploadCloud,
+  ArrowLeft, ArrowRight, Check, Code2, Copy, Download, ExternalLink, History, Network, RefreshCw, RotateCcw, Save, Share2, SlidersHorizontal, Trash2, UploadCloud,
 } from "lucide-react";
 import type { ContentVisibility, OpsContentDetail } from "@walker/shared";
 import { buildSocialCopyText, buildXShareIntentUrl, extractSummaryFromRaw, getPublicPostUrl, isValidContentSlug } from "@walker/shared";
@@ -307,7 +307,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
           <button type="button" className={isDirty || isLive ? "btn" : "btn btn-primary"} disabled={isGitBusy || publishing} onClick={openPublish}>
             <UploadCloud size={14} aria-hidden="true" />{isGitBusy || publishing ? "发布中…" : isLive || isStaleVerifying ? "重新发布" : "发布"}
           </button>
-          <button type="button" className="icon-btn" aria-label="更多操作" title="元信息 · 脉络 · 历史 · 宣发 · 删除" onClick={() => openDrawer("meta")}><MoreHorizontal size={17} aria-hidden="true" /></button>
+          <button type="button" className="btn" title="元信息 · 脉络 · 历史 · 宣发 · 删除" onClick={() => openDrawer("meta")}><SlidersHorizontal size={14} aria-hidden="true" />选项</button>
         </div>
       </div>
 

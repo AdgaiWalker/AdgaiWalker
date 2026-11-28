@@ -33,7 +33,6 @@ export function AdminAuditLogPanel() {
           </button>
         </div>
       </header>
-      <p className="muted" style={{ margin: 0 }}>持久人工操作审计（SQLite · fail-closed：日志不可写时拒绝执行后台变更）。</p>
       {query.isPending ? (
         <LoadingState />
       ) : query.isError ? (

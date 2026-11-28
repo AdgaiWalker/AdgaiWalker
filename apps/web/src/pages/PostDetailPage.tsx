@@ -154,17 +154,6 @@ function PostDetailBody({ post }: { post: ContentItem }) {
                   ) : (
                     '首版'
                   )}
-                  {post.aiUsePolicy?.readable ? (
-                    <>
-                      {' · '}
-                      <a
-                        href={`${WEB_ROUTES.browse}/${encodeURIComponent(post.slug)}/index.md`}
-                        className="article-md-link"
-                      >
-                        纯文本 .md
-                      </a>
-                    </>
-                  ) : null}
                 </dd>
               </div>
             </dl>

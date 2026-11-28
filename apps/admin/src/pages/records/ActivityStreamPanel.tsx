@@ -31,15 +31,14 @@ const SEVERITY_BADGE: Record<string, string> = {
   info: "badge",
 };
 
-function CountCard({ label, value, hint, onPick }: { label: string; value: number | null; hint: string; onPick: () => void }) {
+function CountCard({ label, value, onPick }: { label: string; value: number | null; onPick: () => void }) {
   const isAlert = value !== null && value > 0;
   return (
     <button type="button" className={`metric ${isAlert ? "is-alert" : ""}`.trim()} aria-label={`${label}：${value === null ? "待核对" : value}`} onClick={onPick}>
-      <AlertTriangle size={18} style={{ color: isAlert ? "#d97706" : "#94a3b8", flexShrink: 0, marginTop: 2 }} />
+      {isAlert ? <AlertTriangle size={16} style={{ color: "#d97706", flexShrink: 0, marginTop: 2 }} aria-hidden="true" /> : null}
       <span>
         {label}
         <strong>{value === null ? "—" : value.toLocaleString("zh-CN")}</strong>
-        <small className="muted" style={{ display: "block", fontWeight: 400 }}>{hint}</small>
       </span>
     </button>
   );
@@ -86,99 +85,87 @@ export function ActivityStreamPanel() {
   };
 
   return (
-    <>
-      <Panel title="访客与读者反馈" action={<button type="button" className="btn" onClick={refresh}><RefreshCw size={15} />刷新</button>}>
-        <p className="muted" style={{ margin: "0 0 12px" }}>
-          按事实时间倒序汇总访客提问、读者反馈与站内搜空词（每源取最近 {data?.sourceLimit ?? 30} 条归并，深处翻页可按类型筛）。
-        </p>
-        {counts.isPending ? (
-          <LoadingState />
-        ) : counts.isError ? (
-          <ErrorState error={counts.error} retry={counts.refetch} />
-        ) : counts.data ? (
-          <div className="metrics">
-            <CountCard label="待跟进反馈（30 天）" value={counts.data.feedbackActionable} hint="需补充或已过时 · 点它只看反馈" onPick={() => go("feedback", null)} />
-            <CountCard label="降级回答（7 天）" value={counts.data.answersDegraded} hint="近 7 天访客降级 · 点它只看访客" onPick={() => go("visitor", null)} />
-            <CountCard label="失败回答（7 天）" value={counts.data.runsFailed} hint="近 7 天访客失败 · 点它只看访客" onPick={() => go("visitor", null)} />
-            <CountCard
-              label="未发布改动"
-              value={counts.data.releaseWorkingAhead}
-              hint={counts.data.releaseWorkingAhead === null ? "没有已确证发布事实，待核对" : "工作区领先线上版本 · 点它去文章列表"}
-              onPick={() => navigate(R.content)}
-            />
-          </div>
-        ) : null}
-      </Panel>
-
-      <Panel title="时间线">
-        <div className="toolbar">
-          <button type="button" className="chip" aria-pressed={selected.length === 0} onClick={() => go("", null)}>全部</button>
-          {ACTIVITY_KINDS.map((kind) => (
-            <button key={kind} type="button" className="chip" aria-pressed={selected.includes(kind)} onClick={() => toggleKind(kind)}>
-              {ACTIVITY_KIND_LABELS[kind]}
-            </button>
-          ))}
+    <Panel title="访客与读者反馈" action={<button type="button" className="btn" onClick={refresh}><RefreshCw size={15} />刷新</button>}>
+      {counts.isPending ? (
+        <LoadingState />
+      ) : counts.isError ? (
+        <ErrorState error={counts.error} retry={counts.refetch} />
+      ) : counts.data ? (
+        <div className="metrics">
+          <CountCard label="待跟进反馈（30 天）" value={counts.data.feedbackActionable} onPick={() => go("feedback", null)} />
+          <CountCard label="降级回答（7 天）" value={counts.data.answersDegraded} onPick={() => go("visitor", null)} />
+          <CountCard label="失败回答（7 天）" value={counts.data.runsFailed} onPick={() => go("visitor", null)} />
+          <CountCard label="未发布改动" value={counts.data.releaseWorkingAhead} onPick={() => navigate(R.content)} />
         </div>
+      ) : null}
 
-        {query.isPending ? (
-          <LoadingState />
-        ) : query.isError ? (
-          <ErrorState error={query.error} retry={query.refetch} />
-        ) : events.length === 0 ? (
-          <EmptyState title={selected.length ? "该类型暂无记录" : "暂无访客或反馈记录"}>
-            {selected.length ? "换一个类型，或点「全部」看完整时间线。" : "有访客提问、读者反馈或站内搜空词后，这里会出现。"}
-          </EmptyState>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: 130 }}>时间</th>
-                  <th style={{ width: 90 }}>类型</th>
-                  <th>事件</th>
-                  <th style={{ width: 110 }}>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((event) => {
-                  const style = SEVERITY_STYLE[event.severity] ?? {};
-                  const href = eventHref(event);
-                  const sevCls = SEVERITY_BADGE[event.severity] ?? "badge";
-                  const actionLabel =
-                    event.kind === "feedback" ? "去改文章" : event.kind === "search" ? "去写这篇" : ACTIVITY_SEVERITY_LABELS[event.severity];
-                  return (
-                    <tr key={event.key}>
-                      <td className="muted" style={{ whiteSpace: "nowrap" }}>{timeLabel(event.ts)}</td>
-                      <td><span className={KIND_BADGE[event.kind] ?? "badge"}>{ACTIVITY_KIND_LABELS[event.kind]}</span></td>
-                      <td style={style}>
-                        {event.title}
-                        {event.detail ? <small className="muted"> · {event.detail}</small> : null}
-                      </td>
-                      <td>
-                        {href ? (
-                          <Link to={href} className={sevCls} style={style}>
-                            {actionLabel}
-                            <ArrowRight size={12} />
-                          </Link>
-                        ) : (
-                          <span className={sevCls} style={style}>{ACTIVITY_SEVERITY_LABELS[event.severity]}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <div className="pagination">
-          <button type="button" disabled={!before} onClick={() => go(kinds, null)}>回到最新</button>
-          <button type="button" disabled={!data?.next} onClick={() => data?.next && go(kinds, data.next)}>
-            <ArrowDown size={14} />加载更早
+      <div className="toolbar">
+        <button type="button" className="chip" aria-pressed={selected.length === 0} onClick={() => go("", null)}>全部</button>
+        {ACTIVITY_KINDS.map((kind) => (
+          <button key={kind} type="button" className="chip" aria-pressed={selected.includes(kind)} onClick={() => toggleKind(kind)}>
+            {ACTIVITY_KIND_LABELS[kind]}
           </button>
+        ))}
+      </div>
+
+      {query.isPending ? (
+        <LoadingState />
+      ) : query.isError ? (
+        <ErrorState error={query.error} retry={query.refetch} />
+      ) : events.length === 0 ? (
+        <EmptyState title={selected.length ? "该类型暂无记录" : "暂无访客或反馈记录"}>
+          {selected.length ? "换一个类型，或点「全部」看完整时间线。" : "有访客提问、读者反馈或站内搜空词后，这里会出现。"}
+        </EmptyState>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style={{ width: 130 }}>时间</th>
+                <th style={{ width: 90 }}>类型</th>
+                <th>事件</th>
+                <th style={{ width: 110 }}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((event) => {
+                const style = SEVERITY_STYLE[event.severity] ?? {};
+                const href = eventHref(event);
+                const sevCls = SEVERITY_BADGE[event.severity] ?? "badge";
+                const actionLabel =
+                  event.kind === "feedback" ? "去改文章" : event.kind === "search" ? "去写这篇" : ACTIVITY_SEVERITY_LABELS[event.severity];
+                return (
+                  <tr key={event.key}>
+                    <td className="muted" style={{ whiteSpace: "nowrap" }}>{timeLabel(event.ts)}</td>
+                    <td><span className={KIND_BADGE[event.kind] ?? "badge"}>{ACTIVITY_KIND_LABELS[event.kind]}</span></td>
+                    <td style={style}>
+                      {event.title}
+                      {event.detail ? <small className="muted"> · {event.detail}</small> : null}
+                    </td>
+                    <td>
+                      {href ? (
+                        <Link to={href} className={sevCls} style={style}>
+                          {actionLabel}
+                          <ArrowRight size={12} />
+                        </Link>
+                      ) : (
+                        <span className={sevCls} style={style}>{ACTIVITY_SEVERITY_LABELS[event.severity]}</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      </Panel>
-    </>
+      )}
+
+      <div className="pagination">
+        <button type="button" disabled={!before} onClick={() => go(kinds, null)}>回到最新</button>
+        <button type="button" disabled={!data?.next} onClick={() => data?.next && go(kinds, data.next)}>
+          <ArrowDown size={14} />加载更早
+        </button>
+      </div>
+    </Panel>
   );
 }

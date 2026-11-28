@@ -259,15 +259,11 @@
 }
 
 .article-md-link {
-  color: var(--muted);
-  text-decoration: underline;
-  text-decoration-color: var(--rule);
-  text-underline-offset: 2px;
+  text-decoration: none;
 }
 
 .article-md-link:hover {
   color: var(--ink);
-  text-decoration-color: var(--accent);
 }
 
 .version-notice {
@@ -291,9 +287,43 @@
 }
 
 .version-diff-summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   cursor: pointer;
   font: 400 0.78rem/1.5 var(--mono);
   color: var(--muted);
+}
+
+.version-diff-summary::-webkit-details-marker {
+  display: none;
+}
+
+.version-diff-summary::before {
+  content: "▸";
+  display: inline-block;
+  transition: transform var(--t-micro) var(--ease);
+}
+
+.version-diff[open] > .version-diff-summary::before {
+  transform: rotate(90deg);
+}
+
+.version-diff::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.version-diff:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .version-diff::details-content {
+    transition: block-size var(--t-panel) var(--ease), content-visibility var(--t-panel) allow-discrete;
+  }
 }
 
 .version-diff-summary:hover {
@@ -468,6 +498,12 @@
 .code-copy-btn:focus-visible,
 .code-copy-btn.copied {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .code-copy-btn {
+    opacity: 0.88;
+  }
 }
 
 .article-resources {

@@ -2,8 +2,8 @@
 status: active
 type: contract
 title: 公开站（apps/web）交互统计事件字典与人机边界账本（SSOT）
-version: v3.0
-last_verified: 2026-11-27
+version: v3.1
+last_verified: 2026-11-28
 ssot: true
 applies_to: [web]
 ---
@@ -19,9 +19,9 @@ applies_to: [web]
 | 场景模块 | 用户必做动作 | 系统自动消化项 | 事件标识 |
 | --- | --- | --- | --- |
 | 首页（一张纸） | 从上往下读：自述 → 作品 → 文章 → 在线 | 作品与在线来自 `apps/web/src/data/profile.ts`；文章按年自动归档、默认 8 篇可展开 | `web.page_view` |
-| 文末回邮卡 | 文章读完写下问题，点「寄出」 | 在原地打开围绕这篇文章的问答并自动发送一次；不在文章页时带着原话进 `/tools` 只发送一次 | `web.postcard_sent` |
-| 文章目录 | 点章节页签或「脉络」 | 章节状态只放 URL（`?c=`），可分享可回退；按年自动归档 | `web.page_view` |
-| 文章阅读 | 读；有问题就在文末回邮卡寄出 | 吸顶细条与进度线、左栏目录高亮、问答面板寄出后才加载 | `web.article_ask_opened` |
+| 文末回邮卡与免绑定问答 | 文章读完写下问题点「寄出」、可随时中断 | 在原地直接展开问答，按 `aiUsePolicy` 直通默认站内助手或无声回落本地规则 | `web.postcard_sent` / `web.article_ask_opened` |
+| 文章目录与搜空上报（`/posts`） | 点章节页签或输入检索关键词 | 章节与关键词过滤放 URL；词长 ≥ 2 且 0 命中停顿 600ms 时静默去重上报 `POST /search-events` | `web.page_view` / `POST /search-events` |
+| 文章阅读与演进历史 | 读正文；按需点开历史版本「查看正文改动」 | 吸顶细条与左栏目录、双向原句反链与待写词条、下架归档预渲染与零依赖行级差异对照 | `web.page_view` |
 | 问（`/tools`） | 写卡点、发送、可随时打断 | AI 超时或报错时无声降级为站内相关文章 | `web.ai_graceful_degraded` |
 | 全站兜底 | 无 | 路由级错误界面、动态分包 404 单次自愈、版本漂移轻提示 | `web.runtime_error_caught` |
 

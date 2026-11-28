@@ -73,6 +73,16 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
         <div className="article-actions-side">
           <LikeButton count={like.count} busy={like.busy} error={like.error} onLike={like.onLike} />
           <CopyLinkButton />
+          {post.aiUsePolicy?.readable ? (
+            <a
+              href={`${dualEntry.browse.path}/${encodeURIComponent(post.slug)}/index.md`}
+              className="quiet-btn article-md-link"
+              target="_blank"
+              rel="noreferrer"
+            >
+              纯文本 .md
+            </a>
+          ) : null}
         </div>
       </div>
 

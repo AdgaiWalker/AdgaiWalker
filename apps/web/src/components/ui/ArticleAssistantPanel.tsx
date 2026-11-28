@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, MessageCircle, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
 import { publicApi } from '../../api/public-api';
 import type { AssistantInteractionEvent, AssistantInteractionFeedback, PublicPlacementManifest } from '@walker/shared';
 import { useAssistant } from '../../hooks/useAssistant';
 import { AssistantThread } from './AssistantThread';
 
 const PLACEMENT_KEY = 'post-detail';
-
-function introWasDismissed(slug: string): boolean {
-  try { return window.sessionStorage.getItem(`article-assistant-intro:${slug}`) === 'dismissed'; }
-  catch { return false; }
-}
 
 export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; title?: string; initialAsk?: string }) {
   const [manifest, setManifest] = useState<PublicPlacementManifest | null>(null);
@@ -19,7 +14,6 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
   const [selectedMemberKey, setSelectedMemberKey] = useState<string | null>(null);
   const [manifestNotice, setManifestNotice] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
-  const [introVisible, setIntroVisible] = useState(() => !introWasDismissed(slug));
   const [draft, setDraft] = useState('');
   const selectedMember = manifest?.members.find((member) => member.key === selectedMemberKey)
     ?? manifest?.members.find((member) => member.key === manifest.defaultMemberKey)
@@ -96,13 +90,6 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
     return () => { current = false; };
   }, [generationConflict, slug]);
 
-  const dismissIntro = () => {
-    try { window.sessionStorage.setItem(`article-assistant-intro:${slug}`, 'dismissed'); }
-    catch { /* 页面仍可继续使用助手 */ }
-    setIntroVisible(false);
-    trackInteraction('intro-dismiss');
-  };
-
   const togglePanel = () => {
     const nextOpen = !panelOpen;
     setPanelOpen(nextOpen);
@@ -111,12 +98,6 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
       manifest?.available && manifest.aiEnabled && selectedMember ? { memberKey: selectedMember.key } : {},
     );
   };
-
-  const placementStatus = manifestLoading
-    ? '正在连接助手…'
-    : manifest?.available && selectedMember && manifest.aiEnabled
-      ? `由 ${selectedMember.name} · v${selectedMember.revision} 回答`
-      : 'AI 未开启，当前为规则回答。';
 
   const submit = () => {
     const text = draft;
@@ -136,9 +117,9 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
   return (
     <section className="article-assistant" aria-labelledby="article-assistant-title">
       <header className="article-assistant-head">
-        <MessageCircle size={20} aria-hidden="true" />
+        <MessageCircle size={18} aria-hidden="true" />
         <div className="article-assistant-heading">
-          <h2 id="article-assistant-title">围绕本文问{selectedMember?.name ?? '助手'}</h2>
+          <h2 id="article-assistant-title">围绕本文提问</h2>
         </div>
         {messages.length > 0 ? (
           <button type="button" className="btn-ghost article-assistant-reset" disabled={loading || stopPending} onClick={reset}>
@@ -182,28 +163,6 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
       ) : null}
 
       {manifestNotice ? <p className="article-assistant-update" role="status">{manifestNotice}</p> : null}
-
-      {introVisible ? (
-        <aside className="article-assistant-intro" aria-label="助手介绍">
-          <div className="article-assistant-intro-copy">
-            <p>{placementStatus}</p>
-            <p className="meta">
-              <ShieldCheck size={15} aria-hidden="true" />
-              仅依据站内公开内容回答。
-            </p>
-          </div>
-          <button
-            type="button"
-            className="article-assistant-dismiss"
-            aria-label="关闭介绍"
-            onClick={dismissIntro}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </aside>
-      ) : (
-        <p className="meta article-assistant-status">{placementStatus}</p>
-      )}
 
       <AssistantThread
         idPrefix={`article-assistant-${slug}`}

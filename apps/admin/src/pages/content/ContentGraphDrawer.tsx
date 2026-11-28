@@ -52,31 +52,33 @@ export function ContentGraphDrawer({ slug, body, items, onClose }: {
   ];
   const isOrphan = health.data?.issues.some((i) => i.kind === "orphan" && i.slug === slug) ?? (incoming.length === 0 && outgoing.length === 0 && ghosts.length === 0);
 
+  if (isOrphan && incoming.length === 0 && outgoing.length === 0 && ghosts.length === 0) {
+    return <p className="notice" style={{ margin: 0 }}>孤岛文章：暂无正文双链，可在正文输入 [[ 关联其他文章。</p>;
+  }
+
   return (
     <div className="stack">
-      {isOrphan ? <p className="notice" style={{ margin: 0 }}>孤岛文章：暂无正文双链，可在正文输入 [[ 关联其他文章。</p> : null}
-
-      <div className="stack" style={{ gap: 6 }}>
-        <strong>入链 · 被谁引用（{incoming.length}）</strong>
-        {incoming.length === 0 ? <p className="muted" style={{ margin: 0 }}>暂无其他文章引用本文</p> : (
+      {incoming.length > 0 ? (
+        <div className="stack" style={{ gap: 6 }}>
+          <strong>入链 · 被谁引用（{incoming.length}）</strong>
           <ul className="graph-link-list">
             {incoming.map((s) => (
               <li key={s}><Link to={R.contentDetail(s)} onClick={onClose}>{titleBySlug.get(s) ?? s} <span className="mono muted">{s}</span></Link></li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+      ) : null}
 
-      <div className="stack" style={{ gap: 6 }}>
-        <strong>出链 · 本文引用（{outgoing.length}）</strong>
-        {outgoing.length === 0 ? <p className="muted" style={{ margin: 0 }}>正文暂未链接已有文章</p> : (
+      {outgoing.length > 0 ? (
+        <div className="stack" style={{ gap: 6 }}>
+          <strong>出链 · 本文引用（{outgoing.length}）</strong>
           <ul className="graph-link-list">
             {outgoing.map((s) => (
               <li key={s}><Link to={R.contentDetail(s)} onClick={onClose}>{titleBySlug.get(s) ?? s} <span className="mono muted">{s}</span></Link></li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+      ) : null}
 
       {oneWayHints.length > 0 ? (
         <div className="stack" style={{ gap: 6 }}>
@@ -87,9 +89,9 @@ export function ContentGraphDrawer({ slug, body, items, onClose }: {
         </div>
       ) : null}
 
-      <div className="stack" style={{ gap: 6 }}>
-        <strong>未成篇幽灵 [[slug]]（{ghosts.length}）</strong>
-        {ghosts.length === 0 ? <p className="muted" style={{ margin: 0 }}>没有待创建的幽灵链接</p> : (
+      {ghosts.length > 0 ? (
+        <div className="stack" style={{ gap: 6 }}>
+          <strong>未成篇幽灵 [[slug]]（{ghosts.length}）</strong>
           <ul className="graph-link-list">
             {ghosts.map((g) => (
               <li key={g} className="graph-ghost-row">
@@ -100,8 +102,8 @@ export function ContentGraphDrawer({ slug, body, items, onClose }: {
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

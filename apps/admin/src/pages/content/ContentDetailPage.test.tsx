@@ -286,9 +286,9 @@ describe("ContentDetailPage（纯净单画布 + 一键自动编排发布 + 按�
     expect(screen.queryByText("LIST_PAGE")).toBeNull();
   });
 
-  it("点击「更多操作」按需展开右侧抽屉并支持元信息/历史/宣发切换", async () => {
+  it("点击「选项」按需展开右侧抽屉并支持元信息/历史/宣发切换", async () => {
     renderDetail();
-    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "选项" }));
     expect(await screen.findByText("文章选项")).toBeTruthy();
     expect(screen.getByLabelText("公开摘要")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "历史" }));
@@ -432,7 +432,7 @@ describe("ContentDetailPage（纯净单画布 + 一键自动编排发布 + 按�
     });
 
     renderDetail();
-    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "选项" }));
     fireEvent.click(screen.getByRole("button", { name: /导出 Markdown/ }));
     await waitFor(() => expect(exportAdminContentMock).toHaveBeenCalledWith("demo-post"));
     expect(downloadTextFileMock).toHaveBeenCalledWith("demo-post.md", BASE_RAW, "text/markdown;charset=utf-8");
@@ -489,7 +489,7 @@ describe("ContentDetailPage（纯净单画布 + 一键自动编排发布 + 按�
 
     renderDetail();
     // 抽屉修改所属系列，保留空格并真实保存写回 YAML
-    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "选项" }));
     const seriesInput = screen.getByLabelText("所属系列（可选）") as HTMLInputElement;
     expect(seriesInput.value).toBe("设计思考");
     fireEvent.change(seriesInput, { target: { value: "新系列 " } });
@@ -540,7 +540,7 @@ describe("ContentDetailPage（纯净单画布 + 一键自动编排发布 + 按�
     fireEvent.keyDown(editor, { key: "Escape" });
 
     // 元信息改 AI 使用许可
-    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "选项" }));
     fireEvent.change(screen.getByLabelText("AI 使用许可"), { target: { value: "AI-4" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(saveMutate).toHaveBeenCalledWith(expect.objectContaining({
@@ -554,5 +554,27 @@ describe("ContentDetailPage（纯净单画布 + 一键自动编排发布 + 按�
     expect(screen.getByText("[[missing-note]]")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /新建此篇/ }));
     expect(navigateMock).toHaveBeenCalledWith("/content?new=missing-note");
+  });
+
+  it("孤岛文章打开「脉络」抽屉只展示单条引导，隐藏冗余 0 计数列表", () => {
+    useGraphHealthMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { issues: [{ kind: "orphan", slug: "demo-post", title: "测试文章", detail: "孤岛" }], hubs: [], totals: { notes: 2, linkEdges: 0, isolatedNotes: 1 } },
+      refetch: vi.fn(),
+    });
+    useKnowledgeGraphMock.mockReturnValue({
+      isPending: false, isError: false,
+      data: { generatedAt: "2026-11-28T00:00:00.000Z", seed: 1, nodes: [], edges: [] },
+      refetch: vi.fn(),
+    });
+
+    renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: "选项" }));
+    fireEvent.click(screen.getByRole("button", { name: "脉络" }));
+    expect(screen.getByText(/孤岛文章：暂无正文双链/)).toBeTruthy();
+    expect(screen.queryByText(/入链 · 被谁引用/)).toBeNull();
+    expect(screen.queryByText(/出链 · 本文引用/)).toBeNull();
+    expect(screen.queryByText(/未成篇幽灵/)).toBeNull();
   });
 });

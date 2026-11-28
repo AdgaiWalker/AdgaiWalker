@@ -41,9 +41,9 @@ function renderAudit() {
 }
 
 describe("AdminAuditLogPanel & SettingsPage 系统日志三层归位", () => {
-  it("支持「仅看写操作 / 全部」切换与 before 游标翻页，并标明 SQLite fail-closed 口径", () => {
+  it("支持「仅看写操作 / 全部」切换与 before 游标翻页", () => {
     renderAudit();
-    expect(screen.getByText(/持久人工操作审计（SQLite · fail-closed/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "人工操作审计" })).toBeTruthy();
     expect(screen.getByText("PUT /admin/content/:slug")).toBeTruthy();
     expect(useAdminAuditLogMock).toHaveBeenLastCalledWith({ writeOnly: true, before: null });
 
@@ -66,6 +66,6 @@ describe("AdminAuditLogPanel & SettingsPage 系统日志三层归位", () => {
     expect(screen.getByText("运行诊断与系统日志")).toBeTruthy();
     expect(screen.getByText("实时指标 · 800行运行日志 · 持久操作审计")).toBeTruthy();
     expect(screen.queryByText(/本次会话交互埋点/)).toBeNull();
-    expect(await screen.findByText(/持久人工操作审计/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "人工操作审计" })).toBeTruthy();
   });
 });

@@ -35,28 +35,20 @@ function historyResponse(messages: unknown[] = [], conversationId: string | null
 }
 
 describe('ArticleAssistantPanel', () => {
-  it('只读取位置清单，明确说明规则模式且介绍关闭后本会话不再显示', async () => {
+  it('默认隐形无多余介绍横幅：仅拉取位置清单与历史，且不暴露 AI 未开启文案', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => String(input).includes('/assistant/conversations/')
       ? historyResponse()
       : manifestResponse(false));
     vi.stubGlobal('fetch', fetcher);
-    const user = userEvent.setup();
     const panel = () => <MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>;
 
-    const first = render(panel());
-    expect(await screen.findByText(/AI 未开启，当前为规则回答/)).toBeInTheDocument();
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    render(panel());
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/assistant/placements/post-detail/post-a'))).toBe(true);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/assistant/events'))).toBe(true);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/assistant/stream'))).toBe(false);
-
-    await user.click(screen.getByRole('button', { name: '关闭介绍' }));
     expect(screen.queryByRole('complementary', { name: '助手介绍' })).not.toBeInTheDocument();
-    first.unmount();
-
-    render(panel());
-    expect(await screen.findByText(/AI 未开启，当前为规则回答/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '关闭介绍' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI 未开启/)).not.toBeInTheDocument();
   });
 
   it('用户点击示例后才发送，并绑定当前文章位置与公开消息上下文', async () => {
@@ -94,9 +86,8 @@ describe('ArticleAssistantPanel', () => {
     await expect(publicApi.assistantPlacement('post-detail', 'post-a')).resolves.toMatchObject({ available: true });
     const user = userEvent.setup();
     render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
-    await screen.findByText(/由 小影 · v2 回答/);
-    expect(fetcher.mock.calls.some(([input]) => String(input).endsWith('/assistant/stream'))).toBe(false);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dora 是谁？' })).toBeEnabled());
+    expect(fetcher.mock.calls.some(([input]) => String(input).endsWith('/assistant/stream'))).toBe(false);
 
     await user.click(screen.getByRole('button', { name: 'Dora 是谁？' }));
     expect(await screen.findByText('按文章里的步骤先做第一步。')).toBeInTheDocument();
@@ -237,9 +228,9 @@ describe('ArticleAssistantPanel', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
 
-    expect(await screen.findByText(/AI 未开启，当前为规则回答/)).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: '选择回答成员' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dora 是谁？' })).toBeEnabled());
+    expect(screen.queryByText(/AI 未开启/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '选择回答成员' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Dora 是谁？' }));
     expect(await screen.findByText('规则模式回答。')).toBeInTheDocument();
     expect(postedBody).toMatchObject({ memberKey: null, deploymentGeneration: null });
@@ -339,8 +330,7 @@ describe('ArticleAssistantPanel', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
 
-    await user.click(await screen.findByRole('button', { name: '关闭介绍' }));
-    await user.click(screen.getByRole('button', { name: '收起助手' }));
+    await user.click(await screen.findByRole('button', { name: '收起助手' }));
     await user.click(screen.getByRole('button', { name: '展开助手' }));
     await user.selectOptions(await screen.findByRole('combobox', { name: '选择回答成员' }), 'public-member-b');
     await user.click(screen.getByRole('button', { name: 'Dora 是谁？' }));
@@ -349,7 +339,7 @@ describe('ArticleAssistantPanel', () => {
     await user.click(screen.getByRole('button', { name: '回答有帮助' }));
 
     await waitFor(() => expect(recorded.map((event) => event.event)).toEqual(expect.arrayContaining([
-      'expose', 'intro-dismiss', 'close', 'open', 'member-switch', 'send', 'citation-click', 'feedback',
+      'expose', 'close', 'open', 'member-switch', 'send', 'citation-click', 'feedback',
     ])));
     expect(recorded.find((event) => event.event === 'citation-click')).toMatchObject({ targetSlug: 'post-a', messageId });
     expect(recorded.find((event) => event.event === 'member-switch')).toMatchObject({ memberKey: 'public-member-b' });

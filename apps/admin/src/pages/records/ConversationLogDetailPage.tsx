@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Bot, Clock3, MessageSquareText, Trash2 } from "lucide-react";
+import { ArrowLeft, Bot, Clock3, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useConversationLogDetail, useDeleteConversationLog } from "../../api/queries";
 import { MarkdownPreview } from "../../components/MarkdownPreview";
@@ -38,7 +38,8 @@ export function ConversationLogDetailPage() {
   const [params] = useSearchParams();
   const query = useConversationLogDetail(id);
   const back = new URLSearchParams(params);
-  back.set("tab", "visitors");
+  back.delete("tab");
+  back.set("kind", "visitor");
   back.delete("cursor");
 
   return (
@@ -100,7 +101,6 @@ function ConversationDetail({ detail }: { detail: ConversationLogDetail }) {
           </button>
         </div>
       </ModalDialog>
-      <div className="notice"><MessageSquareText size={16} aria-hidden="true" /><span>显示仍在保留期内的已登记正文；Token 的“未知”表示无可靠记录，0 表示明确为 0。</span></div>
       {detail.turns.length === 0 ? <EmptyState title="没有问答轮次">当前会话未记录消息正文。</EmptyState> : detail.turns.map((turn) => (
         <section className="panel conversation-turn" key={turn.id}>
           <header className="panel-heading"><h2>第 {turn.seq} 轮</h2><span className="muted">{timeLabel(turn.createdAt)}</span></header>
