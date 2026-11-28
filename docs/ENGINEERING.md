@@ -28,7 +28,7 @@ content/log   # Markdown 真相源（进 Git → Vercel）
 
 | 管线 | 真相源 | 上线 |
 |------|--------|------|
-| 文章/配置 | `content/log`、`support-config.json` | `pnpm content:publish --push` 或 git push |
+| 文章/配置 | `content/log` | `pnpm content:publish --push` 或 git push |
 | 过程（线索等） | SQLite 独立文件 | **不进** Vercel；需公网 Nest |
 
 内容：`content/log` → `pnpm content:gen` → `apps/web/src/generated/content.json`。

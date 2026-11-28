@@ -223,7 +223,7 @@ V08 准入：匿名 cookie（`walker-anon`，HttpOnly/SameSite=Lax/Secure，服�
 
 搜索未命中。进入复盘「搜索没找到」。
 
-赞赏页直接使用构建期嵌入的 `content/support-config.json`，不调用 API。Nest 保留的 `/support` 读取/更新路由仅限管理凭据，未放入 Caddy 公网白名单。
+赞赏入口（`/support`）已重定向至 `/me`，原构建期 `content/support-config.json` 已清理。Nest 保留的 `/support` 读取/更新路由仅限管理凭据，未放入 Caddy 公网白名单。
 
 ---
 
