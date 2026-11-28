@@ -160,6 +160,20 @@ describe('public assistant route uses the deployment-gated service', () => {
       placementKey: 'post-detail',
       scopeSlug: 'post-a',
       label: '文章详情',
+      available: true,
+      aiEnabled: true,
+      generation: 0,
+      defaultMemberKey: 'default-wiki-assistant',
+      members: [{ key: 'default-wiki-assistant', name: '站内助手', revision: 1, isDefault: true }],
+    });
+    expect(JSON.stringify(body)).not.toMatch(/prompt|credential|apiKey/i);
+
+    const nonCitable = await fetch(`${baseUrl}/assistant/placements/post-detail/private-post`);
+    expect(nonCitable.status).toBe(200);
+    expect(await nonCitable.json()).toEqual({
+      placementKey: 'post-detail',
+      scopeSlug: 'private-post',
+      label: '文章详情',
       available: false,
       aiEnabled: true,
       generation: null,
@@ -178,13 +192,15 @@ describe('public assistant route uses the deployment-gated service', () => {
     await response.text();
   });
 
-  it('streams accepted/delta/done with stable IDs and never emits raw model JSON', async () => {
+  it('streams accepted/delta/done with stable IDs and degrades safely when defaultRunner fails', async () => {
+    legacyRunner.askStream.mockClear();
     const response = await fetch(`${baseUrl}/assistant/stream`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie: `walker-anon=${'c'.repeat(64)}` },
       body: JSON.stringify({ body: '请给我一个建议', requestKey: 'stream-v2-key-0001', placementKey: 'post-detail', scopeSlug: 'post-a' }),
     });
     const source = await response.text();
+    expect(legacyRunner.askStream).toHaveBeenCalledTimes(1);
     const frames = source.trim().split('\n\n');
     const events = frames.map((frame) => {
       const type = frame.split('\n').find((line) => line.startsWith('event: '))?.slice(7);
