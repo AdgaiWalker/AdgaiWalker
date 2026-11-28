@@ -13,7 +13,7 @@ import { hashAnonId } from '../auth/anon-cookie';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { RATE_LIMIT, type RateLimitPort } from '../ports/rate-limit.port';
 import { ASSISTANT_REPOSITORY, type AssistantRepositoryPort } from '../ports/assistant.repository';
-import { RULE_ASSISTANT, type AssistantRunnerPort } from '../ports/assistant-runner.port';
+import { ASSISTANT_RUNNER, RULE_ASSISTANT, type AssistantRunnerPort } from '../ports/assistant-runner.port';
 import { SITE_CONTENT_INDEX, type SiteContentIndexPort } from '../ports/site-content-index.port';
 import { CONVERSATION_REPOSITORY, type ConversationRepositoryPort } from '../ports/conversation.repository';
 import { ASSISTANT_EVENT_RECORDER, type AssistantEventRecorderPort } from '../ports/assistant-event-recorder.port';
@@ -25,6 +25,7 @@ import {
   MESSAGE_ID_RE,
   raceWithBudget,
   resolveAssistantDailyLimit,
+  stableAssistantId,
   todayCN,
 } from './assistant-common';
 import {
@@ -47,11 +48,13 @@ import {
 import {
   attachConversationAttempt,
   ensureVisitorConversation,
+  invokeDefaultPostAssistant,
   loadVisitorConversationHistory,
   preflightVisitorAsk,
   recordVisitorInteraction,
   resolveLogicalConversationId,
   stopVisitorMessage,
+  withDefaultHistoryMember,
 } from './public-assistant-conversation';
 
 export type {
@@ -66,6 +69,14 @@ export const PUBLIC_ASSISTANT_TIMEOUT_MS = (() => {
 })();
 
 const ANSWER_PERSISTENCE_BUDGET_MS = 250;
+
+export const DEFAULT_WIKI_ASSISTANT = {
+  key: 'default-wiki-assistant',
+  agentRevisionId: 'default-wiki-assistant',
+  name: '站内助手',
+  revision: 1,
+  isDefault: true,
+} as const;
 
 type PublicDeployment = NonNullable<Awaited<ReturnType<DeploymentService['resolvePublicMember']>>>;
 type CitableSnapshot = Awaited<ReturnType<SiteContentIndexPort['loadCitableSnapshot']>>;
@@ -89,6 +100,7 @@ export class PublicAssistantService {
     @Inject(SITE_CONTENT_INDEX) private readonly content: SiteContentIndexPort,
     @Inject(CONVERSATION_REPOSITORY) private readonly conversations: ConversationRepositoryPort,
     @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
+    @Optional() @Inject(ASSISTANT_RUNNER) private readonly defaultRunner?: AssistantRunnerPort,
   ) {
     this.jevFastPath = jevFastPath ?? new JevFastPathService();
     this.dailyLimit = resolveAssistantDailyLimit();
@@ -107,49 +119,41 @@ export class PublicAssistantService {
 
   async placementManifest(placementKey: string, scopeSlug: string): Promise<PublicPlacementManifest> {
     const manifest = await this.deployments.publicManifest(placementKey, scopeSlug);
-    return { ...manifest, aiEnabled: this.config.isAiEnabled() };
+    const aiEnabled = this.config.isAiEnabled();
+    if (!manifest.available && placementKey === 'post-detail' && this.defaultRunner && aiEnabled) {
+      const snapshot = await this.content.loadCitableSnapshot().catch(() => null);
+      if (snapshot && placementContentAvailable(placementKey, scopeSlug, snapshot.entries.map((entry) => entry.slug))) {
+        const { key, name, revision, isDefault } = DEFAULT_WIKI_ASSISTANT;
+        return { ...manifest, aiEnabled, available: true, generation: 0, defaultMemberKey: key, members: [{ key, name, revision, isDefault }] };
+      }
+    }
+    return { ...manifest, aiEnabled };
+  }
+
+  private historyDeployments() {
+    return withDefaultHistoryMember(this.deployments, this.defaultRunner ? DEFAULT_WIKI_ASSISTANT : null);
   }
 
   conversationHistory(anonId: string, placementKey: string, scopeSlug: string): Promise<PublicConversationHistory> {
     return loadVisitorConversationHistory(
-      { content: this.content, conversations: this.conversations, deployments: this.deployments },
+      { content: this.content, conversations: this.conversations, deployments: this.historyDeployments() },
       anonId,
       placementKey,
       scopeSlug,
     );
   }
 
-  stopMessage(
-    anonId: string,
-    placementKey: string,
-    scopeSlug: string,
-    messageId: string,
-  ): Promise<PublicAssistantStopStatus> {
-    return stopVisitorMessage(
-      { conversations: this.conversations, execution: this.execution },
-      anonId,
-      placementKey,
-      scopeSlug,
-      messageId,
-    );
+  stopMessage(anonId: string, placementKey: string, scopeSlug: string, messageId: string): Promise<PublicAssistantStopStatus> {
+    return stopVisitorMessage({ conversations: this.conversations, execution: this.execution }, anonId, placementKey, scopeSlug, messageId);
   }
 
   recordInteraction(anonId: string, ipKey: string, raw: unknown) {
-    return recordVisitorInteraction(
-      {
-        rateLimit: this.rateLimit,
-        content: this.content,
-        conversations: this.conversations,
-        deployments: this.deployments,
-        repo: this.repo,
-        events: this.events,
-        placementManifest: (placementKey, scopeSlug) => this.placementManifest(placementKey, scopeSlug),
-        waitOptional: (work, fallback) => this.waitForOptionalValue(work, fallback),
-      },
-      anonId,
-      ipKey,
-      raw,
-    );
+    return recordVisitorInteraction({
+      rateLimit: this.rateLimit, content: this.content, conversations: this.conversations,
+      deployments: this.historyDeployments(), repo: this.repo, events: this.events,
+      placementManifest: (placementKey, scopeSlug) => this.placementManifest(placementKey, scopeSlug),
+      waitOptional: (work, fallback) => this.waitForOptionalValue(work, fallback),
+    }, anonId, ipKey, raw);
   }
 
   async markSent(anonId: string, messageId: string): Promise<boolean> {
@@ -187,24 +191,28 @@ export class PublicAssistantService {
     return pending;
   }
 
+  private async deliverSyncResult(options: {
+    input: PublicAssistantAskInput; gate: PublicAssistantGate; delivery: AnswerDelivery;
+    result: AssistantRunResult; agentRevisionId?: string; emitDelta?: boolean;
+  }): Promise<PublicAssistantAskResult> {
+    const { input, gate, delivery, result, agentRevisionId, emitDelta = true } = options;
+    if (emitDelta) delivery.emitDelta(result.answer);
+    await this.waitForAnswerPersistence(delivery.waitWrites());
+    const finished = await this.finish({
+      input, gate, result, ...(agentRevisionId ? { agentRevisionId } : {}), runId: null, conversation: delivery.state.conversation,
+    });
+    delivery.emitDone(finished);
+    return finished;
+  }
+
   private async fallbackAnswer(options: {
-    input: PublicAssistantAskInput;
-    gate: PublicAssistantGate;
-    delivery: AnswerDelivery;
-    reason: DegradeReason;
+    input: PublicAssistantAskInput; gate: PublicAssistantGate; delivery: AnswerDelivery; reason: DegradeReason;
   }): Promise<PublicAssistantAskResult> {
     const { input, gate, delivery, reason } = options;
     const result = await this.rule({
-      sessionId: null,
-      text: gate.redactedText,
-      visitorKey: gate.anonHash,
-      ...(input.signal ? { signal: input.signal } : {}),
+      sessionId: null, text: gate.redactedText, visitorKey: gate.anonHash, ...(input.signal ? { signal: input.signal } : {}),
     }, reason);
-    delivery.emitDelta(result.answer);
-    await this.waitForAnswerPersistence(delivery.waitWrites());
-    const finished = await this.finish({ input, gate, result, runId: null, conversation: delivery.state.conversation });
-    delivery.emitDone(finished);
-    return finished;
+    return this.deliverSyncResult({ input, gate, delivery, result });
   }
 
   private executePublicModel(options: {
@@ -247,6 +255,35 @@ export class PublicAssistantService {
     });
   }
 
+  private async runDefaultRunner(options: {
+    input: PublicAssistantAskInput; gate: PublicAssistantGate; delivery: AnswerDelivery;
+    snapshot: CitableSnapshot; citableSlugs: ReadonlySet<string>; scopeSlug: string;
+    sessionId: string | null; fallbackResult: (reason: DegradeReason) => Promise<PublicAssistantAskResult>;
+  }): Promise<PublicAssistantAskResult> {
+    const { input, gate, delivery, snapshot, citableSlugs, scopeSlug, sessionId, fallbackResult } = options;
+    const agentRevisionId = DEFAULT_WIKI_ASSISTANT.agentRevisionId;
+    let outcome: Awaited<ReturnType<typeof invokeDefaultPostAssistant>>;
+    try {
+      outcome = await invokeDefaultPostAssistant({
+        runner: this.defaultRunner!, sessionId, scopeSlug, entries: snapshot.entries, citableSlugs,
+        redactedText: gate.redactedText, visitorKey: gate.anonHash, signal: input.signal, emitDelta: delivery.emitDelta,
+      });
+    } catch { return fallbackResult('runtime-error'); }
+    const { result, emittedDelta, startedAt } = outcome;
+    if (result.degradeReason === 'client-abort' && input.signal?.aborted) {
+      return deliverStoppedAnswer({ conversations: this.conversations }, { gate, delivery, reason: 'client-abort', sessionId, startedAt });
+    }
+    if (delivery.state.conversation && result.aiUsedFlag && result.sessionId) {
+      await this.waitForAnswerPersistence(this.conversations.linkSdkSession({
+        id: stableAssistantId(delivery.state.conversation.id, agentRevisionId, 'conversation-sdk'),
+        conversationId: delivery.state.conversation.id, agentRevisionId, sdkSessionId: result.sessionId,
+      }).catch(() => {}));
+    }
+    return this.deliverSyncResult({
+      input, gate, delivery, result, ...(result.aiUsedFlag ? { agentRevisionId } : {}), emitDelta: !emittedDelta,
+    });
+  }
+
   private async run(
     input: PublicAssistantAskInput,
     stream?: PublicAssistantStreamSink,
@@ -257,6 +294,7 @@ export class PublicAssistantService {
     const placementKey = input.placementKey?.trim() ?? '';
     const scopeSlug = input.scopeSlug?.trim() ?? '';
     let deployment = null;
+    let deploymentStorageFailed = false;
     if (aiEnabled && placementKey && scopeSlug) {
       try {
         deployment = await this.waitForOrTimeout(this.deployments.resolvePublicMember(
@@ -268,16 +306,20 @@ export class PublicAssistantService {
       } catch (error) {
         const candidate = error instanceof ApiError ? (error.getResponse() as Record<string, unknown>)?.code : '';
         if (error instanceof ApiError && candidate !== 'public-readiness-blocked') throw error;
+        deploymentStorageFailed = true;
         void this.safeEvent({ featureKey: 'assistant.ask', event: 'fail', actorType: 'guest', failCode: 'deployment-storage-failed', conversationId: logicalConversationId });
       }
     }
+    const canUseDefaultRunner = Boolean(
+      aiEnabled && !deployment && !deploymentStorageFailed && placementKey === 'post-detail' && scopeSlug && this.defaultRunner,
+    );
     if (gate.duplicate) {
       return deliverDuplicateAnswer(
         {
           conversations: this.conversations,
           ensureConversation: () => ensureVisitorConversation(this.conversations, input, gate),
         },
-        { gate, prior: gate.duplicate, modelAvailable: aiEnabled && Boolean(deployment), stream },
+        { gate, prior: gate.duplicate, modelAvailable: aiEnabled && (Boolean(deployment) || canUseDefaultRunner), stream },
       );
     }
     const conversation = await this.waitForOptionalValue(ensureVisitorConversation(this.conversations, input, gate), null);
@@ -287,17 +329,13 @@ export class PublicAssistantService {
 
     if (this.jevFastPath.isEnabled()) {
       const fastPath = await this.jevFastPath.check(gate.redactedText);
-      if (fastPath) {
-        delivery.emitDelta(fastPath.result.answer);
-        await this.waitForAnswerPersistence(delivery.waitWrites());
-        const finished = await this.finish({ input, gate, result: fastPath.result, runId: null, conversation: delivery.state.conversation });
-        delivery.emitDone(finished);
-        return finished;
-      }
+      if (fastPath) return this.deliverSyncResult({ input, gate, delivery, result: fastPath.result });
     }
 
     if (!aiEnabled) return fallbackResult('ai-disabled');
-    if (!placementKey || !scopeSlug || !deployment) return fallbackResult('deployment-disabled');
+    if (!placementKey || !scopeSlug || (!deployment && !canUseDefaultRunner)) {
+      return fallbackResult('deployment-disabled');
+    }
 
     let snapshot;
     try {
@@ -309,14 +347,16 @@ export class PublicAssistantService {
     if (!placementContentAvailable(placementKey, scopeSlug, [...citableSlugs])) {
       return fallbackResult('content-not-citable');
     }
-    delivery.state.conversation = await attachConversationAttempt(this.conversations, delivery.state.conversation, gate, deployment.agentRevisionId);
-
+    const agentRevisionId = deployment?.agentRevisionId ?? DEFAULT_WIKI_ASSISTANT.agentRevisionId;
+    delivery.state.conversation = await attachConversationAttempt(this.conversations, delivery.state.conversation, gate, agentRevisionId);
     const budget = await this.useBudget(gate.actorType, delivery.state.conversation?.id ?? logicalConversationId);
     if (budget.reason) return fallbackResult(budget.reason);
-
     const sessionId = delivery.state.conversation
-      ? await this.conversations.sdkSessionFor(delivery.state.conversation.id, deployment.agentRevisionId).catch(() => null)
-      : await this.ownedRuntimeSession(input, gate.anonHash, deployment.agentRevisionId);
+      ? await this.conversations.sdkSessionFor(delivery.state.conversation.id, agentRevisionId).catch(() => null)
+      : await this.ownedRuntimeSession(input, gate.anonHash, agentRevisionId);
+    if (!deployment) {
+      return this.runDefaultRunner({ input, gate, delivery, snapshot, citableSlugs, scopeSlug, sessionId, fallbackResult });
+    }
     const prompt = sessionId ? gate.redactedText : buildFirstTurnPrompt(snapshot.entries, gate.redactedText, null);
     const startedAt = Date.now();
     let execution: PublicChatExecutionResult;
@@ -350,16 +390,11 @@ export class PublicAssistantService {
   }
 
   private preflight(input: PublicAssistantAskInput): Promise<PublicAssistantGate> {
-    return preflightVisitorAsk(
-      {
-        rateLimit: this.rateLimit,
-        conversations: this.conversations,
-        repo: this.repo,
-        safeEvent: (event) => { void this.safeEvent(event); },
-        waitOptional: (work, fallback) => this.waitForOptionalValue(work, fallback),
-      },
-      input,
-    );
+    return preflightVisitorAsk({
+      rateLimit: this.rateLimit, conversations: this.conversations, repo: this.repo,
+      safeEvent: (event) => { void this.safeEvent(event); },
+      waitOptional: (work, fallback) => this.waitForOptionalValue(work, fallback),
+    }, input);
   }
 
   private async ownedRuntimeSession(

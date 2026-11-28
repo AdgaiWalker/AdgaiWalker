@@ -39,6 +39,7 @@ function makeService(options: {
   hangSessionSave?: boolean;
   conversationDeleted?: boolean;
   jevFastPath?: any;
+  defaultRunner?: AssistantRunnerPort;
 } = {}) {
   const config: AppConfigPort = {
     getDatabaseUrl: () => 'file:test.db',
@@ -72,9 +73,34 @@ function makeService(options: {
       return options.deployment === undefined ? deployment : options.deployment;
     }),
     publicHistoryMembers: vi.fn(async () => ({
-      generation: 4,
-      revisions: new Map([['revision-1', { name: '小影', revision: 2 }]]),
+      generation: options.deployment === null ? null : 4,
+      revisions: options.deployment === null
+        ? new Map()
+        : new Map([['revision-1', { name: '小影', revision: 2 }]]),
     })),
+    publicManifest: vi.fn(async (placementKey: string, scopeSlug: string) => {
+      const active = options.deployment === undefined ? deployment : options.deployment;
+      if (!active) {
+        return {
+          placementKey,
+          scopeSlug,
+          label: '文章详情',
+          available: false,
+          generation: null,
+          defaultMemberKey: null,
+          members: [],
+        };
+      }
+      return {
+        placementKey,
+        scopeSlug,
+        label: '文章详情',
+        available: true,
+        generation: active.generation,
+        defaultMemberKey: 'public-member-1',
+        members: [{ key: 'public-member-1', name: '小影', revision: active.revision, isDefault: true }],
+      };
+    }),
   };
   const fallback: AssistantRunnerPort = {
     ask: vi.fn(async (input) => ({
@@ -142,6 +168,7 @@ function makeService(options: {
     content,
     conversations,
     defaultJevFastPath as never,
+    options.defaultRunner,
   );
   return { service, execution, deployments, fallback, repo, conversations, events };
 }
@@ -494,5 +521,189 @@ describe('PublicAssistantService V10', () => {
     expect(result.citations).toEqual([{ slug: 'tools' }]);
     expect(h.execution.runPublicChat).not.toHaveBeenCalled();
     expect(h.fallback.ask).not.toHaveBeenCalled();
+  });
+
+  it('无 Deployment 文章走 defaultRunner 成功流式问答、过滤引用并恢复默认助手历史', async () => {
+    const defaultRunner: AssistantRunnerPort = {
+      ask: vi.fn(),
+      askStream: vi.fn(async (input, onText) => {
+        onText('这是文章 A ');
+        onText('的核心方法。');
+        return {
+          answer: '这是文章 A 的核心方法。',
+          citations: [{ slug: 'post-a' }, { slug: 'private-post' }],
+          sessionId: 'default-sdk-1',
+          aiUsedFlag: true,
+          elapsedMs: 42,
+        };
+      }),
+    };
+    const h = makeService({
+      deployment: null,
+      defaultRunner,
+      historyDetail: {
+        id: 'visitor-conversation',
+        anonId: hashAnonId(anonId),
+        placementKey: 'post-detail',
+        scopeSlug: 'post-a',
+        createdAt: '2026-11-28T00:00:00.000Z',
+        updatedAt: '2026-11-28T00:00:00.000Z',
+        sdkSessions: [{ agentRevisionId: 'default-wiki-assistant', sdkSessionId: 'default-sdk-1' }],
+        turns: [{
+          id: 'turn-1',
+          conversationId: 'visitor-conversation',
+          seq: 1,
+          requestKey: 'req-default-1',
+          createdAt: '2026-11-28T00:00:00.000Z',
+          attempts: [{
+            id: 'attempt-default',
+            turnId: 'turn-1',
+            agentRevisionId: 'default-wiki-assistant',
+            runId: null,
+            state: 'generated',
+            createdAt: '2026-11-28T00:00:01.000Z',
+          }],
+          messages: [
+            { id: 'v-1', turnId: 'turn-1', attemptId: null, role: 'visitor', body: '这篇文章讲了什么？', delivery: 'ack', createdAt: '2026-11-28T00:00:00.000Z' },
+            { id: 'a-1', turnId: 'turn-1', attemptId: 'attempt-default', role: 'assistant', body: '这是文章 A 的核心方法。', delivery: 'sent', createdAt: '2026-11-28T00:00:01.000Z' },
+          ],
+        }],
+      },
+    });
+
+    const manifest = await h.service.placementManifest('post-detail', 'post-a');
+    expect(manifest).toMatchObject({
+      available: true,
+      aiEnabled: true,
+      generation: 0,
+      defaultMemberKey: 'default-wiki-assistant',
+      members: [{ key: 'default-wiki-assistant', name: '站内助手', revision: 1, isDefault: true }],
+    });
+
+    const deltas: string[] = [];
+    const doneResults: unknown[] = [];
+    const result = await h.service.askStream({
+      body: '这篇文章讲了什么？',
+      anonId,
+      ipKey: 'ip-hash',
+      requestKey: 'default-post-q1',
+      placementKey: 'post-detail',
+      scopeSlug: 'post-a',
+    }, {
+      accepted: () => {},
+      delta: (e) => deltas.push(e.delta),
+      done: (e) => doneResults.push(e.result),
+      error: () => {},
+    });
+
+    expect(result).toMatchObject({
+      answer: '这是文章 A 的核心方法。',
+      citations: [{ slug: 'post-a' }],
+      aiUsedFlag: true,
+      sessionId: 'default-sdk-1',
+    });
+    expect(deltas).toEqual(['这是文章 A ', '的核心方法。']);
+    expect(doneResults).toHaveLength(1);
+    expect(defaultRunner.askStream).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: null, text: expect.stringContaining('post-a') }),
+      expect.any(Function),
+    );
+    expect(h.conversations.linkSdkSession).toHaveBeenCalledWith(expect.objectContaining({
+      agentRevisionId: 'default-wiki-assistant',
+      sdkSessionId: 'default-sdk-1',
+    }));
+    expect(h.repo.upsertSession).toHaveBeenCalledWith(expect.objectContaining({
+      runner: 'harness',
+      agentRevisionId: 'default-wiki-assistant',
+      sessionId: 'default-sdk-1',
+    }));
+
+    const history = await h.service.conversationHistory(anonId, 'post-detail', 'post-a');
+    expect(history.messages).toMatchObject([
+      { id: 'v-1', role: 'visitor', text: '这篇文章讲了什么？' },
+      { id: 'a-1', role: 'assistant', text: '这是文章 A 的核心方法。', member: { name: '站内助手', revision: 1 } },
+    ]);
+    expect(history.messages[1]).not.toHaveProperty('hidden', true);
+  });
+
+  it('defaultRunner 降级文本只 emitDelta 一次不双发', async () => {
+    const runnerDirectFallback: AssistantRunnerPort = {
+      ask: vi.fn(),
+      askStream: vi.fn(async (_input, onText) => {
+        onText('规则模式兜底。');
+        return { answer: '规则模式兜底。', citations: [], sessionId: 'rule-1', aiUsedFlag: false, elapsedMs: 5, degradeReason: 'timeout' as const };
+      }),
+    };
+    const h1 = makeService({ deployment: null, defaultRunner: runnerDirectFallback });
+    const d1: string[] = [];
+    await h1.service.askStream({
+      body: '降级测试一', anonId, ipKey: 'ip-hash', requestKey: 'default-degrade-1',
+      placementKey: 'post-detail', scopeSlug: 'post-a',
+    }, { accepted: () => {}, delta: (e) => d1.push(e.delta), done: () => {}, error: () => {} });
+    expect(d1).toEqual(['规则模式兜底。']);
+
+    const runnerSilentFallback: AssistantRunnerPort = {
+      ask: vi.fn(),
+      askStream: vi.fn(async () => ({
+        answer: '规则模式兜底二。', citations: [], sessionId: 'rule-2', aiUsedFlag: false, elapsedMs: 5, degradeReason: 'queue-full' as const,
+      })),
+    };
+    const h2 = makeService({ deployment: null, defaultRunner: runnerSilentFallback });
+    const d2: string[] = [];
+    await h2.service.askStream({
+      body: '降级测试二', anonId, ipKey: 'ip-hash', requestKey: 'default-degrade-2',
+      placementKey: 'post-detail', scopeSlug: 'post-a',
+    }, { accepted: () => {}, delta: (e) => d2.push(e.delta), done: () => {}, error: () => {} });
+    expect(d2).toEqual(['规则模式兜底二。']);
+  });
+
+  it('AI-1 文章（不在可引快照）返回 available: false 且提问降级为 content-not-citable', async () => {
+    const defaultRunner: AssistantRunnerPort = { ask: vi.fn(), askStream: vi.fn() };
+    const h = makeService({ deployment: null, defaultRunner });
+
+    const manifest = await h.service.placementManifest('post-detail', 'ai-1-private-read');
+    expect(manifest).toMatchObject({ available: false, members: [] });
+
+    const result = await h.service.ask({
+      body: '这篇 AI-1 文章写了什么？',
+      anonId,
+      ipKey: 'ip-hash',
+      requestKey: 'ai1-not-citable-1',
+      placementKey: 'post-detail',
+      scopeSlug: 'ai-1-private-read',
+    });
+    expect(result.aiUsedFlag).toBe(false);
+    expect(defaultRunner.askStream).not.toHaveBeenCalled();
+    expect(defaultRunner.ask).not.toHaveBeenCalled();
+    expect(h.repo.saveRun).toHaveBeenCalledWith(expect.objectContaining({ degradeReason: 'content-not-citable' }));
+  });
+
+  it('已下线位置 home-xiaoying 与存储异常即使注入 defaultRunner 仍走 deployment-disabled', async () => {
+    const defaultRunner: AssistantRunnerPort = { ask: vi.fn(), askStream: vi.fn() };
+    const hRetired = makeService({ deployment: null, defaultRunner });
+    const retiredResult = await hRetired.service.ask({
+      body: '站点介绍是什么？',
+      anonId,
+      ipKey: 'ip-hash',
+      requestKey: 'home-xiaoying-default-1',
+      placementKey: 'home-xiaoying',
+      scopeSlug: 'site-public',
+    });
+    expect(retiredResult.aiUsedFlag).toBe(false);
+    expect(defaultRunner.askStream).not.toHaveBeenCalled();
+    expect(hRetired.repo.saveRun).toHaveBeenCalledWith(expect.objectContaining({ degradeReason: 'deployment-disabled' }));
+
+    const hStorage = makeService({ memberError: new Error('database unavailable'), defaultRunner });
+    const storageResult = await hStorage.service.ask({
+      body: '存储异常测试',
+      anonId,
+      ipKey: 'ip-hash',
+      requestKey: 'storage-fail-default-1',
+      placementKey: 'post-detail',
+      scopeSlug: 'post-a',
+    });
+    expect(storageResult.aiUsedFlag).toBe(false);
+    expect(defaultRunner.askStream).not.toHaveBeenCalled();
+    expect(hStorage.repo.saveRun).toHaveBeenCalledWith(expect.objectContaining({ degradeReason: 'deployment-disabled' }));
   });
 });
