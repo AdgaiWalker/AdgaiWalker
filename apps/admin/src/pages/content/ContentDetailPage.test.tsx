@@ -223,10 +223,10 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     // 主按钮显示「更新上线」
     expect(screen.getByRole("button", { name: "更新上线" })).toBeTruthy();
 
-    // 发新版本 Tag 弹窗
-    fireEvent.click(screen.getByRole("button", { name: /发新版本 Tag/ }));
+    // 封存版本弹窗
+    fireEvent.click(screen.getByRole("button", { name: /封存版本 v3/ }));
     fireEvent.change(screen.getByPlaceholderText(/重构核心观点/), { target: { value: "补充实战案例" } });
-    fireEvent.click(screen.getByRole("button", { name: /封存并发布 v3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "封存 v3" }));
     await waitFor(() => expect(prepareMutate).toHaveBeenCalledWith(expect.objectContaining({ versionNote: "补充实战案例", createVersionTag: true })));
 
     // 设为私密后再一键上线被拦截，必须先点「转为公开草稿」
@@ -300,7 +300,7 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     await waitFor(() => expect(exportAdminContentMock).toHaveBeenCalledWith("demo-post"));
     expect(downloadTextFileMock).toHaveBeenCalledWith("demo-post.md", BASE_RAW, "text/markdown;charset=utf-8");
 
-    fireEvent.click(screen.getByRole("button", { name: /放弃本地修改/ }));
+    fireEvent.click(screen.getByRole("button", { name: "还原线上版" }));
     await waitFor(() => expect(deleteMutate).toHaveBeenCalledWith({ slug: "demo-post", mode: "discard-draft" }));
     await waitFor(() => expect((screen.getByLabelText("文章正文") as HTMLTextAreaElement).value).toContain("线上原版"));
 

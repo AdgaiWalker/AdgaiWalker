@@ -306,16 +306,16 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
             <div className="editor-menu-pop" role="menu">
               <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); void handleCopyShare(); }}>{copiedShare ? <Check size={14} /> : <Copy size={14} />}复制分享文案</button>
               <a className="editor-menu-item" href={buildXShareIntentUrl({ title: displayTitle, slug: item.slug })} target="_blank" rel="noreferrer" onClick={() => { closeMenu(); void recordShareMutation.mutateAsync({ channel: "x", angle: "overview" }).catch(() => undefined); }}><ExternalLink size={14} />去 X 发帖</a>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setErrorMessage(null); setTagOpen(true); }}><BookmarkPlus size={14} />发新版本 Tag (v{versionCount + 1})</button>
+              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setErrorMessage(null); setTagOpen(true); }}><BookmarkPlus size={14} />封存版本 v{versionCount + 1}</button>
               <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}><History size={14} />历史版本 ({versionCount})</button>
               <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setContinueError(null); setContinueOpen(true); }}><ArrowRight size={14} />续写下一篇</button>
               <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setDraft((p) => togglePrivacyMode(p)); setStatusMessage(null); setPublishedReleaseId(null); }}>
                 {parsed.visibility === "private" ? <Eye size={14} /> : <EyeOff size={14} />}{parsed.visibility === "private" ? "转为公开草稿" : "设为私密"}
               </button>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setRawYamlMode((v) => !v); }}><Code2 size={14} />{rawYamlMode ? "返回写作画布" : "查看原始源码"}</button>
+              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setRawYamlMode((v) => !v); }}><Code2 size={14} />{rawYamlMode ? "返回画布" : "源码"}</button>
               <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); void handleExportMarkdown(); }}><Download size={14} />导出 Markdown</button>
               {isTrackedOnSite && (isDirty || !isLive) ? (
-                <button type="button" className="editor-menu-item" disabled={deleteMutation.isPending} onClick={() => { closeMenu(); void handleDiscardDraft(); }}><RotateCcw size={14} />放弃本地修改（恢复线上版）</button>
+                <button type="button" className="editor-menu-item" disabled={deleteMutation.isPending} onClick={() => { closeMenu(); void handleDiscardDraft(); }}><RotateCcw size={14} />还原线上版</button>
               ) : null}
               <button type="button" className="editor-menu-item is-danger" onClick={() => { closeMenu(); setDeleteOpen(true); }}><Trash2 size={14} />{isTrackedOnSite ? "删除并下架文章" : "删除草稿"}</button>
             </div>
@@ -363,8 +363,8 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         <div className="editor-sheet">
           {rawYamlMode ? (
             <div className="editor-raw-banner">
-              <span className="muted">正在编辑原始 YAML + Markdown 源码</span>
-              <button type="button" className="btn btn-ghost" onClick={() => setRawYamlMode(false)}>返回写作画布</button>
+              <span className="muted">源码</span>
+              <button type="button" className="btn btn-ghost" onClick={() => setRawYamlMode(false)}>返回</button>
             </div>
           ) : null}
           <textarea aria-label={rawYamlMode ? "原始 Markdown 源码" : "文章正文"} className="editor-canvas" value={draft} onChange={(e) => { setDraft(sanitizeMarkdownBody(e.target.value)); setStatusMessage(null); setPublishedReleaseId(null); }} />
@@ -372,12 +372,12 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
       ) : (
         <div style={{ position: "relative" }}>
           <div className="editor-sheet">
-            <input type="text" aria-label="文章标题" className="editor-title-input" placeholder="无标题文章" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
+            <input type="text" aria-label="文章标题" className="editor-title-input" placeholder="标题" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
             <LiveMarkdownEditor
               ref={editorRef}
               value={parsed.body}
               onChange={(body) => patchDoc({ body })}
-              placeholder="开始写作 Markdown 正文…（输入 # 写标题，输入 [[ 插入双链，输入 #标签 自动归类）"
+              placeholder="正文…"
               onCursorActivity={setCursorState}
               onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
             />
@@ -395,7 +395,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
       )}
 
       <details className="editor-footer-graph">
-        <summary><Network size={14} aria-hidden="true" /><span>脉络与双向链接</span></summary>
+        <summary><Network size={14} aria-hidden="true" /><span>脉络</span></summary>
         <div className="editor-footer-graph-body">
           <ContentGraphDrawer slug={item.slug} body={parsed.body} items={ledgerItems} onClose={() => {}} />
         </div>

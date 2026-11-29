@@ -77,7 +77,7 @@ function ContinueForm(props: {
 export function ContentDetailDialogs(props: ContentDetailDialogsProps) {
   return (
     <>
-      <ModalDialog open={props.publishOpen} title={`发新版本 Tag · v${props.versionCount + 1}`} onClose={props.onClosePublish}>
+      <ModalDialog open={props.publishOpen} title={`封存版本 v${props.versionCount + 1}`} onClose={props.onClosePublish}>
         <form onSubmit={(e) => void props.onSubmitPublish(e)} className="stack">
           {props.visibility === "draft" || props.published === false ? (
             <p className="notice" style={{ margin: 0 }}>当前为草稿，封存版本时将同步转为公开可见。</p>
@@ -100,9 +100,9 @@ export function ContentDetailDialogs(props: ContentDetailDialogsProps) {
             </p>
           ) : null}
           <label className="field-col">
-            里程碑版本说明（例如：重构核心观点 / 补充实战数据）
+            版本说明
             <input
-              type="text" autoFocus required placeholder="例如：重构核心观点 / 补充实战数据" value={props.versionNote}
+              type="text" autoFocus required placeholder="重构核心观点 / 补充实战数据" value={props.versionNote}
               onChange={(e) => props.onVersionNoteChange(e.target.value)}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && props.visibility !== "private") {
@@ -116,7 +116,7 @@ export function ContentDetailDialogs(props: ContentDetailDialogsProps) {
           <div className="action-row" style={{ justifyContent: "flex-end" }}>
             <button type="button" className="btn" onClick={props.onClosePublish}>取消</button>
             <button type="submit" className="btn btn-primary" disabled={props.publishing || props.visibility === "private" || !props.versionNote.trim()}>
-              <UploadCloud size={14} />{props.publishing ? "正在推送…" : `封存并发布 v${props.versionCount + 1}`}
+              <UploadCloud size={14} />{props.publishing ? "正在推送…" : `封存 v${props.versionCount + 1}`}
             </button>
           </div>
         </form>

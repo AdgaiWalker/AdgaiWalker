@@ -4,7 +4,7 @@
  */
 export const SITE_ORIGIN = 'https://www.iwalk.pro';
 export const SITE_NAME = 'Walker';
-export const SITE_TITLE = 'Walker · Dora 的个人站｜省掉多余步骤，多做有趣的事';
+export const SITE_TITLE = 'Walker · Dora';
 export const SITE_DESCRIPTION =
   '人最贵的是注意力——我致力于探索如何帮人看见、用好 AI，省掉多余步骤，多做有趣的事。';
 export const SITE_LANGUAGE = 'zh-CN';

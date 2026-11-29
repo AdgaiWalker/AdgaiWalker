@@ -223,21 +223,6 @@ a.work-title:hover {
   color: var(--muted);
 }
 
-.work-ext {
-  display: inline-block;
-  margin-top: 0.2rem;
-  font: 400 0.90625rem/1.5 var(--sans);
-  color: var(--soft);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--rule-strong);
-}
-
-.work-ext:hover {
-  color: var(--ink);
-  text-decoration-color: currentColor;
-}
-
 .pb-year,
 .year-group {
   display: grid;
@@ -512,49 +497,4 @@ a.work-title:hover {
 
 .gadgets-summary:hover {
   color: var(--ink);
-}
-
-.starter-reads {
-  margin-bottom: 1.15rem;
-  padding-bottom: 1.15rem;
-  border-bottom: 1px solid var(--rule);
-}
-
-.starter-reads-title {
-  margin: 0 0 0.65rem;
-  font: 400 0.78rem/1.4 var(--mono);
-  color: var(--muted);
-}
-
-.starter-reads-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem;
-}
-
-.starter-read-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.72rem 0.85rem;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  text-decoration: none;
-  color: var(--ink);
-  transition: border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease);
-}
-
-.starter-read-card:hover {
-  border-color: var(--rule-strong);
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-}
-
-.starter-read-name {
-  font: 500 1rem/1.35 var(--serif);
-  color: var(--ink);
-}
-
-.starter-read-note {
-  font: 400 0.84rem/1.5 var(--sans);
-  color: var(--muted);
 }

@@ -1,4 +1,5 @@
 /** 站主资料（SSOT）：首页自述 / 作品 / 工具 / 在线 与 /me 共用；以后补内容或换域名只改这里。 */
+import { SITE_DESCRIPTION } from '@walker/shared';
 
 export type WorkEntry = {
   name: string;
@@ -6,7 +7,6 @@ export type WorkEntry = {
   story: string;
   slug?: string;
   link?: string;
-  cta?: string;
   devOnly?: boolean;
 };
 export type TalkEntry = { title: string; href: string; date: string };
@@ -14,9 +14,9 @@ export type OnlineEntry = { platform: string; href?: string; copyValue?: string;
 export type HeroImage = { src: string; alt: string; width: number; height: number };
 
 export const STARTER_POSTS = [
-  { slug: 'fear-as-fuel', title: '我的畏惧，也是动力', note: '为什么我总停不下来折腾新东西' },
-  { slug: '419a2f', title: '把害怕开始变成可执行动作', note: '生活费两千、专业走不通时，怎么给自己找条新路' },
-  { slug: 'ideas-beyond-time', title: '点子是不分时空的资产', note: '普通人怎么靠留心日常小麻烦攒下自己的作品' },
+  { slug: 'fear-as-fuel', title: '我的畏惧，也是动力' },
+  { slug: '419a2f', title: '把害怕开始变成可执行动作' },
+  { slug: 'ideas-beyond-time', title: '点子是不分时空的资产' },
 ] as const;
 
 /**
@@ -32,7 +32,7 @@ export const WORDS_SITE_URL = 'https://usd.goodloop.si';
 export const PROFILE = {
   greeting: '你好，我是 Dora。',
   intro: [
-    '05 年生，黑河学院 24 级艺术生，AI 实践主义者。人最贵的是注意力——Walker 是我给自己的状态：带着目标在路上，边走边把试通的做法留下来；我致力于探索如何帮人看见、用好 AI，省掉多余步骤，多做有趣的事。',
+    `05 年生，黑河学院 24 级艺术生，AI 实践主义者。${SITE_DESCRIPTION}`,
     '吃美食、指挥 AI 干活、出海赚钱、预测未来。这是我的公开笔记本：学说人话，记下人生余下 29 年。',
   ] as readonly string[],
   hero: null as HeroImage | null,
@@ -54,29 +54,26 @@ export const PROFILE = {
     {
       name: '未然界域',
       years: '2026–',
-      story: '我一个人的小小实验室：专门把那些重复、磨人的电脑杂活，拆成让 AI 自动跑完的小机关。',
+      story: '我的个人实验室，把日常重复的电脑杂活拆成让 AI 自动跑完的小工具。',
       link: STUDIO_SITE_URL,
-      cta: '逛逛实验室 →',
     },
     {
       name: 'DIY Bot 工作手册',
       years: '2026–',
       // 待 4173 教程站正式切入 bot.goodloop.si 后启用 link: DIY_BOT_WIKI_URL
-      story: '睡觉时怎么让 AI 继续替你干活？记录我是怎么花小钱养了一台 24 小时不关机的私人助手的。（即将上线）',
+      story: '花小钱养一台 24 小时不关机的私人 AI 助手：环境搭建、派单与验收记录。',
     },
     {
       name: '今日新词',
       years: '2026–',
-      story: '老外最近都在搜什么怪需求？我让程序每天凌晨替我扫一遍外网，筛出普通人也能顺手做成小生意的苗头。',
+      story: '每天凌晨自动扫一遍海外搜索趋势，筛出普通人也能动手做的新需求。',
       link: WORDS_SITE_URL,
-      cta: '看看今天刷出了什么 →',
     },
     {
       name: 'xyzidea.com',
       years: '2025',
-      story: '我大二从零做出的第一个网站：遇到事不知道该找哪个软件或网站解决时，说句大白话，它直接给你指路。',
+      story: '大二上线的第一个网站：碰到问题不知道找什么工具，说句大白话帮你指路。',
       link: 'https://www.xyzidea.com',
-      cta: '去搜个问题试试 →',
     },
   ] as readonly WorkEntry[],
   projects: [
@@ -85,50 +82,49 @@ export const PROFILE = {
       years: '2026',
       slug: 'dorazoom',
       link: 'https://dorazoom.iwalk.pro/',
-      cta: '看一眼效果 →',
-      story: '共享电脑屏幕时，对方总眯着眼说字太小看不清？按一下快捷键，指哪放大哪，还能直接在屏幕上画圈提字。',
+      story: '演示或共享屏幕时，按一下快捷键指哪放大哪，顺手在画面上画圈、写字、截图。',
     },
     {
-      name: '密码保护盒（dsh-id）',
+      name: 'dsh-id',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/dsh-id',
-      story: '想让 AI 替我登录网站跑腿，又怕密码喂给大模型泄露，就造了这个只干活、不露密码的隔离盒。',
+      story: '让 AI 替我登录网站办事，密码全程隔离、不进对话。',
     },
     {
-      name: '验证码收件箱（dsh-mail）',
+      name: 'dsh-mail',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/dsh-mail',
-      story: '烦透了注册时切回邮箱翻找验证码，干脆让 AI 自己收信、自己填完。',
+      story: '注册网站时不用切回邮箱翻找，AI 自己收验证码并填完。',
     },
     {
-      name: '长青专线（OwnLine）',
+      name: 'OwnLine',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/VPN-OwnLine',
-      story: '受够了公共网络忽快忽慢和天价流量账单，两分钟搭一条只归自己用的稳线。',
+      story: '两分钟在自己的云服务器上搭一条独享稳线，超额自动断流。',
     },
     {
-      name: '防乱花钱门卫（Jevify）',
+      name: 'Jevify',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/jevify',
-      story: '以前路人随手发句「你好」都要扣我一笔大模型接口费，加道门卫先把废话和刷量挡在门外。',
+      story: '在大模型前加一道门卫，先把闲聊和刷量拦在计费之外。',
     },
     {
-      name: '三秒看懂检查尺（Minimal UX）',
+      name: 'Minimal UX',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
-      story: '防止自己做出别人看不懂的网页——逼着每个页面删掉废话，做不到 3 秒看懂就返工。',
+      story: '做界面时的自检尺：删掉多余说明，做不到 3 秒看懂就返工。',
     },
     {
-      name: '出海选词参谋（哥飞 Agent）',
+      name: '哥飞 Agent',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/gefei-agent',
-      story: '想做海外小网站拿不准方向时，随时拿实战案例帮你盘一盘这个词值不值得做。',
+      story: '拿海外建站实战案例盘一盘：手头这个词值不值得做。',
     },
   ] as readonly WorkEntry[],
   talks: [] as readonly TalkEntry[],

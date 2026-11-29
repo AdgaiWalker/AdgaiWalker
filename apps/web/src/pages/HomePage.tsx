@@ -43,16 +43,6 @@ function WorkRows({ entries }: { entries: readonly WorkEntry[] }) {
             {entry.years ? <span className="entry-meta">{entry.years}</span> : null}
           </div>
           <p className="work-desc">{entry.story}</p>
-          {entry.cta && entry.link ? (
-            <a
-              className="work-ext"
-              href={entry.link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {entry.cta}
-            </a>
-          ) : null}
         </li>
       ))}
     </ul>
@@ -123,7 +113,7 @@ export function HomePage() {
         {devGadgets.length > 0 ? (
           <details className="gadgets-fold">
             <summary className="gadgets-summary">
-              顺手造过的 {devGadgets.length} 个防踩坑小机关（给同样爱折腾 AI 的朋友）
+              开源小工具（{devGadgets.length}）
             </summary>
             <WorkRows entries={devGadgets} />
           </details>
@@ -162,13 +152,12 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="starter-reads" role="group" aria-label="第一次来推荐阅读">
-          <p className="starter-reads-title">第一次来，可以先读这三篇</p>
-          <div className="starter-reads-grid">
+        <div className="pb-year">
+          <span className="pb-year-label">先读</span>
+          <div className="pb-post-list">
             {STARTER_POSTS.map((post) => (
-              <Link key={post.slug} to={postHref(post.slug)} className="starter-read-card">
-                <span className="starter-read-name">{post.title}</span>
-                <span className="starter-read-note">{post.note}</span>
+              <Link key={post.slug} to={postHref(post.slug)} className="pb-post-row">
+                <span className="pb-post-title">{post.title}</span>
               </Link>
             ))}
           </div>

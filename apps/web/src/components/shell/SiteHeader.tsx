@@ -21,8 +21,7 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="wrap site-header-row">
         <Link to={WEB_ROUTES.home} className="brand">
-          <span>Walker</span>
-          <span className="brand-by">by Dora</span>
+          Walker
         </Link>
         <nav className="site-nav" aria-label="站点">
           {primaryNavItems.map((item) => (
