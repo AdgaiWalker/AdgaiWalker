@@ -21,6 +21,7 @@ describe('HomePage 一张纸', () => {
     renderHome();
     expect(screen.getByRole('heading', { level: 1, name: '你好，我是 Dora。' })).toBeInTheDocument();
     expect(screen.getByText(/05 年生，黑河学院 24 级艺术生，AI 实践主义者/)).toBeInTheDocument();
+    expect(screen.getByText(/Walker 是我给自己的状态/)).toBeInTheDocument();
     expect(screen.getByText(/我致力于探索如何帮人看见、用好 AI/)).toBeInTheDocument();
     expect(screen.getByText(/记下人生余下 29 年/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '更多关于我' })).toHaveAttribute('href', WEB_ROUTES.me);
@@ -32,17 +33,50 @@ describe('HomePage 一张纸', () => {
       'href',
       WEB_ROUTES.browse,
     );
+    expect(within(postsSection).getByText('第一次来，可以先读这三篇')).toBeInTheDocument();
+    expect(within(postsSection).getByRole('link', { name: /我的畏惧，也是动力/ })).toHaveAttribute(
+      'href',
+      '/posts/fear-as-fuel',
+    );
+    expect(within(postsSection).getByRole('link', { name: /把害怕开始变成可执行动作/ })).toHaveAttribute(
+      'href',
+      '/posts/419a2f',
+    );
+    expect(within(postsSection).getByRole('link', { name: /点子是不分时空的资产/ })).toHaveAttribute(
+      'href',
+      '/posts/ideas-beyond-time',
+    );
   });
 
-  it('作品与工具区展示三站分工及精选工具，在线区包含 X、微信与新邮箱', () => {
+  it('作品区用痛点结果与低门槛行动链接替代裸网址，将技术小机关收进折叠栏；在线区包含 X、微信与新邮箱', () => {
     renderHome();
     const workSection = screen.getByRole('region', { name: '作品' });
-    expect(within(workSection).getByText('goodloop.si')).toBeInTheDocument();
-    expect(within(workSection).getByText(/bot\.goodloop\.si/)).toBeInTheDocument();
-    expect(within(workSection).getByText('github.com/AdgaiWalker/dsh-id')).toBeInTheDocument();
     expect(within(workSection).getByRole('link', { name: 'DoraZoom' })).toHaveAttribute(
       'href',
       '/posts/dorazoom',
+    );
+    expect(within(workSection).getByRole('link', { name: '看一眼效果 →' })).toHaveAttribute(
+      'href',
+      'https://dorazoom.iwalk.pro/',
+    );
+    expect(within(workSection).getByRole('link', { name: '看看今天刷出了什么 →' })).toHaveAttribute(
+      'href',
+      'https://usd.goodloop.si',
+    );
+    expect(within(workSection).getByRole('link', { name: '去搜个问题试试 →' })).toHaveAttribute(
+      'href',
+      'https://www.xyzidea.com',
+    );
+    expect(within(workSection).getByRole('link', { name: '逛逛实验室 →' })).toHaveAttribute(
+      'href',
+      'https://goodloop.si',
+    );
+    expect(within(workSection).getByText(/即将上线/)).toBeInTheDocument();
+    expect(within(workSection).queryByText('github.com/AdgaiWalker/dsh-id')).toBeNull();
+    expect(within(workSection).getByText(/顺手造过的 6 个防踩坑小机关/)).toBeInTheDocument();
+    expect(within(workSection).getByRole('link', { name: '密码保护盒（dsh-id）' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/dsh-id',
     );
     expect(document.querySelector('.home-figure')).toBeNull();
 

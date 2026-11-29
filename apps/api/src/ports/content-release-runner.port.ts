@@ -21,7 +21,7 @@ export interface RunReleaseTarget {
   slug: string;
   ext: '.md' | '.mdx';
   rawContent: string;
-  versionNote: string;
+  versionNote?: string | null;
   releaseId: string;
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 interface SuggestItem { slug: string; title: string; }
 interface MatchState { start: number; end: number; query: string; }
@@ -8,53 +8,24 @@ function findOpenLink(body: string, cursor: number): MatchState | null {
   return m ? { start: cursor - m[0].length, end: cursor, query: m[1] } : null;
 }
 
-function measureCaretPos(el: HTMLTextAreaElement, index: number): { top: number; left: number } {
-  const cs = window.getComputedStyle(el);
-  const mirror = document.createElement("div");
-  Object.assign(mirror.style, {
-    position: "fixed", left: "-9999px", top: "0", visibility: "hidden", boxSizing: "border-box",
-    width: `${el.clientWidth || 640}px`, padding: cs.padding, border: cs.border,
-    font: cs.font, letterSpacing: cs.letterSpacing, lineHeight: cs.lineHeight,
-    whiteSpace: "pre-wrap", wordWrap: "break-word",
-  });
-  mirror.append(document.createTextNode(el.value.slice(0, index)));
-  const span = document.createElement("span");
-  span.textContent = "\u200b";
-  mirror.append(span);
-  document.body.append(mirror);
-  try {
-    const rawTop = el.offsetTop + span.offsetTop - el.scrollTop;
-    const rawLeft = el.offsetLeft + span.offsetLeft - el.scrollLeft;
-    const maxBottom = el.offsetTop + (el.clientHeight || 360);
-    const top = rawTop + 220 > maxBottom && rawTop > 220 ? rawTop - 208 : rawTop + 26;
-    const left = Math.max(16, Math.min(rawLeft, Math.max(16, (el.clientWidth || 360) - 240)));
-    return { top: Math.max(48, top), left };
-  } finally { mirror.remove(); }
-}
-
-export function WikiLinkSuggest({ textareaRef, body, currentSlug, items, onSelect }: {
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
+export function WikiLinkSuggest({ cursor, coords, body, currentSlug, items, onSelect, bindKeyHandler }: {
+  cursor: number;
+  coords: { top: number; left: number } | null;
   body: string;
   currentSlug: string;
   items: ReadonlyArray<SuggestItem>;
-  onSelect: (nextBody: string, nextCursor: number) => void;
+  onSelect: (from: number, to: number, linkText: string, nextCursor: number) => void;
+  bindKeyHandler: (handler: (e: KeyboardEvent) => boolean) => void;
 }) {
-  const [match, setMatch] = useState<MatchState | null>(null);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [pos, setPos] = useState({ top: 96, left: 26 });
 
-  const syncMatch = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return setMatch(null);
-    const cursor = typeof el.selectionStart === "number" ? el.selectionStart : body.length;
-    const found = findOpenLink(body, cursor);
-    setMatch(found);
-    if (found) setPos(measureCaretPos(el, found.start));
-    if (!found || found.start !== dismissedAt) setDismissedAt(null);
-  }, [textareaRef, body, dismissedAt]);
+  const match = useMemo(() => findOpenLink(body, cursor), [body, cursor]);
 
-  useEffect(() => { syncMatch(); setActiveIdx(0); }, [syncMatch]);
+  useEffect(() => {
+    setActiveIdx(0);
+    if (!match || match.start !== dismissedAt) setDismissedAt(null);
+  }, [match?.start, dismissedAt]);
 
   const open = Boolean(match && match.start !== dismissedAt);
   const candidates = useMemo(() => {
@@ -68,37 +39,31 @@ export function WikiLinkSuggest({ textareaRef, body, currentSlug, items, onSelec
   const apply = (picked: SuggestItem) => {
     if (!match) return;
     const link = `[[${picked.slug}]]`;
-    setMatch(null);
-    onSelect(body.slice(0, match.start) + link + body.slice(match.end), match.start + link.length);
+    onSelect(match.start, match.end, link, match.start + link.length);
   };
 
-  const ref = useRef({ open, candidates, activeIdx, match, apply, syncMatch });
-  ref.current = { open, candidates, activeIdx, match, apply, syncMatch };
+  const ref = useRef({ open, candidates, activeIdx, match, apply });
+  ref.current = { open, candidates, activeIdx, match, apply };
 
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const onKeyDown = (e: KeyboardEvent) => {
+    bindKeyHandler((e: KeyboardEvent) => {
       const s = ref.current;
-      if (!s.open) return;
-      if (e.key === "Escape") { e.preventDefault(); if (s.match) setDismissedAt(s.match.start); return; }
-      if (!s.candidates.length) return;
-      if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => (i + 1) % s.candidates.length); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIdx((i) => (i - 1 + s.candidates.length) % s.candidates.length); }
-      else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); s.apply(s.candidates[s.activeIdx] ?? s.candidates[0]!); }
-    };
-    const onMove = () => ref.current.syncMatch();
-    el.addEventListener("keydown", onKeyDown);
-    el.addEventListener("keyup", onMove);
-    el.addEventListener("click", onMove);
-    el.addEventListener("scroll", onMove);
-    return () => {
-      el.removeEventListener("keydown", onKeyDown); el.removeEventListener("keyup", onMove);
-      el.removeEventListener("click", onMove); el.removeEventListener("scroll", onMove);
-    };
-  }, [textareaRef]);
+      if (!s.open) return false;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (s.match) setDismissedAt(s.match.start);
+        return true;
+      }
+      if (!s.candidates.length) return false;
+      if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => (i + 1) % s.candidates.length); return true; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setActiveIdx((i) => (i - 1 + s.candidates.length) % s.candidates.length); return true; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); s.apply(s.candidates[s.activeIdx] ?? s.candidates[0]!); return true; }
+      return false;
+    });
+  }, [bindKeyHandler]);
 
   if (!open || candidates.length === 0) return null;
+  const pos = coords ?? { top: 88, left: 26 };
 
   return (
     <div className="wiki-suggest" role="listbox" aria-label="双链文章补全" style={{ top: pos.top, left: pos.left }}>

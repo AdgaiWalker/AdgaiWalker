@@ -1,18 +1,20 @@
 import { useState } from "react";
-import { GitCompare, History, RotateCcw } from "lucide-react";
+import { GitCompare, History, RotateCcw, Trash2 } from "lucide-react";
 import type { TextDiffSummary } from "@walker/shared";
 import { stripFrontmatterBlock } from "@walker/shared";
-import { fetchContentVersionDetail, fetchContentVersionDiff, useContentVersionHistory } from "../../api/queries";
+import { fetchContentVersionDetail, fetchContentVersionDiff, useContentVersionHistory, useDeleteContentVersionTag } from "../../api/queries";
 import { MarkdownPreview } from "../../components/MarkdownPreview";
 import { ErrorState, LoadingState } from "../../components/States";
 import { timeLabel } from "../../shared/labels";
 
 export function ContentHistoryPanel({ slug, onRestore }: { slug: string; onRestore: (raw: string, fromVersion: number) => void }) {
   const historyQuery = useContentVersionHistory(slug);
+  const deleteTagMutation = useDeleteContentVersionTag(slug);
   const [viewing, setViewing] = useState<{ version: number; body: string } | null>(null);
   const [diff, setDiff] = useState<{ a: number; b: number; result: TextDiffSummary } | null>(null);
   const [diffPick, setDiffPick] = useState<number[]>([]);
   const [confirmRestore, setConfirmRestore] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +70,21 @@ export function ContentHistoryPanel({ slug, onRestore }: { slug: string; onResto
                   ) : (
                     <button type="button" className="btn" onClick={() => setConfirmRestore(v.version)}><RotateCcw size={13} />回退</button>
                   )}
+                  {versions.length > 1 ? (
+                    confirmDelete === v.version ? (
+                      <>
+                        <button type="button" className="btn btn-danger" disabled={deleteTagMutation.isPending} onClick={() => {
+                          setError(null);
+                          void deleteTagMutation.mutateAsync(v.version)
+                            .then(() => setConfirmDelete(null))
+                            .catch((err) => setError(err instanceof Error ? err.message : "删除版本标签失败"));
+                        }}>确认删 v{v.version}</button>
+                        <button type="button" className="btn" onClick={() => setConfirmDelete(null)}>取消</button>
+                      </>
+                    ) : (
+                      <button type="button" className="btn btn-ghost" title="删除测试版本标签" onClick={() => setConfirmDelete(v.version)}><Trash2 size={13} />删标签</button>
+                    )
+                  ) : null}
                 </span>
               </li>
             ))}

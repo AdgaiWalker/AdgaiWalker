@@ -23,9 +23,10 @@ import {
   type ContentSocialStats,
   type SocialShareRecord,
 } from '@walker/shared';
+import { resolveArticleVersionsDir } from '../adapters/article-versions-dir';
 import { resolveContentLogDir } from '../adapters/content-log-dir';
 import { resolveContentRepoRoot } from '../adapters/content-repo-dir';
-import { deleteSingleArticle, discardLocalDraft, isTrackedInHead } from '../adapters/git-content-plumbing';
+import { deleteSingleArticle, discardLocalDraft, isTrackedInHead, removeRemoteVersionTag } from '../adapters/git-content-plumbing';
 import { sha256Hex } from '../common/crypto';
 import { runWithContentLock } from '../common/content-lock-helper';
 import { ApiError, validationError } from '../common/http-error';
@@ -316,13 +317,35 @@ export class ContentAdminService {
     }
   }
 
-  // ---- 版本历史（只读；版本库为只追加公开区，此处无写路径） ----
+  // ---- 版本历史（只读 + 删除测试标签；blob 永不删改） ----
 
   /** 列版本（不带正文） */
   async listVersions(slug: string) {
     if (!this.versions) throw new ApiError('article-versions-unavailable', HttpStatus.SERVICE_UNAVAILABLE, '版本库不可用');
     const index = await this.versions.readIndex(slug);
     return { slug, versions: index ? [...index.versions].reverse() : [] };
+  }
+
+  /** 删除测试版本 Tag（至少保留一版；若已进 Git 版本库则同步推送主分支） */
+  async deleteVersionTag(slug: string, version: number) {
+    if (!this.versions?.removeVersionTag) throw new ApiError('article-versions-unavailable', HttpStatus.SERVICE_UNAVAILABLE, '版本库不可用');
+    const verDir = await resolveArticleVersionsDir().catch(() => null);
+    const repoRoot = resolveContentRepoRoot();
+    const inGit = Boolean(repoRoot && verDir && path.resolve(verDir) === path.resolve(repoRoot, 'content/versions'));
+    return this.withDeleteLock('content-admin-delete-version-tag', async () => {
+      let next = null;
+      if (inGit && repoRoot) {
+        const remote = await removeRemoteVersionTag({ repoRoot, slug, version });
+        if (!remote.ok) {
+          if (remote.code !== 'article-version-not-found') {
+            throw new ApiError(remote.code || 'version-tag-delete-failed', remote.code === 'cannot-remove-only-version' ? HttpStatus.BAD_REQUEST : HttpStatus.BAD_GATEWAY, remote.error || '删除版本标签失败');
+          }
+        } else next = remote.index ?? null;
+      }
+      if (!next) next = await this.versions!.removeVersionTag!(slug, version);
+      await this.writeAudit('content.version.delete', slug, `v${version}`);
+      return { ok: true, slug, versions: [...next.versions].reverse() };
+    });
   }
 
   /** 看某版（带正文） */

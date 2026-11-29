@@ -36,7 +36,7 @@ async function archivePublishedVersion(
   if (!deps.articleVersions) return;
   try {
     const doc = await deps.files?.get(release.target.slug);
-    const note = requireVersionNote(release.versionNote?.trim() || '发布新版本');
+    const trimmedNote = release.versionNote?.trim() ?? '';
     const change = deps.changesRepo ? await deps.changesRepo.findById(release.changeId) : null;
     const appliedHash = change?.appliedHash ?? null;
     if (!doc) throw new Error('version-source-file-missing');
@@ -46,13 +46,22 @@ async function archivePublishedVersion(
           `当前文件已是 ${doc.hash.slice(0, 12)}（未上线的新草稿），拒绝把草稿记成已发布版本`,
       );
     }
-    await deps.articleVersions.appendVersion({
-      slug: release.target.slug,
-      rawBody: doc.raw,
-      note,
-      publishedAt: verifiedAt,
-      releaseId: release.id,
-    });
+    if (trimmedNote) {
+      await deps.articleVersions.appendVersion({
+        slug: release.target.slug,
+        rawBody: doc.raw,
+        note: requireVersionNote(trimmedNote),
+        publishedAt: verifiedAt,
+        releaseId: release.id,
+      });
+    } else if (deps.articleVersions.syncLatestVersion) {
+      await deps.articleVersions.syncLatestVersion({
+        slug: release.target.slug,
+        rawBody: doc.raw,
+        publishedAt: verifiedAt,
+        releaseId: release.id,
+      });
+    }
   } catch (err: unknown) {
     deps.log.error(
       `版本历史写入失败 releaseId=${release.id}: ${err instanceof Error ? err.message : String(err)}`,

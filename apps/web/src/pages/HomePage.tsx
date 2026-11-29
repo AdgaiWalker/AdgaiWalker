@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getBrowseItems, type ContentItem } from '../content';
-import { displayHandle, PROFILE, type WorkEntry } from '../data/profile';
+import { PROFILE, STARTER_POSTS, type WorkEntry } from '../data/profile';
 import { postHref, shortDate } from '../components/paper/EntryList';
 import { OnlineSection } from '../components/paper/OnlineSection';
 import { parseIsoDate } from '../shared/format';
@@ -43,14 +43,14 @@ function WorkRows({ entries }: { entries: readonly WorkEntry[] }) {
             {entry.years ? <span className="entry-meta">{entry.years}</span> : null}
           </div>
           <p className="work-desc">{entry.story}</p>
-          {entry.link ? (
+          {entry.cta && entry.link ? (
             <a
               className="work-ext"
               href={entry.link}
               target="_blank"
               rel="noopener noreferrer"
             >
-              {displayHandle(entry.link)}
+              {entry.cta}
             </a>
           ) : null}
         </li>
@@ -59,8 +59,22 @@ function WorkRows({ entries }: { entries: readonly WorkEntry[] }) {
   );
 }
 
+const FEATURED_WORK_ORDER = ['今日新词', 'xyzidea.com', '未然界域', 'DIY Bot 工作手册'] as const;
+
 export function HomePage() {
   const [showOlder, setShowOlder] = useState(false);
+
+  const featuredWork = useMemo<WorkEntry[]>(() => [
+    ...PROFILE.projects.filter((p) => !p.devOnly),
+    ...FEATURED_WORK_ORDER
+      .map((name) => PROFILE.work.find((w) => w.name === name))
+      .filter((w): w is WorkEntry => Boolean(w)),
+  ], []);
+
+  const devGadgets = useMemo(
+    () => PROFILE.projects.filter((p) => p.devOnly),
+    [],
+  );
 
   const essays = useMemo(() => {
     return [...getBrowseItems()]
@@ -105,12 +119,14 @@ export function HomePage() {
         <h2 id="sec-work" className="section-title">
           作品
         </h2>
-        <WorkRows entries={PROFILE.work} />
-        {PROFILE.projects.length > 0 ? (
-          <>
-            <h3 className="subsection-title">工具</h3>
-            <WorkRows entries={PROFILE.projects} />
-          </>
+        <WorkRows entries={featuredWork} />
+        {devGadgets.length > 0 ? (
+          <details className="gadgets-fold">
+            <summary className="gadgets-summary">
+              顺手造过的 {devGadgets.length} 个防踩坑小机关（给同样爱折腾 AI 的朋友）
+            </summary>
+            <WorkRows entries={devGadgets} />
+          </details>
         ) : null}
         {PROFILE.talks.length > 0 ? (
           <>
@@ -144,6 +160,18 @@ export function HomePage() {
           <Link to={WEB_ROUTES.browse} className="section-aux">
             全部
           </Link>
+        </div>
+
+        <div className="starter-reads" role="group" aria-label="第一次来推荐阅读">
+          <p className="starter-reads-title">第一次来，可以先读这三篇</p>
+          <div className="starter-reads-grid">
+            {STARTER_POSTS.map((post) => (
+              <Link key={post.slug} to={postHref(post.slug)} className="starter-read-card">
+                <span className="starter-read-name">{post.title}</span>
+                <span className="starter-read-note">{post.note}</span>
+              </Link>
+            ))}
+          </div>
         </div>
 
         {byYear.map(({ year, items }) => (

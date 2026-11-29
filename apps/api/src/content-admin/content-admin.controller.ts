@@ -53,6 +53,13 @@ export class ContentAdminController {
     return this.content.getVersion(slug, n);
   }
 
+  @Delete(':slug/history/:version')
+  deleteVersionTag(@Param('slug') slug: string, @Param('version') version: string) {
+    const n = Number(version);
+    if (!Number.isInteger(n) || n < 1) throw validationError('version-invalid');
+    return this.content.deleteVersionTag(slug, n);
+  }
+
   @Get(':slug/diff/:a/:b')
   versionDiff(
     @Param('slug') slug: string,

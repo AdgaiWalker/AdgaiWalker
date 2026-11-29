@@ -59,7 +59,7 @@ export interface PrepareReleaseInput {
   actor?: string;
   changeId?: string;
   requestKey?: string;
-  versionNote?: string;
+  versionNote?: string | null;
 }
 
 /** 确保存在对应当前正本 targetHash 的已应用 ContentChange（优先复用已有 APPLIED，否则为人工保存补建受控记录） */
@@ -201,7 +201,7 @@ export async function prepareContentRelease(
     approvedAt: new Date().toISOString(),
   };
 
-  const versionNote = requireVersionNote(input.versionNote?.trim() || '发布新版本');
+  const versionNote = input.versionNote?.trim() ? requireVersionNote(input.versionNote.trim()) : null;
   return deps.releasesRepo.createOnce({
     id: `rel_${randomUUID().slice(0, 12)}`,
     changeId: change.id,
@@ -224,14 +224,14 @@ export async function commitReleaseDispatch(
     journal: OperationsJournalPort;
   },
   input: { slug: string; releaseId: string; preflight: ReleasePreflightResult },
-): Promise<{ ext: '.md' | '.mdx'; rawContent: string; versionNote: string }> {
+): Promise<{ ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null }> {
   const { slug, releaseId, preflight } = input;
   const currentDoc = await deps.files.get(slug);
   if (!currentDoc || currentDoc.hash !== preflight.targetHash || !preflight.publicHash) {
     throw new ApiError('content-release-conflict', HttpStatus.CONFLICT, '正本版本已改变');
   }
 
-  let targetContext!: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string };
+  let targetContext!: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null };
   await deps.journal.transaction(async (tx) => {
     const release = await tx.releases.findById(releaseId);
     if (
@@ -246,7 +246,7 @@ export async function commitReleaseDispatch(
     targetContext = {
       ext: currentDoc.ext,
       rawContent: currentDoc.raw,
-      versionNote: release.versionNote?.trim() || '发布新版本',
+      versionNote: release.versionNote?.trim() ? release.versionNote.trim() : null,
     };
     const change = await deps.changesRepo.findById(release.changeId);
     if (!change || change.target.slug !== slug || change.state !== 'APPLIED' || change.appliedHash !== currentDoc.hash) {

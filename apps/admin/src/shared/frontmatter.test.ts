@@ -3,11 +3,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { extractSummaryFromRaw } from "@walker/shared";
 import {
+  applySystemMetadata,
   autoSlug,
   buildContinuationDraft,
   computeNextSeriesOrder,
+  derivePlainSummary,
+  extractInlineTags,
   parseDocFrontmatter,
   promoteDraftForPublish,
+  togglePrivacyMode,
   updateDocFrontmatter,
 } from "./frontmatter";
 
@@ -228,5 +232,23 @@ describe("frontmatter 剥离与无损回写", () => {
     const ai4 = updateDocFrontmatter(ai1, { aiLevel: "AI-4" });
     expect(ai4).toContain("  level: AI-4\n  readable: true\n  citable: true\n  actionable: true\n  reason: 公开教程可引用");
     expect(parseDocFrontmatter(ai4).aiLevel).toBe("AI-4");
+  });
+
+  it("系统自动从正文抽取 #标签 与纯文本摘要，并支持私密 ↔ AI-1 单开关切换", () => {
+    const body = "# 标题\n\n这是探讨 [[419a2f|执行动作]] 的第一段，聊 #极简 与 #AI 。\n\n```ts\nconst x = '#notTag';\n```\n";
+    expect(extractInlineTags(body)).toEqual(["极简", "AI"]);
+    expect(derivePlainSummary(body, "标题", "demo")).toBe("这是探讨 执行动作 的第一段，聊 #极简 与 #AI 。");
+
+    const draft = "---\ntitle: 测试\nsummary: 测试 · demo\nvisibility: draft\n---\n\n" + body;
+    const synced = applySystemMetadata(draft, "demo");
+    expect(parseDocFrontmatter(synced).tags).toEqual(["极简", "AI"]);
+    expect(parseDocFrontmatter(synced).summary).toBe("这是探讨 执行动作 的第一段，聊 #极简 与 #AI 。");
+
+    const priv = togglePrivacyMode(synced);
+    expect(parseDocFrontmatter(priv).visibility).toBe("private");
+    expect(parseDocFrontmatter(priv).aiLevel).toBe("AI-1");
+    const back = togglePrivacyMode(priv);
+    expect(parseDocFrontmatter(back).visibility).toBe("draft");
+    expect(parseDocFrontmatter(back).aiLevel).toBe("AI-2");
   });
 });

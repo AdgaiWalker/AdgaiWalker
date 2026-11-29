@@ -12,6 +12,7 @@ import { dualEntry } from '../apps/web/src/shared/dual-entry';
 import { createHash } from 'node:crypto';
 import { buildKnowledgeGraph } from '../packages/shared/src/graph';
 import { normalizeLegacyBody, publicManifest } from '../packages/shared/src/public-snapshot';
+import { extractSummaryFromRaw } from '../packages/shared/src/social-share';
 import { writeArticleVersionsProjection } from './lib/article-versions-projection';
 import { loadContentCreatedDates } from './lib/git-created';
 import type {
@@ -131,7 +132,7 @@ if (fs.existsSync(contentLogDir)) {
       valueMode:
         typeof data.valueMode === 'string' ? data.valueMode.trim() : '',
       status: data.status ? String(data.status) : '',
-      summary: String(data.summary || data.description || ''),
+      summary: String(data.summary || data.description || '').trim() || extractSummaryFromRaw(raw),
       body,
       tags: Array.isArray(data.tags)
         ? data.tags.filter((t): t is string => typeof t === 'string')

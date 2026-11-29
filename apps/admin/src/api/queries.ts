@@ -200,7 +200,7 @@ export const useLatestContentRelease = (slug: string, options?: { enabled?: bool
 });
 
 export const usePrepareContentRelease = () => useMutation({
-  mutationFn: (input: { slug: string; grantId?: string; changeId?: string; requestKey?: string; versionNote: string }) =>
+  mutationFn: (input: { slug: string; grantId?: string; changeId?: string; requestKey?: string; versionNote?: string; createVersionTag?: boolean }) =>
     requestJson<ContentRelease>("/admin/content/release/prepare", { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
 });
 
@@ -282,6 +282,21 @@ export function fetchContentVersionDiff(slug: string, a: number, b: number) {
     `/admin/content/${enc(slug)}/diff/${a}/${b}`,
     { timeoutMs: REQUEST_TIMEOUTS.read },
   );
+}
+
+export function useDeleteContentVersionTag(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (version: number) =>
+      requestJson<{ ok: boolean; slug: string; versions: AdminArticleVersionEntry[] }>(
+        `/admin/content/${enc(slug)}/history/${version}`,
+        { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write },
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["content-version-history", slug] });
+      void qc.invalidateQueries({ queryKey: ["content-version", slug] });
+    },
+  });
 }
 
 export function useRecordSocialShare(slug: string) {

@@ -38,9 +38,9 @@ export interface ArticleVersionIndex {
   versions: ArticleVersion[];
 }
 
-/** 版本页对读者的永久保留承诺文案（准出第 8 条：单点定义，禁止各处抄） */
+/** 版本页对读者的里程碑封存说明文案（单点定义，禁止各处抄） */
 export const ARTICLE_VERSION_PERMANENCE_NOTE =
-  '本版本已永久保留（不可修改、不可删除）；如日后下架会在此说明。';
+  '本文由作者按里程碑封存历史版本；如日后原篇下架会在此说明。';
 
 /** 历史版本页顶部提示文案（指向当前版） */
 export const ARTICLE_VERSION_OUTDATED_NOTE =
@@ -155,6 +155,63 @@ export function appendArticleVersion(
     releaseId: input.releaseId,
   };
   return { slug: index.slug, versions: [...index.versions, next] };
+}
+
+/**
+ * 在当前最新 Tag 版本上原地更新正文哈希（日常改错字/测试上线用）：
+ * - 尚无任何版本时初始化 v1（默认说明「首版上线」）
+ * - 已有版本且与最新版哈希相同返回 null（幂等）
+ * - 若改回与倒数第二版相同的内容，收拢回退该未封存尾部版本
+ */
+export function upsertCurrentArticleVersion(
+  index: ArticleVersionIndex,
+  input: { contentHash: string; publishedAt: string; releaseId: string; defaultFirstNote?: string },
+): ArticleVersionIndex | null {
+  if (!SHA256_RE.test(input.contentHash)) throw new Error('version-content-hash-invalid');
+  const latest = index.versions[index.versions.length - 1];
+  if (!latest) {
+    const firstNote = input.defaultFirstNote?.trim() || '首版上线';
+    return {
+      slug: index.slug,
+      versions: [{ version: 1, contentHash: input.contentHash, note: firstNote, publishedAt: input.publishedAt, releaseId: input.releaseId }],
+    };
+  }
+  if (latest.contentHash === input.contentHash) return null;
+  if (index.versions.length >= 2 && index.versions[index.versions.length - 2]!.contentHash === input.contentHash) {
+    return { slug: index.slug, versions: index.versions.slice(0, -1) };
+  }
+  const updated: ArticleVersion = {
+    version: latest.version,
+    contentHash: input.contentHash,
+    note: latest.note,
+    publishedAt: input.publishedAt,
+    releaseId: input.releaseId,
+  };
+  return { slug: index.slug, versions: [...index.versions.slice(0, -1), updated] };
+}
+
+/** 删除指定测试版本标签（至少保留一版），自动合并相邻同哈希并重排 1..N 序号。 */
+export function removeArticleVersionTag(
+  index: ArticleVersionIndex,
+  version: ArticleVersionNumber,
+): ArticleVersionIndex {
+  if (!index.versions.some((v) => v.version === version)) {
+    throw new Error('article-version-not-found');
+  }
+  if (index.versions.length <= 1) {
+    throw new Error('cannot-remove-only-version');
+  }
+  const filtered = index.versions.filter((v) => v.version !== version);
+  const deduped: ArticleVersion[] = [];
+  for (const item of filtered) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && prev.contentHash === item.contentHash) continue;
+    deduped.push(item);
+  }
+  return {
+    slug: index.slug,
+    versions: deduped.map((v, idx) => ({ ...v, version: idx + 1 })),
+  };
 }
 
 /**

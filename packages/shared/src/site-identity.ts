@@ -4,7 +4,7 @@
  */
 export const SITE_ORIGIN = 'https://www.iwalk.pro';
 export const SITE_NAME = 'Walker';
-export const SITE_TITLE = 'Walker · 注意力是第一资源';
+export const SITE_TITLE = 'Walker · Dora 的个人站｜省掉多余步骤，多做有趣的事';
 export const SITE_DESCRIPTION =
   '人最贵的是注意力——我致力于探索如何帮人看见、用好 AI，省掉多余步骤，多做有趣的事。';
 export const SITE_LANGUAGE = 'zh-CN';
@@ -63,7 +63,7 @@ export const SITE_ROUTE_METADATA: Readonly<Record<string, SiteRouteMetadata>> = 
   },
   '/me': {
     title: `${SITE_AUTHOR.name} · 关于我`,
-    description: 'Dora，05 年生，黑河学院 24 级艺术生，AI 实践主义者：用 AI 解决真实问题，把走过的路留成 Wiki。',
+    description: 'Dora，05 年生，黑河学院 24 级艺术生，AI 实践主义者：用 AI 解决真实问题，把走过的路留成公开笔记本。',
     type: 'profile',
   },
   '/tools': {

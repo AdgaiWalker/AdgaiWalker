@@ -12,7 +12,8 @@ import {
   appendArticleVersion,
   isArticleVersionIndex,
   normalizeLf,
-  requireVersionNote,
+  removeArticleVersionTag,
+  upsertCurrentArticleVersion,
   type ArticleVersionIndex,
   type ContentDraftBackupResult,
   type ContentSyncConflictDetail,
@@ -32,7 +33,7 @@ export interface PublishSingleArticleInput {
   slug: string;
   ext: '.md' | '.mdx';
   rawContent: string;
-  versionNote: string;
+  versionNote?: string | null;
   releaseId: string;
   publishedAt?: string;
   remote?: string;
@@ -142,8 +143,53 @@ async function applyIndexMutationOntoTree(
     const args = baseCommit ? ['commit-tree', tree, '-p', baseCommit, '-m', message] : ['commit-tree', tree, '-m', message];
     return { commit: (await gitExec(repoRoot, args, { env })).trim(), noop: false };
   } finally {
-    await fs.rm(tmpIndex, { force: true }).catch(() => undefined);
+  await fs.rm(tmpIndex, { force: true }).catch(() => undefined);
   }
+}
+
+export async function removeRemoteVersionTag(input: {
+  repoRoot: string; slug: string; version: number; remote?: string; branch?: string;
+}): Promise<{ ok: boolean; index?: ArticleVersionIndex; commit?: string; error?: string; code?: string }> {
+  const remote = input.remote ?? 'origin';
+  const branch = input.branch ?? 'main';
+  const idxRel = `content/versions/${input.slug}/index.json`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { await gitExec(input.repoRoot, ['fetch', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], { timeout: 20_000 }); }
+    catch (e) { return { ok: false, error: `fetch 失败：${e instanceof Error ? e.message : String(e)}` }; }
+    const remoteTip = await gitTry(input.repoRoot, ['rev-parse', `${remote}/${branch}`]);
+    if (!remoteTip) return { ok: false, error: `找不到远端分支 ${remote}/${branch}` };
+    const remoteIdxBlob = await gitTry(input.repoRoot, ['rev-parse', `${remoteTip}:${idxRel}`]);
+    if (!remoteIdxBlob) return { ok: false, code: 'article-version-not-found', error: '找不到该版本' };
+    let existingIdx: ArticleVersionIndex | null = null;
+    try {
+      const parsed = JSON.parse((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteIdxBlob])).toString('utf8')) as unknown;
+      if (isArticleVersionIndex(parsed)) existingIdx = parsed;
+    } catch { /* fallback null */ }
+    if (!existingIdx) return { ok: false, code: 'article-version-index-invalid', error: '版本索引损坏' };
+    let nextIdx: ArticleVersionIndex;
+    try { nextIdx = removeArticleVersionTag(existingIdx, input.version); }
+    catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      return { ok: false, code, error: code === 'cannot-remove-only-version' ? '至少需保留一个基础版本' : '找不到该版本' };
+    }
+    const idxBytes = Buffer.from(`${JSON.stringify(nextIdx, null, 2)}\n`, 'utf8');
+    const built = await applyIndexMutationOntoTree(input.repoRoot, remoteTip, { upsert: [{ relPath: idxRel, content: idxBytes }] }, `content: 删除 ${input.slug} 测试版本标签 v${input.version}`);
+    if (!built.noop) {
+      try { await gitExec(input.repoRoot, ['push', remote, `${built.commit}:refs/heads/${branch}`], { timeout: 30_000 }); }
+      catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (attempt === 0 && /non-fast-forward|fetch first|rejected/i.test(msg)) continue;
+        return { ok: false, error: `推送失败：${msg}` };
+      }
+    }
+    await gitExec(input.repoRoot, ['update-ref', `refs/remotes/${remote}/${branch}`, built.commit]);
+    const localHead = await gitTry(input.repoRoot, ['rev-parse', 'HEAD']);
+    if (localHead && localHead !== remoteTip) await applyThreeWayContentSync(input.repoRoot, localHead, remoteTip, new Set([idxRel]));
+    await atomicWrite(path.join(input.repoRoot, idxRel), idxBytes);
+    await gitExec(input.repoRoot, ['reset', '--mixed', built.commit]);
+    return { ok: true, index: nextIdx, commit: built.commit };
+  }
+  return { ok: false, error: '推送并发重试耗尽，请重试' };
 }
 
 export async function isTrackedInHead(repoRoot: string, slug: string, ext: '.md' | '.mdx'): Promise<boolean> {
@@ -214,7 +260,7 @@ export async function publishSingleArticle(input: PublishSingleArticleInput): Pr
   const normRaw = normalizeLf(input.rawContent);
   const targetBytes = Buffer.from(normRaw, 'utf8');
   const localTargetBlob = gitBlobSha1(targetBytes);
-  const note = requireVersionNote(input.versionNote);
+  const trimmedNote = typeof input.versionNote === 'string' ? input.versionNote.trim() : '';
   const publishedAt = input.publishedAt ?? new Date().toISOString();
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -245,7 +291,9 @@ export async function publishSingleArticle(input: PublishSingleArticleInput): Pr
     }
 
     const contentHash = sha256Hex(normRaw);
-    const nextIdx = appendArticleVersion(existingIdx, { contentHash, note, publishedAt, releaseId: input.releaseId });
+    const nextIdx = trimmedNote
+      ? appendArticleVersion(existingIdx, { contentHash, note: trimmedNote, publishedAt, releaseId: input.releaseId })
+      : upsertCurrentArticleVersion(existingIdx, { contentHash, publishedAt, releaseId: input.releaseId });
     const staged: Array<{ relPath: string; content: Buffer }> = [{ relPath: targetRel, content: targetBytes }];
     const blobRel = nextIdx ? `content/versions/blobs/${contentHash}.md` : null;
     const idxBytes = nextIdx ? Buffer.from(`${JSON.stringify(nextIdx, null, 2)}\n`, 'utf8') : null;
@@ -253,7 +301,8 @@ export async function publishSingleArticle(input: PublishSingleArticleInput): Pr
 
     let built: { commit: string; noop: boolean };
     try {
-      built = await applyIndexMutationOntoTree(input.repoRoot, remoteTip, { upsert: staged }, `content: 发布 ${input.slug} (${note})`);
+      const msg = trimmedNote ? `content: 发布 ${input.slug} (${trimmedNote})` : `content: 更新 ${input.slug}`;
+      built = await applyIndexMutationOntoTree(input.repoRoot, remoteTip, { upsert: staged }, msg);
     } catch (e) {
       return { ok: false, error: `构造提交失败：${e instanceof Error ? e.message : String(e)}` };
     }

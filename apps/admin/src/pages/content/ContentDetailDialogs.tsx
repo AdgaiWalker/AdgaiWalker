@@ -77,34 +77,32 @@ function ContinueForm(props: {
 export function ContentDetailDialogs(props: ContentDetailDialogsProps) {
   return (
     <>
-      <ModalDialog open={props.publishOpen} title="发布上线" onClose={props.onClosePublish}>
+      <ModalDialog open={props.publishOpen} title={`发新版本 Tag · v${props.versionCount + 1}`} onClose={props.onClosePublish}>
         <form onSubmit={(e) => void props.onSubmitPublish(e)} className="stack">
           {props.visibility === "draft" || props.published === false ? (
-            <p className="notice" style={{ margin: 0 }}>当前为草稿，发布上线时将自动转为公开可见。</p>
+            <p className="notice" style={{ margin: 0 }}>当前为草稿，封存版本时将同步转为公开可见。</p>
           ) : props.visibility === "private" ? (
             <div className="notice" style={{ margin: 0, justifyContent: "space-between" }}>
               <span>当前为私密文章，无法直接公开发布。</span>
-              <button type="button" className="btn" onClick={props.onPromotePublic}>转为公开</button>
+              <button type="button" className="btn" onClick={props.onPromotePublic}>转为公开草稿</button>
             </div>
           ) : null}
           {props.unchangedPublished && props.versionCount > 0 ? (
             <div className="notice" style={{ margin: 0, justifyContent: "space-between", gap: 8 }}>
-              <span>
-                当前已是线上 v{props.versionCount} 且正文无改动：直接发布不会生成新版本。修改正文后发布将保留旧版并生成 v{props.versionCount + 1}；若想承接写一篇新文章：
-              </span>
+              <span>当前内容已和线上一致；日常改字直接点「更新上线」即可，封存新里程碑可先补充实质修订或承接续写：</span>
               {props.onOpenContinue ? (
                 <button type="button" className="btn" onClick={props.onOpenContinue}>续写下一篇</button>
               ) : null}
             </div>
           ) : props.versionCount > 0 ? (
             <p className="muted" style={{ margin: 0 }}>
-              上线确证后将生成 v{props.versionCount + 1}（{props.versionCount === 1 ? "v1" : `v1–v${props.versionCount}`} 永久保留在版本历史中）。
+              上线确证后将封存为 v{props.versionCount + 1}（原有 v1{props.versionCount > 1 ? `–v${props.versionCount}` : ""} 保留在里程碑历史中）。
             </p>
           ) : null}
           <label className="field-col">
-            变更说明（将公开显示在版本历史中）
+            里程碑版本说明（例如：重构核心观点 / 补充实战数据）
             <input
-              type="text" autoFocus required placeholder="例如：补充一线案例 / 修正错别字" value={props.versionNote}
+              type="text" autoFocus required placeholder="例如：重构核心观点 / 补充实战数据" value={props.versionNote}
               onChange={(e) => props.onVersionNoteChange(e.target.value)}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && props.visibility !== "private") {
@@ -118,7 +116,7 @@ export function ContentDetailDialogs(props: ContentDetailDialogsProps) {
           <div className="action-row" style={{ justifyContent: "flex-end" }}>
             <button type="button" className="btn" onClick={props.onClosePublish}>取消</button>
             <button type="submit" className="btn btn-primary" disabled={props.publishing || props.visibility === "private" || !props.versionNote.trim()}>
-              <UploadCloud size={14} />{props.publishing ? "正在推送…" : "发布上线"}
+              <UploadCloud size={14} />{props.publishing ? "正在推送…" : `封存并发布 v${props.versionCount + 1}`}
             </button>
           </div>
         </form>

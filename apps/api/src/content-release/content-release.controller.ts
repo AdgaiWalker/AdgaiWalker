@@ -45,16 +45,17 @@ export class ContentReleaseController {
     grantId?: unknown;
     requestKey?: unknown;
     versionNote?: unknown;
+    createVersionTag?: unknown;
   }) {
     const slug = requireSlug(body);
     const versionNote = optionalTrimmed(body?.versionNote);
-    if (!versionNote) throw validationError('version-note-required');
+    if (body?.createVersionTag === true && !versionNote) throw validationError('version-note-required');
     return this.releases.prepareRelease({
       slug,
       changeId: optionalTrimmed(body?.changeId),
       grantId: optionalTrimmed(body?.grantId),
       requestKey: optionalTrimmed(body?.requestKey),
-      versionNote,
+      versionNote: versionNote ?? null,
     });
   }
 

@@ -141,7 +141,7 @@ export class ContentReleaseService implements OnModuleDestroy {
     });
     if (!lock) throw new ApiError('content-locked', HttpStatus.CONFLICT, '工作区发布锁已被占用，正在发布中');
 
-    let targetContext: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string };
+    let targetContext: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null };
     try {
       targetContext = await commitReleaseDispatch(
         { files: this.files, changesRepo: this.changesRepo, journal: this.journal },
@@ -243,7 +243,7 @@ export class ContentReleaseService implements OnModuleDestroy {
     lock?: ContentLockRecord | null,
     releaseId?: string,
     abortController?: AbortController,
-    targetContext?: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string },
+    targetContext?: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null },
   ): Promise<void> {
     const startedAt = Date.now();
     let runnerStarted = false;

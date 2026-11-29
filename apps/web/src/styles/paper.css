@@ -475,3 +475,86 @@ a.work-title:hover {
 .year-group .entry:hover .entry-title {
   text-decoration: none;
 }
+
+/* 作品折叠小机关与新访客推荐三篇 */
+.gadgets-fold {
+  margin-top: 1.15rem;
+}
+
+.gadgets-summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0;
+  font: 400 0.85rem/1.5 var(--mono);
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--rule-strong);
+}
+
+.gadgets-summary::-webkit-details-marker {
+  display: none;
+}
+
+.gadgets-summary::before {
+  content: '▸';
+  display: inline-block;
+  color: var(--muted);
+  transition: transform var(--t-micro) var(--ease);
+}
+
+.gadgets-fold[open] > .gadgets-summary::before {
+  transform: rotate(90deg);
+}
+
+.gadgets-summary:hover {
+  color: var(--ink);
+}
+
+.starter-reads {
+  margin-bottom: 1.15rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.starter-reads-title {
+  margin: 0 0 0.65rem;
+  font: 400 0.78rem/1.4 var(--mono);
+  color: var(--muted);
+}
+
+.starter-reads-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.starter-read-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.72rem 0.85rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease);
+}
+
+.starter-read-card:hover {
+  border-color: var(--rule-strong);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.starter-read-name {
+  font: 500 1rem/1.35 var(--serif);
+  color: var(--ink);
+}
+
+.starter-read-note {
+  font: 400 0.84rem/1.5 var(--sans);
+  color: var(--muted);
+}

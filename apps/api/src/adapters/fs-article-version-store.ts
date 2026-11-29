@@ -1,13 +1,12 @@
 /**
- * 文件系统文章版本库 — content/versions 只追加存储。
+ * 文件系统文章版本库 — GitHub Release Tag 模型。
  *
  * 布局：
- *   content/versions/<slug>/index.json   —— 版本索引（投影，可全量重写）
- *   content/versions/<slug>/blobs/<hash>.md —— 正文 blob（不可变，内容寻址，只写一次）
+ *   content/versions/<slug>/index.json   —— 版本 Tag 索引（投影，可按里程碑或原地更新）
+ *   content/versions/blobs/<hash>.md     —— 正文 blob（内容寻址只写一次，永不删改）
  *
  * 纪律：
- * - 本文件没有任何 delete/unlink/rm 调用 —— 公开区无删除路径。
- * - blob 用 'wx' 标志写入：已存在即跳过（内容寻址幂等），绝不覆盖。
+ * - blob 用 'wx' 标志写入：已存在即跳过（内容寻址幂等），绝不覆盖、绝不删除。
  * - index.json 用临时文件 + rename 原子替换。
  * - 并发安全：per-slug 进程内串行锁（与 FsContentFileRepository 同一模式）。
  */
@@ -19,6 +18,8 @@ import {
   isContentSha256,
   isValidContentSlug,
   normalizeLf,
+  removeArticleVersionTag,
+  upsertCurrentArticleVersion,
   verifyArticleVersionIndex,
   type ArticleVersionIndex,
 } from '@walker/shared';
@@ -59,6 +60,44 @@ export class FsArticleVersionStore implements ArticleVersionStorePort {
     }
   }
 
+  private async writeBlobAndIndex(
+    dir: string,
+    slug: string,
+    normalizedRawBody: string,
+    contentHash: string,
+    next: ArticleVersionIndex,
+  ): Promise<void> {
+    const blobsDir = path.join(dir, 'blobs');
+    await fs.mkdir(blobsDir, { recursive: true });
+    const blobPath = path.join(blobsDir, `${contentHash}.md`);
+    try {
+      const handle = await fs.open(blobPath, 'wx', 0o644);
+      try {
+        await handle.writeFile(normalizedRawBody, 'utf8');
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const existingBody = normalizeLf(await fs.readFile(blobPath, 'utf8'));
+      if (sha256Hex(existingBody) !== contentHash) {
+        throw new ApiError('article-version-hash-collision', 500, '内容哈希碰撞');
+      }
+    }
+    await this.writeValidatedIndex(dir, slug, next);
+  }
+
+  private async writeValidatedIndex(dir: string, slug: string, next: ArticleVersionIndex): Promise<void> {
+    const problems = verifyArticleVersionIndex(next);
+    if (problems.length > 0) {
+      throw new ApiError('article-version-index-invalid', 500, problems.join('；'));
+    }
+    const slugDir = path.join(dir, slug);
+    await fs.mkdir(slugDir, { recursive: true });
+    await atomicWriteFile(path.join(slugDir, 'index.json'), JSON.stringify(next, null, 2));
+  }
+
   async appendVersion(input: {
     slug: string;
     rawBody: string;
@@ -80,37 +119,53 @@ export class FsArticleVersionStore implements ArticleVersionStorePort {
         releaseId: input.releaseId,
       });
       if (!next) return { index: existing, created: false };
-
-      // 1) 写 blob（'wx'：已存在即跳过，绝不覆盖）
-      const blobsDir = path.join(dir, 'blobs');
-      await fs.mkdir(blobsDir, { recursive: true });
-      const blobPath = path.join(blobsDir, `${contentHash}.md`);
-      try {
-        const handle = await fs.open(blobPath, 'wx', 0o644);
-        try {
-          await handle.writeFile(normalizedRawBody, 'utf8');
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-        // 已存在：内容寻址幂等，校验内容一致防哈希碰撞（兼容旧 CRLF blob 归一化）
-        const existingBody = normalizeLf(await fs.readFile(blobPath, 'utf8'));
-        if (sha256Hex(existingBody) !== contentHash) {
-          throw new ApiError('article-version-hash-collision', 500, '内容哈希碰撞');
-        }
-      }
-
-      // 2) 原子重写索引（索引是投影，blob 才是不可变事实）
-      const problems = verifyArticleVersionIndex(next);
-      if (problems.length > 0) {
-        throw new ApiError('article-version-index-invalid', 500, problems.join('；'));
-      }
-      const slugDir = path.join(dir, slug);
-      await fs.mkdir(slugDir, { recursive: true });
-      await atomicWriteFile(path.join(slugDir, 'index.json'), JSON.stringify(next, null, 2));
+      await this.writeBlobAndIndex(dir, slug, normalizedRawBody, contentHash, next);
       return { index: next, created: true };
+    });
+  }
+
+  async syncLatestVersion(input: {
+    slug: string;
+    rawBody: string;
+    publishedAt: string;
+    releaseId: string;
+  }): Promise<{ index: ArticleVersionIndex; updated: boolean }> {
+    const slug = input.slug.trim();
+    if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
+    const normalizedRawBody = normalizeLf(input.rawBody);
+    const dir = await resolveArticleVersionsDir();
+    return withVersionLock(path.join(path.resolve(dir), slug), async () => {
+      const existing = await this.readIndex(slug) ?? { slug, versions: [] };
+      const contentHash = sha256Hex(normalizedRawBody);
+      const next = upsertCurrentArticleVersion(existing, {
+        contentHash,
+        publishedAt: input.publishedAt,
+        releaseId: input.releaseId,
+      });
+      if (!next) return { index: existing, updated: false };
+      await this.writeBlobAndIndex(dir, slug, normalizedRawBody, contentHash, next);
+      return { index: next, updated: true };
+    });
+  }
+
+  async removeVersionTag(slugRaw: string, version: number): Promise<ArticleVersionIndex> {
+    const slug = slugRaw.trim();
+    if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
+    const dir = await resolveArticleVersionsDir();
+    return withVersionLock(path.join(path.resolve(dir), slug), async () => {
+      const existing = await this.readIndex(slug);
+      if (!existing) throw new ApiError('article-version-not-found', 404, '找不到该版本');
+      let next: ArticleVersionIndex;
+      try {
+        next = removeArticleVersionTag(existing, version);
+      } catch (err) {
+        const code = err instanceof Error ? err.message : '';
+        if (code === 'article-version-not-found') throw new ApiError(code, 404, '找不到该版本');
+        if (code === 'cannot-remove-only-version') throw new ApiError(code, 400, '至少需保留一个基础版本');
+        throw err;
+      }
+      await this.writeValidatedIndex(dir, slug, next);
+      return next;
     });
   }
 

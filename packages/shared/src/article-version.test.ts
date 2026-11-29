@@ -7,7 +7,9 @@ import {
   articleVersionListPath,
   articleVersionPath,
   isArticleVersionIndex,
+  removeArticleVersionTag,
   requireVersionNote,
+  upsertCurrentArticleVersion,
   verifyArticleVersionIndex,
   type ArticleVersionIndex,
 } from './article-version.js';
@@ -103,5 +105,44 @@ describe('URL 与文案', () => {
     expect(span).toContain('3 个版本');
     expect(span).toContain('2026-01-01');
     expect(span).toContain('2026-09-01');
+  });
+});
+
+describe('upsertCurrentArticleVersion & removeArticleVersionTag (Release Tag 模型)', () => {
+  it('日常更新：空索引建 v1「首版上线」；已有 v1 原地更新哈希不涨版本号；相同哈希返回 null；回改收拢不报错', () => {
+    const empty: ArticleVersionIndex = { slug: 'demo', versions: [] };
+    const r1 = upsertCurrentArticleVersion(empty, { contentHash: H1, publishedAt: '2026-01-01T00:00:00Z', releaseId: 'r1' });
+    expect(r1?.versions).toHaveLength(1);
+    expect(r1?.versions[0]?.note).toBe('首版上线');
+
+    const r1Same = upsertCurrentArticleVersion(r1!, { contentHash: H1, publishedAt: '2026-01-02T00:00:00Z', releaseId: 'r2' });
+    expect(r1Same).toBeNull();
+
+    const r1Edit = upsertCurrentArticleVersion(r1!, { contentHash: H2, publishedAt: '2026-01-03T00:00:00Z', releaseId: 'r3' });
+    expect(r1Edit?.versions).toHaveLength(1);
+    expect(r1Edit?.versions[0]?.version).toBe(1);
+    expect(r1Edit?.versions[0]?.contentHash).toBe(H2);
+    expect(verifyArticleVersionIndex(r1Edit!)).toEqual([]);
+
+    const taggedV2 = appendArticleVersion(r1Edit!, { contentHash: H3, note: '大改版', publishedAt: '2026-02-01T00:00:00Z', releaseId: 'r4' })!;
+    const reverted = upsertCurrentArticleVersion(taggedV2, { contentHash: H2, publishedAt: '2026-02-02T00:00:00Z', releaseId: 'r5' })!;
+    expect(reverted.versions).toHaveLength(1);
+    expect(verifyArticleVersionIndex(reverted)).toEqual([]);
+  });
+
+  it('删除测试 Tag：重排连续序号，只剩唯一一版时拒绝删除', () => {
+    let idx: ArticleVersionIndex = { slug: 'demo', versions: [] };
+    idx = appendArticleVersion(idx, { contentHash: H1, note: '首版', publishedAt: '2026-01-01T00:00:00Z', releaseId: 'r1' })!;
+    idx = appendArticleVersion(idx, { contentHash: H2, note: '测试一版', publishedAt: '2026-01-02T00:00:00Z', releaseId: 'r2' })!;
+    idx = appendArticleVersion(idx, { contentHash: H3, note: '正式二版', publishedAt: '2026-01-03T00:00:00Z', releaseId: 'r3' })!;
+
+    const after = removeArticleVersionTag(idx, 2);
+    expect(after.versions.map((v) => v.version)).toEqual([1, 2]);
+    expect(after.versions.map((v) => v.contentHash)).toEqual([H1, H3]);
+    expect(verifyArticleVersionIndex(after)).toEqual([]);
+
+    const onlyOne = removeArticleVersionTag(after, 2);
+    expect(onlyOne.versions).toHaveLength(1);
+    expect(() => removeArticleVersionTag(onlyOne, 1)).toThrow('cannot-remove-only-version');
   });
 });

@@ -84,4 +84,28 @@ describe('FsArticleVersionStore', () => {
     });
     expect(await store.listSlugs()).toEqual(['demo']);
   });
+
+  it('syncLatestVersion 原地更新最新 Tag 内容而不涨版本号；removeVersionTag 可删测试 Tag 且至少保留一版', async () => {
+    const s1 = await store.syncLatestVersion({
+      slug: 'tag-post', rawBody: H_BODY_V1, publishedAt: '2026-01-01T00:00:00Z', releaseId: 'r1',
+    });
+    expect(s1.updated).toBe(true);
+    expect(s1.index.versions).toHaveLength(1);
+    expect(s1.index.versions[0]?.note).toBe('首版上线');
+
+    const s2 = await store.syncLatestVersion({
+      slug: 'tag-post', rawBody: H_BODY_V2, publishedAt: '2026-01-02T00:00:00Z', releaseId: 'r2',
+    });
+    expect(s2.updated).toBe(true);
+    expect(s2.index.versions).toHaveLength(1);
+    expect(await store.readBody(s2.index.versions[0]!.contentHash)).toBe(H_BODY_V2);
+
+    await store.appendVersion({
+      slug: 'tag-post', rawBody: H_BODY_V1, note: '误封存测试版', publishedAt: '2026-01-03T00:00:00Z', releaseId: 'r3',
+    });
+    const afterRemove = await store.removeVersionTag('tag-post', 2);
+    expect(afterRemove.versions).toHaveLength(1);
+    expect(afterRemove.versions[0]?.version).toBe(1);
+    await expect(store.removeVersionTag('tag-post', 1)).rejects.toThrow('至少需保留一个基础版本');
+  });
 });
