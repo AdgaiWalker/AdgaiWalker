@@ -157,7 +157,7 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
     const archivedNoteHtml = isRemoved
       ? '<p>原文章已下架，本历史版本按公开承诺永久保留。</p>'
       : '';
-    const historyBody = `<main data-pagefind-body>
+    const historyBody = `<main>
     <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">证据</a> / ${breadcrumbCurrent}</nav>
     <header><h1>版本历史 · ${escapeHtml(docTitle)}</h1>
     ${archivedNoteHtml}
@@ -195,7 +195,7 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
       const versionPath = `${currentPath}/v/${v.version}`;
       const vTitle = isRemoved ? resolveVersionTitle(v, docTitle) : docTitle;
       const versionHtml = renderArticleMarkdown(ctx, stripFrontmatterBlock(v.body));
-      const versionBody = `<main data-pagefind-body>
+      const versionBody = `<main>
       <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">证据</a> / ${breadcrumbCurrent} / <a href="${escapeHtml(historyPath)}">版本历史</a></nav>
       <article>
         <header>

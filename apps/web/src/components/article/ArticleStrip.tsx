@@ -5,6 +5,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { useReadingProgress } from '../../hooks/useReadingProgress';
+import type { BrowseLocationState } from '../../shared/browse-return';
 import { SeriesPartMenu } from '../ui/SeriesPartMenu';
 
 type Props = {
@@ -13,10 +14,11 @@ type Props = {
   series?: string;
   backHref: string;
   backLabel: string;
+  backState?: BrowseLocationState;
   titleRef: RefObject<HTMLElement | null>;
 };
 
-export function ArticleStrip({ title, slug, series, backHref, backLabel, titleRef }: Props) {
+export function ArticleStrip({ title, slug, series, backHref, backLabel, backState, titleRef }: Props) {
   const progress = useReadingProgress(true);
   const [past, setPast] = useState(false);
 
@@ -31,7 +33,7 @@ export function ArticleStrip({ title, slug, series, backHref, backLabel, titleRe
   return (
     <div className={`article-strip${past ? ' is-past' : ''}`}>
       <div className="wrap article-strip-row">
-        <Link to={backHref} className="article-strip-back">
+        <Link to={backHref} state={backState} className="article-strip-back">
           ◂ {backLabel}
         </Link>
         <span className="article-strip-title" aria-hidden={!past}>

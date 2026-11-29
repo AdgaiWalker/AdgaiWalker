@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as articleVersions from '../article-versions';
@@ -6,9 +6,9 @@ import { PostDetailPage } from './PostDetailPage';
 import { PostHistoryPage } from './PostHistoryPage';
 import { PostVersionPage } from './PostVersionPage';
 
-function renderRoute(path: string) {
+function renderRoute(initialEntry: string | { pathname: string; state?: unknown }) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/posts/:slug" element={<PostDetailPage />} />
         <Route path="/posts/:slug/history" element={<PostHistoryPage />} />
@@ -92,5 +92,25 @@ describe('Wiki 详情 / 版本历史 / 归档页', () => {
     expect(unresolved).not.toBeNull();
     expect(unresolved?.textContent).toBe('工具库');
     expect(container.textContent).not.toContain('[[');
+  });
+
+  it('长文暴露窄屏折叠目录并在点选后收起；来源状态驱动顶部原路返回；多互链文章在文末提供按需 1-Hop 本文脉络', () => {
+    const longView = renderRoute({
+      pathname: '/posts/design-principles',
+      state: { fromBrowse: { href: '/posts?c=make&q=%E5%87%8F%E6%B3%95', label: '造物', scrollY: 320 } },
+    });
+    expect(screen.getByRole('link', { name: '◂ 造物' })).toHaveAttribute('href', '/posts?c=make&q=%E5%87%8F%E6%B3%95');
+    const inlineToc = longView.container.querySelector('details.article-toc-inline') as HTMLDetailsElement;
+    expect(inlineToc).not.toBeNull();
+    inlineToc.open = true;
+    const firstSection = within(inlineToc).getAllByRole('link')[0]!;
+    fireEvent.click(firstSection);
+    expect(inlineToc.open).toBe(false);
+    expect(longView.container.querySelector('details.article-local-graph')).toBeNull();
+    longView.unmount();
+
+    const graphView = renderRoute('/posts/ferry-theory');
+    expect(graphView.container.querySelector('details.article-local-graph > summary')?.textContent).toBe('本文脉络');
+    graphView.unmount();
   });
 });

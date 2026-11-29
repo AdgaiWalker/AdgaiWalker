@@ -616,3 +616,86 @@
     text-align: start;
   }
 }
+
+.article-title {
+  view-transition-name: walker-active-title;
+}
+
+/* 窄屏折叠目录（< 68rem 可见）与文末 1-Hop 按需脉络 */
+.article-toc-inline {
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.article-toc-summary,
+.article-local-graph-summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0;
+  font: 400 0.82rem/1.4 var(--mono);
+  color: var(--muted);
+}
+
+.article-toc-summary::-webkit-details-marker,
+.article-local-graph-summary::-webkit-details-marker {
+  display: none;
+}
+
+.article-toc-summary::before,
+.article-local-graph-summary::before {
+  content: '▸';
+  display: inline-block;
+  color: var(--muted);
+  transition: transform var(--t-micro) var(--ease);
+}
+
+.article-toc-inline[open] > .article-toc-summary::before,
+.article-local-graph[open] > .article-local-graph-summary::before {
+  transform: rotate(90deg);
+}
+
+.article-toc-inline::details-content,
+.article-local-graph::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.article-toc-inline:not([open])::details-content,
+.article-local-graph:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .article-toc-inline::details-content,
+  .article-local-graph::details-content {
+    transition: block-size var(--t-panel) var(--ease), content-visibility var(--t-panel) allow-discrete;
+  }
+}
+
+.article-toc-inline-list {
+  padding-bottom: 0.85rem;
+}
+
+@media (min-width: 68rem) {
+  .article-toc-inline {
+    display: none;
+  }
+}
+
+.article-local-graph {
+  margin-top: 1.75rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.35rem;
+}
+
+.article-local-graph-body {
+  padding: 0.75rem 0 0.25rem;
+}
+
+.article-local-graph-more {
+  margin: 0.5rem 0 0;
+}

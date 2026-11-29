@@ -63,4 +63,11 @@ describe('AppShell 纸页壳', () => {
     fireEvent.click(screen.getByRole('button', { name: '配色：深色' }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
+
+  it('页眉搜索按钮与 `/` / ⌘K 热键按需唤醒 OmniBarModal', async () => {
+    renderShell('/');
+    expect(screen.queryByRole('searchbox', { name: '站内搜索' })).toBeNull();
+    fireEvent.keyDown(window, { key: '/' });
+    expect(await screen.findByRole('searchbox', { name: '站内搜索' })).toBeInTheDocument();
+  });
 });

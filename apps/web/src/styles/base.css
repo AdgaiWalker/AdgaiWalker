@@ -181,6 +181,11 @@ hr {
   min-height: 60vh;
 }
 
+::view-transition-group(walker-active-title) {
+  animation-duration: var(--t-panel);
+  animation-timing-function: var(--ease);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

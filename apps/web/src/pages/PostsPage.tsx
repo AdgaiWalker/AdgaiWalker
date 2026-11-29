@@ -112,7 +112,13 @@ export function PostsPage() {
         byYear.map(({ year, items }) => (
           <section key={year || 'unknown'} className="year-group" aria-label={`${year} 年`}>
             <h2 className="year-label">{year > 0 ? year : '—'}</h2>
-            <EntryList items={items} />
+            <EntryList
+              items={items}
+              fromBrowse={{
+                href: buildBrowseHref(active ?? undefined, query),
+                label: active ? chapterById(active).label : dualEntry.browse.title,
+              }}
+            />
           </section>
         ))
       )}

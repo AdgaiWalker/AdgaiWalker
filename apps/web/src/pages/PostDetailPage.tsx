@@ -3,7 +3,7 @@
  * 章节归属（看见 / 用好 / 造物）与系列位置写在标题上方，随时可退回所在章。
  */
 import { useMemo, useRef } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { marked } from 'marked';
 import { articleHistoryLabel, articleVersionListPath, expandWikiLinks } from '@walker/shared';
 import {
@@ -22,6 +22,7 @@ import { useCodeCopyButtons } from '../hooks/useCodeCopyButtons';
 import { useTocActive } from '../hooks/useTocActive';
 import { sanitizeHtml } from '../lib/sanitize-html';
 import { buildArticleOutline } from '../shared/article-outline';
+import type { BrowseLocationState } from '../shared/browse-return';
 import { chapterById, chapterOf } from '../shared/chapters';
 import { STATUS_LABELS } from '../shared/constants';
 import { dualEntry } from '../shared/dual-entry';
@@ -52,10 +53,16 @@ export function PostDetailPage() {
 }
 
 function PostDetailBody({ post }: { post: ContentItem }) {
+  const location = useLocation();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const mobileTocRef = useRef<HTMLDetailsElement>(null);
   const chapter = chapterById(chapterOf(post));
   const chapterHref = `${WEB_ROUTES.browse}?${CHAPTER_QUERY_KEY}=${chapter.id}`;
+  const fromBrowse = (location.state as BrowseLocationState | null)?.fromBrowse;
+  const backHref = fromBrowse?.href ?? chapterHref;
+  const backLabel = fromBrowse?.label ?? chapter.label;
+  const backState = typeof fromBrowse?.scrollY === 'number' ? { restoreScrollY: fromBrowse.scrollY } : undefined;
   const neighbors = getSeriesNeighborsForSlug(post.slug);
   const excludeNeighbors = [neighbors.prev?.slug, neighbors.next?.slug];
   const backlinks = getBacklinksForPost(post.slug, excludeNeighbors);
@@ -87,8 +94,9 @@ function PostDetailBody({ post }: { post: ContentItem }) {
         title={post.title}
         slug={post.slug}
         series={post.series}
-        backHref={chapterHref}
-        backLabel={chapter.label}
+        backHref={backHref}
+        backLabel={backLabel}
+        backState={backState}
         titleRef={titleRef}
       />
 
@@ -158,6 +166,27 @@ function PostDetailBody({ post }: { post: ContentItem }) {
               </div>
             </dl>
           </header>
+
+          {toc.length >= 3 ? (
+            <details ref={mobileTocRef} className="article-toc-inline">
+              <summary className="article-toc-summary">目录</summary>
+              <ol className="toc article-toc-inline-list">
+                {toc.map((item) => (
+                  <li key={item.id} className={item.level === 3 ? 'is-sub' : undefined}>
+                    <a
+                      href={`#${item.id}`}
+                      aria-current={activeId === item.id ? 'location' : undefined}
+                      onClick={() => {
+                        if (mobileTocRef.current) mobileTocRef.current.open = false;
+                      }}
+                    >
+                      {item.text}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
 
           <div ref={bodyRef} className="prose" dangerouslySetInnerHTML={{ __html: html }} />
 

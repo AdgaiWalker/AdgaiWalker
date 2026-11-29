@@ -18,6 +18,9 @@ import { EntryList, postHref, shortDate } from '../paper/EntryList';
 const ArticleAssistantPanel = lazy(() =>
   import('../ui/ArticleAssistantPanel').then((m) => ({ default: m.ArticleAssistantPanel })),
 );
+const ArticleLocalGraph = lazy(() =>
+  import('./ArticleLocalGraph').then((m) => ({ default: m.ArticleLocalGraph })),
+);
 
 type Props = {
   post: ContentItem;
@@ -53,7 +56,9 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
   const like = useLike(`${dualEntry.browse.path}/${post.slug}`);
   const feedback = useContentFeedback(post.slug);
   const [pendingAsk, setPendingAsk] = useState<{ slug: string; text: string } | null>(null);
+  const [graphOpen, setGraphOpen] = useState(false);
   const outgoingList = outgoing ?? related;
+  const hasLocalGraph = backlinks.length + outgoingList.length >= 2;
 
   return (
     <footer className="article-end">
@@ -119,6 +124,27 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
           }}
         />
       )}
+
+      {hasLocalGraph ? (
+        <details
+          className="article-local-graph"
+          onToggle={(e) => {
+            if (e.currentTarget.open && !graphOpen) {
+              setGraphOpen(true);
+              trackWebEvent('web.article_graph_opened', { slug: post.slug });
+            }
+          }}
+        >
+          <summary className="article-local-graph-summary">本文脉络</summary>
+          {graphOpen ? (
+            <div className="article-local-graph-body">
+              <Suspense fallback={<p className="meta">正在展开…</p>}>
+                <ArticleLocalGraph slug={post.slug} />
+              </Suspense>
+            </div>
+          ) : null}
+        </details>
+      ) : null}
 
       {backlinks.length > 0 ? (
         <section className="article-related article-backlinks" aria-labelledby="backlinks-label">
