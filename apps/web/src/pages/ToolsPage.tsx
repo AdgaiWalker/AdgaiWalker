@@ -1,19 +1,16 @@
 /**
- * 问（/tools）— 对话式拿下一步；从回邮卡带来的原话直接发送一次。
- * 失败时无声附带站内相关文章兜底。
+ * 问（/tools）— 暖纸提问台：空态只有标题、自适书写卡与四条可点场景卡；
+ * 对话展开后按需显现停止、追问与重新开始，异常无声接管。
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useRef } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import type { AskNavigationState } from '../components/paper/AskPostcard';
 import { IntakeChatThread } from '../components/ui/intake/IntakeChatThread';
 import { IntakeComposer } from '../components/ui/intake/IntakeComposer';
-import type { AskNavigationState } from '../components/paper/AskPostcard';
-import { getAllItems } from '../content';
 import { useIntakeChat } from '../hooks/useIntakeChat';
-import { trackWebEvent } from '../lib/web-telemetry';
 import { dualEntry } from '../shared/dual-entry';
 import { INTAKE_TYPES } from '../shared/intake-types';
-import { formatGuestQuotaHint } from '../shared/rules-ui';
-import { searchContentItems } from '../shared/search-content';
 
 const EXAMPLE_CHIPS = INTAKE_TYPES.map((type) => type.examples[0]);
 
@@ -22,8 +19,9 @@ export function ToolsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const chat = useIntakeChat();
-  const { turns, loading, onDraftChange, send } = chat;
+  const { turns, loading, onDraftChange, send, stop, reset } = chat;
   const consumedAskRef = useRef(false);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const q = params.get('q');
   useEffect(() => {
@@ -37,103 +35,133 @@ export function ToolsPage() {
     if (!carried || consumedAskRef.current) return;
     const timer = window.setTimeout(() => {
       consumedAskRef.current = true;
-      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+      navigate(
+        { pathname: location.pathname, search: location.search },
+        { replace: true, state: null },
+      );
       onDraftChange(carried);
       void send(carried);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [carried, location.pathname, location.search, navigate, onDraftChange, send]);
 
-  const latestFailedTurn = useMemo(() => {
-    const last = turns[turns.length - 1];
-    return last && last.error ? last : null;
-  }, [turns]);
-
-  const fallbackHits = useMemo(() => {
-    if (!latestFailedTurn) return [];
-    return searchContentItems(getAllItems(), latestFailedTurn.body, 3);
-  }, [latestFailedTurn]);
-
+  // 生成期间任意位置按 Esc 均可立即收回当轮并还原原话
   useEffect(() => {
-    if (!latestFailedTurn) return;
-    trackWebEvent('web.ai_graceful_degraded', { surface: 'tools', code: 'intake-error' });
-  }, [latestFailedTurn]);
+    if (!loading) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        stop();
+        window.requestAnimationFrame(() => inputRef.current?.focus());
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [loading, stop]);
 
   const handleSend = useCallback(() => {
-    void chat.send();
-  }, [chat]);
+    void send();
+  }, [send]);
+
+  const handleStop = useCallback(() => {
+    stop();
+    window.requestAnimationFrame(() => inputRef.current?.focus());
+  }, [stop]);
 
   const handleQuickReply = useCallback(
     (replyText: string) => {
-      void chat.send(replyText);
+      void send(replyText);
     },
-    [chat],
+    [send],
   );
 
+  const handlePickExample = useCallback(
+    (example: string) => {
+      onDraftChange(example);
+      inputRef.current?.focus();
+      window.requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(example.length, example.length);
+      });
+    },
+    [onDraftChange],
+  );
+
+  const handleReset = useCallback(() => {
+    reset();
+    window.requestAnimationFrame(() => inputRef.current?.focus());
+  }, [reset]);
+
+  const hasTurns = turns.length > 0;
+
   return (
-    <div className="measure ask-page">
-      <header className="page-head">
+    <div className={`measure ask-page ${hasTurns ? 'is-active' : 'is-empty'}`}>
+      <header className="ask-head">
         <div className="page-head-row">
           <h1 className="page-title">{dualEntry.ask.title}</h1>
-          {turns.length > 0 ? (
-            <button type="button" className="quiet-btn" onClick={chat.reset}>
-              重新开始
+          {hasTurns ? (
+            <button
+              type="button"
+              className="quiet-btn ask-reset-btn"
+              onClick={handleReset}
+            >
+              <RotateCcw size={13} aria-hidden />
+              <span>重新开始</span>
             </button>
           ) : null}
         </div>
-        <p className="page-dek">{dualEntry.ask.lead}</p>
       </header>
 
-      <div className="ask-log">
-        {turns.length === 0 ? (
-          <p className="ask-examples">
-            <span>试试：</span>
+      {!hasTurns ? (
+        <>
+          <IntakeComposer
+            inputRef={inputRef}
+            draft={chat.draft}
+            draftOk={chat.draftOk}
+            loading={loading}
+            onDraftChange={onDraftChange}
+            onSend={handleSend}
+            onStop={handleStop}
+          />
+          <div className="ask-starters" role="group" aria-label="常见卡点示例">
             {EXAMPLE_CHIPS.map((example) => (
               <button
                 key={example}
                 type="button"
-                className="text-chip"
+                className="ask-starter-chip"
                 disabled={loading}
-                onClick={() => chat.onDraftChange(example)}
+                onClick={() => handlePickExample(example)}
               >
                 {example}
               </button>
             ))}
-          </p>
-        ) : (
-          <>
-            <IntakeChatThread turns={turns} onSendQuickReply={handleQuickReply} loading={loading} />
-            {latestFailedTurn && fallbackHits.length > 0 ? (
-              <aside className="ask-fallback" aria-label="站内相关阅读">
-                <p className="rail-label">先读这几篇</p>
-                <ul className="entry-list">
-                  {fallbackHits.map((hit) => (
-                    <li key={hit.url}>
-                      <Link to={hit.url} className="entry">
-                        <span className="entry-title">{hit.title}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </aside>
-            ) : null}
-          </>
-        )}
-      </div>
-
-      <IntakeComposer
-        draft={chat.draft}
-        draftOk={chat.draftOk}
-        remaining={chat.remaining}
-        minLength={chat.minLength}
-        quotaMinLength={chat.quotaMinLength}
-        loading={chat.loading}
-        onDraftChange={chat.onDraftChange}
-        onSend={handleSend}
-        onStop={chat.stop}
-      />
-
-      <p className="meta ask-footnote">{formatGuestQuotaHint(chat.config.guestQuota)}</p>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="ask-stream">
+            <IntakeChatThread
+              turns={turns}
+              onSendQuickReply={handleQuickReply}
+              loading={loading}
+            />
+          </div>
+          <div className="ask-dock">
+            <IntakeComposer
+              inputRef={inputRef}
+              hasTurns
+              draft={chat.draft}
+              draftOk={chat.draftOk}
+              loading={loading}
+              onDraftChange={onDraftChange}
+              onSend={handleSend}
+              onStop={handleStop}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

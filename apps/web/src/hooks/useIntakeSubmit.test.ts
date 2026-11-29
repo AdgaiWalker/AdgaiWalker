@@ -49,6 +49,7 @@ describe('useIntakeSubmit', () => {
 
     expect(outcome?.result).toBeNull();
     expect(outcome?.error).toMatch(/游客|配额|用完/);
+    expect(outcome?.errorCode).toBe('guest-quota-exceeded');
     expect(result.current.loading).toBe(false);
   });
 
@@ -87,6 +88,7 @@ describe('useIntakeSubmit', () => {
 
     expect(outcome?.result).toBeNull();
     expect(outcome?.error).toBe('已打断生成。');
+    expect(outcome?.errorCode).toBe('client-abort');
     expect(result.current.loading).toBe(false);
   });
 });

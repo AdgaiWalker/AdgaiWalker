@@ -24,7 +24,7 @@ applies_to: [web]
 | 文末局部脉络预览 | 点开文末 `本文脉络` 折叠栏 | 双向关联少于 2 篇时静默隐藏；未点开前不加载图谱引擎与 Worker | `web.article_graph_opened` |
 | 文章目录与搜空上报（`/posts`） | 点章节页签或输入检索关键词 | 章节与关键词过滤放 URL；词长 ≥ 2 且 0 命中停顿 600ms 时静默去重上报 `POST /search-events` | `web.page_view` / `POST /search-events` |
 | 文章阅读与演进历史 | 读正文；按需点开目录或历史版本「查看正文改动」 | 吸顶细条与目录、来源路径原路退回、双向原句反链与待写词条、下架归档预渲染与零依赖行级差异对照 | `web.page_view` |
-| 问（`/tools`） | 写卡点、发送、可随时打断 | AI 超时或报错时无声降级为站内相关文章 | `web.ai_graceful_degraded` |
+| 问（`/tools`） | 写卡点、发送、可随时停止 | 会话草稿持久化、输入法组合防误发、中途打断回填原话；AI 超时/离线/超额时无声接管为本地规则拆解与站内相关文章 | `web.ai_graceful_degraded` |
 | 全站兜底 | 无 | 路由级错误界面、动态分包 404 单次自愈、版本漂移轻提示 | `web.runtime_error_caught` |
 
 ## 事件清单（8 个）

@@ -6,12 +6,14 @@
  */
 import { useCallback, useState } from 'react';
 import { formatApiError } from '../api/format-api-error';
+import { ApiError } from '../api/http';
 import { publicApi, type IntakeResult } from '../api/public-api';
 
-/** 失败时 result 为 null 且带上可读原因（调用方挂到对应消息上） */
+/** 失败时 result 为 null 且带上可读原因与错误码（调用方挂到对应消息或无声降级） */
 export type IntakeSubmitOutcome = {
   result: IntakeResult | null;
   error: string | null;
+  errorCode?: string;
 };
 
 export type IntakeSubmitOptions = {
@@ -53,9 +55,13 @@ export function useIntakeSubmit() {
         return { result, error: null };
       } catch (e) {
         if (opts?.signal?.aborted || (e instanceof Error && e.name === 'AbortError')) {
-          return { result: null, error: '已打断生成。' };
+          return { result: null, error: '已打断生成。', errorCode: 'client-abort' };
         }
-        return { result: null, error: formatApiError(e, quota) };
+        return {
+          result: null,
+          error: formatApiError(e, quota),
+          errorCode: e instanceof ApiError ? e.code : 'network-error',
+        };
       } finally {
         setLoading(false);
       }
