@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft, ArrowRight, BookmarkPlus, Check, Code2, Copy, Download, ExternalLink, Eye, EyeOff,
-  History, Network, RefreshCw, RotateCcw, Save, SlidersHorizontal, Trash2, UploadCloud,
-} from "lucide-react";
+import { useBlocker, useNavigate, useParams } from "react-router-dom";
+import { Network } from "lucide-react";
 import type { OpsContentDetail } from "@walker/shared";
-import { buildSocialCopyText, buildXShareIntentUrl, extractSummaryFromRaw, getPublicPostUrl, isValidContentSlug } from "@walker/shared";
+import { buildSocialCopyText, extractSummaryFromRaw, isValidContentSlug } from "@walker/shared";
 import { ApiError } from "../../api/http";
 import {
   downloadTextFile, exportAdminContent, fetchContentDetail, useCancelContentRelease, useContent, useContentDetail,
@@ -21,6 +18,7 @@ import {
 } from "../../shared/frontmatter";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 import { ContentDetailDialogs } from "./ContentDetailDialogs";
+import { ContentEditorHeader, resolveReleaseStripView } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
 import { LiveMarkdownEditor, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
@@ -67,7 +65,6 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const [continueError, setContinueError] = useState<string | null>(null);
   const [cursorState, setCursorState] = useState<{ cursor: number; coords: { top: number; left: number } | null }>({ cursor: 0, coords: null });
   const editorRef = useRef<LiveMarkdownEditorHandle>(null);
-  const menuRef = useRef<HTMLDetailsElement>(null);
   const suggestKeyHandlerRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const bindKeyHandler = useCallback((fn: (e: KeyboardEvent) => boolean) => { suggestKeyHandlerRef.current = fn; }, []);
 
@@ -109,17 +106,6 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [isDirty]);
-
-  const closeMenu = () => { if (menuRef.current) menuRef.current.open = false; };
-  useEffect(() => {
-    const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current?.open && !menuRef.current.contains(e.target as Node)) closeMenu();
-    };
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu(); };
-    document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onEsc);
-    return () => { document.removeEventListener("pointerdown", onPointerDown); window.removeEventListener("keydown", onEsc); };
-  }, []);
 
   const patchDoc = (patch: Parameters<typeof updateDocFrontmatter>[1]) => {
     setDraft((prev) => updateDocFrontmatter(prev, patch));
@@ -270,94 +256,35 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   };
 
   const showPublishedConfirm = Boolean(publishedReleaseId && release?.id === publishedReleaseId && stage === "PUBLISHED") && !isDirty && !isGitBusy;
-  const showStrip = Boolean(errorMessage || statusMessage || isGitBusy || verifyingFresh || (!isDirty && (stage === "PREPARED" || isStaleVerifying || stage === "FAILED" || stage === "UNKNOWN")) || showPublishedConfirm);
-  const stripTone = errorMessage || stage === "FAILED" ? "err" : stage === "PREPARED" || stage === "UNKNOWN" || isStaleVerifying ? "warn" : showPublishedConfirm ? "ok" : "";
-  const stripText = errorMessage ?? statusMessage ?? (
-    isGitBusy || verifyingFresh ? `发布进行中（${stage}），后台自动核验中…`
-      : stage === "PREPARED" ? "存在未推送的待发布单，可直接点击更新或取消"
-        : isStaleVerifying ? "上次发布超时未确证，可点击核对或直接重新上线"
-          : stage === "UNKNOWN" ? "上次发布结果待核对，请点击核对确认状态"
-            : stage === "FAILED" ? `上次发布失败：${release?.errorCode ?? "请重试"}`
-              : showPublishedConfirm ? "已在线上确证" : ""
-  );
+  const strip = resolveReleaseStripView({
+    errorMessage, statusMessage, stage, errorCode: release?.errorCode, isDirty, isGitBusy, verifyingFresh, isStaleVerifying, showPublishedConfirm,
+  });
 
   return (
     <>
-      <div className="editor-bar">
-        <div className="editor-bar-left">
-          <Link to={R.content} className="icon-btn" aria-label="返回文章列表"><ArrowLeft size={16} aria-hidden="true" /><span>文章</span></Link>
-          <span className="muted mono">{item.slug}</span>
-          {parsed.visibility === "draft" ? <span className="badge amber">草稿</span> : parsed.visibility === "private" ? <span className="badge">私密</span> : null}
-          {versionCount > 0 ? (
-            <button type="button" className="badge" onClick={() => { setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }} title="查看里程碑版本历史">v{versionCount}</button>
-          ) : null}
-        </div>
-        <div className="editor-bar-right">
-          {isDirty ? (
-            <button type="button" className="btn" disabled={saveMutation.isPending} onClick={() => void performSave()}>
-              <Save size={14} aria-hidden="true" />{saveMutation.isPending ? "保存中…" : "保存"}
-            </button>
-          ) : null}
-          <button type="button" className={isLive && !isDirty ? "btn" : "btn btn-primary"} disabled={isGitBusy || publishing} onClick={() => void dispatchPublish()}>
-            <UploadCloud size={14} aria-hidden="true" />{isGitBusy || publishing ? "上线中…" : isTrackedOnSite || versionCount > 0 ? "更新上线" : "发布上线"}
-          </button>
-          <details ref={menuRef} className="editor-menu">
-            <summary className="btn"><SlidersHorizontal size={14} aria-hidden="true" />选项</summary>
-            <div className="editor-menu-pop" role="menu">
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); void handleCopyShare(); }}>{copiedShare ? <Check size={14} /> : <Copy size={14} />}复制分享文案</button>
-              <a className="editor-menu-item" href={buildXShareIntentUrl({ title: displayTitle, slug: item.slug })} target="_blank" rel="noreferrer" onClick={() => { closeMenu(); void recordShareMutation.mutateAsync({ channel: "x", angle: "overview" }).catch(() => undefined); }}><ExternalLink size={14} />去 X 发帖</a>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setErrorMessage(null); setTagOpen(true); }}><BookmarkPlus size={14} />封存版本 v{versionCount + 1}</button>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}><History size={14} />历史版本 ({versionCount})</button>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setContinueError(null); setContinueOpen(true); }}><ArrowRight size={14} />续写下一篇</button>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setDraft((p) => togglePrivacyMode(p)); setStatusMessage(null); setPublishedReleaseId(null); }}>
-                {parsed.visibility === "private" ? <Eye size={14} /> : <EyeOff size={14} />}{parsed.visibility === "private" ? "转为公开草稿" : "设为私密"}
-              </button>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); setRawYamlMode((v) => !v); }}><Code2 size={14} />{rawYamlMode ? "返回画布" : "源码"}</button>
-              <button type="button" className="editor-menu-item" onClick={() => { closeMenu(); void handleExportMarkdown(); }}><Download size={14} />导出 Markdown</button>
-              {isTrackedOnSite && (isDirty || !isLive) ? (
-                <button type="button" className="editor-menu-item" disabled={deleteMutation.isPending} onClick={() => { closeMenu(); void handleDiscardDraft(); }}><RotateCcw size={14} />还原线上版</button>
-              ) : null}
-              <button type="button" className="editor-menu-item is-danger" onClick={() => { closeMenu(); setDeleteOpen(true); }}><Trash2 size={14} />{isTrackedOnSite ? "删除并下架文章" : "删除草稿"}</button>
-            </div>
-          </details>
-        </div>
-      </div>
-
-      {showStrip ? (
-        <div className={`release-strip ${stripTone}`.trim()} role="status">
-          <span>{stripText}</span>
-          <div className="action-row">
-            {showPublishedConfirm ? (
-              <>
-                <a className="btn btn-ghost" href={getPublicPostUrl(item.slug)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 打开文章</a>
-                <button type="button" className="btn btn-ghost" onClick={() => void handleCopyShare()}>{copiedShare ? <Check size={13} /> : <Copy size={13} />}{copiedShare ? "已复制" : "复制分享"}</button>
-              </>
-            ) : null}
-            {release && (stage === "UNKNOWN" || stage === "VERIFYING") ? (
-              <button type="button" className="btn" disabled={reconcileMutation.isPending || verifyMutation.isPending} onClick={() => void handleCheckRelease()}><RefreshCw size={13} /> 立即核对</button>
-            ) : null}
-            {release && (stage === "PREPARED" || stage === "UNKNOWN") ? (
-              <button type="button" className="btn btn-ghost" disabled={cancelMutation.isPending} onClick={() => void handleCancelRelease()}>取消发布单</button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {conflict ? (
-        <section className="panel" role="alert">
-          <div className="panel-heading">
-            <h2>检测到外部更新冲突</h2>
-            <div className="action-row">
-              <button type="button" className="btn btn-primary" onClick={() => void performSave(conflict.remoteHash)}>保留我的并覆盖</button>
-              <button type="button" className="btn" onClick={() => { setDraft(conflict.remoteRaw); setSavedRaw(conflict.remoteRaw); setBaseHash(conflict.remoteHash); setConflict(null); setStatusMessage("已采用远端最新版本"); }}>采用远端版本</button>
-            </div>
-          </div>
-          <div className="conflict-grid">
-            <div><strong className="muted">我的编辑</strong><pre>{draft}</pre></div>
-            <div><strong className="muted">远端最新</strong><pre>{conflict.remoteRaw}</pre></div>
-          </div>
-        </section>
-      ) : null}
+      <ContentEditorHeader
+        slug={item.slug} displayTitle={displayTitle} visibility={parsed.visibility} versionCount={versionCount}
+        isDirty={isDirty} isLive={isLive} isTrackedOnSite={isTrackedOnSite} isGitBusy={isGitBusy} publishing={publishing}
+        savingPending={saveMutation.isPending} deletePending={deleteMutation.isPending}
+        reconcileOrVerifyPending={reconcileMutation.isPending || verifyMutation.isPending} cancelPending={cancelMutation.isPending}
+        copiedShare={copiedShare} rawYamlMode={rawYamlMode} showPublishedConfirm={showPublishedConfirm}
+        stage={stage} hasRelease={Boolean(release)} strip={strip} conflict={conflict} draft={draft}
+        onSave={() => void performSave()} onPublish={() => void dispatchPublish()} onCopyShare={() => void handleCopyShare()}
+        onShareX={() => void recordShareMutation.mutateAsync({ channel: "x", angle: "overview" }).catch(() => undefined)}
+        onOpenTagPublish={() => { setErrorMessage(null); setTagOpen(true); }}
+        onOpenHistory={() => { setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}
+        onOpenContinue={() => { setContinueError(null); setContinueOpen(true); }}
+        onTogglePrivacy={() => { setDraft((p) => togglePrivacyMode(p)); setStatusMessage(null); setPublishedReleaseId(null); }}
+        onToggleRawMode={() => setRawYamlMode((v) => !v)} onExportMarkdown={() => void handleExportMarkdown()}
+        onDiscardDraft={() => void handleDiscardDraft()} onOpenDelete={() => setDeleteOpen(true)}
+        onCheckRelease={() => void handleCheckRelease()} onCancelRelease={() => void handleCancelRelease()}
+        onResolveConflictMine={(remoteHash) => void performSave(remoteHash)}
+        onResolveConflictRemote={() => {
+          if (!conflict) return;
+          setDraft(conflict.remoteRaw); setSavedRaw(conflict.remoteRaw); setBaseHash(conflict.remoteHash);
+          setConflict(null); setStatusMessage("已采用远端最新版本");
+        }}
+      />
 
       {rawYamlMode || !parsed.hasFrontmatter ? (
         <div className="editor-sheet">
@@ -374,21 +301,13 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
           <div className="editor-sheet">
             <input type="text" aria-label="文章标题" className="editor-title-input" placeholder="标题" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
             <LiveMarkdownEditor
-              ref={editorRef}
-              value={parsed.body}
-              onChange={(body) => patchDoc({ body })}
-              placeholder="正文…"
-              onCursorActivity={setCursorState}
-              onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
+              ref={editorRef} value={parsed.body} onChange={(body) => patchDoc({ body })} placeholder="正文…"
+              onCursorActivity={setCursorState} onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
             />
           </div>
           <WikiLinkSuggest
-            cursor={cursorState.cursor}
-            coords={cursorState.coords}
-            body={parsed.body}
-            currentSlug={item.slug}
-            items={ledgerItems}
-            bindKeyHandler={bindKeyHandler}
+            cursor={cursorState.cursor} coords={cursorState.coords} body={parsed.body} currentSlug={item.slug}
+            items={ledgerItems} bindKeyHandler={bindKeyHandler}
             onSelect={(from, to, linkText, nextCursor) => editorRef.current?.replaceRange(from, to, linkText, nextCursor)}
           />
         </div>

@@ -45,7 +45,6 @@ import { CONVERSATION_EXPORT_FILE_STORE } from '../ports/conversation-export-fil
 import { CONVERSATION_EXPORT_REVOKER } from '../ports/conversation-export-revoker.port';
 import { AssistantEventRecorder } from '../assistant/assistant-event-recorder.service';
 import { AssistantController } from '../assistant/assistant.controller';
-import { AssistantService } from '../assistant/assistant.service';
 import { PublicAssistantService } from '../assistant/public-assistant.service';
 import { JevFastPathService } from '../assistant/jev-fast-path.service';
 import { InsightsController } from '../insights/insights.controller';
@@ -137,7 +136,6 @@ export const kernelAssistantRegistry = {
         rule: RuleAssistantAdapter,
       ) => new HarnessAssistantAdapter(config, index, rule),
     },
-    AssistantService,
     PublicAssistantService,
     JevFastPathService,
     InsightsService,

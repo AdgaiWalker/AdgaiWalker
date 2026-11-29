@@ -74,3 +74,17 @@ export function loadRepoCreatedDates(dirs: readonly string[]): Map<string, strin
   const output = gitLogNames(dirs);
   return output === null ? new Map() : firstSeenDates(output);
 }
+
+/** 读取仓库根当前 HEAD commit hash；非 Git 环境返回 null。 */
+export function readRepoHeadCommit(): string | null {
+  try {
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      windowsHide: true,
+    }).trim();
+    return commit || null;
+  } catch {
+    return null;
+  }
+}

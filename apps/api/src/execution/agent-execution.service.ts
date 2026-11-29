@@ -10,7 +10,7 @@ import {
   type ExecutionRunView,
   type AuthorizationGrantView,
 } from '@walker/shared';
-import { ApiError, validationError } from '../common/http-error';
+import { ApiError, getApiErrorCode, validationError } from '../common/http-error';
 import { AGENT_REVISION_REPOSITORY, type AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
 import { AUTHORIZATION_REPOSITORY, type AuthorizationRepositoryPort } from '../ports/authorization.repository';
 import { AGENT_EXECUTION_REPOSITORY, type AgentExecutionRecord, type AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
@@ -62,13 +62,6 @@ const DEFAULT_SAVED_TEXT_LIMIT = 100;
 
 type Claimed = { outcome: 'claimed'; run: AgentExecutionRecord };
 
-function isStorageFailure(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false;
-  const body = error.getResponse();
-  return typeof body === 'object' && body !== null && 'code' in body &&
-    (body as { code?: string }).code === 'storage-unavailable';
-}
-
 function isLocked(error: unknown): boolean {
   return error instanceof Error && /database is locked|SQLITE_BUSY/i.test(error.message);
 }
@@ -95,6 +88,13 @@ export class AgentExecutionService implements OnModuleInit, OnModuleDestroy {
     @Inject(PROCESS_REGISTRY) private readonly processes: ProcessRegistryPort,
     @Inject(LogResourceService) private readonly logResources: LogResourceService,
   ) {}
+
+  private isDispatchBlocked(): boolean {
+    return (
+      process.env.WALKER_STARTUP_RECONCILIATION === '1' ||
+      isRestoreGatePending(resolveRestoreGatePath())
+    );
+  }
 
   async onModuleInit() {
     this.lastRecovery = await this.recover();
@@ -123,12 +123,7 @@ export class AgentExecutionService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async pumpOnce(): Promise<void> {
-    if (
-      this.stopped ||
-      this.pumping ||
-      process.env.WALKER_STARTUP_RECONCILIATION === '1' ||
-      isRestoreGatePending(resolveRestoreGatePath())
-    ) {
+    if (this.stopped || this.pumping || this.isDispatchBlocked()) {
       return;
     }
     this.pumping = true;
@@ -355,7 +350,7 @@ export class AgentExecutionService implements OnModuleInit, OnModuleDestroy {
         return { outcome: 'claimed' as const, run: claimed };
       });
     } catch (error) {
-      if (isStorageFailure(error)) return { outcome: 'degraded', runId: null, reason: '额度暂时无法预留，已改为规则处理' };
+      if (getApiErrorCode(error) === 'storage-unavailable') return { outcome: 'degraded', runId: null, reason: '额度暂时无法预留，已改为规则处理' };
       throw error;
     }
     if (decision.outcome !== 'claimed') return decision;

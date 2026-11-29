@@ -5,7 +5,6 @@
  * 诚实边界：正文逐字只是呈现层动画（nextStep 由一次性 POST 返回完整文本）；
  * 「依据」只列服务端返回的真实字段，不展示、不模拟模型内部推理。
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy } from 'lucide-react';
 import {
@@ -13,10 +12,11 @@ import {
   nextStepBucketLabel,
   type NextStepBucketId,
 } from '@walker/shared';
+import { useCopyFeedback } from '../../../hooks/useCopyFeedback';
 import { useTypewriter } from '../../../hooks/useTypewriter';
-import { outlineNextStep, splitInlineMarkup } from '../../../lib/next-step-outline';
 import { dualEntry } from '../../../shared/dual-entry';
 import { cluePoolStatusLabel } from '../../../shared/rules-ui';
+import { IntakeNextStepBody } from './IntakeNextStepBody';
 
 const COPY_RESET_MS = 2200;
 
@@ -41,18 +41,6 @@ export type IntakeAnswerCardProps = {
   loading?: boolean;
 };
 
-function InlineText({ text }: { text: string }) {
-  return (
-    <>
-      {splitInlineMarkup(text).map((piece, index) => {
-        if (piece.kind === 'code') return <code key={index}>{piece.text}</code>;
-        if (piece.kind === 'strong') return <strong key={index}>{piece.text}</strong>;
-        return <span key={index}>{piece.text}</span>;
-      })}
-    </>
-  );
-}
-
 export function IntakeAnswerCard({
   nextStep,
   bucketId,
@@ -70,10 +58,9 @@ export function IntakeAnswerCard({
   loading = false,
 }: IntakeAnswerCardProps) {
   const { visible, done } = useTypewriter(nextStep, { enabled: animateNextStep });
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const { isCopied, copyFailed, copy } = useCopyFeedback(COPY_RESET_MS);
+  const copied = isCopied();
 
-  const steps = outlineNextStep(nextStep);
   const bucketKey = bucketId as NextStepBucketId;
   const typing = animateNextStep && !done;
   const sourceLabel = aiUsedFlag
@@ -82,35 +69,6 @@ export function IntakeAnswerCard({
   const triggerHit = aiUsedFlag ? null : matchedNextStepTrigger(submittedBody);
   const matchedTrigger =
     triggerHit && triggerHit.bucketId === bucketId ? triggerHit.trigger : null;
-
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  const handleCopy = useCallback(async () => {
-    setCopyFailed(false);
-    try {
-      await navigator.clipboard.writeText(nextStep);
-      setCopied(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      copyTimerRef.current = window.setTimeout(
-        () => setCopied(false),
-        COPY_RESET_MS,
-      );
-    } catch (error) {
-      console.error('[intake] 复制失败，剪贴板不可用', error);
-      setCopyFailed(true);
-    }
-  }, [nextStep]);
 
   return (
     <article className={`answer-card${variant === 'plain' ? ' is-plain' : ''}`}>
@@ -123,27 +81,22 @@ export function IntakeAnswerCard({
 
       <p className="answer-label">下一步</p>
 
-      {typing ? (
-        <p className="answer-typing">
-          {visible}
-          <span className="answer-caret" aria-hidden />
-        </p>
-      ) : steps.length > 1 ? (
-        <ol className="answer-steps" aria-live="polite">
-          {steps.map((step, index) => (
-            <li key={`${index}-${step}`}>
-              <InlineText text={step} />
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="answer-single" aria-live="polite">
-          <InlineText text={nextStep} />
-        </p>
-      )}
+      <IntakeNextStepBody
+        nextStep={nextStep}
+        typing={typing}
+        visible={visible}
+      />
 
       <div className="answer-actions">
-        <button type="button" className="btn-secondary" onClick={handleCopy}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() =>
+            void copy(nextStep, 'default', (error) =>
+              console.error('[intake] 复制失败，剪贴板不可用', error),
+            )
+          }
+        >
           {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
           <span>{copied ? '已复制' : '复制结论'}</span>
         </button>

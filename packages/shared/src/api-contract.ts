@@ -7,6 +7,7 @@
 import type { GraphIssue } from './graph-issues.js';
 import { isRecord } from './guards.js';
 import type {
+  AgentModelProviderView,
   ModelDirectoryModel,
   ModelPreset,
   WireProtocolInfo,
@@ -136,18 +137,10 @@ export type ModelEntryView = ModelDirectoryModel;
 export type ModelPresetView = ModelPreset;
 export type ProtocolInfoView = WireProtocolInfo;
 
-export interface ModelProviderView {
-  id: string;
+export type ModelProviderView = Omit<AgentModelProviderView, 'protocol'> & {
   label: string;
-  interfaceName: string;
   protocol: string;
-  protocolLabel: string;
-  baseURL: string;
-  apiKeyRef: string;
-  hasCredential: boolean;
-  isDefault: boolean;
-  models: ModelEntryView[];
-}
+};
 
 export interface ModelConfigView {
   home: string;

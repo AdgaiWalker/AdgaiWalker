@@ -19,6 +19,12 @@ import { ContentAdminService } from './content-admin.service';
 
 const DELETE_MODES = new Set<ContentDeleteMode>(['auto', 'local-draft', 'discard-draft', 'remote']);
 
+function parsePositiveVersionParam(raw: string): number {
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) throw validationError('version-invalid');
+  return parsed;
+}
+
 @Controller('admin/content')
 export class ContentAdminController {
   constructor(
@@ -48,16 +54,12 @@ export class ContentAdminController {
 
   @Get(':slug/history/:version')
   versionDetail(@Param('slug') slug: string, @Param('version') version: string) {
-    const n = Number(version);
-    if (!Number.isInteger(n) || n < 1) throw validationError('version-invalid');
-    return this.content.getVersion(slug, n);
+    return this.content.getVersion(slug, parsePositiveVersionParam(version));
   }
 
   @Delete(':slug/history/:version')
   deleteVersionTag(@Param('slug') slug: string, @Param('version') version: string) {
-    const n = Number(version);
-    if (!Number.isInteger(n) || n < 1) throw validationError('version-invalid');
-    return this.content.deleteVersionTag(slug, n);
+    return this.content.deleteVersionTag(slug, parsePositiveVersionParam(version));
   }
 
   @Get(':slug/diff/:a/:b')
@@ -66,12 +68,7 @@ export class ContentAdminController {
     @Param('a') a: string,
     @Param('b') b: string,
   ) {
-    const na = Number(a);
-    const nb = Number(b);
-    if (!Number.isInteger(na) || na < 1 || !Number.isInteger(nb) || nb < 1) {
-      throw validationError('version-invalid');
-    }
-    return this.content.diffVersions(slug, na, nb);
+    return this.content.diffVersions(slug, parsePositiveVersionParam(a), parsePositiveVersionParam(b));
   }
 
   @Get('social-shares/summary')

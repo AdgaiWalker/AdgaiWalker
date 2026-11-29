@@ -1,7 +1,7 @@
 /**
  * 内容上线用例层门面（PRD A7–A11、TECH-DESIGN §5.2/§6.2/D2）
  * 只读预检、批准准备、线上核验、核对取消分别由同目录协作者模块承担；
- * 本类专注持有并发运行锁 (`running`)、自动核验定时器生命周期 (`autoVerifyTimers`) 与异步调度执行。
+ * 本类专注持有并发运行锁 (`running`)、自动核验退避调度 (`autoVerifyScheduler`) 与异步调度执行。
  */
 import { HttpStatus, Inject, Injectable, Logger, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +19,7 @@ import type {
   ReleaseVerificationResult,
 } from '@walker/shared';
 import { ApiError, validationError } from '../common/http-error';
+import { KeyedRetryScheduler } from '../common/retry-scheduler';
 import { AUTHORIZATION_REPOSITORY, type AuthorizationRepositoryPort } from '../ports/authorization.repository';
 import { ARTICLE_VERSION_STORE, type ArticleVersionStorePort } from '../ports/article-version-store.port';
 import { CONTENT_CHANGE_REPOSITORY, type ContentChangeRepositoryPort } from '../ports/content-change.repository';
@@ -32,7 +33,7 @@ import { OPERATIONS_JOURNAL, type OperationsJournalPort } from '../ports/operati
 import { PUBLIC_SNAPSHOT_REPOSITORY, type PublicSnapshotRepositoryPort } from '../ports/public-snapshot.repository';
 import { TRACE_WRITER, type TraceAppendInput, type TraceWriterPort } from '../ports/trace.repository';
 import { WEBSITE_DEPLOYMENT_VERIFIER, type WebsiteDeploymentVerifierPort } from '../ports/website-deployment-verifier.port';
-import { readContentVersionSnapshot, runReleasePreflight } from './release-preflight';
+import { assertReleasePreflightPassed, readContentVersionSnapshot, runReleasePreflight } from './release-preflight';
 import { commitReleaseDispatch, prepareContentRelease, type PrepareReleaseInput } from './release-preparation';
 import { cancelContentRelease, reconcileContentRelease, type RunningReleaseHandle } from './release-reconcile';
 import { extractReleaseOutputTail, fitReleaseMessage, redactAbsolutePaths } from './release-trace';
@@ -57,13 +58,12 @@ export type {
 @Injectable()
 export class ContentReleaseService implements OnModuleDestroy {
   private readonly log = new Logger(ContentReleaseService.name);
-  private readonly autoVerifyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly autoVerifyScheduler = new KeyedRetryScheduler();
   /** 进程内单实例锁：同一时刻只允许一个发布进程，记录当前运行归属与控制器（PRD A9 / C19） */
   private running: RunningReleaseHandle | null = null;
 
   onModuleDestroy(): void {
-    for (const timer of this.autoVerifyTimers.values()) clearTimeout(timer);
-    this.autoVerifyTimers.clear();
+    this.autoVerifyScheduler.clearAll();
   }
 
   constructor(
@@ -122,12 +122,7 @@ export class ContentReleaseService implements OnModuleDestroy {
     }
 
     const preflight = await this.preflight(slug);
-    if (!preflight.ok) {
-      if (preflight.scopeConflict) {
-        throw new ApiError('scope-conflict', HttpStatus.CONFLICT, `发布范围冲突：${preflight.scopeConflict.message}`);
-      }
-      throw validationError(`release-blocked:${preflight.missing.join(',')}`);
-    }
+    assertReleasePreflightPassed(preflight);
 
     if (this.running) {
       if (this.running.releaseId === releaseId) return { runId: this.running.runId, status: 'RUNNING' };
@@ -236,6 +231,62 @@ export class ContentReleaseService implements OnModuleDestroy {
     return cancelContentRelease(this.reconcileDeps(), releaseId);
   }
 
+  private async ensurePreflightUnchanged(
+    runId: string,
+    slug: string,
+    releaseId: string | undefined,
+    initialPreflight: ReleasePreflightResult | undefined,
+    startedAt: number,
+  ): Promise<boolean> {
+    if (!initialPreflight?.manifest) return true;
+    const recheck = await this.preflight(slug);
+    if (
+      recheck.ok &&
+      !recheck.scopeConflict &&
+      recheck.manifest?.manifestHash === initialPreflight.manifest.manifestHash &&
+      recheck.manifest?.targetHash === initialPreflight.manifest.targetHash
+    ) {
+      return true;
+    }
+    await this.recordReleaseFailure(runId, releaseId, {
+      stage: 'FAILED',
+      errorCode: 'preflight-changed-before-dispatch',
+      traceCode: 'scope-conflict',
+      message: '构建提交前复检发现工作区发生额外变动，原发布批准与清单已失效',
+      elapsedMs: Math.max(1, Date.now() - startedAt),
+    });
+    return false;
+  }
+
+  private async recordReleaseFailure(
+    runId: string,
+    releaseId: string | undefined,
+    opts: {
+      stage?: 'FAILED' | 'UNKNOWN';
+      errorCode: string;
+      traceCode?: string;
+      status?: 'FAILED' | 'UNKNOWN';
+      message: string;
+      exitCode?: number | null;
+      elapsedMs?: number;
+    },
+  ): Promise<void> {
+    if (releaseId && this.releasesRepo && opts.stage) {
+      await this.releasesRepo.updateStage({ id: releaseId, stage: opts.stage, errorCode: opts.errorCode }).catch(() => {});
+    }
+    await this.safeAppend(runId, {
+      type: 'run.error',
+      source: 'publish',
+      payload: {
+        ...(opts.status ? { status: opts.status } : {}),
+        code: opts.traceCode ?? opts.errorCode,
+        ...(opts.exitCode !== undefined && opts.exitCode !== null ? { exitCode: opts.exitCode } : {}),
+        message: opts.message,
+        ...(opts.elapsedMs !== undefined ? { elapsedMs: opts.elapsedMs } : {}),
+      },
+    });
+  }
+
   private async execute(
     runId: string,
     slug: string,
@@ -249,29 +300,8 @@ export class ContentReleaseService implements OnModuleDestroy {
     let runnerStarted = false;
     let processExitUnproven = false;
     try {
-      if (initialPreflight?.manifest) {
-        const recheck = await this.preflight(slug);
-        if (
-          !recheck.ok ||
-          recheck.scopeConflict ||
-          recheck.manifest?.manifestHash !== initialPreflight.manifest.manifestHash ||
-          recheck.manifest?.targetHash !== initialPreflight.manifest.targetHash
-        ) {
-          if (releaseId && this.releasesRepo) {
-            await this.releasesRepo.updateStage({ id: releaseId, stage: 'FAILED', errorCode: 'preflight-changed-before-dispatch' }).catch(() => {});
-          }
-          await this.trace.append(runId, {
-            type: 'run.error',
-            source: 'publish',
-            payload: {
-              code: 'scope-conflict',
-              message: '构建提交前复检发现工作区发生额外变动，原发布批准与清单已失效',
-              elapsedMs: Math.max(1, Date.now() - startedAt),
-            },
-          });
-          return;
-        }
-      }
+      const unchanged = await this.ensurePreflightUnchanged(runId, slug, releaseId, initialPreflight, startedAt);
+      if (!unchanged) return;
 
       await this.trace.append(runId, { type: 'run.start', source: 'publish', payload: { kind: 'publish', target: slug } });
       const stageStartedAt = Date.now();
@@ -294,25 +324,22 @@ export class ContentReleaseService implements OnModuleDestroy {
       });
 
       if (result.conflict === true) {
-        if (releaseId && this.releasesRepo) {
-          await this.releasesRepo.updateStage({ id: releaseId, stage: 'FAILED', errorCode: 'remote-conflict' }).catch(() => {});
-        }
-        await this.trace.append(runId, {
-          type: 'run.error',
-          source: 'publish',
-          payload: { status: 'FAILED', code: 'remote-conflict', message: fitReleaseMessage(tail.join('\n') || '远端已修改该文章，发布取消以避免覆盖') },
+        await this.recordReleaseFailure(runId, releaseId, {
+          stage: 'FAILED',
+          errorCode: 'remote-conflict',
+          status: 'FAILED',
+          message: fitReleaseMessage(tail.join('\n') || '远端已修改该文章，发布取消以避免覆盖'),
         });
         return;
       }
 
       if (result.timedOut || result.exitCode !== 0 || processExitUnproven) {
-        if (releaseId && this.releasesRepo) {
-          await this.releasesRepo.updateStage({ id: releaseId, stage: 'UNKNOWN', errorCode: 'release-outcome-unknown' }).catch(() => {});
-        }
-        await this.trace.append(runId, {
-          type: 'run.error',
-          source: 'publish',
-          payload: { status: 'UNKNOWN', code: 'release-outcome-unknown', ...(result.exitCode !== null ? { exitCode: result.exitCode } : {}), message: fitReleaseMessage(tail.join('\n')) },
+        await this.recordReleaseFailure(runId, releaseId, {
+          stage: 'UNKNOWN',
+          errorCode: 'release-outcome-unknown',
+          status: 'UNKNOWN',
+          exitCode: result.exitCode,
+          message: fitReleaseMessage(tail.join('\n')),
         });
         return;
       }
@@ -330,24 +357,19 @@ export class ContentReleaseService implements OnModuleDestroy {
         payload: { status: 'SUCCESS', stage: 'VERIFYING', gitCommit, elapsedMs: Date.now() - startedAt, metrics: { exitCode: 0 } },
       });
     } catch (error) {
+      let stageForCatch: 'FAILED' | 'UNKNOWN' | undefined;
       if (releaseId && this.releasesRepo) {
         const current = await this.releasesRepo.findById(releaseId).catch(() => null);
         if (current?.stage === 'COMMITTING') {
-          await this.releasesRepo.updateStage({
-            id: releaseId,
-            stage: runnerStarted ? 'UNKNOWN' : 'FAILED',
-            errorCode: runnerStarted ? 'release-outcome-unknown' : 'release-dispatch-failed',
-          }).catch(() => {});
+          stageForCatch = runnerStarted ? 'UNKNOWN' : 'FAILED';
         }
       }
-      await this.safeAppend(runId, {
-        type: 'run.error',
-        source: 'publish',
-        payload: {
-          status: runnerStarted ? 'UNKNOWN' : 'FAILED',
-          code: runnerStarted ? 'release-outcome-unknown' : 'release-dispatch-failed',
-          message: fitReleaseMessage(redactAbsolutePaths(error instanceof Error ? error.message : String(error))),
-        },
+      const code = runnerStarted ? 'release-outcome-unknown' : 'release-dispatch-failed';
+      await this.recordReleaseFailure(runId, releaseId, {
+        stage: stageForCatch,
+        errorCode: code,
+        status: runnerStarted ? 'UNKNOWN' : 'FAILED',
+        message: fitReleaseMessage(redactAbsolutePaths(error instanceof Error ? error.message : String(error))),
       });
     } finally {
       if (this.running?.runId === runId) this.running = null;
@@ -371,32 +393,26 @@ export class ContentReleaseService implements OnModuleDestroy {
     } catch { /* fail-open */ }
   }
 
-  private scheduleAutoVerify(releaseId: string, attempt = 0): void {
-    const overrideDelay = Number(process.env.WALKER_AUTO_VERIFY_DELAY_MS);
-    if (process.env.NODE_ENV === 'test' && !(Number.isFinite(overrideDelay) && overrideDelay > 0)) return;
-    if (!this.websiteVerifier || !this.releasesRepo || attempt >= AUTO_VERIFY_RETRY_DELAYS_MS.length) return;
-    const delayMs = Number.isFinite(overrideDelay) && overrideDelay > 0 ? overrideDelay : AUTO_VERIFY_RETRY_DELAYS_MS[attempt]!;
-    const isLast = attempt >= AUTO_VERIFY_RETRY_DELAYS_MS.length - 1;
-
-    const existing = this.autoVerifyTimers.get(releaseId);
-    if (existing) clearTimeout(existing);
-
-    const timer = setTimeout(() => {
-      this.autoVerifyTimers.delete(releaseId);
-      void this.verify(releaseId)
-        .then(async (res) => {
-          if (!res.verified && res.stage === 'VERIFYING') {
-            if (isLast) await this.markAutoVerifyFailed(releaseId, res.reason || 'verify-timeout');
-            else this.scheduleAutoVerify(releaseId, attempt + 1);
-          }
-        })
-        .catch(async (err: unknown) => {
-          if (isLast) await this.markAutoVerifyFailed(releaseId, (err instanceof Error ? err.message : '') || 'verify-error');
-          else this.scheduleAutoVerify(releaseId, attempt + 1);
-        });
-    }, delayMs);
-    timer.unref?.();
-    this.autoVerifyTimers.set(releaseId, timer);
+  private scheduleAutoVerify(releaseId: string): void {
+    if (!this.websiteVerifier || !this.releasesRepo) return;
+    let lastReason = '';
+    this.autoVerifyScheduler.schedule(
+      releaseId,
+      AUTO_VERIFY_RETRY_DELAYS_MS,
+      async () => {
+        const res = await this.verify(releaseId);
+        if (res.verified || res.stage !== 'VERIFYING') return true;
+        lastReason = res.reason || 'verify-timeout';
+        return false;
+      },
+      {
+        onExhausted: (err) =>
+          this.markAutoVerifyFailed(
+            releaseId,
+            err ? (err instanceof Error ? err.message : '') || 'verify-error' : lastReason || 'verify-timeout',
+          ),
+      },
+    );
   }
 
   private async safeAppend(runId: string, event: TraceAppendInput): Promise<void> {

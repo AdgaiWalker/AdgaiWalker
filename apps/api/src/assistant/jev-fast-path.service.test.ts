@@ -146,4 +146,29 @@ describe('JevFastPathService (小影 JEV 极速意图前置分流门控)', () =>
     expect(await service.check('第二条复杂技术卡点，同样需要深入排查报错日志')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('L2 缓存按实例隔离，避免跨实例/测试互相污染，并在命中时刷新 LRU 顺序', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        answers: {
+          is_action_stuck: { type: 'noul', noul: 0.91 },
+          is_about_dora_or_site: { type: 'noul', noul: 0.1 },
+          is_prompt_injection: { type: 'noul', noul: 0.0 },
+        },
+      }),
+    });
+    global.fetch = fetchMock as any;
+
+    const firstInstance = new JevFastPathService();
+    const secondInstance = new JevFastPathService();
+    const query = '独特的新业务场景下怎么落地工作流呢';
+
+    await firstInstance.check(query);
+    await firstInstance.check(query); // 同实例 L2 命中
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await secondInstance.check(query); // 另一实例不复用 firstInstance 的内存缓存
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

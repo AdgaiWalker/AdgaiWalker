@@ -30,3 +30,12 @@ export function guestQuotaExceeded(): ApiError {
 export function rateLimited(): ApiError {
   return new ApiError('rate-limited', HttpStatus.TOO_MANY_REQUESTS);
 }
+
+/** 从 ApiError（或未知异常）中安全提取字符串错误码；非 ApiError 返回 null。 */
+export function getApiErrorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const response = error.getResponse();
+  return typeof response === 'object' && response !== null && 'code' in response && typeof response.code === 'string'
+    ? response.code
+    : null;
+}

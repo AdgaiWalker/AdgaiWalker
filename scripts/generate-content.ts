@@ -3,23 +3,24 @@
  * 依赖：gray-matter、paths
  * 触发：pnpm content:gen / build-web / dev:web
  */
-import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
 import { inferContentHall } from '../apps/web/src/shared/content-halls';
 import { dualEntry } from '../apps/web/src/shared/dual-entry';
-import { createHash } from 'node:crypto';
+import { resolveVisibility } from '../packages/shared/src/content';
 import { buildKnowledgeGraph } from '../packages/shared/src/graph';
 import { normalizeLegacyBody, publicManifest } from '../packages/shared/src/public-snapshot';
 import { extractSummaryFromRaw } from '../packages/shared/src/social-share';
 import { writeArticleVersionsProjection } from './lib/article-versions-projection';
-import { loadContentCreatedDates } from './lib/git-created';
 import type {
   AiUsePolicy,
   ContentResource,
   GeneratedContentItem,
 } from './lib/content-model';
+import { loadContentCreatedDates, readRepoHeadCommit } from './lib/git-created';
+import { writeJsonIfChanged } from './lib/json-artifact';
 import {
   contentJsonPath,
   contentLogDir,
@@ -27,8 +28,6 @@ import {
   repoRoot,
   webGeneratedDir,
 } from './lib/paths';
-
-type Visibility = 'public' | 'draft' | 'private';
 
 export type ContentItem = GeneratedContentItem;
 
@@ -88,18 +87,6 @@ function asResources(value: unknown): ContentResource[] {
   });
 }
 
-function resolveVisibility(data: Record<string, unknown>): Visibility {
-  if (
-    data.visibility === 'public' ||
-    data.visibility === 'draft' ||
-    data.visibility === 'private'
-  ) {
-    return data.visibility;
-  }
-  if (data.published === false) return 'draft';
-  return 'public';
-}
-
 /** 旧 Astro/MDX 展示组件降级：实现只有一份，在 packages/shared（构建与 API 版本证明共用）。 */
 function firstMarkdownImage(body: string): string {
   const match = body.match(/!\[[^\]]*\]\(([^\s)]+)(?:\s+['"][^)]*['"])?\)/);
@@ -134,9 +121,7 @@ if (fs.existsSync(contentLogDir)) {
       status: data.status ? String(data.status) : '',
       summary: String(data.summary || data.description || '').trim() || extractSummaryFromRaw(raw),
       body,
-      tags: Array.isArray(data.tags)
-        ? data.tags.filter((t): t is string => typeof t === 'string')
-        : [],
+      tags: asStringArray(data.tags),
       level: data.level ? String(data.level) : '',
       emoji: data.emoji ? String(data.emoji) : '',
       image:
@@ -174,36 +159,20 @@ docs.sort((a, b) => {
   }
   return a.title.localeCompare(b.title, 'zh-CN');
 });
+
 fs.mkdirSync(webGeneratedDir, { recursive: true });
-const nextPayload = JSON.stringify({ generatedAt: new Date().toISOString(), items: docs }, null, 2);
-// 内容未变时不重写：generatedAt 时间戳不应在每次构建制造无意义 diff
-let unchanged = false;
-try {
-  const existing = JSON.parse(fs.readFileSync(contentJsonPath, 'utf8')) as { items?: unknown };
-  unchanged = JSON.stringify(existing.items) === JSON.stringify(docs);
-} catch {
-  /* 无旧文件或旧文件损坏 → 正常写入 */
-}
-if (unchanged) {
-  console.log(`content unchanged (${docs.length} items); keep existing content.json`);
-} else {
-  fs.writeFileSync(contentJsonPath, nextPayload);
+const contentWritten = writeJsonIfChanged(
+  contentJsonPath,
+  { generatedAt: new Date().toISOString(), items: docs },
+  (value) => (value as { items?: unknown }).items,
+);
+if (contentWritten) {
   console.log(`wrote ${docs.length} items → ${contentJsonPath}`);
-}
-function getGitCommit(): string | null {
-  try {
-    const r = spawnSync('git', ['log', '-1', '--format=%H'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      windowsHide: true,
-    });
-    return r.stdout?.trim() || null;
-  } catch {
-    return null;
-  }
+} else {
+  console.log(`content unchanged (${docs.length} items); keep existing content.json`);
 }
 
-const gitCommit = getGitCommit();
+const gitCommit = readRepoHeadCommit();
 const rawManifest = publicManifest(docs, (text) => createHash('sha256').update(text).digest('hex'));
 const manifest = {
   ...rawManifest,
@@ -215,7 +184,6 @@ fs.writeFileSync(path.join(repoRoot, 'public/public-manifest.json'), JSON.string
 console.log(`wrote public manifest ${manifest.items.length} items (commit: ${gitCommit ?? 'unknown'})`);
 
 // ---- 知识图谱产物（PRD-KNOWLEDGE-GRAPH §5）----
-// 只由公开条目构建；created 取 Git 首次出现时间（Animate 依据）；附件为 content/log 下的非 md 文件。
 const createdDates = loadContentCreatedDates();
 const attachmentFiles = fs.existsSync(contentLogDir)
   ? fs
@@ -234,25 +202,15 @@ const graph = buildKnowledgeGraph({
   now: new Date().toISOString(),
 });
 
-let graphUnchanged = false;
-try {
-  const existing = JSON.parse(fs.readFileSync(graphJsonPath, 'utf8')) as {
-    nodes?: unknown;
-    edges?: unknown;
-  };
-  graphUnchanged =
-    JSON.stringify(existing.nodes) === JSON.stringify(graph.nodes) &&
-    JSON.stringify(existing.edges) === JSON.stringify(graph.edges);
-} catch {
-  /* 无旧文件或旧文件损坏 → 正常写入 */
-}
-
-if (graphUnchanged) {
-  console.log(
-    `graph unchanged (${graph.nodes.length} nodes / ${graph.edges.length} edges); keep existing graph.json`,
-  );
-} else {
-  fs.writeFileSync(graphJsonPath, JSON.stringify(graph, null, 2));
+const graphWritten = writeJsonIfChanged(
+  graphJsonPath,
+  graph,
+  (value) => {
+    const existing = value as { nodes?: unknown; edges?: unknown };
+    return { nodes: existing.nodes, edges: existing.edges };
+  },
+);
+if (graphWritten) {
   const counts = graph.nodes.reduce<Record<string, number>>((acc, node) => {
     acc[node.kind] = (acc[node.kind] ?? 0) + 1;
     return acc;
@@ -262,8 +220,11 @@ if (graphUnchanged) {
       .map(([kind, total]) => `${kind} ${total}`)
       .join(' / ')}; ${graph.edges.length} edges)`,
   );
+} else {
+  console.log(
+    `graph unchanged (${graph.nodes.length} nodes / ${graph.edges.length} edges); keep existing graph.json`,
+  );
 }
 
 // ---- 文章版本历史产物（公开演进史）----
-// 只读 content/versions（公开区只追加存储），投影为 web 静态数据源；索引不变量逐篇校验，损坏即构建失败。
 writeArticleVersionsProjection();

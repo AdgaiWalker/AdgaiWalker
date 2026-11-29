@@ -8,16 +8,19 @@ import {
   PUBLIC_API_ROUTES,
   type AssistantInteractionInput,
   type AssistantStreamAccepted,
+  type AssistantStreamEvent,
   type AssistantStreamResult,
   type ContentFeedbackResult,
   type IntakePublicConfig,
   type IntakeResult,
+  type IntakeStreamEvent,
   type LikeResult,
   type PublicAssistantStopStatus,
   type PublicConversationHistory,
   type PublicPlacementManifest,
 } from '@walker/shared';
 import { ApiError, publicRequest } from './http';
+import { consumePostSse } from './sse-client';
 
 export type {
   ContentFeedbackResult,
@@ -81,18 +84,18 @@ async function acknowledgeWhenSent(messageId: string): Promise<void> {
 export const publicApi = {
   assistantPlacement(placementKey: string, scopeSlug: string): Promise<PublicPlacementManifest> {
     return publicRequest<PublicPlacementManifest>(
-      `/assistant/placements/${encodeURIComponent(placementKey)}/${encodeURIComponent(scopeSlug)}`,
+      PUBLIC_API_ROUTES.assistantPlacement(placementKey, scopeSlug),
     );
   },
 
   assistantHistory(placementKey: string, scopeSlug: string): Promise<PublicConversationHistory> {
     return publicRequest<PublicConversationHistory>(
-      `/assistant/conversations/${encodeURIComponent(placementKey)}/${encodeURIComponent(scopeSlug)}`,
+      PUBLIC_API_ROUTES.assistantHistory(placementKey, scopeSlug),
     );
   },
 
   assistantInteraction(input: AssistantInteractionInput): Promise<{ recorded: boolean; duplicate: boolean }> {
-    return publicRequest('/assistant/events', {
+    return publicRequest(PUBLIC_API_ROUTES.assistantEvents, {
       method: 'POST',
       body: JSON.stringify(input),
     });
@@ -100,7 +103,7 @@ export const publicApi = {
 
   stopAssistant(placementKey: string, scopeSlug: string, messageId: string): Promise<PublicAssistantStopStatus> {
     return publicRequest<PublicAssistantStopStatus>(
-      `/assistant/conversations/${encodeURIComponent(placementKey)}/${encodeURIComponent(scopeSlug)}/stop`,
+      PUBLIC_API_ROUTES.assistantStop(placementKey, scopeSlug),
       { method: 'POST', body: JSON.stringify({ messageId }) },
     );
   },
@@ -121,7 +124,7 @@ export const publicApi = {
     const history = !isLegacySource ? options?.history : undefined;
     const sessionId = !isLegacySource ? options?.sessionId : undefined;
     const signal = !isLegacySource ? options?.signal : undefined;
-    return publicRequest<IntakeResult>('/intake', {
+    return publicRequest<IntakeResult>(PUBLIC_API_ROUTES.intake, {
       method: 'POST',
       body: JSON.stringify({
         body,
@@ -146,48 +149,30 @@ export const publicApi = {
     signal,
     onDelta,
   }: IntakeStreamOptions): Promise<IntakeResult> {
-    const res = await fetch(`/api${PUBLIC_API_ROUTES.intakeStream}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
+    return consumePostSse<IntakeStreamEvent, IntakeResult>({
+      path: PUBLIC_API_ROUTES.intakeStream,
+      body: {
         body,
         source,
         ...(history && history.length > 0 ? { history } : {}),
         ...(sessionId ? { sessionId } : {}),
-      }),
+      },
       signal,
+      invalidFrameError: 'intake-stream-invalid-frame',
+      parse: parseIntakeStreamEvent,
+      onStatus: (status) =>
+        status === 404
+          ? publicApi.intake(body, { source, history, sessionId, signal })
+          : undefined,
+      onEvent: (event) => {
+        if (event.type === 'delta') {
+          onDelta(event.delta);
+          return undefined;
+        }
+        if (event.type === 'done') return event.result;
+        throw new ApiError(event.code, event.message);
+      },
     });
-    if (res.status === 404) {
-      return publicApi.intake(body, { source, history, sessionId, signal });
-    }
-    if (!res.ok || !res.body) throw new ApiError(`http-${res.status}`);
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let done: IntakeResult | null = null;
-    for (;;) {
-      const { value, done: finished } = await reader.read();
-      if (finished) break;
-      buffer += decoder.decode(value, { stream: true });
-      let sep: number;
-      while ((sep = buffer.indexOf('\n\n')) >= 0) {
-        const frame = buffer.slice(0, sep);
-        buffer = buffer.slice(sep + 2);
-        const eventLine = frame.split('\n').find((l) => l.startsWith('event: '));
-        const dataLine = frame.split('\n').find((l) => l.startsWith('data: '));
-        if (!dataLine) continue;
-        const payload = JSON.parse(dataLine.slice(6)) as unknown;
-        const kind = eventLine?.slice(7);
-        const event = parseIntakeStreamEvent(payload);
-        if (!event || kind !== event.type) throw new Error('intake-stream-invalid-frame');
-        if (event.type === 'delta') onDelta(event.delta);
-        else if (event.type === 'done') done = event.result;
-        else if (event.type === 'error') throw new ApiError(event.code, event.message);
-      }
-    }
-    if (!done) throw new Error('stream-closed-without-done');
-    return done;
   },
 
   assistant(
@@ -195,7 +180,7 @@ export const publicApi = {
     sessionId?: string | null,
     source = 'assistant-panel',
   ): Promise<AssistantResult> {
-    return publicRequest<AssistantResult>('/assistant', {
+    return publicRequest<AssistantResult>(PUBLIC_API_ROUTES.assistantAsk, {
       method: 'POST',
       body: JSON.stringify({ body, sessionId: sessionId ?? null, source }),
     }).then(async (result) => {
@@ -205,63 +190,48 @@ export const publicApi = {
   },
 
   acknowledgeMessage(messageId: string): Promise<{ acknowledged: boolean; duplicate: boolean }> {
-    return publicRequest(`/assistant/messages/${encodeURIComponent(messageId)}/ack`, { method: 'POST' });
+    return publicRequest(PUBLIC_API_ROUTES.assistantAck(messageId), { method: 'POST' });
   },
 
-  /** 流式问答（SSE）：onText 增量回调；返回 done 终值；abort 信号支持停止。
-   *  自包含 fetch（不走 publicRequest）——流式路径不依赖 JSON 门面的模块实例，dev/prod 行为一致。 */
+  /** 流式问答（SSE）：onText 增量回调；返回 done 终值；abort 信号支持停止。 */
   async assistantStream({
-    body, sessionId, onText, signal, source = 'assistant-stream', context, onAccepted,
+    body,
+    sessionId,
+    onText,
+    signal,
+    source = 'assistant-stream',
+    context,
+    onAccepted,
   }: AssistantStreamOptions): Promise<AssistantResult> {
-    const res = await fetch('/api/assistant/stream', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ body, sessionId, source, ...context }),
+    const done = await consumePostSse<AssistantStreamEvent, AssistantResult>({
+      path: PUBLIC_API_ROUTES.assistantStream,
+      body: { body, sessionId, source, ...context },
       signal,
-    });
-    if (!res.ok || !res.body) throw new ApiError(`http-${res.status}`);
-    const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let done: AssistantResult | null = null;
-      for (;;) {
-        const { value, done: finished } = await reader.read();
-        if (finished) break;
-        buffer += decoder.decode(value, { stream: true });
-        // SSE 帧以空行分隔；event: X + data: {...}
-        let sep: number;
-        while ((sep = buffer.indexOf('\n\n')) >= 0) {
-          const frame = buffer.slice(0, sep);
-          buffer = buffer.slice(sep + 2);
-          const eventLine = frame
-            .split('\n')
-            .find((l) => l.startsWith('event: '));
-          const dataLine = frame.split('\n').find((l) => l.startsWith('data: '));
-          if (!dataLine) continue;
-          const payload = JSON.parse(dataLine.slice(6)) as unknown;
-          const kind = eventLine?.slice(7);
-          const event = parseAssistantStreamEvent(payload);
-          if (!event || kind !== event.type) throw new Error('assistant-stream-invalid-frame');
-          if (event.type === 'accepted') onAccepted?.(event);
-          else if (event.type === 'delta') onText(event.delta);
-          else if (event.type === 'done') done = event.result;
-          else if (event.type === 'error') throw new ApiError(event.code, event.message);
+      invalidFrameError: 'assistant-stream-invalid-frame',
+      parse: parseAssistantStreamEvent,
+      onEvent: (event) => {
+        if (event.type === 'accepted') {
+          onAccepted?.(event);
+          return undefined;
         }
-      }
-      if (!done) throw new Error('stream-closed-without-done');
-      if (done.conversationId) await acknowledgeWhenSent(done.messageId);
-      return done;
+        if (event.type === 'delta') {
+          onText(event.delta);
+          return undefined;
+        }
+        if (event.type === 'done') return event.result;
+        throw new ApiError(event.code, event.message);
+      },
+    });
+    if (done.conversationId) await acknowledgeWhenSent(done.messageId);
+    return done;
   },
 
   getLikeCount(path: string): Promise<LikeResult> {
-    return publicRequest<LikeResult>(
-      `/likes?path=${encodeURIComponent(path)}`,
-    );
+    return publicRequest<LikeResult>(PUBLIC_API_ROUTES.likes(path));
   },
 
   like(path: string): Promise<LikeResult> {
-    return publicRequest<LikeResult>('/likes', {
+    return publicRequest<LikeResult>(PUBLIC_API_ROUTES.likes(), {
       method: 'POST',
       body: JSON.stringify({ path }),
     });
@@ -272,14 +242,14 @@ export const publicApi = {
     signal: ContentFeedbackSignal;
     note?: string;
   }): Promise<{ id: string; contentId: string; signal: string }> {
-    return publicRequest('/content-feedback', {
+    return publicRequest(PUBLIC_API_ROUTES.contentFeedback, {
       method: 'POST',
       body: JSON.stringify(input),
     });
   },
 
   searchMiss(query: string): Promise<{ ok: true }> {
-    return publicRequest('/search-events', {
+    return publicRequest(PUBLIC_API_ROUTES.searchEvents, {
       method: 'POST',
       body: JSON.stringify({ query, hadResults: false }),
     });

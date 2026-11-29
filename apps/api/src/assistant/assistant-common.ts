@@ -45,3 +45,31 @@ export async function raceWithBudget<T>(
     if (timer) clearTimeout(timer);
   }
 }
+
+/**
+ * 每日 AI 请求预算追踪器：优先使用持久计数，存储超时或失败时 fail-open 退回按日进程内计数。
+ */
+export class DailyBudgetTracker {
+  private fallbackDate = '';
+  private fallbackCount = 0;
+
+  constructor(private readonly dailyLimit: number) {}
+
+  async consume(
+    dateKey: string,
+    bumpStored: () => Promise<number | null>,
+  ): Promise<{ exceeded: boolean; storageFailed: boolean }> {
+    const storedUsed = await bumpStored();
+    let used = storedUsed ?? 0;
+    const storageFailed = storedUsed === null;
+    if (storageFailed) {
+      if (this.fallbackDate !== dateKey) {
+        this.fallbackDate = dateKey;
+        this.fallbackCount = 0;
+      }
+      this.fallbackCount += 1;
+      used = this.fallbackCount;
+    }
+    return { exceeded: used > this.dailyLimit, storageFailed };
+  }
+}

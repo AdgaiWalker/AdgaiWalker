@@ -1,6 +1,4 @@
 import { Inject, Injectable, Logger, Optional, type OnModuleDestroy } from '@nestjs/common';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import path from 'node:path';
 import type {
   ContentDraftBackupResult,
@@ -14,16 +12,18 @@ import {
 } from '../ports/public-snapshot.repository';
 import { resolveContentRepoRoot } from '../adapters/content-repo-dir';
 import { backupDraftsToBranch, parseGitPorcelainPaths, syncFromRemote } from '../adapters/git-content-plumbing';
+import { gitExec, gitTry } from '../adapters/git-plumbing-core';
 import { fetchVerifiedPublicManifest } from '../adapters/live-public-manifest';
 import { runWithContentLock } from '../common/content-lock-helper';
+import { KeyedRetryScheduler } from '../common/retry-scheduler';
 
-const execFileAsync = promisify(execFile);
 const CACHE_TTL_MS = 30_000;
 const SNAPSHOT_SYNC_DELAYS_MS = [45_000, 105_000] as const;
 
 @Injectable()
 export class ContentSyncService implements OnModuleDestroy {
   private readonly logger = new Logger(ContentSyncService.name);
+  private readonly snapshotSyncScheduler = new KeyedRetryScheduler();
   private cachedStatus: ContentSyncStatus | null = null;
   private lastFetchTime = 0;
   private lastFetchError: string | null = null;
@@ -31,7 +31,6 @@ export class ContentSyncService implements OnModuleDestroy {
   private lastDraftBackupCommit: string | null = null;
   private inflightFetch: Promise<void> | null = null;
   private webhookQueued = false;
-  private snapshotSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     @Optional()
@@ -43,10 +42,7 @@ export class ContentSyncService implements OnModuleDestroy {
   ) {}
 
   onModuleDestroy(): void {
-    if (this.snapshotSyncTimer) {
-      clearTimeout(this.snapshotSyncTimer);
-      this.snapshotSyncTimer = null;
-    }
+    this.snapshotSyncScheduler.clearAll();
   }
 
   /**
@@ -95,11 +91,7 @@ export class ContentSyncService implements OnModuleDestroy {
     }
     this.inflightFetch = (async () => {
       try {
-        await execFileAsync('git', ['fetch', 'origin', 'main'], {
-          cwd,
-          timeout: 15_000,
-          windowsHide: true,
-        });
+        await gitExec(cwd, ['fetch', 'origin', 'main'], { timeout: 15_000 });
         this.lastFetchTime = Date.now();
         this.lastFetchError = null;
       } catch (err: unknown) {
@@ -124,40 +116,35 @@ export class ContentSyncService implements OnModuleDestroy {
 
   private async buildSnapshot(cwd: string): Promise<ContentSyncStatus> {
     try {
-      const [headRes, remoteRes] = await Promise.all([
-        execFileAsync('git', ['rev-parse', 'HEAD'], { cwd, windowsHide: true }),
-        execFileAsync('git', ['rev-parse', 'origin/main'], { cwd, windowsHide: true }).catch(() => ({ stdout: '' })),
+      const [headRaw, remoteCommit] = await Promise.all([
+        gitExec(cwd, ['rev-parse', 'HEAD']),
+        gitTry(cwd, ['rev-parse', 'origin/main']),
       ]);
 
-      const headCommit = headRes.stdout.trim() || null;
-      const remoteCommit = remoteRes.stdout.trim() || null;
+      const headCommit = headRaw.trim() || null;
 
       let behind = 0;
       let ahead = 0;
       let incomingFiles: string[] = [];
 
       if (headCommit && remoteCommit) {
-        const [behindRes, aheadRes, diffRes] = await Promise.all([
-          execFileAsync('git', ['rev-list', '--count', 'HEAD..origin/main'], { cwd, windowsHide: true }).catch(() => ({ stdout: '0' })),
-          execFileAsync('git', ['rev-list', '--count', 'origin/main..HEAD'], { cwd, windowsHide: true }).catch(() => ({ stdout: '0' })),
-          execFileAsync('git', ['diff', '--name-only', 'HEAD..origin/main', '--', 'content/log'], { cwd, windowsHide: true }).catch(() => ({ stdout: '' })),
+        const [behindRaw, aheadRaw, diffRaw] = await Promise.all([
+          gitTry(cwd, ['rev-list', '--count', 'HEAD..origin/main']),
+          gitTry(cwd, ['rev-list', '--count', 'origin/main..HEAD']),
+          gitTry(cwd, ['diff', '--name-only', 'HEAD..origin/main', '--', 'content/log']),
         ]);
 
-        behind = parseInt(behindRes.stdout.trim(), 10) || 0;
-        ahead = parseInt(aheadRes.stdout.trim(), 10) || 0;
-        incomingFiles = diffRes.stdout
+        behind = parseInt(behindRaw || '0', 10) || 0;
+        ahead = parseInt(aheadRaw || '0', 10) || 0;
+        incomingFiles = (diffRaw ?? '')
           .split('\n')
           .map((f) => f.trim())
           .filter(Boolean)
           .map((f) => path.basename(f));
       }
 
-      const dirtyRes = await execFileAsync('git', ['status', '--porcelain', '-z', '--', 'content/log'], {
-        cwd,
-        windowsHide: true,
-      }).catch(() => ({ stdout: '' }));
-
-      const dirtyFiles = parseGitPorcelainPaths(dirtyRes.stdout).map((file) => path.basename(file));
+      const dirtyStdout = await gitExec(cwd, ['status', '--porcelain', '-z', '--', 'content/log']).catch(() => '');
+      const dirtyFiles = parseGitPorcelainPaths(dirtyStdout).map((file) => path.basename(file));
 
       // 若之前记录的冲突文件已不再脏，自动消除冲突提示
       const dirtySet = new Set(dirtyFiles);
@@ -304,19 +291,13 @@ export class ContentSyncService implements OnModuleDestroy {
 
   /** Mac 推送或后台下架后，延迟对齐 Vercel 新产出的 public-manifest.json 至小影问答快照。 */
   scheduleSnapshotSync(attempt = 0): void {
-    const overrideDelay = Number(process.env.WALKER_AUTO_VERIFY_DELAY_MS);
-    if (process.env.NODE_ENV === 'test' && !(Number.isFinite(overrideDelay) && overrideDelay > 0)) {
-      return;
-    }
-    if (!this.snapshots || attempt >= SNAPSHOT_SYNC_DELAYS_MS.length) return;
-    const delayMs = Number.isFinite(overrideDelay) && overrideDelay > 0 ? overrideDelay : SNAPSHOT_SYNC_DELAYS_MS[attempt]!;
-    if (this.snapshotSyncTimer) clearTimeout(this.snapshotSyncTimer);
-    this.snapshotSyncTimer = setTimeout(() => {
-      this.snapshotSyncTimer = null;
-      void this.syncPublicSnapshotFromLive().then((synced) => {
-        if (!synced) this.scheduleSnapshotSync(attempt + 1);
-      });
-    }, delayMs);
-    this.snapshotSyncTimer.unref?.();
+    if (!this.snapshots) return;
+    this.snapshotSyncScheduler.schedule(
+      'snapshot-sync',
+      SNAPSHOT_SYNC_DELAYS_MS,
+      () => this.syncPublicSnapshotFromLive(),
+      {},
+      attempt,
+    );
   }
 }

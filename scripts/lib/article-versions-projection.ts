@@ -15,6 +15,7 @@ import {
   type ArticleVersionIndex,
 } from '../../packages/shared/src/article-version';
 import { isValidContentSlug } from '../../packages/shared/src/content';
+import { writeJsonIfChanged } from './json-artifact';
 import { repoRoot, webGeneratedDir } from './paths';
 
 export interface ProjectedArticleVersion {
@@ -76,20 +77,15 @@ export function projectArticleVersions(): ArticleVersionsProjection {
 export function writeArticleVersionsProjection(): ArticleVersionsProjection {
   const projection = projectArticleVersions();
   const out = path.join(webGeneratedDir, 'article-versions.json');
-  // 与 content.json 同一纪律：内容未变不重写（generatedAt 不制造无意义 diff）
-  let unchanged = false;
-  try {
-    const existing = JSON.parse(fs.readFileSync(out, 'utf8')) as { articles?: unknown };
-    unchanged = JSON.stringify(existing.articles) === JSON.stringify(projection.articles);
-  } catch {
-    /* 无旧文件或损坏 → 正常写入 */
-  }
-  if (unchanged) {
-    console.log(`article-versions unchanged (${Object.keys(projection.articles).length} articles); keep existing`);
-  } else {
-    fs.mkdirSync(webGeneratedDir, { recursive: true });
-    fs.writeFileSync(out, JSON.stringify(projection, null, 2));
+  const written = writeJsonIfChanged(
+    out,
+    projection,
+    (value) => (value as { articles?: unknown }).articles,
+  );
+  if (written) {
     console.log(`wrote article-versions → ${out} (${Object.keys(projection.articles).length} articles)`);
+  } else {
+    console.log(`article-versions unchanged (${Object.keys(projection.articles).length} articles); keep existing`);
   }
   return projection;
 }

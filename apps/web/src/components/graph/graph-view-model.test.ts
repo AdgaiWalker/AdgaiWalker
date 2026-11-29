@@ -296,6 +296,26 @@ describe('局部图邻域（应用 localJumps + 方向开关）', () => {
       }).nodes,
     ).toEqual([]);
   });
+
+  it('多跳菱形与自环图中不会漏边也不会重复收录节点', () => {
+    const graph = buildKnowledgeGraph({
+      items: [
+        { slug: 'hub', title: 'Hub', date: '2026-01-01', body: '[[hub]] [[left]] [[right]]' },
+        { slug: 'left', title: 'Left', date: '2026-01-02', body: '[[tip]]' },
+        { slug: 'right', title: 'Right', date: '2026-01-03', body: '[[tip]]' },
+        { slug: 'tip', title: 'Tip', date: '2026-01-04', body: '' },
+      ],
+    });
+    const twoHop = localNeighborhood(graph, 'note:hub', {
+      depth: 2,
+      forelinks: true,
+      backlinks: true,
+      interlinks: false,
+    });
+    expect(ids(twoHop)).toEqual(['hub', 'left', 'right', 'tip']);
+    expect(twoHop.edges.some((e) => e.source === 'note:left' && e.target === 'note:tip')).toBe(true);
+    expect(twoHop.edges.some((e) => e.source === 'note:right' && e.target === 'note:tip')).toBe(true);
+  });
 });
 
 describe('视觉与交互口径', () => {

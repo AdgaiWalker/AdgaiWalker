@@ -36,8 +36,15 @@ export class FsPublicSnapshotRepository implements PublicSnapshotRepositoryPort 
   async readActive(): Promise<VerifiedPublicSnapshot> {
     const pointerPath = path.join(this.root, 'active.json');
     if (!fs.existsSync(pointerPath)) throw new Error('snapshot-unavailable');
-    const pointer = JSON.parse(fs.readFileSync(pointerPath, 'utf8')) as { collectionHash?: string };
-    if (!pointer.collectionHash) throw new Error('snapshot-unavailable');
+    let pointer: { collectionHash?: string };
+    try {
+      pointer = JSON.parse(fs.readFileSync(pointerPath, 'utf8')) as { collectionHash?: string };
+    } catch {
+      throw new Error('snapshot-unavailable');
+    }
+    if (!pointer || typeof pointer !== 'object' || typeof pointer.collectionHash !== 'string' || !pointer.collectionHash) {
+      throw new Error('snapshot-unavailable');
+    }
     const file = path.join(this.root, 'snapshots', `${pointer.collectionHash}.json`);
     if (!fs.existsSync(file)) throw new Error('snapshot-unavailable');
     let snapshot: VerifiedPublicSnapshot;

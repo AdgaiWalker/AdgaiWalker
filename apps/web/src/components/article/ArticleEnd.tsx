@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { Check, Link2 } from 'lucide-react';
 import type { BacklinkEntry, ContentItem } from '../../content';
 import { useContentFeedback } from '../../hooks/useContentFeedback';
+import { useCopyFeedback } from '../../hooks/useCopyFeedback';
 import { useLike } from '../../hooks/useLike';
 import { trackWebEvent } from '../../lib/web-telemetry';
 import type { SeriesNeighbors } from '../../shared/content-series';
@@ -31,20 +32,13 @@ type Props = {
 };
 
 function CopyLinkButton() {
-  const [copied, setCopied] = useState(false);
+  const { isCopied, copy } = useCopyFeedback(1800);
+  const copied = isCopied();
   return (
     <button
       type="button"
       className="quiet-btn"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(window.location.href);
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1800);
-        } catch {
-          /* 剪贴板不可用时静默，地址栏仍可复制 */
-        }
-      }}
+      onClick={() => void copy(window.location.href)}
     >
       {copied ? <Check size={15} aria-hidden /> : <Link2 size={15} aria-hidden />}
       {copied ? '已复制' : '复制链接'}

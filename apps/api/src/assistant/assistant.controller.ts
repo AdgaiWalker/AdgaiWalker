@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Headers,
-  HttpException,
   Inject,
   Param,
   Post,
@@ -14,18 +13,55 @@ import {
 import type { Request, Response } from 'express';
 import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared';
 import { newId } from '../common/ids';
+import { extractHttpErrorMeta, openSseStream } from '../common/sse';
 import {
   extractClientIpKey,
   resolveOrSetAnonId,
 } from '../auth/anon-cookie';
-import { AssistantService } from './assistant.service';
-import { PublicAssistantService } from './public-assistant.service';
+import { REQUEST_KEY_RE } from './assistant-common';
+import {
+  PublicAssistantService,
+  type PublicAssistantAskInput,
+} from './public-assistant.service';
+
+type AssistantAskRequestBody = {
+  body?: string;
+  source?: string;
+  sessionId?: string | null;
+  requestKey?: string | null;
+  conversationId?: string | null;
+  placementKey?: string | null;
+  scopeSlug?: string | null;
+  memberKey?: string | null;
+  deploymentGeneration?: number | null;
+};
+
+function toPublicAskInput(
+  body: AssistantAskRequestBody,
+  anonId: string,
+  ipKey: string,
+  extra: { source: string; requestId?: string },
+): PublicAssistantAskInput {
+  return {
+    body: body.body ?? '',
+    source: body.source ?? extra.source,
+    anonId,
+    ipKey,
+    sessionId: body.sessionId ?? null,
+    requestKey: body.requestKey ?? null,
+    ...(extra.requestId ? { requestId: extra.requestId } : {}),
+    conversationId: body.conversationId ?? null,
+    placementKey: body.placementKey ?? null,
+    scopeSlug: body.scopeSlug ?? null,
+    memberKey: body.memberKey ?? null,
+    deploymentGeneration: body.deploymentGeneration ?? null,
+  };
+}
 
 /** HTTP 薄层：协议进出 → 调用用例，不写领域规则 */
 @Controller('assistant')
 export class AssistantController {
   constructor(
-    @Inject(AssistantService) private readonly assistant: AssistantService,
     @Inject(PublicAssistantService) private readonly publicAssistant: PublicAssistantService,
   ) {}
 
@@ -76,26 +112,15 @@ export class AssistantController {
 
   @Post()
   async ask(
-    @Body() body: { body?: string; source?: string; sessionId?: string | null; requestKey?: string | null; conversationId?: string | null; placementKey?: string | null; scopeSlug?: string | null; memberKey?: string | null; deploymentGeneration?: number | null },
+    @Body() body: AssistantAskRequestBody,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
     @Headers('cookie') cookieHeader?: string,
   ) {
     const anonId = resolveOrSetAnonId(cookieHeader, res);
-    const ipKey = extractClientIpKey(req);
-    const result = await this.publicAssistant.ask({
-      body: body.body ?? '',
-      source: body.source,
-      anonId,
-      ipKey,
-      sessionId: body.sessionId ?? null,
-      requestKey: body.requestKey ?? null,
-      conversationId: body.conversationId ?? null,
-      placementKey: body.placementKey ?? null,
-      scopeSlug: body.scopeSlug ?? null,
-      memberKey: body.memberKey ?? null,
-      deploymentGeneration: body.deploymentGeneration ?? null,
-    });
+    const result = await this.publicAssistant.ask(
+      toPublicAskInput(body, anonId, extractClientIpKey(req), { source: body.source ?? 'assistant-panel' }),
+    );
     res.status(201);
     if (result.conversationId) {
       res.once('finish', () => { void this.publicAssistant.markSent(anonId, result.messageId); });
@@ -120,20 +145,19 @@ export class AssistantController {
   @Get('runs')
   async runs(@Query('limit') limit?: string) {
     const n = limit ? Number(limit) : 50;
-    return this.assistant.listRuns(Number.isFinite(n) ? n : 50);
+    return this.publicAssistant.listRuns(Number.isFinite(n) ? n : 50);
   }
 
   /** 流式问答 SSE v2：accepted → delta* → done；错误使用同一稳定消息身份。 */
   @Post('stream')
   async stream(
-    @Body() body: { body?: string; source?: string; sessionId?: string | null; requestKey?: string | null; conversationId?: string | null; placementKey?: string | null; scopeSlug?: string | null; memberKey?: string | null; deploymentGeneration?: number | null },
+    @Body() body: AssistantAskRequestBody,
     @Req() req: Request,
     @Res() res: Response,
     @Headers('cookie') cookieHeader?: string,
   ) {
     const anonId = resolveOrSetAnonId(cookieHeader, res);
-    const ipKey = extractClientIpKey(req);
-    const requestId = typeof body.requestKey === 'string' && /^[a-zA-Z0-9_-]{8,128}$/.test(body.requestKey)
+    const requestId = typeof body.requestKey === 'string' && REQUEST_KEY_RE.test(body.requestKey)
       ? body.requestKey
       : newId();
     let messageId = requestId;
@@ -141,34 +165,11 @@ export class AssistantController {
     let runId: string | null = null;
     let sequence = -1;
     let doneFrameSent = false;
-    res.status(200);
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
-    const send = (event: AssistantStreamEvent) => {
-      if (res.writableEnded || res.destroyed) return;
-      res.write(`id: ${event.eventId}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-      const flushable = res as Response & { flush?: () => void };
-      flushable.flush?.();
-    };
+    const sse = openSseStream(res);
+    const send = (event: AssistantStreamEvent) => { sse.writeEvent(event.type, event, event.eventId); };
     try {
       const result = await this.publicAssistant.askStream(
-        {
-          body: body.body ?? '',
-          source: body.source ?? 'assistant-stream',
-          anonId,
-          ipKey,
-          sessionId: body.sessionId ?? null,
-          requestKey: body.requestKey ?? null,
-          requestId,
-          conversationId: body.conversationId ?? null,
-          placementKey: body.placementKey ?? null,
-          scopeSlug: body.scopeSlug ?? null,
-          memberKey: body.memberKey ?? null,
-          deploymentGeneration: body.deploymentGeneration ?? null,
-        },
+        toPublicAskInput(body, anonId, extractClientIpKey(req), { source: 'assistant-stream', requestId }),
         {
           accepted: (event) => { messageId = event.messageId; attemptId = event.attemptId; runId = event.runId; sequence = event.sequence; send(event); },
           delta: (event) => { runId = event.runId; sequence = event.sequence; send(event); },
@@ -187,14 +188,10 @@ export class AssistantController {
     } catch (error) {
       console.error('[assistant.controller stream error]', error);
       sequence += 1;
-      if (res.destroyed || res.writableEnded) return;
-      const response = error instanceof HttpException ? error.getResponse() : null;
-      const responseRecord = typeof response === 'object' && response !== null
-        ? response as Record<string, unknown>
-        : null;
-      const candidateCode = typeof responseRecord?.code === 'string' ? responseRecord.code : '';
-      const code = candidateCode === 'placement-generation-conflict' || candidateCode === 'placement-member-unavailable'
-        ? candidateCode
+      if (sse.isClosed()) return;
+      const rawMeta = extractHttpErrorMeta(error, 'assistant-stream-failed', '');
+      const code = rawMeta.code === 'placement-generation-conflict' || rawMeta.code === 'placement-member-unavailable'
+        ? rawMeta.code
         : 'assistant-stream-failed';
       send({
         version: 2,
@@ -209,9 +206,7 @@ export class AssistantController {
         message: code === 'assistant-stream-failed' ? '本次请求无法处理，请稍后重试。' : '公开成员列表已更新，请刷新后重试。',
       });
     } finally {
-      if (!res.writableEnded) {
-        res.end();
-      }
+      sse.close();
     }
   }
 }

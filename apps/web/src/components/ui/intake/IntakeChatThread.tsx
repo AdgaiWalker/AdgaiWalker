@@ -3,19 +3,18 @@
  * 无来源调试标签与折叠依据墙，让内容和动作自己说话。
  */
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useMemo } from 'react';
 import type {
   IntakeChatTurn,
   IntakeRelatedPost,
 } from '../../../hooks/useIntakeChat';
+import { useCopyFeedback } from '../../../hooks/useCopyFeedback';
 import { useTypewriter } from '../../../hooks/useTypewriter';
-import { outlineNextStep, splitInlineMarkup } from '../../../lib/next-step-outline';
-import { handleTransitionLinkClick } from '../../../lib/view-transition';
-import type { BrowseLocationState } from '../../../shared/browse-return';
 import { dualEntry } from '../../../shared/dual-entry';
 import { WEB_ROUTES } from '../../../shared/routes';
 import { postHref } from '../../paper/EntryList';
+import { TransitionLink } from '../../paper/TransitionLink';
+import { IntakeNextStepBody } from './IntakeNextStepBody';
 
 export type IntakeChatThreadProps = {
   turns: readonly IntakeChatTurn[];
@@ -24,28 +23,10 @@ export type IntakeChatThreadProps = {
 };
 
 const COPY_RESET_MS = 2200;
-
-function InlineText({ text }: { text: string }) {
-  return (
-    <>
-      {splitInlineMarkup(text).map((piece, index) => {
-        if (piece.kind === 'code') return <code key={index}>{piece.text}</code>;
-        if (piece.kind === 'strong') return <strong key={index}>{piece.text}</strong>;
-        return <span key={index}>{piece.text}</span>;
-      })}
-    </>
-  );
-}
-
-function makeAskBrowseState(): BrowseLocationState {
-  return {
-    fromBrowse: {
-      href: WEB_ROUTES.ask,
-      label: dualEntry.ask.label,
-      scrollY: typeof window !== 'undefined' ? window.scrollY : 0,
-    },
-  };
-}
+const ASK_BROWSE_RETURN = {
+  href: WEB_ROUTES.ask,
+  label: dualEntry.ask.label,
+} as const;
 
 function AskReplyItem({
   turn,
@@ -59,38 +40,11 @@ function AskReplyItem({
   onSendQuickReply?: (text: string) => void;
 }) {
   const answer = turn.answer!;
-  const navigate = useNavigate();
   const animate = isLatest && !turn.restored && !turn.streamed;
   const { visible, done } = useTypewriter(answer.nextStep, { enabled: animate });
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<number | null>(null);
+  const { isCopied, copy } = useCopyFeedback(COPY_RESET_MS);
+  const copied = isCopied();
 
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(answer.nextStep);
-      setCopied(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      copyTimerRef.current = window.setTimeout(
-        () => setCopied(false),
-        COPY_RESET_MS,
-      );
-    } catch {
-      /* 剪贴板不可用时静默 */
-    }
-  }, [answer.nextStep]);
-
-  const steps = outlineNextStep(answer.nextStep);
   const typing = animate && !done;
 
   const relatedLinks = useMemo(() => {
@@ -118,45 +72,25 @@ function AskReplyItem({
 
   return (
     <div className="ask-reply chat-answer">
-      {typing ? (
-        <p className="answer-typing">
-          {visible}
-          <span className="answer-caret" aria-hidden />
-        </p>
-      ) : steps.length > 1 ? (
-        <ol className="answer-steps" aria-live="polite">
-          {steps.map((step, index) => (
-            <li key={`${index}-${step}`}>
-              <InlineText text={step} />
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="answer-single" aria-live="polite">
-          <InlineText text={answer.nextStep} />
-        </p>
-      )}
+      <IntakeNextStepBody
+        nextStep={answer.nextStep}
+        typing={typing}
+        visible={visible}
+      />
 
       {!typing && relatedLinks.length > 0 ? (
         <ul className="ask-related" aria-label="站内相关阅读">
           {relatedLinks.map((item) => (
             <li key={item.url}>
-              <Link
+              <TransitionLink
                 to={item.url}
-                state={makeAskBrowseState()}
+                fromBrowse={ASK_BROWSE_RETURN}
+                titleSelector=".ask-related-title"
                 className="ask-related-link"
-                onClick={(event) => {
-                  const titleEl =
-                    event.currentTarget.querySelector<HTMLElement>('.ask-related-title');
-                  handleTransitionLinkClick(event, navigate, item.url, {
-                    state: makeAskBrowseState(),
-                    sourceElement: titleEl,
-                  });
-                }}
               >
                 <ArrowUpRight size={14} aria-hidden />
                 <span className="ask-related-title">{item.title}</span>
-              </Link>
+              </TransitionLink>
             </li>
           ))}
         </ul>
@@ -183,7 +117,7 @@ function AskReplyItem({
           <button
             type="button"
             className="quiet-btn ask-copy-btn"
-            onClick={handleCopy}
+            onClick={() => void copy(answer.nextStep)}
           >
             {copied ? (
               <Check size={13} aria-hidden />

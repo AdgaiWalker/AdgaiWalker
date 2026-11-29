@@ -4,15 +4,18 @@
  * 这些断言曾经只能靠肉眼看画布，而画布看不出「每帧 setState 触发重启模拟」这类缺陷；
  * 时序抽成纯函数后，淡入曲线、错峰带宽与总时长上界都能被锁住。
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_RENDER_PALETTE,
   REVEAL_FADE_MS,
   REVEAL_STAGGER_MAX_MS,
   REVEAL_STAGGER_MIN_MS,
   REVEAL_TOTAL_BUDGET_MS,
+  renderGraph,
   revealFactor,
   revealStaggerFor,
   type RenderReveal,
+  type RenderState,
 } from './renderer';
 
 const START = 1000;
@@ -92,5 +95,62 @@ describe('错峰间隔取值', () => {
   it('减弱动效时去掉逐个出现的运动', () => {
     expect(revealStaggerFor(93, true)).toBe(0);
     expect(revealStaggerFor(1, false)).toBe(0);
+  });
+});
+
+describe('renderGraph 与 reveal 时序同步', () => {
+  it('两端节点在当帧进入淡入窗口时，同一帧立即绘制连线不滞后一帧', () => {
+    const stroke = vi.fn();
+    const fakeCtx = {
+      clearRect: vi.fn(),
+      save: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke,
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      arc: vi.fn(),
+      fillText: vi.fn(),
+      restore: vi.fn(),
+      globalAlpha: 1,
+      strokeStyle: '',
+      fillStyle: '',
+      lineWidth: 1,
+      textAlign: 'center',
+      textBaseline: 'top',
+      font: '',
+    } as unknown as CanvasRenderingContext2D;
+
+    const reveal = timeline([0, 50]);
+    const state: RenderState = {
+      nodes: [
+        { x: 0, y: 0, weight: 1, color: '#111', label: '', fadeAlpha: 1, reveal: 0, moveText: 0 },
+        { x: 100, y: 0, weight: 1, color: '#111', label: '', fadeAlpha: 1, reveal: 0, moveText: 0 },
+      ],
+      links: [{ source: 0, target: 1, suppressed: false, alpha: 1, arrowAlpha: 0 }],
+      selected: -1,
+      related: new Uint8Array([1, 1]),
+      scale: 1,
+      panX: 200,
+      panY: 200,
+      palette: DEFAULT_RENDER_PALETTE,
+      textFadeMultiplier: 0,
+      lineSizeMultiplier: 1,
+      showArrow: false,
+      nodeSizes: [10, 10],
+      width: 400,
+      height: 400,
+      now: START + 100,
+      reveal,
+    };
+
+    const result = renderGraph(fakeCtx, 400, 400, state);
+    expect(state.nodes[0]!.reveal).toBeGreaterThan(0);
+    expect(state.nodes[1]!.reveal).toBeGreaterThan(0);
+    expect(stroke).toHaveBeenCalledTimes(1);
+    expect(result.animating).toBe(true);
   });
 });

@@ -2,18 +2,7 @@
  * 图谱视图模型 —— 纯函数，无 DOM、无 IO。
  *
  * 把「图数据 + 四组设置」推导成「该画什么」：可见节点/可见边/分组配色/查询文档。
- * 设置项的**默认值与底层参数名全部对齐 Obsidian 源码**（见 obsidian/constants.ts 的来源说明）：
- *   Filters  : Search / Tags / Attachments / Existing files only / Orphans
- *   Groups   : 搜索查询 + 颜色
- *   Display  : Arrows / Text fade threshold / Node size / Link thickness
- *   Forces   : Center force / Repel force / Link force / Link distance
- *
- * ## 领域接缝（v1.5，为代码架构图谱而抽）
- * 本文件对节点只要求 `GraphViewNode` 那几个字段，**不再假设节点来自内容图谱**。
- * 各领域的差异（标签怎么取、检索文档怎么投影、点节点做什么、正文从哪来）
- * 收在 `GraphDomain` 里，由调用方给出（见 domains.ts 的两个实现）。
- * 这样引擎与视图层零改动即可同时驱动内容图谱与代码图谱 ——
- * 后者节点契约里根本没有 `slug`/`hall`/`series` 这些内容字段。
+ * 设置类型、默认值、配色板与检索帮助定义于 `./graph-settings.ts`。
  */
 import {
   evaluateGraphQuery,
@@ -23,160 +12,22 @@ import {
   type GraphNoteNode,
   type GraphQueryDoc,
 } from '@walker/shared';
-import {
-  DEFAULT_CENTER_STRENGTH,
-  DEFAULT_LINK_DISTANCE,
-  DEFAULT_LINK_STRENGTH,
-  DEFAULT_REPEL_STRENGTH,
-  LINE_SIZE_MULTIPLIER,
-  NODE_SIZE_MULTIPLIER,
-  SHOW_ARROW,
-  TEXT_FADE_MULTIPLIER,
-} from './obsidian/constants';
+import type { GraphLocalSettings, GraphQueryHelp, GraphSettings } from './graph-settings';
 
-export type GraphFilters = {
-  search: string;
-  tags: boolean;
-  attachments: boolean;
-  existingFilesOnly: boolean;
-  orphans: boolean;
-};
-
-export type GraphDisplay = {
-  /** 应用选项名 `showArrow` */
-  showArrow: boolean;
-  /** 应用选项名 `textFadeMultiplier`（Text fade threshold），默认 0 */
-  textFadeMultiplier: number;
-  /** 应用选项名 `nodeSizeMultiplier`（Node size），默认 1 */
-  nodeSizeMultiplier: number;
-  /** 应用选项名 `lineSizeMultiplier`（Link thickness），默认 1 */
-  lineSizeMultiplier: number;
-};
-
-/** 局部图设置（应用：localJumps / localForelinks / localBacklinks / localInterlinks） */
-export type GraphLocalSettings = {
-  /** 应用选项名 `localJumps`，区间 [1,5] */
-  depth: number;
-  /** 应用选项名 `localForelinks`：沿出链展开 */
-  forelinks: boolean;
-  /** 应用选项名 `localBacklinks`：沿反向链接展开 */
-  backlinks: boolean;
-  /**
-   * 应用选项名 `localInterlinks`，官方中文「其他节点间的链接」，默认关。
-   * 关闭时只画**遍历用到的边**（从中心逐层走出来的那些），
-   * 打开时把邻域节点之间**其余**的连线也画出来（官方原文：显示其他节点之间的链接）。
-   */
-  interlinks: boolean;
-};
-
-/**
- * 颜色组。官方中文说明是「点击可更改颜色 · 拖动可对颜色组排序」（zh.txt:1267），
- * 即**取色器 + 拖拽排序**——CSS 里的 `.color-fill-1..6` 只是默认主题给出的六个初值，
- * 不是可选集合。v1.2 曾据 CSS 推断成「固定 6 色槽」，v1.3 依官方文案更正。
- */
-export type GraphGroup = {
-  id: string;
-  query: string;
-  color: string;
-};
-
-/** Forces 四项，字段名与 worker 的 `forces` 消息逐字对应 */
-export type GraphForceSettings = {
-  centerStrength: number;
-  repelStrength: number;
-  linkStrength: number;
-  linkDistance: number;
-};
-
-export type GraphSettings = {
-  filters: GraphFilters;
-  groups: GraphGroup[];
-  display: GraphDisplay;
-  forces: GraphForceSettings;
-  local: GraphLocalSettings;
-};
-
-/**
- * 逐项对齐**应用本体**（`app.js` 的 `wQ` 过滤器 / `PJ` 显示 / `IJ` 力）。
- * 注意：应用 `showTags` 默认为 **false**（帮助文档未说明默认值，早期版本按「开」实现，已更正）。
- */
-export const GRAPH_DEFAULT_SETTINGS: GraphSettings = {
-  filters: {
-    search: '',
-    tags: false,
-    attachments: false,
-    existingFilesOnly: false,
-    orphans: true,
-  },
-  groups: [],
-  display: {
-    showArrow: SHOW_ARROW,
-    textFadeMultiplier: TEXT_FADE_MULTIPLIER,
-    nodeSizeMultiplier: NODE_SIZE_MULTIPLIER,
-    lineSizeMultiplier: LINE_SIZE_MULTIPLIER,
-  },
-  forces: {
-    centerStrength: DEFAULT_CENTER_STRENGTH,
-    repelStrength: DEFAULT_REPEL_STRENGTH,
-    linkStrength: DEFAULT_LINK_STRENGTH,
-    linkDistance: DEFAULT_LINK_DISTANCE,
-  },
-  local: {
-    depth: 1,
-    forelinks: true,
-    backlinks: true,
-    interlinks: false,
-  },
-};
-
-export function createDefaultGraphSettings(): GraphSettings {
-  return {
-    filters: { ...GRAPH_DEFAULT_SETTINGS.filters },
-    groups: [],
-    display: { ...GRAPH_DEFAULT_SETTINGS.display },
-    forces: { ...GRAPH_DEFAULT_SETTINGS.forces },
-    local: { ...GRAPH_DEFAULT_SETTINGS.local },
-  };
-}
-
-/** 新建颜色组的初值：取自应用默认主题 `.color-fill-1..6` 的六个槽 */
-export const GRAPH_GROUP_PALETTE = [
-  '#f97316',
-  '#a855f7',
-  '#16a34a',
-  '#dc2626',
-  '#ca8a04',
-  '#0891b2',
-] as const;
-
-export function nextGroupColor(groups: readonly GraphGroup[]): string {
-  return GRAPH_GROUP_PALETTE[groups.length % GRAPH_GROUP_PALETTE.length]!;
-}
-
-/**
- * 面板里**如实**列出已实现的操作符（不实现的不写进帮助文案）。
- * 与 packages/shared/src/graph-query.ts 的 tokenizer 保持一致。
- */
-export const GRAPH_QUERY_HELP: Array<{ syntax: string; description: string }> = [
-  { syntax: 'a b', description: '同时包含' },
-  { syntax: '"a b"', description: '精确短语' },
-  { syntax: 'a OR b', description: '任一命中' },
-  { syntax: '-a', description: '排除' },
-  { syntax: '(a OR b) c', description: '括号控制优先级' },
-  { syntax: 'file:ferry', description: '标题或 slug' },
-  { syntax: 'path:content/log', description: '内容路径' },
-  { syntax: 'content:差距', description: '正文' },
-  { syntax: 'tag:#AI', description: '标签' },
-  { syntax: 'line:(a b)', description: '同一行内' },
-  { syntax: 'block:(a b)', description: '同一段落内' },
-  { syntax: 'section:(a b)', description: '同一标题区间内' },
-  { syntax: 'task: / task-todo: / task-done:', description: '任务行' },
-  { syntax: '[series:Ferry]', description: 'frontmatter 属性取值' },
-  { syntax: '[seriesOrder:<3]', description: '属性数值比较（< 与 >）' },
-  { syntax: '[updated:null]', description: '属性存在但为空' },
-  { syntax: '/正则/', description: 'JavaScript 风格正则' },
-  { syntax: 'match-case:x', description: '区分大小写（默认忽略）' },
-];
+export {
+  GRAPH_DEFAULT_SETTINGS,
+  GRAPH_GROUP_PALETTE,
+  GRAPH_QUERY_HELP,
+  createDefaultGraphSettings,
+  nextGroupColor,
+  type GraphDisplay,
+  type GraphFilters,
+  type GraphForceSettings,
+  type GraphGroup,
+  type GraphLocalSettings,
+  type GraphQueryHelp,
+  type GraphSettings,
+} from './graph-settings';
 
 export function graphQueryDoc(
   node: GraphNode,
@@ -266,9 +117,6 @@ export type GraphViewData<Node extends GraphViewNode> = {
   /** 布局随机种子：同数据必须同布局 */
   seed: number;
 };
-
-/** 面板里如实列出的可用检索式（各领域能用的操作符不同，不写没实现的那几条） */
-export type GraphQueryHelp = Array<{ syntax: string; description: string }>;
 
 /** 节点在界面上的呈现方式：叫它什么、点了去哪、复制什么 */
 export type GraphNodeView<Node extends GraphViewNode> = {
@@ -385,12 +233,27 @@ export function applyGraphSettings<Node extends GraphViewNode>(
   };
 }
 
+function edgeKey(edge: GraphViewEdge): string {
+  return edge.source < edge.target
+    ? `${edge.source}\u0000${edge.target}`
+    : `${edge.target}\u0000${edge.source}`;
+}
+
+function appendAdjacencyEdge(
+  map: Map<string, GraphViewEdge[]>,
+  key: string,
+  edge: GraphViewEdge,
+): void {
+  const bucket = map.get(key);
+  if (bucket) bucket.push(edge);
+  else map.set(key, [edge]);
+}
+
 /**
  * 局部关系图邻域（应用：`localJumps` + 正向/反向链接 + 其他节点间的链接）。
  *
- * 与 shared 的 `graphNeighbors` 的区别：可按方向展开，并可控制「其他节点间的链接」。
- * `interlinks` 关闭（应用默认）时**只保留逐层走出来用到的边**，
- * 打开时把邻域节点之间其余的连线也一并画出——对应官方文案「显示其他节点之间的链接」。
+ * 先单遍构建出入边邻接表再按层 BFS，复杂度 O(|V| + |E|)；
+ * `interlinks` 关闭时只保留逐层遍历用到的边。
  */
 export function localNeighborhood<Node extends GraphViewNode>(
   graph: GraphViewData<Node>,
@@ -398,31 +261,35 @@ export function localNeighborhood<Node extends GraphViewNode>(
   local: GraphLocalSettings,
 ): { nodes: Node[]; edges: GraphViewEdge[] } {
   const depth = Math.max(1, Math.min(5, Math.floor(local.depth)));
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  if (!byId.has(centerId)) return { nodes: [], edges: [] };
+  const hasCenter = graph.nodes.some((node) => node.id === centerId);
+  if (!hasCenter) return { nodes: [], edges: [] };
+
+  const outEdges = new Map<string, GraphViewEdge[]>();
+  const inEdges = new Map<string, GraphViewEdge[]>();
+  for (const edge of graph.edges) {
+    if (local.forelinks) appendAdjacencyEdge(outEdges, edge.source, edge);
+    if (local.backlinks) appendAdjacencyEdge(inEdges, edge.target, edge);
+  }
 
   const visited = new Set<string>([centerId]);
-  /** 逐层遍历实际用到的边（无向去重后的键） */
-  const edgeKey = (edge: GraphViewEdge) =>
-    edge.source < edge.target
-      ? `${edge.source}\u0000${edge.target}`
-      : `${edge.target}\u0000${edge.source}`;
   const traversed = new Set<string>();
+
+  const visitEdge = (edge: GraphViewEdge, neighbour: string, next: string[]) => {
+    traversed.add(edgeKey(edge));
+    if (visited.has(neighbour)) return;
+    visited.add(neighbour);
+    next.push(neighbour);
+  };
 
   let frontier = [centerId];
   for (let level = 0; level < depth; level += 1) {
     const next: string[] = [];
     for (const id of frontier) {
-      for (const edge of graph.edges) {
-        let neighbour: string | null = null;
-        if (local.forelinks && edge.source === id) neighbour = edge.target;
-        else if (local.backlinks && edge.target === id) neighbour = edge.source;
-        if (!neighbour) continue;
-        // 这一层的出边算「走出来的路」，无论对面是否已访问过
-        traversed.add(edgeKey(edge));
-        if (visited.has(neighbour)) continue;
-        visited.add(neighbour);
-        next.push(neighbour);
+      if (local.forelinks) {
+        for (const edge of outEdges.get(id) ?? []) visitEdge(edge, edge.target, next);
+      }
+      if (local.backlinks) {
+        for (const edge of inEdges.get(id) ?? []) visitEdge(edge, edge.source, next);
       }
     }
     if (next.length === 0) break;

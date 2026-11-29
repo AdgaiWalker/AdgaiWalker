@@ -1,89 +1,47 @@
 /**
  * useIntakeChat — 「问」的对话编排：一问一答、可随时收回、AI 异常时无声接管。
  *
- * 提交走 useIntakeSubmit → `/intake`；
+ * 提交走 useIntakeSubmit → `/intake/stream`（404 自动回落 `/intake`）；
  * 中途打断时撤销当轮并把原话还回输入框；
  * 网络/服务异常或额度耗尽时无声切换为本地规则拆解与站内相关文章。
  */
 import {
   CLUE_BODY_MIN_LENGTH,
   CLUE_QUOTA_MIN_LENGTH,
-  DEFAULT_QUICK_REPLIES,
   GUEST_INTAKE_QUOTA,
   RATE_LIMITS,
   RATE_WINDOW_MINUTES,
   isValidClueBody,
-  ruleNextStep,
 } from '@walker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   publicApi,
   type IntakePublicConfig,
-  type IntakeResult,
 } from '../api/public-api';
-import { getAllItems } from '../content';
 import { writeIntakeResult } from '../lib/intake-result-store';
 import { trackWebEvent } from '../lib/web-telemetry';
 import { resolveSearchBackend } from '../shared/search-backend';
-import { searchContentItems } from '../shared/search-content';
+import {
+  buildLocalIntakeFallback,
+  clearStoredIntakeChat,
+  loadStoredSessionId,
+  loadStoredTurns,
+  saveStoredSessionId,
+  saveStoredTurns,
+  type IntakeChatTurn,
+  type IntakeRelatedPost,
+} from './intake-chat-storage';
 import { useIntakeSubmit } from './useIntakeSubmit';
 
-export type IntakeRelatedPost = {
-  title: string;
-  url: string;
-};
-
-export type IntakeChatTurn = {
-  id: string;
-  body: string;
-  /** 失败转本地兜底时仍给出确定性 answer，绝不留下死胡同 */
-  answer: IntakeResult | null;
-  error: string | null;
-  relatedPosts?: IntakeRelatedPost[];
-  degradedNotice?: string | null;
-  /** 流式生成中的增量原文，结束后切为正式步骤排版 */
-  streamingText?: string;
-  /** 本轮已通过 SSE 流式呈现，落定后跳过重复打字机重播 */
-  streamed?: boolean;
-  /** 首屏从 sessionStorage 还原，跳过重播逐字动效 */
-  restored?: boolean;
-};
-
-const STORAGE_CHAT_KEY = 'walker:intake-chat-turns';
-const STORAGE_SESSION_KEY = 'walker:intake-chat-session-id';
-
-function loadStoredTurns(): IntakeChatTurn[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_CHAT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (turn): turn is IntakeChatTurn =>
-          Boolean(turn && typeof turn === 'object' && turn.answer),
-      )
-      .map((turn) => ({ ...turn, restored: true }));
-  } catch {
-    return [];
-  }
-}
-
-function loadStoredSessionId(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.sessionStorage.getItem(STORAGE_SESSION_KEY);
-  } catch {
-    return null;
-  }
-}
+export type { IntakeChatTurn, IntakeRelatedPost };
 
 export function useIntakeChat() {
   const { loading, submit } = useIntakeSubmit();
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<IntakeChatTurn[]>(() => loadStoredTurns());
   const [sessionId, setSessionId] = useState<string | null>(() => loadStoredSessionId());
+  const turnsRef = useRef<IntakeChatTurn[]>(turns);
+  turnsRef.current = turns;
   const abortControllerRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef<{ id: string; body: string } | null>(null);
   const mountedRef = useRef(true);
@@ -94,21 +52,8 @@ export function useIntakeChat() {
     rateWindowMinutes: RATE_WINDOW_MINUTES,
   });
 
-  // 持久化已完成对话流，刷新页面不丢失；跳过瞬态 restored 标记
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const completed = turns
-        .filter((turn) => Boolean(turn.answer))
-        .map(({ restored: _restored, streamed: _streamed, streamingText: _streamingText, ...rest }) => rest);
-      if (completed.length === 0) {
-        window.sessionStorage.removeItem(STORAGE_CHAT_KEY);
-      } else {
-        window.sessionStorage.setItem(STORAGE_CHAT_KEY, JSON.stringify(completed));
-      }
-    } catch {
-      /* sessionStorage 不可用时静默跳过 */
-    }
+    saveStoredTurns(turns);
   }, [turns]);
 
   useEffect(() => {
@@ -152,20 +97,20 @@ export function useIntakeChat() {
       const id = `turn-${Date.now().toString(36)}-${Math.random()
         .toString(36)
         .slice(2, 7)}`;
-      setDraft('');
-      setTurns((prev) => [
-        ...prev,
-        { id, body: raw, answer: null, error: null },
-      ]);
-
       const history: Array<{ role: 'user' | 'assistant'; text: string }> = [];
-      for (const turn of turns) {
+      for (const turn of turnsRef.current) {
         if (turn.body) history.push({ role: 'user', text: turn.body });
         if (turn.answer?.nextStep) {
           history.push({ role: 'assistant', text: turn.answer.nextStep });
         }
       }
       const trimmedHistory = history.slice(-6);
+
+      setDraft('');
+      setTurns((prev) => [
+        ...prev,
+        { id, body: raw, answer: null, error: null },
+      ]);
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -195,13 +140,12 @@ export function useIntakeChat() {
           inFlightRef.current = null;
         }
 
-        if (controller.signal.aborted || errorCode === 'client-abort') {
-          setTurns((prev) => prev.filter((turn) => turn.id !== id));
-          setDraft((current) => (current.trim() ? current : raw));
-          return;
-        }
-
-        if (errorCode === 'clue-body-too-short' || errorCode === 'validation-error') {
+        if (
+          controller.signal.aborted ||
+          errorCode === 'client-abort' ||
+          errorCode === 'clue-body-too-short' ||
+          errorCode === 'validation-error'
+        ) {
           setTurns((prev) => prev.filter((turn) => turn.id !== id));
           setDraft((current) => (current.trim() ? current : raw));
           return;
@@ -223,36 +167,13 @@ export function useIntakeChat() {
           );
           if (result.sessionId && result.sessionId !== sessionId) {
             setSessionId(result.sessionId);
-            try {
-              window.sessionStorage.setItem(STORAGE_SESSION_KEY, result.sessionId);
-            } catch {}
+            saveStoredSessionId(result.sessionId);
           }
           writeIntakeResult({ result, body: raw });
           return;
         }
 
-        const local = ruleNextStep(raw);
-        const fallbackAnswer: IntakeResult = {
-          clueId: 'local-fallback',
-          nextStep: local.nextStep,
-          bucketId: local.bucketId,
-          aiUsedFlag: false,
-          poolStatus: 'local',
-          quickReplies:
-            DEFAULT_QUICK_REPLIES[local.bucketId] ?? DEFAULT_QUICK_REPLIES.default,
-        };
-        const localHits: IntakeRelatedPost[] = searchContentItems(
-          getAllItems(),
-          raw,
-          3,
-        ).map((hit) => ({ title: hit.title, url: hit.url }));
-        const degradedNotice =
-          errorCode === 'guest-quota-exceeded'
-            ? '免费 AI 次数已用完，已切换为本地拆解'
-            : errorCode === 'rate-limited'
-              ? '提问较频繁，先提供本地拆解'
-              : null;
-
+        const fallback = buildLocalIntakeFallback(raw, errorCode);
         trackWebEvent('web.ai_graceful_degraded', {
           surface: 'tools',
           code: errorCode ?? 'intake-error',
@@ -263,15 +184,15 @@ export function useIntakeChat() {
             turn.id === id
               ? {
                   ...turn,
-                  answer: fallbackAnswer,
+                  answer: fallback.answer,
                   error: null,
-                  relatedPosts: localHits,
-                  degradedNotice,
+                  relatedPosts: fallback.relatedPosts,
+                  degradedNotice: fallback.degradedNotice,
                 }
               : turn,
           ),
         );
-        writeIntakeResult({ result: fallbackAnswer, body: raw });
+        writeIntakeResult({ result: fallback.answer, body: raw });
 
         void resolveSearchBackend()
           .then((backend) => backend.search(raw, 3))
@@ -289,7 +210,7 @@ export function useIntakeChat() {
             );
           })
           .catch(() => {
-            /* 索引不可用时保留 localHits */
+            /* 索引不可用时保留初始 localHits */
           });
       } finally {
         if (abortControllerRef.current === controller) {
@@ -297,7 +218,7 @@ export function useIntakeChat() {
         }
       }
     },
-    [config.guestQuota, draft, loading, sessionId, submit, turns],
+    [config.guestQuota, draft, loading, sessionId, submit],
   );
 
   const reset = useCallback(() => {
@@ -306,12 +227,7 @@ export function useIntakeChat() {
     setTurns([]);
     setDraft('');
     setSessionId(null);
-    try {
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.removeItem(STORAGE_CHAT_KEY);
-        window.sessionStorage.removeItem(STORAGE_SESSION_KEY);
-      }
-    } catch {}
+    clearStoredIntakeChat();
   }, [stop]);
 
   useEffect(() => {

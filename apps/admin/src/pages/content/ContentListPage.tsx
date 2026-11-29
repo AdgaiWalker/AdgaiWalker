@@ -28,6 +28,33 @@ const BADGE_META: Record<BadgeState, { cls: string; dot: string; text: string; t
   draft: { cls: "badge amber", dot: "status-dot draft", text: "草稿" },
 };
 
+type ContentBadgeItem = {
+  visibility: string;
+  dirty: boolean;
+  missing: readonly unknown[];
+  publication: { publishedHash?: string | null; currentPublicHash?: string | null; indexedHash?: string | null };
+};
+
+function badgeOf(item: ContentBadgeItem): BadgeState {
+  const { publishedHash, currentPublicHash, indexedHash } = item.publication;
+  if (publishedHash && currentPublicHash && publishedHash === currentPublicHash) return "verified";
+  if (item.visibility === "private") return "private";
+  if (item.visibility === "public" && !item.dirty && item.missing.length === 0) {
+    return indexedHash && currentPublicHash && indexedHash === currentPublicHash ? "indexed" : "pending";
+  }
+  return "draft";
+}
+
+function resolveEmptyTitle(totalCount: number, hasSearch: boolean, filter: FilterMode): string {
+  if (totalCount === 0) return "还没有文章";
+  if (!hasSearch) {
+    if (filter === "draft") return "暂无草稿";
+    if (filter === "live") return "暂无已公开文章";
+    if (filter === "orphan") return "暂无孤岛文章";
+  }
+  return filter === "draft" ? "没有匹配的草稿" : "没有匹配的文章";
+}
+
 export function ContentListPage() {
   const query = useContent();
   const healthQuery = useGraphHealth();
@@ -91,40 +118,20 @@ export function ContentListPage() {
   const behindCount = syncQuery.data?.behind ?? 0;
   const conflictCount = syncQuery.data?.conflicts?.length ?? 0;
 
-  const badgeOf = (item: (typeof items)[number]): BadgeState => {
-    const { publishedHash, currentPublicHash, indexedHash } = item.publication;
-    if (publishedHash && currentPublicHash && publishedHash === currentPublicHash) return "verified";
-    if (item.visibility === "private") return "private";
-    if (item.visibility === "public" && !item.dirty && item.missing.length === 0) {
-      return indexedHash && currentPublicHash && indexedHash === currentPublicHash ? "indexed" : "pending";
-    }
-    return "draft";
-  };
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((item) => {
+    return items.flatMap((item) => {
       const state = badgeOf(item);
       const isPublic = state === "verified" || state === "indexed" || state === "pending";
-      if ((filter === "live" && !isPublic) || (filter === "draft" && isPublic)) return false;
-      if (filter === "orphan" && !orphanSlugs.has(item.slug)) return false;
-      return !q || item.title.toLowerCase().includes(q) || item.slug.toLowerCase().includes(q);
+      if ((filter === "live" && !isPublic) || (filter === "draft" && isPublic)) return [];
+      if (filter === "orphan" && !orphanSlugs.has(item.slug)) return [];
+      if (q && !item.title.toLowerCase().includes(q) && !item.slug.toLowerCase().includes(q)) return [];
+      return [{ item, state }];
     });
   }, [items, filter, search, orphanSlugs]);
 
   const hasSearch = search.trim().length > 0;
-  const emptyTitle =
-    items.length === 0
-      ? "还没有文章"
-      : !hasSearch && filter === "draft"
-        ? "暂无草稿"
-        : !hasSearch && filter === "live"
-          ? "暂无已公开文章"
-          : !hasSearch && filter === "orphan"
-            ? "暂无孤岛文章"
-            : filter === "draft"
-              ? "没有匹配的草稿"
-              : "没有匹配的文章";
+  const emptyTitle = resolveEmptyTitle(items.length, hasSearch, filter);
   const showEmptyCreate = items.length === 0 || (!hasSearch && filter === "draft");
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -203,8 +210,8 @@ export function ContentListPage() {
         </EmptyState>
       ) : (
         <div className="article-list">
-          {filtered.map((item) => {
-            const m = BADGE_META[badgeOf(item)];
+          {filtered.map(({ item, state }) => {
+            const m = BADGE_META[state];
             return (
               <Link key={item.slug} to={R.contentDetail(item.slug)} className="article-row">
                 <div className="article-row-main">

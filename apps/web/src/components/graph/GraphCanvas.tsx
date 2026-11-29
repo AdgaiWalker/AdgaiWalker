@@ -8,7 +8,7 @@
  * 权威：docs/PRD-KNOWLEDGE-GRAPH.md
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { GraphEngine, type EngineForces } from './obsidian/engine';
+import { GraphEngine } from './obsidian/engine';
 import {
   DEFAULT_RENDER_PALETTE,
   type RenderPalette,
@@ -46,16 +46,6 @@ type Props<Node extends GraphViewNode> = {
   /** 右键菜单「以它为起点筛选」 */
   onFilterFrom?: (node: Node) => void;
 };
-
-/** 设置面板的力参数 → 引擎参数（字段一一对应，PRD §3.4） */
-function toEngineForces(forces: GraphSettings['forces']): EngineForces {
-  return {
-    centerStrength: forces.centerStrength,
-    linkStrength: forces.linkStrength,
-    linkDistance: forces.linkDistance,
-    repelStrength: forces.repelStrength,
-  };
-}
 
 /**
  * 配色从 CSS 变量读（单一来源在样式表，深浅主题各自覆盖）。
@@ -109,6 +99,8 @@ export function GraphCanvas<Node extends GraphViewNode>({
   const [menu, setMenu] = useState<{ x: number; y: number; node: Node } | null>(null);
   const latestNodes = useRef(nodes);
   latestNodes.current = nodes;
+  const latestOnActivate = useRef(onActivate);
+  latestOnActivate.current = onActivate;
   const latestRevealDone = useRef(onRevealDone);
   latestRevealDone.current = onRevealDone;
   const latestNodeView = useRef(nodeView);
@@ -127,7 +119,7 @@ export function GraphCanvas<Node extends GraphViewNode>({
       palette: readPalette(container),
       onActivate: (id) => {
         const node = latestNodes.current.find((entry) => entry.id === id);
-        if (node) onActivate(node);
+        if (node) latestOnActivate.current(node);
       },
       onContext: (id, cssX, cssY) => {
         const node = latestNodes.current.find((entry) => entry.id === id);
@@ -140,8 +132,7 @@ export function GraphCanvas<Node extends GraphViewNode>({
       engine.destroy();
       engineRef.current = null;
     };
-    // onActivate 通过 ref 取最新值，不参与依赖
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // onActivate 通过 latestOnActivate ref 取最新值，不参与依赖
   }, [seed]);
 
   useEffect(() => {
@@ -157,7 +148,6 @@ export function GraphCanvas<Node extends GraphViewNode>({
       links: edges.map((edge) => [edge.source, edge.target] as [string, string]),
     });
     // nodeView 按 ref 取最新值（它每次渲染都是新对象，入依赖会每帧重建数据）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes, edges, colors]);
 
   // Animate：只把顺序交出一次，时间轴留在引擎里 —— 不逐帧 setState
@@ -166,7 +156,7 @@ export function GraphCanvas<Node extends GraphViewNode>({
   }, [revealOrder]);
 
   useEffect(() => {
-    engineRef.current?.setForces(toEngineForces(forces));
+    engineRef.current?.setForces({ ...forces });
   }, [forces]);
 
   // 主题切换时重新读配色（首次配色由上面的构造参数负责，这里只管变化）
@@ -202,7 +192,7 @@ export function GraphCanvas<Node extends GraphViewNode>({
   const menuHref = menu ? nodeView.href(menu.node) : null;
   /** 复制链接：优先领域给的文本（代码图谱复制仓库路径），否则按地址，再否则按标签 */
   const copyText = menu
-    ? (nodeView.copyText?.(menu.node) ?? nodeView.href(menu.node) ?? nodeView.label(menu.node))
+    ? (nodeView.copyText?.(menu.node) ?? menuHref ?? nodeView.label(menu.node))
     : '';
 
   return (

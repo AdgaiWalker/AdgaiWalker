@@ -8,25 +8,22 @@
  */
 import { useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { marked } from 'marked';
 import {
   ARTICLE_VERSION_OUTDATED_NOTE,
   ARTICLE_VERSION_PERMANENCE_NOTE,
   articleCurrentPath,
   articleVersionListPath,
   articleVersionPath,
-  expandWikiLinks,
-  stripFrontmatterBlock,
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { getArticleVersion, getArticleVersionCount } from '../article-versions';
-import { sanitizeHtml } from '../lib/sanitize-html';
+import { renderArticleHtml, safeDecodeSlug } from '../lib/render-article-html';
 import { formatDateLocale, parseIsoDate } from '../shared/format';
 import { WEB_ROUTES } from '../shared/routes';
 
 export function PostVersionPage() {
   const { slug = '', version = '' } = useParams();
-  const decodedSlug = decodeURIComponent(slug);
+  const decodedSlug = safeDecodeSlug(slug);
   const n = Number(version);
   const post = getPostBySlug(decodedSlug);
   const entry = Number.isInteger(n) && n >= 1 ? getArticleVersion(decodedSlug, n) : null;
@@ -46,15 +43,7 @@ export function PostVersionPage() {
 
   const html = useMemo(() => {
     if (!entry) return '';
-    const markdown = expandWikiLinks(
-      stripFrontmatterBlock(entry.body),
-      (target) => {
-        const hit = getPostBySlug(target);
-        return hit ? articleCurrentPath(hit.slug) : undefined;
-      },
-      { unresolvedHtml: true },
-    );
-    return sanitizeHtml(marked.parse(markdown, { async: false }) as string);
+    return renderArticleHtml(entry.body, { stripFrontmatter: true });
   }, [entry]);
 
   if (!entry) {

@@ -46,6 +46,11 @@ export function findPlacement(key: string): RegisteredPlacement | null {
   return REGISTERED_PLACEMENTS.find((placement) => placement.key === key) ?? null;
 }
 
+/** 该公开位置在未显式配置 Deployment 时是否允许回落站内默认助手。 */
+export function supportsDefaultPublicRunner(placementKey: string): boolean {
+  return placementKey === 'post-detail' || placementKey === 'site-search';
+}
+
 /** 文章位置只读该文已核验公开快照；全站检索问答要求公开快照非空。 */
 export function placementContentAvailable(
   placementKey: string,

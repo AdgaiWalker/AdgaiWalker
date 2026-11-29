@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { AssistantService } from './assistant.service';
 import { AssistantController } from './assistant.controller';
 import { PublicAssistantService, type PublicAssistantAskInput, type PublicAssistantAskResult, type PublicAssistantStreamSink } from './public-assistant.service';
 
@@ -21,7 +20,6 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({
     controllers: [AssistantController],
     providers: [
-      { provide: AssistantService, useValue: { listRuns: vi.fn(async () => []) } },
       { provide: PublicAssistantService, useValue: publicAssistant },
     ],
   }).compile();

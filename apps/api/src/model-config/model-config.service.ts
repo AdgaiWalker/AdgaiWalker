@@ -17,11 +17,18 @@ import {
   KNOWN_PROVIDER_INTERFACES,
   modelPresetsFor,
   WIRE_PROTOCOLS,
+  type ModelConfigView,
   type ModelDirectoryProvider,
   type ModelPreset,
+  type ModelProviderView,
+  type ModelTestResult,
   type WireProtocol,
   type WireProtocolInfo,
 } from '@walker/shared';
+import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
+import { MODEL_CREDENTIAL, type ModelCredentialPort } from '../ports/model-credential.port';
+import { validationError } from '../common/http-error';
+import { mergeSettingsProviderRoute, mergeSettingsSection, readSettingsObject } from '../runtime/dsh-settings-file';
 
 /** 承载多条提供方路由、且能在路由上改写协议的那个适配器段名。 */
 const PI_AI_SECTION = 'llm-pi-ai';
@@ -30,39 +37,10 @@ const PI_AI_SECTION = 'llm-pi-ai';
 function knownLabel(route: string): string {
   return KNOWN_PROVIDER_INTERFACES.find((item) => item.route === route)?.label ?? route;
 }
-import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
-import { MODEL_CREDENTIAL, type ModelCredentialPort } from '../ports/model-credential.port';
-import { validationError } from '../common/http-error';
-import { mergeSettingsProviderRoute, mergeSettingsSection, readSettingsObject } from '../runtime/dsh-settings-file';
 
-export interface ModelConfigProviderView {
-  id: string;
-  /** 提供方显示名。 */
-  label: string;
-  interfaceName: string;
-  /** 线协议与可读名（OpenAI / Anthropic / …）。 */
-  protocol: string;
-  protocolLabel: string;
-  baseURL: string;
-  apiKeyRef: string;
-  hasCredential: boolean;
-  isDefault: boolean;
-  models: { id: string; name: string }[];
-}
-
-export interface ModelConfigView {
-  /** 配置根目录（排错用）。 */
-  home: string;
-  /** 凭据文件位置（非密钥，便于站主自己核对）。 */
-  credentialLocation: string;
-  providers: ModelConfigProviderView[];
-  defaultProvider: string | null;
-  defaultModel: string | null;
-  /** 各提供方的预置模型（每厂商 3 个代表作），供界面「快速添加」。 */
-  presetsByProvider: readonly { providerId: string; presets: readonly ModelPreset[] }[];
-  /** 全部线协议，供界面如实标注与选择。 */
-  protocols: readonly WireProtocolInfo[];
-}
+export type ModelConfigProviderView = ModelProviderView;
+export type ModelConfigTestResult = ModelTestResult;
+export type { ModelConfigView };
 
 export interface ModelConfigSaveInput {
   providerId: string;
@@ -72,13 +50,6 @@ export interface ModelConfigSaveInput {
   models?: { id: string; name: string }[];
   /** 线协议；不传则沿用该提供方的目录默认。 */
   protocol?: string;
-}
-
-export interface ModelConfigTestResult {
-  ok: boolean;
-  latencyMs: number;
-  model: string;
-  error: string | null;
 }
 
 /** 网址必须是 http(s) 绝对地址，且不带查询串（避免把参数拼进端点）。 */

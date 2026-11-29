@@ -376,5 +376,5 @@ Agent 可以复用到多个位置，但每个位置都有独立的可读范围�
 - Agent 配置结构：`apps/api/src/ports/agent-unit.repository.ts`（已退役）
 - 历史后台调用路径：`apps/api/src/agents/agent-runner.service.ts`（已退役）
 - [Harness 适配器](../../apps/api/src/adapters/harness-assistant.adapter.ts)
-- [问答数据结构](../../apps/api/prisma/schema.prisma)与[现有问答保存逻辑](../../apps/api/src/assistant/assistant.service.ts)
+- [问答数据结构](../../apps/api/prisma/schema.prisma)与[现有问答保存逻辑](../../apps/api/src/assistant/public-assistant.service.ts)
 - SDK 能力核对来源：本机已安装包 `apps/api/node_modules/@deepseek-ai/dsh-sdk-client/README.zh.md` 与 `lib/types/api.d.ts`，非生产探针结果。

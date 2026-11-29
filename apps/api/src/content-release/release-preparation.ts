@@ -17,7 +17,12 @@ import type { ContentFileRepositoryPort } from '../ports/content-file.repository
 import type { ContentLedgerRepositoryPort } from '../ports/content-ledger.repository';
 import type { ContentReleaseRepositoryPort } from '../ports/content-release.repository';
 import type { OperationsJournalPort } from '../ports/operations-journal.port';
-import { readContentVersionSnapshot, runReleasePreflight, type ReleasePreflightDeps } from './release-preflight';
+import {
+  assertReleasePreflightPassed,
+  readContentVersionSnapshot,
+  runReleasePreflight,
+  type ReleasePreflightDeps,
+} from './release-preflight';
 
 /** 统一校验发布授权是否有效、修订一致且包含当前文章 */
 function requireAllowedPublishGrant(
@@ -145,12 +150,7 @@ export async function prepareContentRelease(
   }
 
   const preflight = await runReleasePreflight(deps, slug);
-  if (!preflight.ok) {
-    if (preflight.scopeConflict) {
-      throw new ApiError('scope-conflict', HttpStatus.CONFLICT, `发布范围冲突：${preflight.scopeConflict.message}`);
-    }
-    throw validationError(`release-blocked:${preflight.missing.join(',')}`);
-  }
+  assertReleasePreflightPassed(preflight);
 
   const doc = deps.files ? await deps.files.get(slug) : null;
   const targetHash = doc?.hash ?? preflight.targetHash;

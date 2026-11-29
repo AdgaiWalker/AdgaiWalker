@@ -98,6 +98,24 @@ function emptyUsageRow(): UsageRow {
   return { attempt: 0, success: 0, fail: 0 };
 }
 
+function mapClueJourneyEvent(clue: { body: string; source: string; createdAt: Date }): JourneyEventView {
+  return {
+    at: clue.createdAt.toISOString(),
+    source: 'clue',
+    actor: clue.source === 'manual-self' ? 'owner' : 'guest',
+    text: clue.body,
+  };
+}
+
+function mapAssistantJourneyEvent(run: { question: string; createdAt: Date }): JourneyEventView {
+  return {
+    at: run.createdAt.toISOString(),
+    source: 'assistant',
+    actor: 'guest',
+    text: run.question,
+  };
+}
+
 /** nearest-rank 分位（样本小，内存排序足够） */
 function percentile(values: number[]): { p50: number; p90: number } {
   if (values.length === 0) return { p50: 0, p90: 0 };
@@ -197,6 +215,8 @@ export class ObservabilityService {
     const client = this.prisma.getClient();
     if (!client) return empty;
 
+    const sinceDate = since.toISOString().slice(0, 10);
+
     const [runs, budgets] = await Promise.all([
       client.assistantRun.findMany({
         where: { createdAt: { gte: since } },
@@ -212,7 +232,10 @@ export class ObservabilityService {
         orderBy: { createdAt: 'asc' },
         take: MAX_ROWS,
       }),
-      client.assistantBudget.findMany({ orderBy: { date: 'asc' } }),
+      client.assistantBudget.findMany({
+        where: { date: { gte: sinceDate } },
+        orderBy: { date: 'asc' },
+      }),
     ]);
 
     let aiRuns = 0;
@@ -234,10 +257,6 @@ export class ObservabilityService {
         reasons.set(run.degradeReason, (reasons.get(run.degradeReason) ?? 0) + 1);
       }
     }
-
-    const sinceDate = new Date(Date.now() - window * MS_DAY)
-      .toISOString()
-      .slice(0, 10);
 
     return {
       days: window,
@@ -280,37 +299,28 @@ export class ObservabilityService {
       a.at.localeCompare(b.at);
 
     if (anonId) {
-      const clues = await client.clue.findMany({
-        where: { anonId, createdAt: { gte: since } },
-        select: { body: true, source: true, createdAt: true },
-      });
-      for (const clue of clues) {
-        events.push({
-          at: clue.createdAt.toISOString(),
-          source: 'clue',
-          actor: clue.source === 'manual-self' ? 'owner' : 'guest',
-          text: clue.body,
-        });
-      }
+      const [clues, sessions] = await Promise.all([
+        client.clue.findMany({
+          where: { anonId, createdAt: { gte: since } },
+          select: { body: true, source: true, createdAt: true },
+          take: MAX_ROWS,
+        }),
+        client.assistantSession.findMany({
+          where: { anonId },
+          select: { sessionId: true },
+          take: MAX_ROWS,
+        }),
+      ]);
+      for (const clue of clues) events.push(mapClueJourneyEvent(clue));
 
-      const sessions = await client.assistantSession.findMany({
-        where: { anonId },
-        select: { sessionId: true },
-      });
       const sessionIds = sessions.map((s) => s.sessionId);
       if (sessionIds.length > 0) {
         const runs = await client.assistantRun.findMany({
           where: { sessionId: { in: sessionIds }, createdAt: { gte: since } },
           select: { question: true, createdAt: true },
+          take: MAX_ROWS,
         });
-        for (const run of runs) {
-          events.push({
-            at: run.createdAt.toISOString(),
-            source: 'assistant',
-            actor: 'guest',
-            text: run.question,
-          });
-        }
+        for (const run of runs) events.push(mapAssistantJourneyEvent(run));
       }
       return events.sort(byAt);
     }
@@ -319,37 +329,27 @@ export class ObservabilityService {
       client.clue.findMany({
         where: { createdAt: { gte: since } },
         select: { body: true, source: true, createdAt: true },
+        take: MAX_ROWS,
       }),
       client.assistantRun.findMany({
         where: { createdAt: { gte: since } },
         select: { question: true, createdAt: true },
+        take: MAX_ROWS,
       }),
       client.searchMiss.findMany({
         where: { createdAt: { gte: since } },
         select: { query: true, createdAt: true },
+        take: MAX_ROWS,
       }),
       client.contentFeedback.findMany({
         where: { createdAt: { gte: since } },
         select: { contentId: true, signal: true, createdAt: true },
+        take: MAX_ROWS,
       }),
     ]);
 
-    for (const clue of clues) {
-      events.push({
-        at: clue.createdAt.toISOString(),
-        source: 'clue',
-        actor: clue.source === 'manual-self' ? 'owner' : 'guest',
-        text: clue.body,
-      });
-    }
-    for (const run of runs) {
-      events.push({
-        at: run.createdAt.toISOString(),
-        source: 'assistant',
-        actor: 'guest',
-        text: run.question,
-      });
-    }
+    for (const clue of clues) events.push(mapClueJourneyEvent(clue));
+    for (const run of runs) events.push(mapAssistantJourneyEvent(run));
     for (const miss of misses) {
       events.push({
         at: miss.createdAt.toISOString(),

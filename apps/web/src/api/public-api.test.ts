@@ -105,3 +105,66 @@ describe('publicApi.assistantStream SSE v2', () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('publicApi.intakeStream SSE', () => {
+  it('消费 delta 与 done 帧并返回结构化结果', async () => {
+    const result = {
+      clueId: 'clue-1',
+      nextStep: '先写出最小验证脚本',
+      bucketId: 'execution',
+      aiUsedFlag: true,
+      poolStatus: 'pending',
+      sessionId: 'session-1',
+    };
+    const sse = [
+      `event: delta\ndata: ${JSON.stringify({ type: 'delta', delta: '先写出' })}\n\n`,
+      `event: delta\ndata: ${JSON.stringify({ type: 'delta', delta: '最小验证脚本' })}\n\n`,
+      `event: done\ndata: ${JSON.stringify({ type: 'done', result })}\n\n`,
+    ].join('');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(sse, { status: 200 })));
+
+    const deltas: string[] = [];
+    const done = await publicApi.intakeStream({
+      body: '卡住了',
+      onDelta: (delta) => deltas.push(delta),
+    });
+
+    expect(deltas).toEqual(['先写出', '最小验证脚本']);
+    expect(done).toEqual(result);
+  });
+
+  it('遇 404 时自动回落一次性 POST /intake', async () => {
+    const fallbackResult = {
+      clueId: 'clue-fallback',
+      nextStep: '改用规则兜底输出',
+      bucketId: 'clarify',
+      aiUsedFlag: false,
+      poolStatus: 'pending',
+    };
+    const responses = [
+      new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 }),
+      new Response(JSON.stringify(fallbackResult), { status: 201 }),
+    ];
+    const fetcher = vi.fn(async (..._args: Parameters<typeof fetch>) => responses.shift()!);
+    vi.stubGlobal('fetch', fetcher);
+
+    const done = await publicApi.intakeStream({
+      body: '没有 SSE 端点',
+      onDelta: () => {},
+    });
+
+    expect(done).toEqual(fallbackResult);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain('/api/intake/stream');
+    expect(String(fetcher.mock.calls[1]?.[0])).toContain('/api/intake');
+  });
+
+  it('拒绝无效 intake 帧并立即抛错', async () => {
+    const bad = JSON.stringify({ type: 'delta', delta: 123 });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(`event: delta\ndata: ${bad}\n\n`, { status: 200 })));
+    const onDelta = vi.fn();
+
+    await expect(publicApi.intakeStream({ body: '问题', onDelta })).rejects.toThrow('intake-stream-invalid-frame');
+    expect(onDelta).not.toHaveBeenCalled();
+  });
+});

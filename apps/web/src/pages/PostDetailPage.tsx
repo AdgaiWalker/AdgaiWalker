@@ -4,8 +4,7 @@
  */
 import { useMemo, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { marked } from 'marked';
-import { articleHistoryLabel, articleVersionListPath, expandWikiLinks } from '@walker/shared';
+import { articleHistoryLabel, articleVersionListPath } from '@walker/shared';
 import {
   getBacklinksForPost,
   getOutgoingRelatedPosts,
@@ -17,27 +16,21 @@ import {
 import { getArticleVersions } from '../article-versions';
 import { ArticleEnd } from '../components/article/ArticleEnd';
 import { ArticleStrip } from '../components/article/ArticleStrip';
-import { postHref } from '../components/paper/EntryList';
 import { useCodeCopyButtons } from '../hooks/useCodeCopyButtons';
 import { useTocActive } from '../hooks/useTocActive';
-import { sanitizeHtml } from '../lib/sanitize-html';
+import { renderArticleHtml, safeDecodeSlug } from '../lib/render-article-html';
 import { buildArticleOutline } from '../shared/article-outline';
 import type { BrowseLocationState } from '../shared/browse-return';
 import { chapterById, chapterOf } from '../shared/chapters';
 import { STATUS_LABELS } from '../shared/constants';
 import { dualEntry } from '../shared/dual-entry';
-import { parseIsoDate } from '../shared/format';
+import { formatIsoDay } from '../shared/format';
 import { estimateReadingMinutes } from '../shared/reading';
 import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';
 
-function isoDay(iso: string): string {
-  const d = parseIsoDate(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 export function PostDetailPage() {
   const { slug = '' } = useParams();
-  const post = getPostBySlug(decodeURIComponent(slug));
+  const post = getPostBySlug(safeDecodeSlug(slug));
 
   if (!post) {
     return (
@@ -72,17 +65,10 @@ function PostDetailBody({ post }: { post: ContentItem }) {
   const historyLabel = articleHistoryLabel(getArticleVersions(post.slug).length);
   const statusLabel = post.status ? (STATUS_LABELS[post.status] ?? '') : '';
 
-  const { html, toc } = useMemo(() => {
-    const markdown = expandWikiLinks(
-      post.body,
-      (target) => {
-        const hit = getPostBySlug(target);
-        return hit ? postHref(hit.slug) : undefined;
-      },
-      { unresolvedHtml: true },
-    );
-    return buildArticleOutline(sanitizeHtml(marked.parse(markdown, { async: false }) as string));
-  }, [post.body]);
+  const { html, toc } = useMemo(
+    () => buildArticleOutline(renderArticleHtml(post.body)),
+    [post.body],
+  );
 
   const tocIds = useMemo(() => toc.map((t) => t.id), [toc]);
   const activeId = useTocActive(tocIds);
@@ -145,7 +131,7 @@ function PostDetailBody({ post }: { post: ContentItem }) {
               <div>
                 <dt>发布</dt>
                 <dd>
-                  <time dateTime={isoDay(post.date)}>{isoDay(post.date)}</time>
+                  <time dateTime={formatIsoDay(post.date)}>{formatIsoDay(post.date)}</time>
                 </dd>
               </div>
               <div>

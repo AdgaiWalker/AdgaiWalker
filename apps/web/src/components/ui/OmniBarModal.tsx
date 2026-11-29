@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { ArrowLeft, CornerDownLeft, MessageCircle, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { isValidAssistantBody } from '@walker/shared';
@@ -24,6 +33,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const assistantInputRef = useRef<HTMLTextAreaElement>(null);
+  const focusTimerRef = useRef<number | null>(null);
   const [composing, setComposing] = useState(false);
   const { query, hits, searched, onQueryChange } = useContentSearch(open, composing);
   const [mode, setMode] = useState<'search' | 'assistant'>('search');
@@ -31,6 +41,25 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [lastAsked, setLastAsked] = useState('');
   const { messages, loading, streaming, error, send, stop, reset } = useAssistant(OMNIBAR_ASSISTANT_CONTEXT);
+
+  const scheduleInputFocus = useCallback(() => {
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null;
+      inputRef.current?.focus();
+    }, 0);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -41,8 +70,13 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
         else dialog.setAttribute('open', '');
       }
       setSelectedIndex(-1);
-      window.setTimeout(() => inputRef.current?.focus(), 0);
-      return;
+      scheduleInputFocus();
+      return () => {
+        if (focusTimerRef.current !== null) {
+          window.clearTimeout(focusTimerRef.current);
+          focusTimerRef.current = null;
+        }
+      };
     }
     setMode('search');
     setSelectedIndex(-1);
@@ -51,7 +85,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
       if (typeof dialog.close === 'function') dialog.close();
       else dialog.removeAttribute('open');
     }
-  }, [open, stop]);
+  }, [open, stop, scheduleInputFocus]);
 
   useEffect(() => {
     if (!open || 'closedBy' in HTMLDialogElement.prototype) return;
@@ -76,11 +110,12 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
 
   const ask = (text: string) => {
     const trimmed = text.trim();
-    if (!isValidAssistantBody(trimmed)) return;
+    if (!isValidAssistantBody(trimmed)) return false;
     trackWebEvent('web.omnibar_escalated_to_ai', { hasHits: hits.length > 0, queryLength: trimmed.length });
     setLastAsked(trimmed);
     setMode('assistant');
     void send(trimmed);
+    return true;
   };
 
   const openHit = (url: string) => {
@@ -110,7 +145,10 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
     }
   };
 
-  const fallbackHits = error && lastAsked ? searchContentItems(getBrowseItems(), lastAsked, 4, 'full') : [];
+  const fallbackHits = useMemo(
+    () => (error && lastAsked ? searchContentItems(getBrowseItems(), lastAsked, 4, 'full') : []),
+    [error, lastAsked],
+  );
   const canAsk = isValidAssistantBody(query);
 
   return (
@@ -119,7 +157,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
         {mode === 'assistant' ? (
           <>
             <div className="omnibar-bar">
-              <button type="button" className="quiet-btn" onClick={() => { setMode('search'); window.setTimeout(() => inputRef.current?.focus(), 0); }}>
+              <button type="button" className="quiet-btn" onClick={() => { setMode('search'); scheduleInputFocus(); }}>
                 <ArrowLeft size={14} aria-hidden /> 搜索
               </button>
               <div className="omnibar-bar-actions">
@@ -129,9 +167,19 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
             </div>
             <Suspense fallback={<p className="meta">正在准备…</p>}>
               <AssistantThread
-                draft={draft} draftOk={isValidAssistantBody(draft)} loading={loading} streaming={streaming} error={null}
-                messages={messages} onDraftChange={setDraft} onSubmit={() => ask(draft)} onAskExample={(text) => ask(text)}
-                onStop={stop} idPrefix="omnibar-assistant" compact inputRef={assistantInputRef}
+                draft={draft}
+                draftOk={isValidAssistantBody(draft)}
+                loading={loading}
+                streaming={streaming}
+                error={null}
+                messages={messages}
+                onDraftChange={setDraft}
+                onSubmit={() => { if (ask(draft)) setDraft(''); }}
+                onAskExample={(text) => { ask(text); }}
+                onStop={stop}
+                idPrefix="omnibar-assistant"
+                compact
+                inputRef={assistantInputRef}
               />
             </Suspense>
             {error ? (
@@ -180,7 +228,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
               </ul>
             ) : searched && query.trim() ? <p className="meta omnibar-empty">没有匹配结果</p> : null}
             {canAsk ? (
-              <button type="button" className="omnibar-ask-btn" onClick={() => ask(query)}>
+              <button type="button" className="omnibar-ask-btn" onClick={() => { ask(query); }}>
                 <MessageCircle size={14} aria-hidden />
                 <span>问小影：{query.trim()}</span>
                 <CornerDownLeft size={13} className="omnibar-enter" aria-hidden />

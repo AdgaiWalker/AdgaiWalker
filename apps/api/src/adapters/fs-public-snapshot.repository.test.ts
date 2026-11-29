@@ -25,4 +25,11 @@ it('坏快照不切换指针，未发布编辑不会被读成公开版本', asyn
   fs.writeFileSync(path.join(root, 'snapshots', `${first.collectionHash}.json`), JSON.stringify(first));
   expect((await repo.readActive()).items[0]?.body).toBe('已核验正文');
   expect(JSON.stringify(await repo.readActive())).not.toContain('未发布编辑');
+
+  const pointerPath = path.join(root, 'active.json');
+  const savedPointer = fs.readFileSync(pointerPath, 'utf8');
+  fs.writeFileSync(pointerPath, '{broken-json');
+  await expect(repo.readActive()).rejects.toThrow('snapshot-unavailable');
+  fs.writeFileSync(pointerPath, savedPointer);
+  expect((await repo.readActive()).collectionHash).toBe(first.collectionHash);
 });

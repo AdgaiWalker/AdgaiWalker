@@ -1,13 +1,14 @@
 /**
  * useAssistant — 小影编排：消息流状态 + 流式提交（SSE 逐字）+ 停止 + 多轮 sessionId（内存态）
  */
-import { isValidAssistantBody, type AssistantStreamAccepted, type NextStepAction, type PublicConversationHistory } from '@walker/shared';
+import { isValidAssistantBody, type AssistantStreamAccepted, type PublicConversationHistory } from '@walker/shared';
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatApiError } from '../api/format-api-error';
 import { publicApi, type AssistantRequestContext, type AssistantResult } from '../api/public-api';
 import { assistantChatProvider, type AssistantChatMessage } from '../api/assistant-provider';
 
 export type AssistantMessage = AssistantChatMessage;
+type AssistantTurnMessage = Extract<AssistantMessage, { role: 'assistant' }>;
 
 type AssistantContext = Pick<AssistantRequestContext, 'placementKey' | 'scopeSlug' | 'memberKey' | 'deploymentGeneration'> & {
   member?: { name: string; revision: number } | null;
@@ -15,15 +16,22 @@ type AssistantContext = Pick<AssistantRequestContext, 'placementKey' | 'scopeSlu
 
 type SetMessages = Dispatch<SetStateAction<AssistantMessage[]>>;
 
+function updateLastAssistant(
+  prev: AssistantMessage[],
+  patch: (message: AssistantTurnMessage) => AssistantTurnMessage,
+): AssistantMessage[] {
+  const last = prev[prev.length - 1];
+  if (!last || last.role !== 'assistant') return prev;
+  return [...prev.slice(0, -1), patch(last)];
+}
+
 function createDeltaHandler(setMessages: SetMessages): (delta: string) => void {
   let buffer = '';
   return (delta) => {
     buffer += delta;
-    setMessages((prev) => {
-      const last = prev[prev.length - 1];
-      if (!last || last.role !== 'assistant') return prev;
-      return [...prev.slice(0, -1), assistantChatProvider.transformMessage(last, buffer)];
-    });
+    setMessages((prev) =>
+      updateLastAssistant(prev, (last) => assistantChatProvider.transformMessage(last, buffer)),
+    );
   };
 }
 
@@ -36,11 +44,7 @@ function createAcceptedHandler(options: {
   const { context, hadMessages, setMessages, setActiveMessageId } = options;
   return (event) => {
     setActiveMessageId(event.messageId);
-    setMessages((prev) => {
-      const last = prev[prev.length - 1];
-      if (!last || last.role !== 'assistant') return prev;
-      return [...prev.slice(0, -1), { ...last, id: event.messageId }];
-    });
+    setMessages((prev) => updateLastAssistant(prev, (last) => ({ ...last, id: event.messageId })));
     if (context?.placementKey && context.scopeSlug) {
       void publicApi.assistantInteraction({
         schemaVersion: 1,
@@ -56,9 +60,6 @@ function createAcceptedHandler(options: {
   };
 }
 
-/** 消息里流式中的助手占位（渲染层区分逐字更新） */
-export type StreamingMessage = { streaming: true };
-
 export function useAssistant(context?: AssistantContext) {
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -67,25 +68,18 @@ export function useAssistant(context?: AssistantContext) {
   const [generationConflict, setGenerationConflict] = useState(false);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [stopPending, setStopPending] = useState(false);
+  const messagesLengthRef = useRef(0);
+  messagesLengthRef.current = messages.length;
   const sessionIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  const appendUser = (text: string) =>
-    setMessages((prev) => [...prev, { role: 'user', text }]);
-
-  const patchLastAssistant = (
-    patch: (m: Extract<AssistantMessage, { role: 'assistant' }>) => Extract<AssistantMessage, { role: 'assistant' }>,
-  ) =>
-    setMessages((prev) => {
-      const last = prev[prev.length - 1];
-      if (!last || last.role !== 'assistant') return prev;
-      return [...prev.slice(0, -1), patch(last)];
-    });
+  const patchLastAssistant = (patch: (m: AssistantTurnMessage) => AssistantTurnMessage) =>
+    setMessages((prev) => updateLastAssistant(prev, patch));
 
   const patchAssistantById = useCallback((
     messageId: string,
-    patch: (message: Extract<AssistantMessage, { role: 'assistant' }>) => Extract<AssistantMessage, { role: 'assistant' }>,
+    patch: (message: AssistantTurnMessage) => AssistantTurnMessage,
   ) => setMessages((prev) => prev.map((message) =>
     message.role === 'assistant' && message.id === messageId ? patch(message) : message,
   )), []);
@@ -93,6 +87,7 @@ export function useAssistant(context?: AssistantContext) {
   const send = useCallback(async (raw: string) => {
     const text = raw.trim();
     if (!isValidAssistantBody(text) || loading) return;
+    const hadMessages = messagesLengthRef.current > 0;
     setLoading(true);
     setStreaming(true);
     setError(null);
@@ -101,10 +96,9 @@ export function useAssistant(context?: AssistantContext) {
     setStopPending(false);
     const member = context?.member ?? null;
     const requestKey = globalThis.crypto.randomUUID();
-    appendUser(assistantChatProvider.transformLocalMessage({ body: text }).text);
-    // 助手占位：空文本，流式逐字填充
     setMessages((prev) => [
       ...prev,
+      { role: 'user', text: assistantChatProvider.transformLocalMessage({ body: text }).text },
       { role: 'assistant', text: '', citations: [], aiUsedFlag: false, member },
     ]);
     if (abortRef.current) {
@@ -128,7 +122,7 @@ export function useAssistant(context?: AssistantContext) {
         },
         {
           onDelta: createDeltaHandler(setMessages),
-          onAccepted: createAcceptedHandler({ context, hadMessages: messages.length > 0, setMessages, setActiveMessageId }),
+          onAccepted: createAcceptedHandler({ context, hadMessages, setMessages, setActiveMessageId }),
         },
         ac.signal,
       );
@@ -149,7 +143,6 @@ export function useAssistant(context?: AssistantContext) {
         const conflict = code === 'placement-generation-conflict' || code === 'placement-member-unavailable';
         setGenerationConflict(conflict);
         setError(conflict ? '这个页面的公开助手已更新，请确认最新成员后再试。' : formatApiError(e));
-        // 出错时移除空占位，避免残留空气泡
         setMessages((prev) => {
           const last = prev[prev.length - 1];
           if (last?.role === 'assistant' && !last.text) return prev.slice(0, -1);
@@ -161,7 +154,7 @@ export function useAssistant(context?: AssistantContext) {
       setStreaming(false);
       abortRef.current = null;
     }
-  }, [context, loading, messages.length]);
+  }, [context, loading]);
 
   const stop = useCallback(async () => {
     if (!context?.placementKey || !context.scopeSlug) {

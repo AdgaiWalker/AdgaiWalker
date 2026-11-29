@@ -16,6 +16,7 @@ import {
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { getArticleVersions } from '../article-versions';
+import { safeDecodeSlug } from '../lib/render-article-html';
 import { formatDateLocale, parseIsoDate } from '../shared/format';
 import { WEB_ROUTES } from '../shared/routes';
 
@@ -54,7 +55,7 @@ function extractVisibleDiffLines(diff: TextDiffSummary): {
 
 export function PostHistoryPage() {
   const { slug = '' } = useParams();
-  const decodedSlug = decodeURIComponent(slug);
+  const decodedSlug = safeDecodeSlug(slug);
   const post = getPostBySlug(decodedSlug);
   const versions = getArticleVersions(decodedSlug);
 

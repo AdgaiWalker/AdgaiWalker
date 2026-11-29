@@ -1,11 +1,8 @@
 /**
  * knowledge 插件 — 公开上下文只读与 API 同源的已核验公开快照（fail-closed）；
  * 私有开发读取须显式给 contentPath（content.json），两者不混用。
- * 撤销集合（快照根 deny.json）逐问重新读取，撤销下一问即生效。
- * 宪法第 3 条：readable=false 永不入索引；citable=false 不出现在检索/推荐，
- * 但 readable 时仍可按 slug 精读（与站内小影同一权限语义）。
+ * 磁盘装载与哈希/撤销校验位于 `./knowledge-loader.js`。
  */
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Context, Service } from '@deepseek-ai/cordis';
@@ -14,13 +11,16 @@ import {
   findGraphNode,
   graphNeighbors,
   noteNodeId,
-  parsePublicDenyList,
-  verifyPublicSnapshot,
   type GraphNode,
   type KnowledgeGraph,
-  type PublicSnapshotManifest,
 } from '@walker/shared';
 import type { KnowledgeEntry, MethodologyGroup, SearchHit } from '../types.js';
+import {
+  readDenyState,
+  readPrivateDevEntries,
+  readPublicSnapshotEntries,
+  type DenyState,
+} from './knowledge-loader.js';
 
 export interface KnowledgeConfig {
   /** 私有开发读取：content.json 路径（相对 cwd 或绝对）。显式给出即走开发模式，不应用公开撤销集合。 */
@@ -56,31 +56,6 @@ const SEARCH_SCORE_TAG = 2;
 const SEARCH_SCORE_SUMMARY = 1;
 const METHODOLOGY_MAX_TITLES = 8;
 
-const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
-
-/** 与 API 的 FsPublicSnapshotRepository 同一份读取与校验规则（fail-closed）。 */
-function readActiveSnapshot(root: string): PublicSnapshotManifest {
-  const pointerPath = path.join(root, 'active.json');
-  if (!fs.existsSync(pointerPath)) throw new Error('snapshot-unavailable');
-  const pointer = JSON.parse(fs.readFileSync(pointerPath, 'utf8')) as { collectionHash?: string };
-  if (!pointer.collectionHash) throw new Error('snapshot-unavailable');
-  const file = path.join(root, 'snapshots', `${pointer.collectionHash}.json`);
-  if (!fs.existsSync(file)) throw new Error('snapshot-unavailable');
-  let snapshot: unknown;
-  try {
-    snapshot = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    throw new Error('snapshot-unavailable');
-  }
-  if (!verifyPublicSnapshot(snapshot, sha256Hex) || snapshot.collectionHash !== pointer.collectionHash) {
-    throw new Error('snapshot-unavailable');
-  }
-  return snapshot;
-}
-
-/** 撤销集合状态：无文件=空集合；损坏/形状不符=全部撤销（fail-closed）。 */
-type DenyState = ReadonlySet<string> | 'deny-all';
-
 /** 机器面邻居节点：不可引用时只回存在性与位置，不回摘要（PRD-KNOWLEDGE-GRAPH §5.3） */
 export type NeighborNode = {
   id: string;
@@ -114,61 +89,12 @@ export class KnowledgeService extends Service {
   private fingerprint = '';
   private revision = 0;
 
-  /** 私有开发读取：content.json 原样入索引，不应用公开撤销集合。 */
-  private readPrivateDev(full: string): { entries: KnowledgeEntry[]; collectionHash: null; fingerprint: string } {
-    const rawText = fs.readFileSync(full, 'utf8');
-    const raw = JSON.parse(rawText) as { items?: unknown[] };
-    if (!Array.isArray(raw.items)) throw new Error(`knowledge: content.json 无 items（${full}）`);
-    const entries: KnowledgeEntry[] = [];
-    for (const item of raw.items) {
-      if (!item || typeof item !== 'object') continue;
-      const e = item as Record<string, unknown>;
-      const policy = (e.aiUsePolicy ?? {}) as { readable?: unknown; citable?: unknown };
-      const readable = policy.readable === true;
-      if (!readable) continue; // aiUsePolicy.readable=false 永不进索引（fail-closed）
-      entries.push({
-        slug: String(e.slug ?? ''),
-        title: String(e.title ?? ''),
-        summary: String(e.summary ?? ''),
-        tags: Array.isArray(e.tags) ? e.tags.filter((t): t is string => typeof t === 'string') : [],
-        domain: typeof e.domain === 'string' ? e.domain : undefined,
-        form: typeof e.form === 'string' ? e.form : undefined,
-        intent: typeof e.intent === 'string' ? e.intent : undefined,
-        body: typeof e.body === 'string' ? e.body : '',
-        readable,
-        citable: policy.citable === true,
-      });
-    }
-    return { entries, collectionHash: null, fingerprint: sha256Hex(rawText) };
-  }
-
-  /** 公开上下文：只读与 API 同源的已核验快照；无基线或 hash 不符直接抛错（fail-closed）。 */
-  private readPublicSnapshot(root: string): { entries: KnowledgeEntry[]; collectionHash: string; fingerprint: string } {
-    const snapshot = readActiveSnapshot(root);
-    const entries: KnowledgeEntry[] = [];
-    for (const item of snapshot.items) {
-      if (!item.readable) continue;
-      entries.push({
-        slug: item.slug,
-        title: item.title,
-        summary: item.summary,
-        tags: [...item.tags],
-        body: item.body,
-        readable: true,
-        citable: item.citable,
-      });
-    }
-    return { entries, collectionHash: snapshot.collectionHash, fingerprint: snapshot.collectionHash };
-  }
-
   private loadState(): { entries: KnowledgeEntry[]; graph: KnowledgeGraph; collectionHash: string | null; fingerprint: string } {
     const loaded = this.contentPath
-      ? this.readPrivateDev(this.contentPath)
-      : this.readPublicSnapshot(this.snapshotDir!);
+      ? readPrivateDevEntries(this.contentPath)
+      : readPublicSnapshotEntries(this.snapshotDir!);
     if (loaded.entries.length === 0) throw new Error('knowledge: 可读条目为 0，拒绝空索引启动');
 
-    // 图只由**已入索引的可读条目**构成：指向不可读文章的链接会成为幽灵节点，
-    // 对机器表现为「存在但不可用」，而不是悄悄带出不可读内容。
     const graph = buildKnowledgeGraph({
       items: loaded.entries.map((entry) => ({
         slug: entry.slug,
@@ -183,19 +109,6 @@ export class KnowledgeService extends Service {
       now: new Date().toISOString(),
     });
     return { ...loaded, graph };
-  }
-
-  /** 撤销集合逐问重读：旧进程/旧会话也不能绕过收窄。私有开发模式不适用。 */
-  private deniedNow(): DenyState {
-    if (!this.snapshotDir) return new Set();
-    const file = path.join(this.snapshotDir, 'deny.json');
-    if (!fs.existsSync(file)) return new Set();
-    try {
-      const parsed = parsePublicDenyList(JSON.parse(fs.readFileSync(file, 'utf8')));
-      return parsed ? new Set(parsed.slugs) : 'deny-all';
-    } catch {
-      return 'deny-all';
-    }
   }
 
   private denied(state: DenyState, slug: string): boolean {
@@ -292,7 +205,7 @@ export class KnowledgeService extends Service {
    * 只回存在性与位置 + citable 摘要；slug 不在机器可读范围时返回 null。
    */
   neighbors(slug: string, depth = 1): NeighborsResult | null {
-    const denyState = this.deniedNow();
+    const denyState = readDenyState(this.snapshotDir);
     if (this.denied(denyState, slug)) return null;
     const center = findGraphNode(this.graph, noteNodeId(slug));
     if (!center) return null;
@@ -336,7 +249,7 @@ export class KnowledgeService extends Service {
   search(query: string, limit = DEFAULT_SEARCH_LIMIT): SearchHit[] {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    const denyState = this.deniedNow();
+    const denyState = readDenyState(this.snapshotDir);
     const scored = this.entries
       .filter((e) => e.citable && !this.denied(denyState, e.slug))
       .map((e) => {
@@ -367,14 +280,14 @@ export class KnowledgeService extends Service {
 
   /** 精读：仅 readable 条目；不存在、不可读或已撤销返回 null */
   get(slug: string): KnowledgeEntry | null {
-    if (this.denied(this.deniedNow(), slug)) return null;
+    if (this.denied(readDenyState(this.snapshotDir), slug)) return null;
     const hit = this.entries.find((e) => e.slug === slug);
     return hit && hit.readable ? hit : null;
   }
 
   /** 方法论聚合：citable 条目按 domain 分组（站主判断的领域地图） */
   methodology(domain?: string): MethodologyGroup[] {
-    const denyState = this.deniedNow();
+    const denyState = readDenyState(this.snapshotDir);
     const pool = this.entries.filter((e) => e.citable && !this.denied(denyState, e.slug) && (!domain || e.domain === domain));
     const groups = new Map<string, MethodologyGroup>();
     for (const e of pool) {
@@ -390,7 +303,7 @@ export class KnowledgeService extends Service {
 
   /** citable 清单（MCP 暴露面） */
   citableList(): Array<{ slug: string; title: string; domain?: string }> {
-    const denyState = this.deniedNow();
+    const denyState = readDenyState(this.snapshotDir);
     return this.entries.filter((e) => e.citable && !this.denied(denyState, e.slug)).map(({ slug, title, domain }) => ({ slug, title, domain }));
   }
 }

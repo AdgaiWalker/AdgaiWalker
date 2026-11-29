@@ -13,7 +13,7 @@ import {
   type ReleasePreflightResult,
 } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
-import { ApiError } from '../common/http-error';
+import { ApiError, validationError } from '../common/http-error';
 import type { ContentFileRepositoryPort } from '../ports/content-file.repository';
 import type { ContentLedgerRepositoryPort } from '../ports/content-ledger.repository';
 import type { ContentReleaseRepositoryPort } from '../ports/content-release.repository';
@@ -26,6 +26,31 @@ export interface ReleasePreflightDeps {
   git?: GitStatusPort;
   releasesRepo?: ContentReleaseRepositoryPort;
   publicSnapshots?: PublicSnapshotRepositoryPort;
+}
+
+/** 统一校验 preflight 结果；遇到范围冲突抛 409，否则抛带缺口的 400。 */
+export function assertReleasePreflightPassed(preflight: ReleasePreflightResult): void {
+  if (preflight.ok) return;
+  if (preflight.scopeConflict) {
+    throw new ApiError('scope-conflict', HttpStatus.CONFLICT, `发布范围冲突：${preflight.scopeConflict.message}`);
+  }
+  throw validationError(`release-blocked:${preflight.missing.join(',')}`);
+}
+
+function gitUnavailablePreflight(
+  slug: string,
+  targetHash: string,
+  publicHash: string,
+): ReleasePreflightResult {
+  return {
+    ok: false,
+    missing: [],
+    targetSlug: slug,
+    targetHash,
+    publicHash,
+    manifest: null,
+    scopeConflict: { reason: 'git-unavailable', message: 'Git 状态不可用，无法进行发布预检', details: [] },
+  };
 }
 
 /** 仅对公开内容计算与 public-manifest.json 同源的条目标识哈希 */
@@ -96,31 +121,11 @@ export async function runReleasePreflight(
   );
 
   if (!deps.git?.workspaceSnapshot) {
-    return {
-      ok: false,
-      missing: [],
-      targetSlug: slug,
-      targetHash,
-      publicHash,
-      manifest: null,
-      scopeConflict: { reason: 'git-unavailable', message: 'Git 状态不可用，无法进行发布预检', details: [] },
-    };
+    return gitUnavailablePreflight(slug, targetHash, publicHash);
   }
-
   const ws = await deps.git.workspaceSnapshot();
   if (!ws.available) {
-    return {
-      ok: false,
-      missing: [],
-      targetSlug: slug,
-      targetHash,
-      manifest: null,
-      scopeConflict: {
-        reason: 'git-unavailable',
-        message: 'Git 状态不可用，无法进行发布预检',
-        details: [],
-      },
-    };
+    return gitUnavailablePreflight(slug, targetHash, publicHash);
   }
 
   // Gate 1 无工作树单篇原子提交：只把目标文章与它的版本历史写入临时 GIT_INDEX_FILE

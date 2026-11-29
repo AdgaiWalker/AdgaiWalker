@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { findPlacement, parseDeploymentSave, parseGeneration, REGISTERED_PLACEMENTS, placementContentAvailable } from './deployment.js';
+import {
+  findPlacement,
+  parseDeploymentSave,
+  parseGeneration,
+  placementContentAvailable,
+  REGISTERED_PLACEMENTS,
+  supportsDefaultPublicRunner,
+} from './deployment.js';
 
 describe('位置注册表', () => {
   it('只开放文章详情与全站检索问答；已下线的首页小影与未登记位置返回 null', () => {
@@ -8,6 +15,13 @@ describe('位置注册表', () => {
     expect(findPlacement('site-search')?.scopeKind).toBe('site');
     expect(findPlacement('home-xiaoying')).toBeNull();
     expect(findPlacement('any-script')).toBeNull();
+  });
+
+  it('supportsDefaultPublicRunner 只放行 post-detail 与 site-search', () => {
+    expect(supportsDefaultPublicRunner('post-detail')).toBe(true);
+    expect(supportsDefaultPublicRunner('site-search')).toBe(true);
+    expect(supportsDefaultPublicRunner('home-xiaoying')).toBe(false);
+    expect(supportsDefaultPublicRunner('unknown')).toBe(false);
   });
 
   it('文章位置只认对应已核验公开 slug；全站检索问答只在公开快照非空时开放', () => {
