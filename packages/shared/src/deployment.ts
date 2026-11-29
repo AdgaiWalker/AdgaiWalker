@@ -38,6 +38,7 @@ export type DeploymentMemberInput = { agentRevisionId: string; isDefault: boolea
 /** 服务端登记的位置清单；未登记的位置一律拒绝。 */
 export const REGISTERED_PLACEMENTS = [
   { key: 'post-detail', scopeKind: 'post', label: '文章详情' },
+  { key: 'site-search', scopeKind: 'site', label: '全站检索问答' },
 ] as const;
 export type RegisteredPlacement = (typeof REGISTERED_PLACEMENTS)[number];
 
@@ -45,13 +46,15 @@ export function findPlacement(key: string): RegisteredPlacement | null {
   return REGISTERED_PLACEMENTS.find((placement) => placement.key === key) ?? null;
 }
 
-/** 文章位置只读该文已核验公开快照。 */
+/** 文章位置只读该文已核验公开快照；全站检索问答要求公开快照非空。 */
 export function placementContentAvailable(
   placementKey: string,
   scopeSlug: string,
   citableSlugs: readonly string[],
 ): boolean {
-  return placementKey === 'post-detail' && citableSlugs.includes(scopeSlug);
+  if (placementKey === 'post-detail') return citableSlugs.includes(scopeSlug);
+  if (placementKey === 'site-search') return scopeSlug === 'site-public' && citableSlugs.length > 0;
+  return false;
 }
 
 export type DeploymentSaveInput = {

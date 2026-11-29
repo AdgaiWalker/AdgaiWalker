@@ -4,12 +4,13 @@ import { ApiError } from '../api/http';
 import { useIntakeSubmit, type IntakeSubmitOutcome } from './useIntakeSubmit';
 
 vi.mock('../api/public-api', () => ({
-  publicApi: { intake: vi.fn() },
+  publicApi: { intake: vi.fn(), intakeStream: vi.fn() },
 }));
 
 import { publicApi } from '../api/public-api';
 
 const intake = vi.mocked(publicApi.intake);
+const intakeStream = vi.mocked(publicApi.intakeStream);
 
 const OK_RESULT = {
   clueId: 'c1',
@@ -90,5 +91,25 @@ describe('useIntakeSubmit', () => {
     expect(outcome?.error).toBe('已打断生成。');
     expect(outcome?.errorCode).toBe('client-abort');
     expect(result.current.loading).toBe(false);
+  });
+
+  it('传入 onDelta 时优先走 publicApi.intakeStream 转发流式增量', async () => {
+    intakeStream.mockImplementationOnce(async ({ onDelta }) => {
+      onDelta('第一段；');
+      onDelta('第二段');
+      return OK_RESULT;
+    });
+    const deltas: string[] = [];
+    const { result } = renderHook(() => useIntakeSubmit());
+    let outcome: IntakeSubmitOutcome | undefined;
+
+    await act(async () => {
+      outcome = await result.current.submit('想把接口升级为流式输出', {
+        onDelta: (d) => deltas.push(d),
+      });
+    });
+
+    expect(deltas).toEqual(['第一段；', '第二段']);
+    expect(outcome).toEqual({ result: OK_RESULT, error: null });
   });
 });

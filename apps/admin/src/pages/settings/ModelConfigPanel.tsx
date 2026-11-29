@@ -1,39 +1,64 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { REQUEST_TIMEOUTS, requestJson } from "../../api/http";
+import {
+  useModelConfig,
+  useSaveModelConfig,
+  useTestModelConfig,
+  type ModelEntryView,
+  type ModelPresetView,
+  type ModelProviderView,
+  type ModelTestResult,
+  type ProtocolInfoView,
+} from "../../api/queries";
 
-type ModelEntry = { id: string; name: string };
-type ModelPreset = { id: string; name: string; protocol: string; contextWindow?: number; note?: string };
-type ProtocolInfo = { id: string; label: string; family: string };
-type Provider = { id: string; label: string; interfaceName: string; protocol: string; baseURL: string; apiKeyRef: string; hasCredential: boolean; isDefault: boolean; models: ModelEntry[] };
-type ModelConfig = { providers: Provider[]; presetsByProvider: { providerId: string; presets: ModelPreset[] }[]; protocols: ProtocolInfo[] };
-type TestResult = { ok: boolean; latencyMs: number; model: string; error: string | null };
-
-function ProviderForm({ provider, presets, protocols, onSaved }: { provider: Provider; presets: ModelPreset[]; protocols: ProtocolInfo[]; onSaved: () => void }) {
+function ProviderForm({ provider, presets, protocols, onSaved }: {
+  provider: ModelProviderView;
+  presets: readonly ModelPresetView[];
+  protocols: readonly ProtocolInfoView[];
+  onSaved: () => void;
+}) {
+  const saveMutation = useSaveModelConfig();
+  const testMutation = useTestModelConfig();
   const [baseURL, setBaseURL] = useState(provider.baseURL);
   const [protocol, setProtocol] = useState(provider.protocol);
   const [apiKey, setApiKey] = useState("");
-  const [models, setModels] = useState<ModelEntry[]>(provider.models);
-  const [pending, setPending] = useState(false);
+  const [models, setModels] = useState<ModelEntryView[]>(provider.models);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [testing, setTesting] = useState(false);
-  const [test, setTest] = useState<TestResult | null>(null);
+  const [test, setTest] = useState<ModelTestResult | null>(null);
   const dirty = () => { setNotice(""); setError(""); setTest(null); };
 
   async function save(event: FormEvent) {
-    event.preventDefault(); setPending(true); setNotice(""); setError("");
+    event.preventDefault();
+    setNotice("");
+    setError("");
     try {
-      await requestJson<ModelConfig>("/ops/model-config", { method: "PUT", body: { providerId: provider.id, baseURL, protocol, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}), models } });
-      setNotice("已保存。" + (apiKey.trim() ? " Key 已更新。" : "")); setApiKey(""); onSaved();
-    } catch (e) { setError(e instanceof Error ? e.message : "保存失败"); } finally { setPending(false); }
+      await saveMutation.mutateAsync({
+        providerId: provider.id,
+        baseURL,
+        protocol,
+        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+        models,
+      });
+      setNotice("已保存。" + (apiKey.trim() ? " Key 已更新。" : ""));
+      setApiKey("");
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "保存失败");
+    }
   }
 
   async function runTest() {
-    setTesting(true); setTest(null); setError("");
-    try { setTest(await requestJson<TestResult>("/ops/model-config/test", { method: "POST", body: { providerId: provider.id }, timeoutMs: REQUEST_TIMEOUTS.longTask })); }
-    catch (e) { setError(e instanceof Error ? e.message : "测试失败"); } finally { setTesting(false); }
+    setTest(null);
+    setError("");
+    try {
+      setTest(await testMutation.mutateAsync(provider.id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "测试失败");
+    }
   }
+
+  const pending = saveMutation.isPending;
+  const testing = testMutation.isPending;
 
   return (
     <form className="agent-editor" onSubmit={(e) => void save(e)}>
@@ -75,7 +100,7 @@ function ProviderForm({ provider, presets, protocols, onSaved }: { provider: Pro
 }
 
 export function ModelConfigPanel() {
-  const query = useQuery({ queryKey: ["model-config"], queryFn: ({ signal }) => requestJson<ModelConfig>("/ops/model-config", { signal }) });
+  const query = useModelConfig();
   const [selected, setSelected] = useState("");
   if (query.isPending) return <p className="muted">正在读取模型连接配置…</p>;
   if (query.isError) return <p role="alert">模型连接配置读取失败：{query.error instanceof Error ? query.error.message : "未知错误"}</p>;

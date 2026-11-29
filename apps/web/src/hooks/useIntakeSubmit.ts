@@ -22,6 +22,7 @@ export type IntakeSubmitOptions = {
   sessionId?: string | null;
   source?: string;
   signal?: AbortSignal;
+  onDelta?: (delta: string) => void;
 };
 
 export function useIntakeSubmit() {
@@ -43,15 +44,26 @@ export function useIntakeSubmit() {
           : undefined;
 
       try {
-        const result =
-          opts && (opts.history || opts.sessionId || opts.source || opts.signal)
-            ? await publicApi.intake(raw, {
-                source: opts.source ?? 'tools-visitor',
-                history: opts.history,
-                sessionId: opts.sessionId,
-                signal: opts.signal,
-              })
-            : await publicApi.intake(raw);
+        let result: IntakeResult;
+        if (opts?.onDelta && typeof publicApi.intakeStream === 'function') {
+          result = await publicApi.intakeStream({
+            body: raw,
+            source: opts.source ?? 'tools-visitor',
+            history: opts.history,
+            sessionId: opts.sessionId,
+            signal: opts.signal,
+            onDelta: opts.onDelta,
+          });
+        } else if (opts && (opts.history || opts.sessionId || opts.source || opts.signal)) {
+          result = await publicApi.intake(raw, {
+            source: opts.source ?? 'tools-visitor',
+            history: opts.history,
+            sessionId: opts.sessionId,
+            signal: opts.signal,
+          });
+        } else {
+          result = await publicApi.intake(raw);
+        }
         return { result, error: null };
       } catch (e) {
         if (opts?.signal?.aborted || (e instanceof Error && e.name === 'AbortError')) {

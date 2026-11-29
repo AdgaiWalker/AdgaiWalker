@@ -6,7 +6,7 @@
  * - 推荐文章只来自内容索引（readable+citable），AI 原文里的 slug 不在集合内即丢弃
  */
 import { Injectable } from '@nestjs/common';
-import { parseAiNextStepOutput } from '@walker/shared';
+import { extractStreamedNextStep, parseAiNextStepOutput } from '@walker/shared';
 import type { AppConfigPort } from '../config/config.port';
 import {
   AGENT_RUNNER,
@@ -87,12 +87,26 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
       entries = [];
     }
     const citableSlugs = new Set(entries.map((e) => e.slug));
+    let streamedBuffer = '';
+    let visibleLength = 0;
+    const onText = options?.onNextStepDelta
+      ? (rawDelta: string) => {
+          streamedBuffer += rawDelta;
+          const visible = extractStreamedNextStep(streamedBuffer);
+          if (visible.length > visibleLength) {
+            options.onNextStepDelta!(visible.slice(visibleLength));
+            visibleLength = visible.length;
+          }
+        }
+      : undefined;
     try {
       const run = await this.runner.run({
         prompt: buildAiNextStepPrompt(body, entries, options?.history),
         cwd: process.cwd(),
         timeoutMs: this.timeoutMs,
         sessionId: options?.sessionId,
+        ...(options?.signal ? { signal: options.signal } : {}),
+        ...(onText ? { onText } : {}),
       });
       const parsed = parseAiNextStepOutput(run.output, citableSlugs);
       if (!parsed) return this.fallback.generate(body, options);

@@ -137,13 +137,12 @@ export function sanitizeAnswerText(raw: string): string {
 }
 
 /**
- * 从流式累积的模型 JSON 输出中提取 answer 字段已闭合的文本（服务端与浏览器共用）。
- * 这是流式展示合同：text-delta 流的是 JSON 原文，出网关 / 进浏览器前必须裁剪成
- * 纯答案文本——citations 数组、JSON 语法噪声一律不外发。终值仍由 parseAssistantOutput
- * 完整校验并整体覆盖，本函数只服务流式期间的干净显示。容忍 `"answer" : "` 的空白变体。
+ * 从流式累积的模型 JSON 输出中提取指定字符串字段已闭合的文本（服务端与浏览器共用）。
+ * 只裁剪已闭合文本与转义字符，其余 JSON 键与语法噪声一律不外发；终值仍由完整校验器整体覆盖。
  */
-export function extractStreamedAnswer(buffer: string): string {
-  const startMatch = buffer.match(/"answer"\s*:\s*"/);
+export function extractStreamedJsonField(buffer: string, fieldName: string): string {
+  const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const startMatch = buffer.match(new RegExp(`"${escaped}"\\s*:\\s*"`));
   if (!startMatch || startMatch.index === undefined) return '';
   let i = startMatch.index + startMatch[0].length;
   let out = '';
@@ -160,11 +159,21 @@ export function extractStreamedAnswer(buffer: string): string {
       i += 2;
       continue;
     }
-    if (ch === '"') break; // answer 值闭合，其后（citations 等）不外发
+    if (ch === '"') break; // 字段值闭合，后续键不外发
     out += ch;
     i += 1;
   }
   return out;
+}
+
+/** 提取小影流式输出中的 answer 字段文本。 */
+export function extractStreamedAnswer(buffer: string): string {
+  return extractStreamedJsonField(buffer, 'answer');
+}
+
+/** 提取 /intake 流式输出中的 nextStep 字段文本。 */
+export function extractStreamedNextStep(buffer: string): string {
+  return extractStreamedJsonField(buffer, 'nextStep');
 }
 
 function extractCitationSlugs(value: unknown): string[] {

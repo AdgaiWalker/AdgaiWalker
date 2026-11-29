@@ -10,6 +10,12 @@ import { GraphService } from './graph.service';
 export class GraphController {
   constructor(@Inject(GraphService) private readonly graph: GraphService) {}
 
+  /** 完整知识图谱（管理侧详情抽屉与脉络体检使用） */
+  @Get()
+  full() {
+    return this.graph.graph();
+  }
+
   /** 孤岛 / 坏链 / 单向链接 / 只靠主题线 / 附件孤岛 */
   @Get('health')
   health() {

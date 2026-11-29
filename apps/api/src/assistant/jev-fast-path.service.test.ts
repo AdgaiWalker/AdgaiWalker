@@ -131,4 +131,19 @@ describe('JevFastPathService (小影 JEV 极速意图前置分流门控)', () =>
     const decision = await service.check('任何访客输入');
     expect(decision).toBeNull();
   });
+
+  it('L3 返回 403 时进入冷却熔断，后续非命中问题不再等待远程调用', async () => {
+    const service = new JevFastPathService();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+    });
+    global.fetch = fetchMock as any;
+
+    expect(await service.check('第一条复杂技术卡点，需要深入排查报错日志')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    expect(await service.check('第二条复杂技术卡点，同样需要深入排查报错日志')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

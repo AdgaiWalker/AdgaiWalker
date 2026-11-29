@@ -6,6 +6,8 @@ export interface NextStepHistoryItem {
 export interface NextStepOptions {
   history?: NextStepHistoryItem[];
   sessionId?: string;
+  signal?: AbortSignal;
+  onNextStepDelta?: (delta: string) => void;
 }
 
 export interface NextStepResult {

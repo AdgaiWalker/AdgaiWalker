@@ -13,6 +13,10 @@ import { searchContentItems } from '../../shared/search-content';
 const AssistantThread = lazy(() =>
   import('./AssistantThread').then((m) => ({ default: m.AssistantThread })),
 );
+const OMNIBAR_ASSISTANT_CONTEXT = {
+  placementKey: 'site-search',
+  scopeSlug: 'site-public',
+} as const;
 
 export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
@@ -26,7 +30,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const [draft, setDraft] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [lastAsked, setLastAsked] = useState('');
-  const { messages, loading, streaming, error, send, stop, reset } = useAssistant();
+  const { messages, loading, streaming, error, send, stop, reset } = useAssistant(OMNIBAR_ASSISTANT_CONTEXT);
 
   useEffect(() => {
     const dialog = dialogRef.current;

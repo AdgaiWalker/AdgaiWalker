@@ -1,20 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  ActivityCounts, ActivityPage, ContentBundle, ContentDeleteMode,
-  ContentDeleteResult, ContentDraftBackupResult, ContentImportRequest, ContentImportResult, ContentLedger,
-  ContentLedgerEntry, ContentRelease, ContentSocialStats, ContentSyncPullResult, ContentSyncStatus,
-  ContentVersionSnapshot, ConversationLogDetail, GraphIssue, KnowledgeGraph,
-  OpsCapabilities, OpsContentDetail, ReleaseCancelResult, ReleaseReconcileResult,
-  ReleaseResult, ReleaseVerificationResult, RuntimeLogChannel, RuntimeLogPage, RuntimeMetrics,
-  RuntimeRequestPage, SocialShareRecord, TextDiffSummary,
+  ActivityCounts, ActivityPage, AdminArticleVersionEntry, AdminAuditLogItem, ContentBundle,
+  ContentDeleteMode, ContentDeleteResult, ContentDraftBackupResult, ContentImportRequest,
+  ContentImportResult, ContentLedger, ContentLedgerEntry, ContentRelease, ContentSocialStats,
+  ContentSyncPullResult, ContentSyncStatus, ContentVersionSnapshot, ConversationLogDetail,
+  GraphHealthView, GuestQuotaView, KnowledgeGraph, ModelConfigView, ModelEntryView, ModelPresetView,
+  ModelProviderView, ModelTestResult, OpsCapabilities, OpsContentDetail, ProtocolInfoView,
+  ReleaseCancelResult, ReleaseReconcileResult, ReleaseResult, ReleaseVerificationResult,
+  RuntimeLogChannel, RuntimeLogPage, RuntimeMetrics, RuntimeRequestPage, SocialShareRecord,
+  TextDiffSummary,
 } from "@walker/shared";
-import { ApiError, requestJson, REQUEST_TIMEOUTS } from "./http";
+import { ADMIN_API_ROUTES } from "@walker/shared";
+import { ApiError, requestJson, REQUEST_TIMEOUTS, setAdminToken } from "./http";
 
 const enc = encodeURIComponent;
 
-export interface AdminArticleVersionEntry {
-  version: number; contentHash: string; note: string; publishedAt: string; releaseId: string;
-}
+export type {
+  AdminArticleVersionEntry,
+  AdminAuditLogItem,
+  GraphHealthView,
+  GuestQuotaView,
+  ModelConfigView,
+  ModelEntryView,
+  ModelPresetView,
+  ModelProviderView,
+  ModelTestResult,
+  ProtocolInfoView,
+};
 
 export const useCapabilities = () => useQuery({
   queryKey: ["ops-capabilities"],
@@ -151,30 +163,15 @@ export function useDeleteConversationLog() {
   });
 }
 
-export interface GraphHealthView {
-  generatedAt: string;
-  nodeCounts: Record<string, number>;
-  edgeCounts: Record<string, number>;
-  issueCounts: Record<string, number>;
-  issues: GraphIssue[];
-  hubs: Array<{ slug: string; title: string; inDegree: number }>;
-  totals: { notes: number; linkEdges: number; isolatedNotes: number };
-}
-
 export const useGraphHealth = (options?: { enabled?: boolean }) => useQuery({
   queryKey: ["graph-health"], enabled: options?.enabled !== false,
-  queryFn: ({ signal }) => requestJson<GraphHealthView>("/graph/health", { signal }),
+  queryFn: ({ signal }) => requestJson<GraphHealthView>(ADMIN_API_ROUTES.graphHealth, { signal }),
 });
 
 export const useKnowledgeGraph = (options?: { enabled?: boolean }) => useQuery({
   queryKey: ["knowledge-graph"], enabled: options?.enabled !== false, retry: false,
-  queryFn: ({ signal }) => requestJson<KnowledgeGraph>("/graph", { signal }),
+  queryFn: ({ signal }) => requestJson<KnowledgeGraph>(ADMIN_API_ROUTES.graph, { signal }),
 });
-
-export interface AdminAuditLogItem {
-  id: string; actor: string; method: string; path: string;
-  statusCode: number | null; durationMs: number | null; createdAt: string;
-}
 
 export function useAdminAuditLog(input: { writeOnly: boolean; before: string | null; limit?: number }) {
   const limit = input.limit ?? 30;
@@ -184,7 +181,7 @@ export function useAdminAuditLog(input: { writeOnly: boolean; before: string | n
       const p = new URLSearchParams({ limit: String(limit) });
       if (input.writeOnly) p.set("method", "WRITE");
       if (input.before) p.set("before", input.before);
-      return requestJson<{ items: AdminAuditLogItem[]; next: string | null }>(`/ops/admin-log?${p}`, { signal });
+      return requestJson<{ items: AdminAuditLogItem[]; next: string | null }>(`${ADMIN_API_ROUTES.adminLog}?${p}`, { signal });
     },
   });
 }
@@ -323,5 +320,59 @@ export function useContentSyncForceCheck() {
 }
 
 export function useContentDraftBackup() {
-  return useMutation({ mutationFn: () => requestJson<ContentDraftBackupResult>("/admin/content/sync/backup-drafts", { method: "POST", timeoutMs: 60_000 }) });
+  return useMutation({ mutationFn: () => requestJson<ContentDraftBackupResult>(ADMIN_API_ROUTES.contentBackupDrafts, { method: "POST", timeoutMs: 60_000 }) });
 }
+
+export const useGuestQuota = () => useQuery({
+  queryKey: ["guest-quota"],
+  queryFn: ({ signal }) => requestJson<GuestQuotaView>(ADMIN_API_ROUTES.guestQuota, { signal }),
+});
+
+export function useUpdateGuestQuota() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (quota: number) =>
+      requestJson<{ ok: boolean; quota: number }>(ADMIN_API_ROUTES.guestQuota, {
+        method: "PUT", body: { quota }, timeoutMs: REQUEST_TIMEOUTS.write,
+      }),
+    onSuccess: (res) => {
+      qc.setQueryData<GuestQuotaView | undefined>(["guest-quota"], (prev) => (prev ? { ...prev, quota: res.quota } : prev));
+    },
+  });
+}
+
+export function useResetGuestQuotas() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => requestJson<{ ok: boolean; quota: number }>(ADMIN_API_ROUTES.guestQuotaReset, { method: "POST", timeoutMs: REQUEST_TIMEOUTS.write }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["guest-quota"] }); },
+  });
+}
+
+export const useModelConfig = () => useQuery({
+  queryKey: ["model-config"],
+  queryFn: ({ signal }) => requestJson<ModelConfigView>(ADMIN_API_ROUTES.modelConfig, { signal }),
+});
+
+export function useSaveModelConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { providerId: string; baseURL: string; protocol: string; apiKey?: string; models: Array<{ id: string; name: string }> }) =>
+      requestJson<ModelConfigView>(ADMIN_API_ROUTES.modelConfig, { method: "PUT", body, timeoutMs: REQUEST_TIMEOUTS.write }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["model-config"] }); },
+  });
+}
+
+export const useTestModelConfig = () => useMutation({
+  mutationFn: (providerId: string) =>
+    requestJson<ModelTestResult>(ADMIN_API_ROUTES.modelConfigTest, {
+      method: "POST", body: { providerId }, timeoutMs: REQUEST_TIMEOUTS.longTask,
+    }),
+});
+
+export const useChangeAdminPassword = () => useMutation({
+  mutationFn: ({ currentPassword, newPassword, username }: { currentPassword: string; newPassword: string; username: string }) =>
+    requestJson<{ ok: boolean }>(ADMIN_API_ROUTES.adminPassword, {
+      method: "PUT", body: { currentPassword, newPassword }, timeoutMs: REQUEST_TIMEOUTS.write,
+    }).then((res) => { setAdminToken(newPassword, username); return res; }),
+});

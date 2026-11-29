@@ -39,6 +39,7 @@
     "check:content-dirty": "tsx scripts/check-uncommitted-content.ts",
     "verify:geo": "tsx scripts/verify-geo.ts",
     "verify:architecture": "tsx scripts/verify-architecture.ts",
+    "verify:integration": "tsx scripts/verify-integration.ts",
     "code:gen": "tsx scripts/generate-code-graph.ts",
     "probe:production": "tsx scripts/probe-production.ts",
     "verify:docs": "tsx scripts/verify-doc-links.ts",
@@ -54,6 +55,7 @@
     "accept": "tsx scripts/accept-dual-entry.ts && tsx scripts/accept-deep.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/node": "^22.15.32",
     "@walker/shared": "workspace:*",
     "gray-matter": "^4.0.3",

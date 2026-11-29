@@ -135,6 +135,7 @@ interface CacheEntry {
 const DYNAMIC_CACHE = new Map<string, CacheEntry>();
 const CACHE_MAX_SIZE = 300;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 小时
+const L3_AUTH_COOLDOWN_MS = 30 * 60 * 1000; // L3 鉴权失败后熔断 30 分钟
 
 @Injectable()
 export class JevFastPathService {
@@ -142,6 +143,7 @@ export class JevFastPathService {
   private readonly endpoint = 'https://api.typesafe.ai/v1/systemone';
   private readonly apiKey = process.env.TYPESAFE_API_KEY?.trim() || '';
   private readonly timeoutMs = Number(process.env.WALKER_JEV_TIMEOUT_MS) || 3500;
+  private l3BlockedUntil = 0;
 
   isEnabled(): boolean {
     if (process.env.WALKER_JEV_FAST_PATH_ENABLED === 'false') return false;
@@ -284,8 +286,11 @@ export class JevFastPathService {
     }
 
     // ───────────────────────────────────────────────
-    // Level 3: 调用云端 JEV System One 非自回归深度决策
+    // Level 3: 调用云端 JEV System One 非自回归深度决策（鉴权失败后自动熔断，免除无效等待）
     // ───────────────────────────────────────────────
+    if (Date.now() < this.l3BlockedUntil) {
+      return null;
+    }
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -326,7 +331,14 @@ export class JevFastPathService {
       clearTimeout(timer);
 
       if (!res.ok) {
-        this.logger.warn(`JEV API responded with status ${res.status}`);
+        if (res.status === 401 || res.status === 403) {
+          this.l3BlockedUntil = Date.now() + L3_AUTH_COOLDOWN_MS;
+          this.logger.warn(
+            `JEV API responded with status ${res.status}; bypassing L3 for 30m`,
+          );
+        } else {
+          this.logger.warn(`JEV API responded with status ${res.status}`);
+        }
         return null;
       }
 

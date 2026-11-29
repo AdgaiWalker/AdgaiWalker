@@ -14,7 +14,7 @@
 
     @intake {
       method POST
-      path /intake
+      path /intake /intake/stream
     }
     handle @intake {
       reverse_proxy 127.0.0.1:8788

@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { KeyRound } from "lucide-react";
-import { getAdminUsername, requestJson, REQUEST_TIMEOUTS, setAdminToken } from "../../api/http";
+import { getAdminUsername } from "../../api/http";
+import { useChangeAdminPassword } from "../../api/queries";
 import { LoadingState } from "../../components/States";
 
 const ModelConfigPanel = lazy(() => import("./ModelConfigPanel").then((m) => ({ default: m.ModelConfigPanel })));
@@ -30,8 +31,8 @@ function AdminPasswordForm() {
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const changePassword = useChangeAdminPassword();
   const username = getAdminUsername();
 
   const submit = async (e: React.FormEvent) => {
@@ -39,22 +40,15 @@ function AdminPasswordForm() {
     setFeedback(null);
     if (next.trim().length < 6) return setFeedback({ ok: false, text: "新密码至少 6 位" });
     if (next.trim() !== confirm.trim()) return setFeedback({ ok: false, text: "两次输入的新密码不一致" });
-    setSaving(true);
     try {
-      await requestJson<{ ok: boolean }>("/ops/admin-password", {
-        method: "PUT",
-        body: { currentPassword: cur.trim(), newPassword: next.trim() },
-        timeoutMs: REQUEST_TIMEOUTS.write,
-      });
-      setAdminToken(next.trim(), username);
+      await changePassword.mutateAsync({ currentPassword: cur.trim(), newPassword: next.trim(), username });
       setCur(""); setNext(""); setConfirm("");
       setFeedback({ ok: true, text: "密码已更新并立即生效" });
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : "修改失败" });
-    } finally {
-      setSaving(false);
     }
   };
+  const saving = changePassword.isPending;
 
   return (
     <form onSubmit={(e) => void submit(e)} className="stack" style={{ maxWidth: 360 }}>

@@ -48,24 +48,29 @@ async function main(): Promise<void> {
   }
 
   const verifiedManifest = manifest as PublicSnapshotManifest;
-  // Hash self-consistency does not prove publication. The active public site serves
-  // the manifest embedded in its deployed build; require an exact build match.
-  const deployedUrl = argValue('--deployed-url') ?? `${DEFAULT_SITE_BASE_URL}/public-manifest.json`;
-  if (!deployedUrl.startsWith('https://')) {
-    console.error('✗ 已部署清单地址必须使用 HTTPS');
-    process.exit(1);
-  }
-  try {
-    const response = await fetch(deployedUrl, { signal: AbortSignal.timeout(15_000), cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const deployed: unknown = await response.json();
-    if (!verifyPublicSnapshot(deployed, sha) ||
-        (deployed as PublicSnapshotManifest).collectionHash !== verifiedManifest.collectionHash) {
-      throw new Error('本地清单与已部署构建不一致');
+  const allowLocal = process.argv.includes('--local');
+  if (allowLocal) {
+    console.log(`ℹ 本地模式（--local）：跳过远端校验，仅使用本地自洽清单（${verifiedManifest.items.length} 条）`);
+  } else {
+    // Hash self-consistency does not prove publication. The active public site serves
+    // the manifest embedded in its deployed build; require an exact build match.
+    const deployedUrl = argValue('--deployed-url') ?? `${DEFAULT_SITE_BASE_URL}/public-manifest.json`;
+    if (!deployedUrl.startsWith('https://')) {
+      console.error('✗ 已部署清单地址必须使用 HTTPS');
+      process.exit(1);
     }
-  } catch (error) {
-    console.error(`✗ 无法证实清单来自已部署构建：${error instanceof Error ? error.message : error}`);
-    process.exit(1);
+    try {
+      const response = await fetch(deployedUrl, { signal: AbortSignal.timeout(15_000), cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const deployed: unknown = await response.json();
+      if (!verifyPublicSnapshot(deployed, sha) ||
+          (deployed as PublicSnapshotManifest).collectionHash !== verifiedManifest.collectionHash) {
+        throw new Error('本地清单与已部署构建不一致');
+      }
+    } catch (error) {
+      console.error(`✗ 无法证实清单来自已部署构建：${error instanceof Error ? error.message : error}`);
+      process.exit(1);
+    }
   }
   const repo = new FsPublicSnapshotRepository(rootDir);
   await repo

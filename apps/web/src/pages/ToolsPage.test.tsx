@@ -19,6 +19,7 @@ vi.mock('../api/public-api', async () => {
     publicApi: {
       ...actual.publicApi,
       intake: vi.fn(),
+      intakeStream: vi.fn(),
       intakeConfig: vi.fn().mockResolvedValue({
         guestQuota: 15,
         quotaMinLength: 4,
@@ -32,6 +33,7 @@ vi.mock('../api/public-api', async () => {
 import { publicApi } from '../api/public-api';
 
 const intake = vi.mocked(publicApi.intake);
+const intakeStream = vi.mocked(publicApi.intakeStream);
 const BODY = '想学 AI 写周报，每天只有半小时，不知道从哪开始';
 const EXAMPLE = '想学 AI，从哪开始？';
 
@@ -74,6 +76,10 @@ async function typeBody(user: ReturnType<typeof userEvent.setup>, text = BODY) {
 describe('问（/tools）页面', () => {
   beforeEach(() => {
     intake.mockReset();
+    intakeStream.mockReset();
+    intakeStream.mockImplementation(({ body, source, history, sessionId, signal }) =>
+      intake(body, { source: source ?? 'tools-visitor', history, sessionId, signal }),
+    );
     window.sessionStorage.clear();
     clearWebTelemetryForTest();
     stubMotion(true);
@@ -292,5 +298,30 @@ describe('问（/tools）页面', () => {
     await user.click(screen.getByRole('button', { name: '重新开始' }));
     expect(document.querySelectorAll('.assistant-msg-user')).toHaveLength(0);
     expect(screen.getByRole('button', { name: EXAMPLE })).toBeInTheDocument();
+  });
+
+  it('流式生成期间实时渲染增量文本，完成后直接排版为步骤不重播打字机', async () => {
+    let finish!: (res: typeof OK_RESULT) => void;
+    intakeStream.mockImplementationOnce(
+      ({ onDelta }) =>
+        new Promise((resolve) => {
+          onDelta('先选最小场景');
+          finish = resolve;
+        }),
+    );
+
+    const user = userEvent.setup();
+    renderChat();
+    await typeBody(user);
+    await user.click(screen.getByRole('button', { name: '发送' }));
+
+    expect(await screen.findByText('先选最小场景')).toBeInTheDocument();
+    expect(document.querySelector('.answer-typing')).not.toBeNull();
+
+    finish(OK_RESULT);
+    await waitFor(() => {
+      expect(screen.getByText('连做三次记下卡点。')).toBeInTheDocument();
+    });
+    expect(document.querySelector('.answer-steps')).not.toBeNull();
   });
 });

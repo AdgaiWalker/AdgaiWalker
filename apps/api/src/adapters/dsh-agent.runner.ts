@@ -21,6 +21,7 @@ import {
   type HarnessRuntimeFactory,
   type HarnessRuntimeLike,
 } from './harness-assistant.adapter';
+import { textDelta } from './harness-runtime.adapter';
 import { buildHarnessRuntimeFactory } from '../runtime/harness-launch';
 import { credentialPool } from '../runtime/credential-pool';
 
@@ -125,10 +126,17 @@ export class DshAgentRunner implements AgentRunnerPort {
   ): Promise<AgentRunResult> {
     const started = Date.now();
     const prompt = appendContract ? withJsonOutputContract(input.prompt) : input.prompt;
-    const runPromise: Promise<RunOutcome> = runtime.run(
-      prompt,
-      input.sessionId ? { sessionId: input.sessionId } : {},
-    );
+    const runPromise: Promise<RunOutcome> = runtime.run(prompt, {
+      ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+      ...(input.onText
+        ? {
+            onNotification: (raw: unknown) => {
+              const delta = textDelta(raw);
+              if (delta) input.onText!(delta);
+            },
+          }
+        : {}),
+    });
     const timed = await Promise.race([
       runPromise,
       new Promise<null>((r) => setTimeout(() => r(null), input.timeoutMs ?? DSH_STAGE_TIMEOUT_MS)),

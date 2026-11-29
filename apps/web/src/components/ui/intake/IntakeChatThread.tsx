@@ -60,7 +60,7 @@ function AskReplyItem({
 }) {
   const answer = turn.answer!;
   const navigate = useNavigate();
-  const animate = isLatest && !turn.restored;
+  const animate = isLatest && !turn.restored && !turn.streamed;
   const { visible, done } = useTypewriter(answer.nextStep, { enabled: animate });
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -227,6 +227,13 @@ export function IntakeChatThread({
               <p className="alert-fail" role="alert">
                 {turn.error}
               </p>
+            ) : turn.streamingText ? (
+              <div className="ask-reply chat-answer">
+                <p className="answer-typing" aria-live="polite">
+                  {turn.streamingText}
+                  <span className="answer-caret" aria-hidden />
+                </p>
+              </div>
             ) : (
               <p className="ask-pending" aria-live="polite">
                 <span className="ask-pending-dot" aria-hidden />

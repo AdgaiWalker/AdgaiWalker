@@ -2,16 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { findPlacement, parseDeploymentSave, parseGeneration, REGISTERED_PLACEMENTS, placementContentAvailable } from './deployment.js';
 
 describe('位置注册表', () => {
-  it('文章详情是唯一的公开部署位置；已下线的首页小影与未登记位置返回 null', () => {
-    expect(REGISTERED_PLACEMENTS.map((p) => p.key)).toEqual(['post-detail']);
+  it('只开放文章详情与全站检索问答；已下线的首页小影与未登记位置返回 null', () => {
+    expect(REGISTERED_PLACEMENTS.map((p) => p.key)).toEqual(['post-detail', 'site-search']);
     expect(findPlacement('post-detail')?.scopeKind).toBe('post');
+    expect(findPlacement('site-search')?.scopeKind).toBe('site');
     expect(findPlacement('home-xiaoying')).toBeNull();
     expect(findPlacement('any-script')).toBeNull();
   });
 
-  it('文章位置只认对应已核验公开 slug', () => {
+  it('文章位置只认对应已核验公开 slug；全站检索问答只在公开快照非空时开放', () => {
     expect(placementContentAvailable('post-detail', 'post-a', ['post-a'])).toBe(true);
     expect(placementContentAvailable('post-detail', 'post-b', ['post-a'])).toBe(false);
+    expect(placementContentAvailable('site-search', 'site-public', ['post-a'])).toBe(true);
+    expect(placementContentAvailable('site-search', 'site-public', [])).toBe(false);
+    expect(placementContentAvailable('site-search', 'other-scope', ['post-a'])).toBe(false);
     expect(placementContentAvailable('home-xiaoying', 'site-public', ['post-a'])).toBe(false);
   });
 });

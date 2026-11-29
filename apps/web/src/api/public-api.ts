@@ -2,37 +2,39 @@
  * 公开站 API 门面：页/hooks 只依赖本模块，不直接拼 fetch。
  */
 import type { ContentFeedbackSignal } from '../shared/content-feedback';
-import { parseAssistantStreamEvent, type AssistantInteractionInput, type AssistantStreamAccepted, type AssistantStreamResult, type PublicAssistantStopStatus, type PublicConversationHistory, type PublicPlacementManifest } from '@walker/shared';
-import { publicRequest } from './http';
-import { ApiError } from './http';
+import {
+  parseAssistantStreamEvent,
+  parseIntakeStreamEvent,
+  PUBLIC_API_ROUTES,
+  type AssistantInteractionInput,
+  type AssistantStreamAccepted,
+  type AssistantStreamResult,
+  type ContentFeedbackResult,
+  type IntakePublicConfig,
+  type IntakeResult,
+  type LikeResult,
+  type PublicAssistantStopStatus,
+  type PublicConversationHistory,
+  type PublicPlacementManifest,
+} from '@walker/shared';
+import { ApiError, publicRequest } from './http';
 
-export type { ContentFeedbackSignal };
+export type {
+  ContentFeedbackResult,
+  ContentFeedbackSignal,
+  IntakePublicConfig,
+  IntakeResult,
+  LikeResult,
+};
 
-export interface IntakeResult {
-  clueId: string;
-  nextStep: string;
-  bucketId: string;
-  aiUsedFlag: boolean;
-  /** AI 策略附带的可引用文章推荐（规则版为 null） */
-  suggestedSlug?: string | null;
-  suggestedTitle?: string | null;
-  poolStatus: string;
+export type IntakeStreamOptions = {
+  body: string;
+  source?: string;
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   sessionId?: string | null;
-  /** 启发式延伸/追问选项 */
-  quickReplies?: string[];
-}
-
-export interface IntakePublicConfig {
-  guestQuota: number;
-  quotaMinLength: number;
-  rateLimit: number;
-  rateWindowMinutes: number;
-}
-
-export interface LikeResult {
-  path: string;
-  count: number;
-}
+  signal?: AbortSignal;
+  onDelta: (delta: string) => void;
+};
 
 export interface AssistantCitationView {
   slug: string;
@@ -132,7 +134,60 @@ export const publicApi = {
   },
 
   intakeConfig(): Promise<IntakePublicConfig> {
-    return publicRequest<IntakePublicConfig>('/intake/config');
+    return publicRequest<IntakePublicConfig>(PUBLIC_API_ROUTES.intakeConfig);
+  },
+
+  /** 流式拆解下一步（SSE）：delta* → done | error；遇 404 自动回落一次性 /intake。 */
+  async intakeStream({
+    body,
+    source = 'tools-visitor',
+    history,
+    sessionId,
+    signal,
+    onDelta,
+  }: IntakeStreamOptions): Promise<IntakeResult> {
+    const res = await fetch(`/api${PUBLIC_API_ROUTES.intakeStream}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        body,
+        source,
+        ...(history && history.length > 0 ? { history } : {}),
+        ...(sessionId ? { sessionId } : {}),
+      }),
+      signal,
+    });
+    if (res.status === 404) {
+      return publicApi.intake(body, { source, history, sessionId, signal });
+    }
+    if (!res.ok || !res.body) throw new ApiError(`http-${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let done: IntakeResult | null = null;
+    for (;;) {
+      const { value, done: finished } = await reader.read();
+      if (finished) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sep: number;
+      while ((sep = buffer.indexOf('\n\n')) >= 0) {
+        const frame = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        const eventLine = frame.split('\n').find((l) => l.startsWith('event: '));
+        const dataLine = frame.split('\n').find((l) => l.startsWith('data: '));
+        if (!dataLine) continue;
+        const payload = JSON.parse(dataLine.slice(6)) as unknown;
+        const kind = eventLine?.slice(7);
+        const event = parseIntakeStreamEvent(payload);
+        if (!event || kind !== event.type) throw new Error('intake-stream-invalid-frame');
+        if (event.type === 'delta') onDelta(event.delta);
+        else if (event.type === 'done') done = event.result;
+        else if (event.type === 'error') throw new ApiError(event.code, event.message);
+      }
+    }
+    if (!done) throw new Error('stream-closed-without-done');
+    return done;
   },
 
   assistant(

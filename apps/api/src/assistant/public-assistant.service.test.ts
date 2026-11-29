@@ -706,4 +706,39 @@ describe('PublicAssistantService V10', () => {
     expect(defaultRunner.askStream).not.toHaveBeenCalled();
     expect(hStorage.repo.saveRun).toHaveBeenCalledWith(expect.objectContaining({ degradeReason: 'deployment-disabled' }));
   });
+
+  it('全站搜索升级（site-search / site-public）无 Deployment 时也走 defaultRunner 实时流式', async () => {
+    const defaultRunner: AssistantRunnerPort = {
+      ask: vi.fn(),
+      askStream: vi.fn(async (input, onText) => {
+        expect(input.text).toBe('小电脑怎么散热');
+        onText('加个风扇。');
+        return {
+          answer: '加个风扇。',
+          citations: [{ slug: 'post-a' }],
+          sessionId: 'site-search-session',
+          aiUsedFlag: true,
+          elapsedMs: 12,
+        };
+      }),
+    };
+    const h = makeService({ deployment: null, defaultRunner });
+    const manifest = await h.service.placementManifest('site-search', 'site-public');
+    expect(manifest).toMatchObject({ available: true, defaultMemberKey: 'default-wiki-assistant' });
+
+    const deltas: string[] = [];
+    const result = await h.service.askStream(
+      {
+        body: '小电脑怎么散热',
+        anonId,
+        ipKey: 'ip-hash',
+        requestKey: 'site-search-stream-1',
+        placementKey: 'site-search',
+        scopeSlug: 'site-public',
+      },
+      { accepted: () => {}, delta: (e) => deltas.push(e.delta), done: () => {}, error: () => {} },
+    );
+    expect(result.aiUsedFlag).toBe(true);
+    expect(deltas).toEqual(['加个风扇。']);
+  });
 });

@@ -5,6 +5,7 @@ export interface AgentRunInput {
   timeoutMs?: number;
   signal?: AbortSignal;
   sessionId?: string;
+  onText?: (rawDelta: string) => void;
 }
 
 export interface AgentRunResult {

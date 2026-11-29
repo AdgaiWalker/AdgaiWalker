@@ -5,6 +5,7 @@ import {
   DEGRADE_REASONS,
   diagnoseAssistantOutput,
   extractStreamedAnswer,
+  extractStreamedNextStep,
   isDegradeReason,
   isValidAssistantBody,
   parseAssistantOutput,
@@ -206,5 +207,15 @@ describe('extractStreamedAnswer（流式展示合同）', () => {
   it('容忍 "answer" 与冒号后的空白变体；转义字符还原', () => {
     expect(extractStreamedAnswer('{ "answer" : "变体" }')).toBe('变体');
     expect(extractStreamedAnswer('{"answer":"换行\\n引号\\"反斜杠\\\\","citations":[]}')).toBe('换行\n引号"反斜杠\\');
+  });
+
+  it('extractStreamedNextStep：只提取 nextStep 未闭合或已闭合内容，不泄出后续字段', () => {
+    expect(extractStreamedNextStep('{"bucketId":"coding","nextStep":"先复现')).toBe('先复现');
+    expect(
+      extractStreamedNextStep(
+        '{"bucketId":"coding","nextStep":"先看日志\\n再\\"缩小\\"范围","suggestedSlug":"cc-intro","quickReplies":["继续"]}',
+      ),
+    ).toBe('先看日志\n再"缩小"范围');
+    expect(extractStreamedNextStep('{"bucketId":"coding","next')).toBe('');
   });
 });

@@ -41,6 +41,10 @@ export type IntakeChatTurn = {
   error: string | null;
   relatedPosts?: IntakeRelatedPost[];
   degradedNotice?: string | null;
+  /** 流式生成中的增量原文，结束后切为正式步骤排版 */
+  streamingText?: string;
+  /** 本轮已通过 SSE 流式呈现，落定后跳过重复打字机重播 */
+  streamed?: boolean;
   /** 首屏从 sessionStorage 还原，跳过重播逐字动效 */
   restored?: boolean;
 };
@@ -96,7 +100,7 @@ export function useIntakeChat() {
     try {
       const completed = turns
         .filter((turn) => Boolean(turn.answer))
-        .map(({ restored: _restored, ...rest }) => rest);
+        .map(({ restored: _restored, streamed: _streamed, streamingText: _streamingText, ...rest }) => rest);
       if (completed.length === 0) {
         window.sessionStorage.removeItem(STORAGE_CHAT_KEY);
       } else {
@@ -166,6 +170,7 @@ export function useIntakeChat() {
       const controller = new AbortController();
       abortControllerRef.current = controller;
       inFlightRef.current = { id, body: raw };
+      let receivedDelta = false;
 
       try {
         const { result, errorCode } = await submit(raw, {
@@ -173,6 +178,17 @@ export function useIntakeChat() {
           history: trimmedHistory,
           sessionId,
           signal: controller.signal,
+          onDelta: (delta) => {
+            if (!delta) return;
+            receivedDelta = true;
+            setTurns((prev) =>
+              prev.map((turn) =>
+                turn.id === id
+                  ? { ...turn, streamingText: `${turn.streamingText ?? ''}${delta}` }
+                  : turn,
+              ),
+            );
+          },
         });
 
         if (inFlightRef.current?.id === id) {
@@ -194,7 +210,15 @@ export function useIntakeChat() {
         if (result) {
           setTurns((prev) =>
             prev.map((turn) =>
-              turn.id === id ? { ...turn, answer: result, error: null } : turn,
+              turn.id === id
+                ? {
+                    ...turn,
+                    answer: result,
+                    error: null,
+                    streamingText: undefined,
+                    streamed: receivedDelta,
+                  }
+                : turn,
             ),
           );
           if (result.sessionId && result.sessionId !== sessionId) {

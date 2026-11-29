@@ -39,6 +39,8 @@ export interface IntakeInput {
   isAuthenticated?: boolean;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   sessionId?: string;
+  signal?: AbortSignal;
+  onDelta?: (delta: string) => void;
 }
 
 @Injectable()
@@ -100,6 +102,7 @@ export class IntakeService {
       const fastPath = await fastPathService.check(input.body);
       if (fastPath && fastPath.fastPathReason !== 'action_stuck') {
         recordQuotaExempt();
+        input.onDelta?.(fastPath.result.answer);
         await this.events.record({
           id: newId(),
           featureKey: 'match.intake',
@@ -180,7 +183,15 @@ export class IntakeService {
     const step = await this.nextStep.generate(input.body.trim(), {
       history: input.history,
       sessionId: input.sessionId,
+      ...(input.signal ? { signal: input.signal } : {}),
+      ...(input.onDelta ? { onNextStepDelta: input.onDelta } : {}),
     });
+    if (input.signal?.aborted) {
+      if (shouldConsumeQuota) {
+        await this.guestQuota.release(input.anonId).catch(() => {});
+      }
+      throw new Error('intake-aborted');
+    }
     let clue;
     try {
       clue = await this.clues.create({

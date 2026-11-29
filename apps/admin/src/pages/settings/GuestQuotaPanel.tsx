@@ -1,53 +1,59 @@
 import { useEffect, useState } from "react";
 import { Gauge, RotateCcw, Save } from "lucide-react";
-import { requestJson, REQUEST_TIMEOUTS } from "../../api/http";
-
-interface QuotaData {
-  quota: number; activeGuests: number; totalExhausted: number;
-  jevRoi?: { fastPathHits: number; l1CacheHits: number; quotaExemptHits: number; savedTokensEstimate: number; avgLatencyMs: number };
-}
+import {
+  useGuestQuota,
+  useResetGuestQuotas,
+  useUpdateGuestQuota,
+} from "../../api/queries";
 
 const PRESETS = [5, 15, 30, 50, 100, 9999];
 
 export function GuestQuotaPanel() {
-  const [data, setData] = useState<QuotaData | null>(null);
+  const { data, isPending: loading, error: loadError } = useGuestQuota();
+  const updateQuota = useUpdateGuestQuota();
+  const resetQuotas = useResetGuestQuotas();
   const [quotaInput, setQuotaInput] = useState("15");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = async () => {
-    setLoading(true);
-    try { const res = await requestJson<QuotaData>("/ops/guest-quota"); setData(res); setQuotaInput(String(res.quota)); }
-    catch (err) { setFeedback({ ok: false, text: err instanceof Error ? err.message : "获取访客额度失败" }); }
-    finally { setLoading(false); }
-  };
+  useEffect(() => {
+    if (data?.quota !== undefined) setQuotaInput(String(data.quota));
+  }, [data?.quota]);
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (loadError) {
+      setFeedback({ ok: false, text: loadError instanceof Error ? loadError.message : "获取访客额度失败" });
+    }
+  }, [loadError]);
 
   const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault(); setFeedback(null);
+    e.preventDefault();
+    setFeedback(null);
     const num = Number(quotaInput);
-    if (!Number.isInteger(num) || num < 1 || num > 100000) return setFeedback({ ok: false, text: "请输入 1 到 100,000 之间的整数额度" });
-    setSaving(true);
+    if (!Number.isInteger(num) || num < 1 || num > 100000) {
+      return setFeedback({ ok: false, text: "请输入 1 到 100,000 之间的整数额度" });
+    }
     try {
-      const res = await requestJson<{ ok: boolean; quota: number }>("/ops/guest-quota", { method: "PUT", body: { quota: num }, timeoutMs: REQUEST_TIMEOUTS.write });
-      setData((prev) => (prev ? { ...prev, quota: res.quota } : null));
+      const res = await updateQuota.mutateAsync(num);
       setQuotaInput(String(res.quota));
       setFeedback({ ok: true, text: `访客额度已更新为每人 ${res.quota} 次并即时生效。` });
-    } catch (err) { setFeedback({ ok: false, text: err instanceof Error ? err.message : "保存配额失败" }); } finally { setSaving(false); }
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : "保存配额失败" });
+    }
   };
 
   const handleReset = async () => {
     if (!window.confirm("确定要清空所有访客的已用额度记录吗？")) return;
-    setResetting(true); setFeedback(null);
+    setFeedback(null);
     try {
-      await requestJson<{ ok: boolean }>("/ops/guest-quota/reset", { method: "POST", timeoutMs: REQUEST_TIMEOUTS.write });
-      setFeedback({ ok: true, text: "所有访客的额度记录已清零重置。" }); await load();
-    } catch (err) { setFeedback({ ok: false, text: err instanceof Error ? err.message : "重置失败" }); } finally { setResetting(false); }
+      await resetQuotas.mutateAsync();
+      setFeedback({ ok: true, text: "所有访客的额度记录已清零重置。" });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : "重置失败" });
+    }
   };
 
+  const saving = updateQuota.isPending;
+  const resetting = resetQuotas.isPending;
   const stats: Array<[string, string]> = [
     ["当前单人配额", loading ? "…" : `${data?.quota ?? 15} 次`],
     ["活跃访客标识", loading ? "…" : `${data?.activeGuests ?? 0} 人`],

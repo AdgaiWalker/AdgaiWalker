@@ -120,7 +120,12 @@ export class PublicAssistantService {
   async placementManifest(placementKey: string, scopeSlug: string): Promise<PublicPlacementManifest> {
     const manifest = await this.deployments.publicManifest(placementKey, scopeSlug);
     const aiEnabled = this.config.isAiEnabled();
-    if (!manifest.available && placementKey === 'post-detail' && this.defaultRunner && aiEnabled) {
+    if (
+      !manifest.available &&
+      (placementKey === 'post-detail' || placementKey === 'site-search') &&
+      this.defaultRunner &&
+      aiEnabled
+    ) {
       const snapshot = await this.content.loadCitableSnapshot().catch(() => null);
       if (snapshot && placementContentAvailable(placementKey, scopeSlug, snapshot.entries.map((entry) => entry.slug))) {
         const { key, name, revision, isDefault } = DEFAULT_WIKI_ASSISTANT;
@@ -311,7 +316,12 @@ export class PublicAssistantService {
       }
     }
     const canUseDefaultRunner = Boolean(
-      aiEnabled && !deployment && !deploymentStorageFailed && placementKey === 'post-detail' && scopeSlug && this.defaultRunner,
+      aiEnabled &&
+      !deployment &&
+      !deploymentStorageFailed &&
+      (placementKey === 'post-detail' || placementKey === 'site-search') &&
+      scopeSlug &&
+      this.defaultRunner,
     );
     if (gate.duplicate) {
       return deliverDuplicateAnswer(

@@ -108,6 +108,29 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
     expect(nextStep.generate).toHaveBeenCalled();
   });
 
+  it('透传 onDelta 与 signal 供 /intake/stream 逐段流出', async () => {
+    vi.mocked(nextStep.generate).mockImplementation(async (_body, options) => {
+      options?.onNextStepDelta?.('第一步；');
+      options?.onNextStepDelta?.('第二步');
+      return {
+        nextStep: '第一步；第二步',
+        bucketId: 'coding',
+        aiUsedFlag: true,
+      };
+    });
+    const deltas: string[] = [];
+    const controller = new AbortController();
+    const result = await service.intake({
+      body: '我想给接口增加流式输出',
+      anonId: 'visitor-stream',
+      ipKey: '127.0.0.1',
+      signal: controller.signal,
+      onDelta: (d) => deltas.push(d),
+    });
+    expect(deltas).toEqual(['第一步；', '第二步']);
+    expect(result.nextStep).toBe('第一步；第二步');
+  });
+
   it('访客配额已耗尽时：打招呼问候仍可获礼貌解答，无需报错；行动卡点则受配额拦截', async () => {
     vi.mocked(guestQuota.isExhausted).mockResolvedValue(true);
 

@@ -50,9 +50,10 @@ export async function invokeDefaultPostAssistant(options: {
 }): Promise<{ result: AssistantRunResult; emittedDelta: boolean; startedAt: number }> {
   const { runner, sessionId, scopeSlug, entries, citableSlugs, redactedText, visitorKey, signal, emitDelta } = options;
   const currentEntry = entries.find((item) => item.slug === scopeSlug);
-  const text = sessionId
-    ? redactedText
-    : `当前文章：${currentEntry ? `${currentEntry.title}（${currentEntry.slug}）` : scopeSlug}\n访客问题：${redactedText}`;
+  const text =
+    sessionId || scopeSlug === 'site-public'
+      ? redactedText
+      : `当前文章：${currentEntry ? `${currentEntry.title}（${currentEntry.slug}）` : scopeSlug}\n访客问题：${redactedText}`;
   const runnerInput = { sessionId, text, visitorKey, ...(signal ? { signal } : {}) };
   const startedAt = Date.now();
   let emittedDelta = false;
@@ -84,7 +85,7 @@ export function withDefaultHistoryMember<
     ...deployments,
     publicHistoryMembers: async (placementKey: string, scopeSlug: string) => {
       const access = await deployments.publicHistoryMembers(placementKey, scopeSlug);
-      if (placementKey !== 'post-detail') return access;
+      if (placementKey !== 'post-detail' && placementKey !== 'site-search') return access;
       const revisions = new Map(access.revisions);
       if (!revisions.has(defaultMember.agentRevisionId)) {
         revisions.set(defaultMember.agentRevisionId, {

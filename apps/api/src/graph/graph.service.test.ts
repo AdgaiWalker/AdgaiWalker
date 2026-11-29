@@ -55,6 +55,12 @@ describe('图谱结构体检', () => {
     expect(view.hubs[0]).toEqual({ slug: 'leaf', title: '叶子', inDegree: 1 });
   });
 
+  it('graph() 原样返回当前加载的知识图谱供管理侧读取', async () => {
+    const sample = fixture();
+    const loaded = await new GraphService(port(sample)).graph();
+    expect(loaded).toBe(sample);
+  });
+
   it('数据源不可用时抛错，不假装返回空图', async () => {
     const failing: KnowledgeGraphPort = {
       async load() {

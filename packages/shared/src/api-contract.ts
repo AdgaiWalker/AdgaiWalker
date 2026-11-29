@@ -1,0 +1,215 @@
+/**
+ * 前后端 API 线协议唯一真相源（SSOT）。
+ *
+ * 公开站（apps/web）、管理后台（apps/admin）与 API（apps/api）共用此处定义的
+ * 请求/响应形态、流式事件解析与端点路径，消除手工拷贝 DTO 造成的接口漂移。
+ */
+import type { GraphIssue } from './graph-issues.js';
+import { isRecord } from './guards.js';
+import type {
+  ModelDirectoryModel,
+  ModelPreset,
+  WireProtocolInfo,
+} from './model-directory.js';
+
+export type HealthStatus = {
+  ok: boolean;
+  db: boolean;
+  aiEnabled: boolean;
+  version: string | null;
+};
+
+export interface IntakeResult {
+  clueId: string;
+  nextStep: string;
+  bucketId: string;
+  aiUsedFlag: boolean;
+  /** AI 策略附带的可引用文章推荐（规则版为 null） */
+  suggestedSlug?: string | null;
+  suggestedTitle?: string | null;
+  poolStatus: string;
+  sessionId?: string | null;
+  /** 启发式延伸/追问选项 */
+  quickReplies?: string[];
+}
+
+export interface IntakePublicConfig {
+  guestQuota: number;
+  quotaMinLength: number;
+  rateLimit: number;
+  rateWindowMinutes: number;
+}
+
+export type IntakeStreamEvent =
+  | { type: 'delta'; delta: string }
+  | { type: 'done'; result: IntakeResult }
+  | { type: 'error'; code: string; message: string };
+
+export function parseIntakeStreamEvent(raw: unknown): IntakeStreamEvent | null {
+  if (!isRecord(raw) || typeof raw.type !== 'string') return null;
+  if (raw.type === 'delta' && typeof raw.delta === 'string') {
+    return { type: 'delta', delta: raw.delta };
+  }
+  if (
+    raw.type === 'done' &&
+    isRecord(raw.result) &&
+    typeof raw.result.clueId === 'string' &&
+    typeof raw.result.nextStep === 'string' &&
+    typeof raw.result.bucketId === 'string' &&
+    typeof raw.result.aiUsedFlag === 'boolean' &&
+    typeof raw.result.poolStatus === 'string'
+  ) {
+    return { type: 'done', result: raw.result as unknown as IntakeResult };
+  }
+  if (
+    raw.type === 'error' &&
+    typeof raw.code === 'string' &&
+    typeof raw.message === 'string'
+  ) {
+    return { type: 'error', code: raw.code, message: raw.message };
+  }
+  return null;
+}
+
+export interface LikeResult {
+  path: string;
+  count: number;
+}
+
+export interface ContentFeedbackResult {
+  id: string;
+  contentId: string;
+  signal: string;
+}
+
+export interface GraphHealthView {
+  generatedAt: string;
+  nodeCounts: Record<string, number>;
+  edgeCounts: Record<string, number>;
+  issueCounts: Record<string, number>;
+  issues: GraphIssue[];
+  /** 被引用最多的枢纽（in-degree），用于与孤岛对照 */
+  hubs: Array<{ slug: string; title: string; inDegree: number }>;
+  /** 让「内容缺链」这件事有明确分母 */
+  totals: {
+    notes: number;
+    linkEdges: number;
+    isolatedNotes: number;
+  };
+}
+
+export interface AdminArticleVersionEntry {
+  version: number;
+  contentHash: string;
+  note: string;
+  publishedAt: string;
+  releaseId: string;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  actor: string;
+  method: string;
+  path: string;
+  statusCode: number | null;
+  durationMs: number | null;
+  createdAt: string;
+}
+
+export interface JevRoiStatsView {
+  fastPathHits: number;
+  l1CacheHits: number;
+  networkCalls: number;
+  quotaExemptHits: number;
+  savedTokensEstimate: number;
+  avgLatencyMs: number;
+}
+
+export interface GuestQuotaView {
+  quota: number;
+  activeGuests: number;
+  totalExhausted: number;
+  jevRoi?: JevRoiStatsView;
+}
+
+export type ModelEntryView = ModelDirectoryModel;
+export type ModelPresetView = ModelPreset;
+export type ProtocolInfoView = WireProtocolInfo;
+
+export interface ModelProviderView {
+  id: string;
+  label: string;
+  interfaceName: string;
+  protocol: string;
+  protocolLabel: string;
+  baseURL: string;
+  apiKeyRef: string;
+  hasCredential: boolean;
+  isDefault: boolean;
+  models: ModelEntryView[];
+}
+
+export interface ModelConfigView {
+  home: string;
+  credentialLocation: string;
+  providers: ModelProviderView[];
+  defaultProvider: string | null;
+  defaultModel: string | null;
+  presetsByProvider: readonly { providerId: string; presets: readonly ModelPresetView[] }[];
+  protocols: readonly ProtocolInfoView[];
+}
+
+export interface ModelTestResult {
+  ok: boolean;
+  latencyMs: number;
+  model: string;
+  error: string | null;
+}
+
+export const PUBLIC_API_ROUTES = {
+  health: '/health',
+  intake: '/intake',
+  intakeStream: '/intake/stream',
+  intakeConfig: '/intake/config',
+  assistantPlacement: (placementKey: string, scopeSlug: string) =>
+    `/assistant/placements/${encodeURIComponent(placementKey)}/${encodeURIComponent(scopeSlug)}`,
+  assistantHistory: (placementKey: string, scopeSlug: string) =>
+    `/assistant/conversations/${encodeURIComponent(placementKey)}/${encodeURIComponent(scopeSlug)}`,
+  assistantStop: (placementKey: string, scopeSlug: string) =>
+    `/assistant/conversations/${encodeURIComponent(placementKey)}/${encodeURIComponent(scopeSlug)}/stop`,
+  assistantAsk: '/assistant',
+  assistantStream: '/assistant/stream',
+  assistantAck: (messageId: string) => `/assistant/messages/${encodeURIComponent(messageId)}/ack`,
+  assistantEvents: '/assistant/events',
+  likes: (path?: string) => (path === undefined ? '/likes' : `/likes?path=${encodeURIComponent(path)}`),
+  contentFeedback: '/content-feedback',
+  searchEvents: '/search-events',
+} as const;
+
+export const ADMIN_API_ROUTES = {
+  capabilities: '/ops/capabilities',
+  overview: '/ops/overview',
+  adminPassword: '/ops/admin-password',
+  guestQuota: '/ops/guest-quota',
+  guestQuotaReset: '/ops/guest-quota/reset',
+  modelConfig: '/ops/model-config',
+  modelConfigTest: '/ops/model-config/test',
+  graph: '/graph',
+  graphHealth: '/graph/health',
+  contentLedger: '/admin/content/ledger',
+  contentDetail: (slug: string) => `/admin/content/${encodeURIComponent(slug)}`,
+  contentExport: (slug?: string) =>
+    slug ? `/admin/content/export?slug=${encodeURIComponent(slug)}` : '/admin/content/export',
+  contentImport: '/admin/content/import',
+  contentHistory: (slug: string) => `/admin/content/${encodeURIComponent(slug)}/history`,
+  contentSyncStatus: '/admin/content/sync/status',
+  contentSyncPull: '/admin/content/sync/pull',
+  contentBackupDrafts: '/admin/content/sync/backup-drafts',
+  activity: '/ops/activity',
+  activityCounts: '/ops/activity/counts',
+  runtimeMetrics: '/ops/runtime/metrics',
+  runtimeRequests: '/ops/runtime/requests',
+  runtimeLogs: '/ops/runtime/logs',
+  runtimeUiEvents: '/ops/runtime/ui-events',
+  adminLog: '/ops/admin-log',
+} as const;

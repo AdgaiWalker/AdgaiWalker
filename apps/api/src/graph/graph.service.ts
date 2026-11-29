@@ -5,27 +5,17 @@
  * 判定全部复用 shared 的 computeGraphIssues，保证与访客面、机器面同一口径。
  */
 import { Inject, Injectable } from '@nestjs/common';
-import { computeGraphIssues, type GraphIssue } from '@walker/shared';
+import {
+  computeGraphIssues,
+  type GraphHealthView,
+  type KnowledgeGraph,
+} from '@walker/shared';
 import {
   KNOWLEDGE_GRAPH,
   type KnowledgeGraphPort,
 } from '../ports/knowledge-graph.port';
 
-export type GraphHealthView = {
-  generatedAt: string;
-  nodeCounts: Record<string, number>;
-  edgeCounts: Record<string, number>;
-  issueCounts: Record<string, number>;
-  issues: GraphIssue[];
-  /** 被引用最多的枢纽（in-degree），用于与孤岛对照 */
-  hubs: Array<{ slug: string; title: string; inDegree: number }>;
-  /** 让「内容缺链」这件事有明确分母 */
-  totals: {
-    notes: number;
-    linkEdges: number;
-    isolatedNotes: number;
-  };
-};
+export type { GraphHealthView };
 
 function tally(values: readonly string[]): Record<string, number> {
   return values.reduce<Record<string, number>>((acc, value) => {
@@ -39,6 +29,10 @@ export class GraphService {
   constructor(
     @Inject(KNOWLEDGE_GRAPH) private readonly graphs: KnowledgeGraphPort,
   ) {}
+
+  graph(): Promise<KnowledgeGraph> {
+    return this.graphs.load();
+  }
 
   async health(): Promise<GraphHealthView> {
     const graph = await this.graphs.load();

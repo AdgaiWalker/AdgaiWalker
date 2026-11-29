@@ -221,4 +221,26 @@ describe('AiNextStepAdapter', () => {
     expect(r.nextStep).toContain('Apple Pay');
     expect(r.sessionId).toBe('harness-session-xyz');
   });
+
+  it('流式增量抽取 nextStep 字段，不外发前置/后续 JSON 噪声', async () => {
+    const runner: AgentRunnerPort = {
+      async run(input) {
+        input.onText?.('{"bucketId":"cod');
+        input.onText?.('ing","nextStep":"先看日志');
+        input.onText?.('；再修接口","suggestedSlug":null}');
+        return {
+          output: { bucketId: 'coding', nextStep: '先看日志；再修接口', suggestedSlug: null },
+          rawEvents: [],
+          elapsedMs: 5,
+        };
+      },
+    };
+    const chunks: string[] = [];
+    const adapter = new AiNextStepAdapter(makeConfig(true), runner, makeIndex(ENTRIES));
+    const r = await adapter.generate('接口报错 500 怎么查', {
+      onNextStepDelta: (d) => chunks.push(d),
+    });
+    expect(chunks).toEqual(['先看日志', '；再修接口']);
+    expect(r.nextStep).toBe('先看日志；再修接口');
+  });
 });
