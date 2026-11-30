@@ -78,6 +78,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             } else if (e.key === "Enter") {
               e.preventDefault();
               pick(items[activeIdx]);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              onClose();
             }
           }}
         />

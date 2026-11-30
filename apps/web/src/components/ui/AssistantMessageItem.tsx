@@ -102,7 +102,7 @@ export function AssistantMessageItem({
           ))}
         </div>
       ) : null}
-      {!message.hidden && message.id && onFeedback ? (
+      {!message.hidden && message.id && onFeedback && !(isLatest && streaming) ? (
         <div className="assistant-feedback-actions" aria-label="回答反馈">
           <button type="button" aria-label="回答有帮助" onClick={() => onFeedback(message.id!, 'helpful')}>
             <ThumbsUp size={14} aria-hidden="true" />

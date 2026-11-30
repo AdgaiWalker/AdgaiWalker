@@ -177,11 +177,15 @@ export class AssistantController {
           error: (event) => { runId = event.runId; sequence = event.sequence; send(event); },
         },
       );
-      if (result.conversationId && doneFrameSent && !res.destroyed) {
-        res.once('finish', () => { void this.publicAssistant.markSent(anonId, result.messageId); });
-        res.once('close', () => {
-          if (!res.writableFinished) void this.publicAssistant.markUnknown(anonId, result.messageId);
-        });
+      if (result.conversationId && doneFrameSent && !sse.isClosed()) {
+        await this.publicAssistant.markSent(anonId, result.messageId);
+        if (sse.isClosed()) {
+          await this.publicAssistant.markUnknown(anonId, result.messageId);
+        } else {
+          res.once('close', () => {
+            if (!res.writableFinished) void this.publicAssistant.markUnknown(anonId, result.messageId);
+          });
+        }
       } else if (result.conversationId) {
         await this.publicAssistant.markUnknown(anonId, result.messageId);
       }

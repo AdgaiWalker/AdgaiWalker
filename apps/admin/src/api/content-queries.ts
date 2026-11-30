@@ -91,9 +91,13 @@ export function useDeleteContent() {
         method: "DELETE",
         timeoutMs: REQUEST_TIMEOUTS.write,
       }),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ["content"] });
-      void qc.invalidateQueries({ queryKey: ["content-detail"] });
+      if (vars.mode === "discard-draft") {
+        void qc.invalidateQueries({ queryKey: ["content-detail", vars.slug] });
+      } else {
+        qc.removeQueries({ queryKey: ["content-detail", vars.slug] });
+      }
       void qc.invalidateQueries({ queryKey: ["content-sync-status"] });
     },
   });

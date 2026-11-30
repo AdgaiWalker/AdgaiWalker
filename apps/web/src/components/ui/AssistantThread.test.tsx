@@ -56,4 +56,37 @@ describe('AssistantThread 引用', () => {
     expect(container.querySelector('strong')?.textContent).toBe('加粗答案');
     expect(container.querySelector('code')?.textContent).toContain('console.log(1)');
   });
+
+  it('流式输出未完成时隐藏反馈按钮，完成后恢复展示', () => {
+    const baseProps = {
+      draft: '',
+      draftOk: false,
+      error: null,
+      messages: [
+        {
+          id: 'message-stream-1',
+          role: 'assistant' as const,
+          text: '正在输出中',
+          citations: [],
+          aiUsedFlag: true,
+        },
+      ],
+      onDraftChange: () => {},
+      onSubmit: () => {},
+      onFeedback: () => {},
+    };
+    const { rerender, queryByRole, getByRole } = render(
+      <MemoryRouter>
+        <AssistantThread {...baseProps} loading={true} streaming={true} />
+      </MemoryRouter>,
+    );
+    expect(queryByRole('button', { name: '回答有帮助' })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <AssistantThread {...baseProps} loading={false} streaming={false} />
+      </MemoryRouter>,
+    );
+    expect(getByRole('button', { name: '回答有帮助' })).toBeInTheDocument();
+  });
 });
