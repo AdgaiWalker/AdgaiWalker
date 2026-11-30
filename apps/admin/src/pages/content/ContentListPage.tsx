@@ -120,14 +120,20 @@ export function ContentListPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.flatMap((item) => {
-      const state = badgeOf(item);
-      const isPublic = state === "verified" || state === "indexed" || state === "pending";
-      if ((filter === "live" && !isPublic) || (filter === "draft" && isPublic)) return [];
-      if (filter === "orphan" && !orphanSlugs.has(item.slug)) return [];
-      if (q && !item.title.toLowerCase().includes(q) && !item.slug.toLowerCase().includes(q)) return [];
-      return [{ item, state }];
-    });
+    return items
+      .flatMap((item) => {
+        const state = badgeOf(item);
+        const isPublic = state === "verified" || state === "indexed" || state === "pending";
+        if ((filter === "live" && !isPublic) || (filter === "draft" && isPublic)) return [];
+        if (filter === "orphan" && !orphanSlugs.has(item.slug)) return [];
+        if (q && !item.title.toLowerCase().includes(q) && !item.slug.toLowerCase().includes(q)) return [];
+        return [{ item, state }];
+      })
+      .sort(
+        (a, b) =>
+          (Date.parse(b.item.updatedAt) || 0) - (Date.parse(a.item.updatedAt) || 0) ||
+          a.item.slug.localeCompare(b.item.slug),
+      );
   }, [items, filter, search, orphanSlugs]);
 
   const hasSearch = search.trim().length > 0;

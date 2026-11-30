@@ -327,4 +327,32 @@ describe("ContentListPage（极简默认首页）", () => {
     expect((screen.getByPlaceholderText("输入文章标题") as HTMLInputElement).value).toBe("Wiki Guide");
     expect((screen.getByPlaceholderText("my-article-slug") as HTMLInputElement).value).toBe("wiki-guide");
   });
+
+  it("按最近修改时间（updatedAt）倒序排列，同时间按 slug 升序兜底", () => {
+    useContentMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: {
+        data: [
+          { ...ITEMS[3]!, id: "older-b", slug: "older-b", title: "更早 B", updatedAt: "2026-11-20T08:00:00.000Z" },
+          { ...ITEMS[0]!, id: "same-z", slug: "same-z", title: "同时刻 Z", updatedAt: "2026-11-24T12:00:00.000Z" },
+          { ...ITEMS[1]!, id: "newest", slug: "newest", title: "最近更新", updatedAt: "2026-11-28T09:00:00.000Z" },
+          { ...ITEMS[2]!, id: "same-a", slug: "same-a", title: "同时刻 A", updatedAt: "2026-11-24T12:00:00.000Z" },
+        ],
+        total: 4,
+        generatedAt: "2026-11-28T09:00:00.000Z",
+        gitAvailable: true,
+        publicationAvailable: true,
+      },
+      refetch: vi.fn(),
+    });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/content"]}>
+        <ContentListPage />
+      </MemoryRouter>,
+    );
+    const orderedTitles = Array.from(container.querySelectorAll(".article-row-title")).map((el) => el.textContent);
+    expect(orderedTitles).toEqual(["最近更新", "同时刻 A", "同时刻 Z", "更早 B"]);
+  });
 });

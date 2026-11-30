@@ -46,7 +46,9 @@ export class FsContentLedgerRepository implements ContentLedgerRepositoryPort {
       const raw = await fs.readFile(full, 'utf8');
       out.push(toEntry(name, raw, st.mtime));
     }
-    return out.sort((a, b) => a.slug.localeCompare(b.slug));
+    return out.sort(
+      (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || a.slug.localeCompare(b.slug),
+    );
   }
 
   async get(slug: string): Promise<ContentLedgerSourceEntry | null> {
