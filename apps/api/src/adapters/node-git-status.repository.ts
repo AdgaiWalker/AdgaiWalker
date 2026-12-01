@@ -44,7 +44,20 @@ function parseDirtyFiles(raw: string): string[] {
 }
 
 export class NodeGitStatusRepository implements GitStatusPort {
-  async snapshot(): Promise<ContentLogGitStatus> {
+  private pendingSnapshot: Promise<ContentLogGitStatus> | null = null;
+
+  snapshot(): Promise<ContentLogGitStatus> {
+    if (this.pendingSnapshot) return this.pendingSnapshot;
+    const run = this.computeSnapshot().finally(() => {
+      if (this.pendingSnapshot === run) {
+        this.pendingSnapshot = null;
+      }
+    });
+    this.pendingSnapshot = run;
+    return run;
+  }
+
+  private async computeSnapshot(): Promise<ContentLogGitStatus> {
     const cwd = resolveRepoRoot();
     if (!cwd) return { available: false, dirtyFiles: [], headCommit: null };
     try {

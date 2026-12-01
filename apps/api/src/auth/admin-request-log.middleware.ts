@@ -35,13 +35,22 @@ export class AdminRequestLogMiddleware implements NestMiddleware {
       res.status(503).json({ code: 'admin-log-unavailable', message: '后台日志不可写，操作未执行' });
       return;
     }
-    res.once('finish', () => {
+    let finalized = false;
+    const finalize = (aborted: boolean): void => {
+      if (finalized) return;
+      finalized = true;
       const route = req.route?.path;
       // Express route patterns contain parameter names, never their values.
-      const path = typeof route === 'string' ? `${req.baseUrl}${route}` : '[unmatched]';
-      void this.log.finish(id, path, res.statusCode, Math.max(0, Math.round(performance.now() - started)))
+      const path = typeof route === 'string'
+        ? `${req.baseUrl ?? ''}${route}`
+        : (aborted ? '[aborted]' : '[unmatched]');
+      const statusCode = aborted ? (res.statusCode >= 400 ? res.statusCode : 499) : res.statusCode;
+      void this.log
+        .finish(id, path, statusCode, Math.max(0, Math.round(performance.now() - started)))
         .catch((error: unknown) => this.logger.error('Cannot finish admin request log', error instanceof Error ? error.stack : String(error)));
-    });
+    };
+    res.once('finish', () => finalize(false));
+    res.once('close', () => finalize(true));
     next();
   }
 }

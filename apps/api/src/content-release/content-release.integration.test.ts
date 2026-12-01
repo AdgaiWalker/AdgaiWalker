@@ -169,7 +169,11 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
   });
 
   async function prepared(slug: string) {
-    const release = await service.prepareRelease({ slug, requestKey: `test-release-${randomUUID()}` });
+    const release = await service.prepareRelease({
+      slug,
+      requestKey: `test-release-${randomUUID()}`,
+      versionNote: `测试发布 ${randomUUID().slice(0, 8)}`,
+    });
     return { slug, releaseId: release.id };
   }
 

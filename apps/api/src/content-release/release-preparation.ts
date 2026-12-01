@@ -170,9 +170,22 @@ export async function prepareContentRelease(
   const existing = await deps.releasesRepo.findByRequestKey(requestKey);
   if (existing) return existing;
 
-  const versionSnapshot = await readContentVersionSnapshot(deps, slug);
   const sourceHash = preflight.publicHash;
   if (!sourceHash) throw validationError('public-hash-missing');
+
+  const versionNote = input.versionNote?.trim() ? requireVersionNote(input.versionNote.trim()) : null;
+  const latest = await deps.releasesRepo.findLatestForTarget(slug);
+  if (
+    latest &&
+    (latest.stage === 'COMMITTING' || latest.stage === 'PUSHED' || latest.stage === 'VERIFYING') &&
+    latest.sourceHash === sourceHash &&
+    (latest.versionNote ?? null) === (versionNote ?? null) &&
+    Date.now() - Date.parse(latest.updatedAt) < 10 * 60_000
+  ) {
+    return latest;
+  }
+
+  const versionSnapshot = await readContentVersionSnapshot(deps, slug);
 
   if (!deps.changesRepo) throw validationError('content-change-repository-unavailable');
   const change = await ensureAppliedChange(deps.changesRepo, {
@@ -201,7 +214,6 @@ export async function prepareContentRelease(
     approvedAt: new Date().toISOString(),
   };
 
-  const versionNote = input.versionNote?.trim() ? requireVersionNote(input.versionNote.trim()) : null;
   return deps.releasesRepo.createOnce({
     id: `rel_${randomUUID().slice(0, 12)}`,
     changeId: change.id,
