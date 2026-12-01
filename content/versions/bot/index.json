@@ -1,0 +1,12 @@
+{
+  "slug": "bot",
+  "versions": [
+    {
+      "version": 1,
+      "contentHash": "dd59250f53e2886cc270b9cb088571f418f27f6f498ff55e202ef883fc668e56",
+      "note": "首版上线",
+      "publishedAt": "2026-12-01T03:45:13.882Z",
+      "releaseId": "rel_92dad1f8-0c6"
+    }
+  ]
+}
