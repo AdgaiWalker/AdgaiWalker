@@ -7,6 +7,13 @@
       "note": "首版上线",
       "publishedAt": "2026-12-01T02:46:01.422Z",
       "releaseId": "rel_c9a7a07f-055"
+    },
+    {
+      "version": 2,
+      "contentHash": "258ed21ffd25464142710afded2476f925ea93798a9aa343125de32d22ebd2ca",
+      "note": "重构 agent 与 bot 两级封装边界，校准域名主权归属与算力计费/结果计价逻辑，补齐受限子身份隔离与终局验收定位",
+      "publishedAt": "2026-12-01T02:55:23.791Z",
+      "releaseId": "rel_a908c3cb-b0f"
     }
   ]
 }
