@@ -148,10 +148,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
 input.editor-title-input { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 20px 26px 14px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; background: transparent; }
 input.editor-title-input:focus { border-color: var(--line); }
 .editor-meta-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 26px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 12.5px; }
-.meta-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.meta-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.meta-chip > span { white-space: nowrap; flex-shrink: 0; }
 .meta-chip-grow { flex: 1 1 220px; }
-.meta-chip select, .meta-chip input { border: 1px solid transparent; background: transparent; padding: 3px 6px; border-radius: 5px; font-size: 12.5px; min-width: 0; }
-.meta-chip-grow input { width: 100%; }
+.meta-chip select, .meta-chip input[type="text"], .meta-chip input { border: 1px solid transparent; background: transparent; padding: 3px 6px; border-radius: 5px; font-size: 12.5px; min-width: 0; max-width: 100%; }
+.meta-chip-grow input { flex: 1; min-width: 0; border-color: transparent; }
 .meta-chip select:hover, .meta-chip input:hover, .meta-chip select:focus, .meta-chip input:focus { border-color: var(--line-strong); background: var(--surface); }
 textarea.editor-canvas { width: 100%; min-height: calc(100dvh - 260px); padding: 18px 26px; border: 0; border-radius: 0; background: var(--surface); font-family: var(--mono); font-size: 14px; line-height: 1.75; resize: vertical; }
 textarea.editor-canvas-body { font-family: inherit; font-size: 15px; line-height: 1.8; }
