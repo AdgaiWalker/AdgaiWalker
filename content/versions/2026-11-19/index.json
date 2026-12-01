@@ -14,6 +14,13 @@
       "note": "生产关系视角下的人机协作信息生产：模型、编排与数据入口",
       "publishedAt": "2026-12-01T02:40:56.264Z",
       "releaseId": "rel_7b23853b-3cd"
+    },
+    {
+      "version": 3,
+      "contentHash": "dafcc9bdf824c83ceac020693b252fd615922e583b6cabb0c2d4edd98a912df4",
+      "note": "重构 agent 与 bot 两级封装边界，校准域名主权归属与算力计费/结果计价逻辑，补齐受限子身份隔离与终局验收定位",
+      "publishedAt": "2026-12-01T02:55:23.791Z",
+      "releaseId": "rel_a908c3cb-b0f"
     }
   ]
 }

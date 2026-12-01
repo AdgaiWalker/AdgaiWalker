@@ -2,14 +2,16 @@
 title: "个人 BOT 技术栈"
 date: 2026-12-01
 updated: 2026-12-01
-type: wise
+type: knowledge
+hall: condition
 form: note
 domain: life
 intent: clarify
 valueMode: insight
 series: "工程"
 seriesOrder: 1
-summary: "承接自 生产关系视角下的人机协作信息生产：模型、编排与数据入口。 # 1、底座 主人账号：手机号、微信、邮箱（Outlook、iCloud、gmail）、限额钱包、GitHub 基建：备用电…"
+tags: ["Bot", "Agent", "基建", "工具栈"]
+summary: "拆解个人 BOT 技术栈的底座、内核与外延三层架构：以自有基建和受限子身份锚定主权边界，以模型与编排实现自治及技能沉淀。"
 visibility: public
 aiUsePolicy:
   level: AI-2
@@ -18,7 +20,7 @@ aiUsePolicy:
   actionable: false
 ---
 
-承接自 [[post-2026-12-01|生产关系视角下的人机协作信息生产：模型、编排与数据入口]]。
+承接自 [[2026-11-19|生产关系视角下的人机协作信息生产：模型、编排与数据入口]]。
 # 1、底座
 主人账号：手机号、微信、邮箱（Outlook、iCloud、gmail）、限额钱包、GitHub
 基建：备用电源、24h云主机、VPS、VPN、域名、Vault（密钥管理）、SQLite / DuckDB、备份库（私有 Git / 快照）
