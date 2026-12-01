@@ -23,6 +23,7 @@ export interface FrontmatterPatch {
   title?: string;
   summary?: string;
   type?: string;
+  hall?: string;
   visibility?: ContentVisibility;
   aiLevel?: AiUseLevel;
   tags?: string[];
@@ -169,7 +170,7 @@ export function updateDocFrontmatter(raw: string, patch: FrontmatterPatch): stri
   const parsed = parseDocFrontmatter(raw);
   const nextBody = patch.body !== undefined ? sanitizeMarkdownBody(patch.body) : parsed.body;
   let yaml = parsed.yaml;
-  const hasMeta = patch.title !== undefined || patch.summary !== undefined || patch.type !== undefined || patch.visibility !== undefined || patch.aiLevel !== undefined || patch.tags !== undefined || patch.updated !== undefined || patch.series !== undefined || patch.seriesOrder !== undefined;
+  const hasMeta = patch.title !== undefined || patch.summary !== undefined || patch.type !== undefined || patch.hall !== undefined || patch.visibility !== undefined || patch.aiLevel !== undefined || patch.tags !== undefined || patch.updated !== undefined || patch.series !== undefined || patch.seriesOrder !== undefined;
   if (yaml === null) {
     if (!hasMeta) return nextBody;
     yaml = `title: ${quoteFrontmatterText(patch.title ?? "")}`;
@@ -177,6 +178,7 @@ export function updateDocFrontmatter(raw: string, patch: FrontmatterPatch): stri
   if (patch.title !== undefined) yaml = replaceKeyLines(yaml, "title", [`title: ${quoteFrontmatterText(patch.title)}`]);
   if (patch.summary !== undefined) yaml = replaceKeyLines(yaml, "summary", [`summary: ${quoteFrontmatterText(patch.summary)}`]);
   if (patch.type !== undefined) yaml = replaceKeyLines(yaml, "type", [`type: ${patch.type.trim() || "knowledge"}`]);
+  if (patch.hall !== undefined) yaml = replaceKeyLines(yaml, "hall", patch.hall.trim() ? [`hall: ${patch.hall.trim()}`] : null);
   if (patch.updated !== undefined) yaml = replaceKeyLines(yaml, "updated", [`updated: ${patch.updated}`]);
   if (patch.tags !== undefined) yaml = replaceKeyLines(yaml, "tags", [`tags: [${patch.tags.map(quoteFrontmatterText).join(", ")}]`]);
   if (patch.series !== undefined) yaml = replaceKeyLines(yaml, "series", patch.series ? [`series: ${quoteFrontmatterText(patch.series)}`] : null);

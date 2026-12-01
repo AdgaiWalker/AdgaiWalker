@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { UploadCloud } from "lucide-react";
-import type { ContentVisibility } from "@walker/shared";
+import { CONTENT_PLACEMENTS, type ContentPlacementId, type ContentVisibility } from "@walker/shared";
 import { ModalDialog } from "../../components/ModalDialog";
 import { autoSlug } from "../../shared/frontmatter";
 
@@ -22,10 +22,11 @@ interface ContentDetailDialogsProps {
   onOpenContinue?: () => void;
   continueOpen: boolean;
   onCloseContinue: () => void;
-  onSubmitContinue: (input: { title: string; slug: string; series: string }) => Promise<void>;
+  onSubmitContinue: (input: { title: string; slug: string; series: string; placement: ContentPlacementId }) => Promise<void>;
   existingSeries: string[];
   existingSlugs: ReadonlySet<string>;
   defaultSeries: string;
+  defaultPlacement: ContentPlacementId;
   computeNextOrder: (series: string) => number;
   continueSaving: boolean;
   continueError: string | null;
@@ -39,23 +40,30 @@ interface ContentDetailDialogsProps {
 
 function ContinueForm(props: {
   sourceSlug: string; existingSeries: string[]; existingSlugs: ReadonlySet<string>; defaultSeries: string;
+  defaultPlacement: ContentPlacementId;
   computeNextOrder: (series: string) => number; saving: boolean; error: string | null; onClose: () => void;
-  onSubmit: (input: { title: string; slug: string; series: string }) => Promise<void>;
+  onSubmit: (input: { title: string; slug: string; series: string; placement: ContentPlacementId }) => Promise<void>;
 }) {
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [series, setSeries] = useState(props.defaultSeries);
+  const [placement, setPlacement] = useState<ContentPlacementId>(props.defaultPlacement);
   const listId = useId();
   const cleanSeries = series.trim();
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void props.onSubmit({ title, slug: slug.trim() || autoSlug(title, props.existingSlugs), series }); }} className="stack">
+    <form onSubmit={(e) => { e.preventDefault(); void props.onSubmit({ title, slug: slug.trim() || autoSlug(title, props.existingSlugs), series, placement }); }} className="stack">
       <label className="field-col">标题
         <input type="text" autoFocus required placeholder="输入续篇标题" value={title} onChange={(e) => { setTitle(e.target.value); if (!slugTouched) setSlug(autoSlug(e.target.value, props.existingSlugs)); }} />
       </label>
       <label className="field-col">路径标识 (slug)
         <input type="text" required className="mono" placeholder="my-next-post" value={slug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value); }} />
+      </label>
+      <label className="field-col">公开栏目
+        <select value={placement} onChange={(e) => setPlacement(e.target.value as ContentPlacementId)}>
+          {CONTENT_PLACEMENTS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
       </label>
       <label className="field-col">所属系列（可选）
         <input type="text" list={listId} placeholder="留空则不归入系列" value={series} onChange={(e) => setSeries(e.target.value)} />
@@ -128,6 +136,7 @@ export function ContentDetailDialogs(props: ContentDetailDialogsProps) {
           existingSeries={props.existingSeries}
           existingSlugs={props.existingSlugs}
           defaultSeries={props.defaultSeries}
+          defaultPlacement={props.defaultPlacement}
           computeNextOrder={props.computeNextOrder}
           saving={props.continueSaving}
           error={props.continueError}

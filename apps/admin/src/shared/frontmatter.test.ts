@@ -251,4 +251,51 @@ describe("frontmatter 剥离与无损回写", () => {
     expect(parseDocFrontmatter(back).visibility).toBe("draft");
     expect(parseDocFrontmatter(back).aiLevel).toBe("AI-2");
   });
+
+  it("支持读写或清空 hall 字段（无损保留其他 YAML 键）", () => {
+    const withHall = updateDocFrontmatter(SAMPLE, { type: "knowledge", hall: "condition" });
+    expect(parseDocFrontmatter(withHall).hall).toBe("condition");
+    const clearedHall = updateDocFrontmatter(withHall, { hall: "" });
+    expect(clearedHall).not.toContain("hall:");
+    expect(parseDocFrontmatter(clearedHall).hall).toBe("");
+  });
+
+  it("真实故障回归（2026-11-19 / post-2026-12-01 / bot）：行首缺空格标题不误抽标签，续写导语与标题不污染摘要", () => {
+    const body1119 = [
+      "#生产关系视角下的人机协作信息生产：模型、编排与数据入口",
+      "人机协作生产",
+      "投入来源：钱。聊 #AI 与（#极简）、#效率。",
+    ].join("\n");
+    expect(extractInlineTags(body1119)).toEqual(["AI", "极简", "效率"]);
+    expect(derivePlainSummary(body1119, "生产关系", "2026-11-19")).toBe("人机协作生产 投入来源：钱。聊 #AI 与（#极简）、#效率。");
+
+    const raw1201 = [
+      "---",
+      'title: "生产关系视角下的人机协作信息生产：模型、编排与数据入口"',
+      'summary: "承接自 生产关系视角下的人机协作信息生产：模型、编排与数据入口。"',
+      "visibility: draft",
+      "---",
+      "",
+      "投入来源：钱。钱换取算力、API 额度与网络准入，本身不进入加工。",
+    ].join("\n");
+    const refreshed1201 = applySystemMetadata(raw1201, "post-2026-12-01");
+    expect(parseDocFrontmatter(refreshed1201).summary).toBe("投入来源：钱。钱换取算力、API 额度与网络准入，本身不进入加工。");
+
+    const rawBot = [
+      "---",
+      'title: "个人 BOT 技术栈"',
+      'summary: "承接自 生产关系视角下的人机协作信息生产：模型、编排与数据入口。 # 1、底座 主人账号：…"',
+      "visibility: draft",
+      "---",
+      "",
+      "承接自 [[post-2026-12-01|生产关系视角下的人机协作信息生产：模型、编排与数据入口]]。",
+      "# 1、底座",
+      "主人账号：手机号、微信、邮箱（Outlook、iCloud、gmail）、限额钱包、GitHub",
+      "基建：备用电源、24h云主机、VPS、VPN",
+    ].join("\n");
+    const refreshedBot = applySystemMetadata(rawBot, "bot");
+    expect(parseDocFrontmatter(refreshedBot).summary).toBe(
+      "主人账号：手机号、微信、邮箱（Outlook、iCloud、gmail）、限额钱包、GitHub 基建：备用电源、24h云主机、VPS、VPN",
+    );
+  });
 });

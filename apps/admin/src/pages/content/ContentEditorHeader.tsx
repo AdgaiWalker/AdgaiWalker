@@ -23,23 +23,30 @@ export function resolveReleaseStripView(input: {
   verifyingFresh: boolean;
   isStaleVerifying: boolean;
   showPublishedConfirm: boolean;
+  elapsedSec?: number;
 }): ReleaseStripView {
-  const { errorMessage, statusMessage, stage, errorCode, isDirty, isGitBusy, verifyingFresh, isStaleVerifying, showPublishedConfirm } = input;
+  const {
+    errorMessage, statusMessage, stage, errorCode, isDirty, isGitBusy, verifyingFresh, isStaleVerifying, showPublishedConfirm,
+    elapsedSec = 0,
+  } = input;
+  const verifyingActive = verifyingFresh && !isDirty;
   const idleStageNotice = !isDirty && (stage === "PREPARED" || isStaleVerifying || stage === "FAILED" || stage === "UNKNOWN");
-  const show = Boolean(errorMessage || statusMessage || isGitBusy || verifyingFresh || idleStageNotice || showPublishedConfirm);
+  const show = Boolean(errorMessage || statusMessage || isGitBusy || verifyingActive || idleStageNotice || showPublishedConfirm);
   const tone: ReleaseStripView["tone"] = errorMessage || stage === "FAILED"
     ? "err"
     : stage === "PREPARED" || stage === "UNKNOWN" || isStaleVerifying
       ? "warn"
       : showPublishedConfirm ? "ok" : "";
-  let text = errorMessage ?? statusMessage ?? "";
+  let text = errorMessage ?? "";
   if (!text) {
-    if (isGitBusy || verifyingFresh) text = `发布进行中（${stage}），后台自动核验中…`;
+    if (isGitBusy) text = `① 正在推送到 GitHub（已用 ${elapsedSec}s）…`;
+    else if (verifyingActive) text = `② 已推送 GitHub，正在等待线上构建生效（已等 ${elapsedSec}s，通常 45–70 秒，可安全离开本页）`;
+    else if (showPublishedConfirm) text = "③ 已在线上确证";
+    else if (statusMessage) text = statusMessage;
     else if (stage === "PREPARED") text = "存在未推送的待发布单，可直接点击更新或取消";
     else if (isStaleVerifying) text = "上次发布超时未确证，可点击核对或直接重新上线";
     else if (stage === "UNKNOWN") text = "上次发布结果待核对，请点击核对确认状态";
     else if (stage === "FAILED") text = `上次发布失败：${errorCode ?? "请重试"}`;
-    else if (showPublishedConfirm) text = "已在线上确证";
   }
   return { show, tone, text };
 }
@@ -52,7 +59,9 @@ export function ContentEditorHeader(props: {
   isDirty: boolean;
   isLive: boolean;
   isTrackedOnSite: boolean;
-  isGitBusy: boolean;
+  isReleaseInFlight: boolean;
+  isStaleVerifying: boolean;
+  elapsedSec: number;
   publishing: boolean;
   savingPending: boolean;
   deletePending: boolean;
@@ -97,7 +106,7 @@ export function ContentEditorHeader(props: {
   }, []);
 
   const {
-    slug, displayTitle, visibility, versionCount, isDirty, isLive, isTrackedOnSite, isGitBusy, publishing,
+    slug, displayTitle, visibility, versionCount, isDirty, isLive, isTrackedOnSite, isReleaseInFlight, isStaleVerifying, elapsedSec, publishing,
     savingPending, deletePending, reconcileOrVerifyPending, cancelPending, copiedShare, rawYamlMode,
     showPublishedConfirm, stage, hasRelease, strip, conflict, draft,
   } = props;
@@ -119,8 +128,9 @@ export function ContentEditorHeader(props: {
               <Save size={14} aria-hidden="true" />{savingPending ? "保存中…" : "保存"}
             </button>
           ) : null}
-          <button type="button" className={isLive && !isDirty ? "btn" : "btn btn-primary"} disabled={isGitBusy || publishing} onClick={props.onPublish}>
-            <UploadCloud size={14} aria-hidden="true" />{isGitBusy || publishing ? "上线中…" : isTrackedOnSite || versionCount > 0 ? "更新上线" : "发布上线"}
+          <button type="button" className={isLive && !isDirty ? "btn" : "btn btn-primary"} disabled={isReleaseInFlight || publishing} onClick={props.onPublish}>
+            <UploadCloud size={14} aria-hidden="true" />
+            {publishing ? "上线中…" : stage === "VERIFYING" && isReleaseInFlight ? "上线核验中…" : isReleaseInFlight ? "上线中…" : isTrackedOnSite || versionCount > 0 ? "更新上线" : "发布上线"}
           </button>
           <details ref={menuRef} className="editor-menu">
             <summary className="btn"><SlidersHorizontal size={14} aria-hidden="true" />选项</summary>
@@ -154,7 +164,7 @@ export function ContentEditorHeader(props: {
                 <button type="button" className="btn btn-ghost" onClick={props.onCopyShare}>{copiedShare ? <Check size={13} /> : <Copy size={13} />}{copiedShare ? "已复制" : "复制分享"}</button>
               </>
             ) : null}
-            {hasRelease && (stage === "UNKNOWN" || stage === "VERIFYING") ? (
+            {hasRelease && (stage === "UNKNOWN" || isStaleVerifying || (stage === "VERIFYING" && elapsedSec >= 45)) ? (
               <button type="button" className="btn" disabled={reconcileOrVerifyPending} onClick={props.onCheckRelease}><RefreshCw size={13} /> 立即核对</button>
             ) : null}
             {hasRelease && (stage === "PREPARED" || stage === "UNKNOWN") ? (

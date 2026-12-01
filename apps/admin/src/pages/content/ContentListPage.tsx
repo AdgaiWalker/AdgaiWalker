@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CloudUpload, Plus, RefreshCw, Search } from "lucide-react";
-import { isValidContentSlug } from "@walker/shared";
+import {
+  CONTENT_PLACEMENTS,
+  frontmatterForPlacement,
+  isValidContentSlug,
+  type ContentPlacementId,
+} from "@walker/shared";
 import {
   useContent,
   useContentDraftBackup,
@@ -12,7 +17,6 @@ import {
 } from "../../api/queries";
 import { ModalDialog } from "../../components/ModalDialog";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
-import { DEFAULT_CONTENT_TYPES } from "../../shared/content-types";
 import { autoSlug, buildContinuationDraft } from "../../shared/frontmatter";
 import { timeLabel } from "../../shared/labels";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
@@ -70,7 +74,7 @@ export function ContentListPage() {
   const [newTitle, setNewTitle] = useState("");
   const [newSlug, setNewSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
-  const [newType, setNewType] = useState("knowledge");
+  const [newPlacement, setNewPlacement] = useState<ContentPlacementId>("see");
   const [createError, setCreateError] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(() => (location.state as { notice?: string } | null)?.notice ?? null);
 
@@ -148,10 +152,11 @@ export function ContentListPage() {
     if (!isValidContentSlug(slug)) return setCreateError("Slug 仅支持小写字母、数字和连字符");
     setCreateError(null);
     // 正文留空：标题已存 frontmatter 并由画布/前台 <h1> 渲染，避免双 H1 重复
-    const raw = buildContinuationDraft({ title, slug, type: newType });
+    const { type, hall } = frontmatterForPlacement(newPlacement);
+    const raw = buildContinuationDraft({ title, slug, type, hall });
     try {
       await saveMutation.mutateAsync({ slug, raw, expectedHash: null });
-      setCreateOpen(false); setNewTitle(""); setNewSlug(""); setSlugTouched(false);
+      setCreateOpen(false); setNewTitle(""); setNewSlug(""); setSlugTouched(false); setNewPlacement("see");
       navigate(R.contentDetail(slug));
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "创建失败");
@@ -244,9 +249,9 @@ export function ContentListPage() {
             <input type="text" required className="mono" value={newSlug} onChange={(e) => { setSlugTouched(true); setNewSlug(e.target.value); }} placeholder="my-article-slug" />
           </label>
           <label className="field-col">
-            类型
-            <select value={newType} onChange={(e) => setNewType(e.target.value)}>
-              {DEFAULT_CONTENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            公开栏目
+            <select value={newPlacement} onChange={(e) => setNewPlacement(e.target.value as ContentPlacementId)}>
+              {CONTENT_PLACEMENTS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           </label>
           {createError ? <p className="error-text" role="alert">{createError}</p> : null}

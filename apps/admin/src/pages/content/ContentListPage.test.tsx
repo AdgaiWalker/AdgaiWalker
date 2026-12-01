@@ -210,6 +210,7 @@ describe("ContentListPage（极简默认首页）", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "新建草稿" }));
     fireEvent.change(screen.getByPlaceholderText("输入文章标题"), { target: { value: "Hello World" } });
+    fireEvent.change(screen.getByLabelText("公开栏目"), { target: { value: "use" } });
     fireEvent.click(screen.getByRole("button", { name: "开始写作" }));
 
     await waitFor(() =>
@@ -217,7 +218,7 @@ describe("ContentListPage（极简默认首页）", () => {
         expect.objectContaining({
           slug: "hello-world",
           expectedHash: null,
-          raw: expect.stringMatching(/date: \d{4}-\d{2}-\d{2}[\s\S]*summary: "Hello World · hello-world"[\s\S]*level: AI-2/),
+          raw: expect.stringMatching(/type: knowledge[\s\S]*hall: condition[\s\S]*summary: "Hello World · hello-world"[\s\S]*level: AI-2/),
         }),
       ),
     );

@@ -7,10 +7,10 @@ import {
   type FrontmatterPatch,
 } from "./frontmatter-core";
 
-const INLINE_TAG_RE = /(?:^|[\s，。；、（）()【】])#([\p{L}\p{N}_-]{1,24})(?=$|[\s，。；、！？,.!?:：（）()【】])/gu;
+const INLINE_TAG_RE = /[ \t，。；、（）()【】]#([\p{L}\p{N}_-]{1,24})(?=$|[\s，。；、！？,.!?:：（）()【】])/gu;
 const HEX_TAG_RE = /^[0-9a-fA-F]{3,8}$/;
 
-/** 从 Markdown 正文抽取行内 `#标签`（忽略代码块、行内代码、URL 锚点、纯数字与十六进制颜色）。 */
+/** 从 Markdown 正文抽取行内 `#标签`（仅匹配空格或标点后的行内标签，忽略行首 `#标题`、代码块、行内代码、URL 锚点、纯数字与十六进制颜色）。 */
 export function extractInlineTags(body: string): string[] {
   const cleaned = body
     .replace(/```[\s\S]*?```/g, " ")
@@ -25,12 +25,16 @@ export function extractInlineTags(body: string): string[] {
   return [...seen];
 }
 
-/** 从正文首段自动提炼干净摘要（去除双链括号与 Markdown 标记，≤ 96 字），兜底标题+slug。 */
+/** 从正文首段自动提炼干净摘要（按行剔除标题与续写导语，去除双链括号与 Markdown 标记，≤ 96 字），兜底标题+slug。 */
 export function derivePlainSummary(body: string, title: string, slug: string): string {
   const stripped = body.replace(/```[\s\S]*?```/g, "");
   for (const block of stripped.split(/\n\s*\n/)) {
-    const line = block.trim();
-    if (!line || /^#+\s/.test(line) || /^!\[/.test(line) || line === "---") continue;
+    const line = block
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !/^#/.test(l) && !/^承接自\s+\[\[/.test(l) && !/^!\[/.test(l) && l !== "---")
+      .join("\n");
+    if (!line) continue;
     const plain = line
       .replace(/\[\[([^\]|\n]+)\|([^\]]+)\]\]/g, "$2")
       .replace(/\[\[([^\]]+)\]\]/g, "$1")
@@ -55,7 +59,7 @@ export function applySystemMetadata(raw: string, slug: string): string {
     if (merged.length !== parsed.tags.length || merged.some((t, i) => t !== parsed.tags[i])) patch.tags = merged;
   }
   const curSum = parsed.summary.trim();
-  const isPlaceholder = !curSum || curSum === PUBLIC_SUMMARY_PLACEHOLDER || curSum === `${parsed.title.trim() || slug} · ${slug}` || curSum.endsWith(` · ${slug}`);
+  const isPlaceholder = !curSum || curSum === PUBLIC_SUMMARY_PLACEHOLDER || curSum === `${parsed.title.trim() || slug} · ${slug}` || curSum.endsWith(` · ${slug}`) || curSum.startsWith("承接自 ");
   if (isPlaceholder) {
     const derived = derivePlainSummary(parsed.body, parsed.title, slug);
     if (derived && derived !== curSum) patch.summary = derived;

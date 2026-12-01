@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { Network } from "lucide-react";
-import type { OpsContentDetail } from "@walker/shared";
-import { buildSocialCopyText, extractSummaryFromRaw, isValidContentSlug } from "@walker/shared";
+import type { ContentPlacementId, OpsContentDetail } from "@walker/shared";
+import {
+  CONTENT_PLACEMENTS, PUBLIC_SUMMARY_PLACEHOLDER, buildSocialCopyText, extractSummaryFromRaw,
+  frontmatterForPlacement, isValidContentSlug, placementOf,
+} from "@walker/shared";
 import { ApiError } from "../../api/http";
 import {
   downloadTextFile, exportAdminContent, fetchContentDetail, useCancelContentRelease, useContent, useContentDetail,
@@ -68,8 +71,11 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const suggestKeyHandlerRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const bindKeyHandler = useCallback((fn: (e: KeyboardEvent) => boolean) => { suggestKeyHandlerRef.current = fn; }, []);
 
+  const seriesListId = useId();
   const parsed = useMemo(() => parseDocFrontmatter(draft), [draft]);
   const displayTitle = parsed.title || item.title;
+  const currentPlacement = placementOf({ type: parsed.type, hall: parsed.hall });
+  const displaySummary = parsed.summary === PUBLIC_SUMMARY_PLACEHOLDER || parsed.summary.trim().endsWith(` · ${item.slug}`) ? "" : parsed.summary;
 
   const [pollActive, setPollActive] = useState(false);
   const contentQuery = useContent();
@@ -79,14 +85,29 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
   const release = latestRelease.data;
   const stage = release?.stage;
+  const isDirty = draft !== savedRaw;
   const isGitBusy = stage === "COMMITTING" || stage === "PUSHED";
   const verifyingFresh = stage === "VERIFYING" && Boolean(release?.updatedAt) && Date.now() - Date.parse(release!.updatedAt) < VERIFYING_FRESH_WINDOW_MS;
   const isStaleVerifying = stage === "VERIFYING" && !verifyingFresh;
+  const isReleaseInFlight = isGitBusy || (verifyingFresh && !isDirty);
   const trackingNewRelease = Boolean(publishedReleaseId && (release?.id !== publishedReleaseId || (stage !== "PUBLISHED" && stage !== "FAILED")));
 
   useEffect(() => { setPollActive(isGitBusy || verifyingFresh || trackingNewRelease); }, [isGitBusy, verifyingFresh, trackingNewRelease]);
 
-  const isDirty = draft !== savedRaw;
+  const releaseStartMs = useMemo(() => {
+    const rawTs = release?.updatedAt ?? release?.createdAt;
+    const ts = rawTs ? Date.parse(rawTs) : NaN;
+    return Number.isFinite(ts) ? ts : Date.now();
+  }, [release?.id, release?.updatedAt, release?.createdAt]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isReleaseInFlight) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [isReleaseInFlight]);
+  const elapsedSec = isReleaseInFlight ? Math.max(0, Math.floor((nowMs - releaseStartMs) / 1_000)) : 0;
+
   const curPub = versionQuery.data?.currentPublicHash ?? null;
   const isTrackedOnSite = Boolean(versionQuery.data?.publishedHash || versionQuery.data?.indexedHash);
   const isLive = Boolean(curPub && (versionQuery.data?.publishedHash === curPub || versionQuery.data?.indexedHash === curPub)) && !isDirty && !isGitBusy;
@@ -97,8 +118,8 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     () => [...new Set(ledgerItems.map((i) => i.series?.trim() ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN")),
     [ledgerItems],
   );
-  const computeNextOrder = (seriesName: string) =>
-    computeNextSeriesOrder(ledgerItems, seriesName, { slug: item.slug, series: parsed.series, seriesOrder: parsed.seriesOrder });
+  const computeNextOrder = (seriesName: string, excludeCurrent = false) =>
+    computeNextSeriesOrder(ledgerItems, seriesName, { slug: item.slug, series: parsed.series, seriesOrder: parsed.seriesOrder }, excludeCurrent);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => isDirty && currentLocation.pathname !== nextLocation.pathname);
 
   useEffect(() => {
@@ -162,9 +183,13 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         requestKey: `pub-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
         ...(milestoneNote ? { versionNote: milestoneNote, createVersionTag: true } : {}),
       });
-      await triggerMutation.mutateAsync({ slug: item.slug, releaseId: prepared.id });
+      if (prepared.stage === "PREPARED") {
+        await triggerMutation.mutateAsync({ slug: item.slug, releaseId: prepared.id });
+        setStatusMessage("已推送到 GitHub，正在自动等待线上确证…");
+      } else {
+        setStatusMessage("发布单已在进行中，正在等待线上确证…");
+      }
       setTagOpen(false); setVersionNote(""); setPublishedReleaseId(prepared.id);
-      setStatusMessage("已推送到 GitHub，正在自动等待线上确证…");
       trackAdminUiEvent("publish.flow_completed", { slug: item.slug, durationMs: Date.now() - t0 });
       void latestRelease.refetch(); void versionQuery.refetch(); void historyQuery.refetch();
     } catch (err) {
@@ -183,7 +208,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const shortcutRef = useRef({ save: () => {}, publish: () => {} });
   shortcutRef.current = {
     save: () => { if (isDirty && !saveMutation.isPending) void performSave(); },
-    publish: () => { if (!isGitBusy && !publishing) void dispatchPublish(); },
+    publish: () => { if (!isReleaseInFlight && !publishing) void dispatchPublish(); },
   };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -243,28 +268,30 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     finally { setDeleteOpen(false); }
   });
 
-  const handleCreateContinuation = async ({ title, slug, series }: { title: string; slug: string; series: string }) => {
+  const handleCreateContinuation = async ({ title, slug, series, placement }: { title: string; slug: string; series: string; placement: ContentPlacementId }) => {
     const cleanTitle = title.trim(), cleanSlug = slug.trim().toLowerCase();
     if (!cleanTitle) return setContinueError("请填写标题");
     if (!isValidContentSlug(cleanSlug)) return setContinueError("Slug 仅支持小写字母、数字和连字符");
     if (existingSlugs.has(cleanSlug)) return setContinueError(`Slug「${cleanSlug}」已存在，请更换`);
     setContinueError(null);
     const cleanSeries = series.trim();
-    const raw = buildContinuationDraft({ title: cleanTitle, slug: cleanSlug, sourceSlug: item.slug, sourceTitle: displayTitle, type: parsed.type, hall: parsed.hall, domain: parsed.domain, series: cleanSeries, seriesOrder: cleanSeries ? computeNextOrder(cleanSeries) : null });
+    const { type, hall } = frontmatterForPlacement(placement, { type: parsed.type, hall: parsed.hall });
+    const raw = buildContinuationDraft({ title: cleanTitle, slug: cleanSlug, sourceSlug: item.slug, sourceTitle: displayTitle, type, hall, domain: parsed.domain, series: cleanSeries, seriesOrder: cleanSeries ? computeNextOrder(cleanSeries) : null });
     try { await saveMutation.mutateAsync({ slug: cleanSlug, raw, expectedHash: null }); setContinueOpen(false); navigate(R.contentDetail(cleanSlug)); }
     catch (err) { setContinueError(err instanceof Error ? err.message : "创建失败"); }
   };
 
   const showPublishedConfirm = Boolean(publishedReleaseId && release?.id === publishedReleaseId && stage === "PUBLISHED") && !isDirty && !isGitBusy;
   const strip = resolveReleaseStripView({
-    errorMessage, statusMessage, stage, errorCode: release?.errorCode, isDirty, isGitBusy, verifyingFresh, isStaleVerifying, showPublishedConfirm,
+    errorMessage, statusMessage, stage, errorCode: release?.errorCode, isDirty, isGitBusy, verifyingFresh, isStaleVerifying, showPublishedConfirm, elapsedSec,
   });
 
   return (
     <>
       <ContentEditorHeader
         slug={item.slug} displayTitle={displayTitle} visibility={parsed.visibility} versionCount={versionCount}
-        isDirty={isDirty} isLive={isLive} isTrackedOnSite={isTrackedOnSite} isGitBusy={isGitBusy} publishing={publishing}
+        isDirty={isDirty} isLive={isLive} isTrackedOnSite={isTrackedOnSite} isReleaseInFlight={isReleaseInFlight}
+        isStaleVerifying={isStaleVerifying} elapsedSec={elapsedSec} publishing={publishing}
         savingPending={saveMutation.isPending} deletePending={deleteMutation.isPending}
         reconcileOrVerifyPending={reconcileMutation.isPending || verifyMutation.isPending} cancelPending={cancelMutation.isPending}
         copiedShare={copiedShare} rawYamlMode={rawYamlMode} showPublishedConfirm={showPublishedConfirm}
@@ -300,6 +327,44 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         <div style={{ position: "relative" }}>
           <div className="editor-sheet">
             <input type="text" aria-label="文章标题" className="editor-title-input" placeholder="标题" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
+            <div className="editor-meta-strip">
+              <label className="meta-chip">
+                <span className="muted">栏目</span>
+                <select
+                  aria-label="公开栏目"
+                  value={currentPlacement}
+                  onChange={(e) => patchDoc(frontmatterForPlacement(e.target.value as ContentPlacementId, { type: parsed.type, hall: parsed.hall }))}
+                >
+                  {CONTENT_PLACEMENTS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+              </label>
+              <label className="meta-chip">
+                <span className="muted">系列</span>
+                <input
+                  type="text"
+                  aria-label="所属系列"
+                  list={seriesListId}
+                  placeholder="无系列"
+                  value={parsed.series}
+                  onChange={(e) => {
+                    const nextSeries = e.target.value;
+                    const clean = nextSeries.trim();
+                    patchDoc({ series: nextSeries, seriesOrder: clean ? computeNextOrder(clean, true) : null });
+                  }}
+                />
+                <datalist id={seriesListId}>{existingSeries.map((s) => <option key={s} value={s} />)}</datalist>
+              </label>
+              <label className="meta-chip meta-chip-grow">
+                <span className="muted">摘要</span>
+                <input
+                  type="text"
+                  aria-label="文章摘要"
+                  placeholder="留空则自动提炼"
+                  value={displaySummary}
+                  onChange={(e) => patchDoc({ summary: e.target.value })}
+                />
+              </label>
+            </div>
             <LiveMarkdownEditor
               ref={editorRef} value={parsed.body} onChange={(body) => patchDoc({ body })} placeholder="正文…"
               onCursorActivity={setCursorState} onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
@@ -328,7 +393,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         publishing={publishing} errorMessage={errorMessage} versionCount={versionCount} unchangedPublished={isLive && !isDirty && versionCount > 0}
         onOpenContinue={() => { setTagOpen(false); setContinueError(null); setContinueOpen(true); }}
         continueOpen={continueOpen} onCloseContinue={() => setContinueOpen(false)} onSubmitContinue={handleCreateContinuation}
-        existingSeries={existingSeries} existingSlugs={existingSlugs} defaultSeries={parsed.series}
+        existingSeries={existingSeries} existingSlugs={existingSlugs} defaultSeries={parsed.series} defaultPlacement={currentPlacement}
         computeNextOrder={computeNextOrder} continueSaving={saveMutation.isPending} continueError={continueError}
         deleteOpen={deleteOpen} onCloseDelete={() => setDeleteOpen(false)} deletePending={deleteMutation.isPending}
         onConfirmDelete={handleDelete} isTrackedOnSite={isTrackedOnSite} blocker={blocker}

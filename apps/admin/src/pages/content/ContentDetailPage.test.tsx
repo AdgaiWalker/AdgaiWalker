@@ -305,9 +305,92 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     await waitFor(() => expect((screen.getByLabelText("文章正文") as HTMLTextAreaElement).value).toContain("线上原版"));
 
     fireEvent.click(screen.getByRole("button", { name: "续写下一篇" }));
+    expect((screen.getByLabelText("公开栏目", { selector: "dialog select" }) as HTMLSelectElement).value).toBe("see");
+    fireEvent.change(screen.getByLabelText("公开栏目", { selector: "dialog select" }), { target: { value: "use" } });
     fireEvent.change(screen.getByPlaceholderText("输入续篇标题"), { target: { value: "Design Principles" } });
     fireEvent.click(screen.getByRole("button", { name: "创建草稿并写作" }));
-    await waitFor(() => expect(saveMutate).toHaveBeenCalledWith(expect.objectContaining({ slug: "design-principles", expectedHash: null })));
+    await waitFor(() =>
+      expect(saveMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          slug: "design-principles",
+          expectedHash: null,
+          raw: expect.stringMatching(/type: knowledge[\s\S]*hall: condition/),
+        }),
+      ),
+    );
     expect(navigateMock).toHaveBeenCalledWith("/content/design-principles");
+  });
+
+  it("轻量元信息条支持修改栏目、系列（自动计算与清空 seriesOrder）与摘要", async () => {
+    const savedPayloads: string[] = [];
+    useSaveContentMock.mockReturnValue({
+      isPending: false,
+      mutateAsync: vi.fn(async ({ raw }: { raw: string }) => { savedPayloads.push(raw); return { slug: "demo-post", raw, hash: "hash-2" }; }),
+    });
+
+    renderDetail();
+    const placementSelect = screen.getByLabelText("公开栏目") as HTMLSelectElement;
+    const seriesInput = screen.getByLabelText("所属系列") as HTMLInputElement;
+    const summaryInput = screen.getByLabelText("文章摘要") as HTMLInputElement;
+    expect(placementSelect.value).toBe("see");
+    expect(summaryInput.value).toBe("");
+
+    fireEvent.change(placementSelect, { target: { value: "make-idea" } });
+    fireEvent.change(seriesInput, { target: { value: "设计思考" } });
+    fireEvent.change(summaryInput, { target: { value: "人工精炼的一句话摘要" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(savedPayloads).toHaveLength(1));
+    expect(savedPayloads[0]).toContain("type: idea");
+    expect(savedPayloads[0]).toContain("hall: showcase");
+    expect(savedPayloads[0]).toContain('series: "设计思考"');
+    expect(savedPayloads[0]).toContain("seriesOrder: 2");
+    expect(savedPayloads[0]).toContain('summary: "人工精炼的一句话摘要"');
+
+    fireEvent.change(seriesInput, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(savedPayloads).toHaveLength(2));
+    expect(savedPayloads[1]).not.toContain("series:");
+    expect(savedPayloads[1]).not.toContain("seriesOrder:");
+  });
+
+  it("新鲜 VERIFYING 锁定发布与 ⌘⇧P、显示分阶段进度，且 45 秒后才展示「立即核对」；复用在途发布单时不重复 trigger", async () => {
+    const recent10s = new Date(Date.now() - 10_000).toISOString();
+    useLatestContentReleaseMock.mockReturnValue({ data: { id: "rel-fresh", stage: "VERIFYING", updatedAt: recent10s }, refetch: vi.fn() });
+    const prepareMutate = vi.fn(async () => ({ id: "rel-fresh", stage: "VERIFYING" }));
+    const triggerMutate = vi.fn(async () => ({ ok: true }));
+    usePrepareContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: prepareMutate });
+    useTriggerContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: triggerMutate });
+
+    const { rerender } = renderDetail();
+    const pubBtn = screen.getByRole("button", { name: "上线核验中…" }) as HTMLButtonElement;
+    expect(pubBtn.disabled).toBe(true);
+    expect(screen.getByText(/② 已推送 GitHub，正在等待线上构建生效（已等 \d+s，通常 45–70 秒，可安全离开本页）/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "立即核对" })).toBeNull();
+
+    // 快捷键 ⌘⇧P 在在途阶段被锁
+    fireEvent.keyDown(window, { key: "p", metaKey: true, shiftKey: true });
+    expect(prepareMutate).not.toHaveBeenCalled();
+
+    // 超过 45 秒后出现「立即核对」
+    const recent50s = new Date(Date.now() - 50_000).toISOString();
+    useLatestContentReleaseMock.mockReturnValue({ data: { id: "rel-fresh", stage: "VERIFYING", updatedAt: recent50s }, refetch: vi.fn() });
+    rerender(
+      <RouterProvider
+        router={createMemoryRouter(
+          [{ path: "/content/:slug", element: <ContentDetailPage /> }],
+          { initialEntries: ["/content/demo-post"] },
+        )}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "立即核对" })).toBeTruthy();
+
+    // 当存在脏改解锁发布且 prepare 返回非 PREPARED（如复用在途单）时，跳过 trigger
+    fireEvent.change(screen.getByLabelText("文章正文"), { target: { value: "新内容" } });
+    const unlockedBtn = screen.getByRole("button", { name: "发布上线" }) as HTMLButtonElement;
+    expect(unlockedBtn.disabled).toBe(false);
+    fireEvent.click(unlockedBtn);
+    await waitFor(() => expect(prepareMutate).toHaveBeenCalledTimes(1));
+    expect(triggerMutate).not.toHaveBeenCalled();
   });
 });
