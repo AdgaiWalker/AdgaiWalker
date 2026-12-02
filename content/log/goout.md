@@ -13,7 +13,7 @@ published: true
 summary: "把同一天的创作、外出和生活需求编译成可验证、可执行、可恢复的行动计划。LLM 负责理解和解释，确定性代码负责约束、求解与复核。"
 status: building
 series: 桌面点子
-seriesOrder: 2
+seriesOrder: 1
 related: [vibe0s, itab-agent-spaces, molan-ai-file-assistant]
 url: https://github.com/AdgaiWalker/goout
 aiUsePolicy:

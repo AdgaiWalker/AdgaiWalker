@@ -191,9 +191,21 @@ export const ADMIN_API_ROUTES = {
   graphHealth: '/graph/health',
   contentLedger: '/admin/content/ledger',
   contentDetail: (slug: string) => `/admin/content/${encodeURIComponent(slug)}`,
-  contentExport: (slug?: string) =>
-    slug ? `/admin/content/export?slug=${encodeURIComponent(slug)}` : '/admin/content/export',
+  contentExport: (
+    arg?: string | { slug?: string; series?: string; format?: 'bundle' | 'markdown' },
+  ) => {
+    if (typeof arg === 'string') {
+      return arg ? `/admin/content/export?slug=${encodeURIComponent(arg)}` : '/admin/content/export';
+    }
+    if (!arg) return '/admin/content/export';
+    const parts: string[] = [];
+    if (arg.slug) parts.push(`slug=${encodeURIComponent(arg.slug)}`);
+    if (arg.series) parts.push(`series=${encodeURIComponent(arg.series)}`);
+    if (arg.format) parts.push(`format=${encodeURIComponent(arg.format)}`);
+    return parts.length > 0 ? `/admin/content/export?${parts.join('&')}` : '/admin/content/export';
+  },
   contentImport: '/admin/content/import',
+  contentSeries: '/admin/content/series',
   contentHistory: (slug: string) => `/admin/content/${encodeURIComponent(slug)}/history`,
   contentSyncStatus: '/admin/content/sync/status',
   contentSyncPull: '/admin/content/sync/pull',

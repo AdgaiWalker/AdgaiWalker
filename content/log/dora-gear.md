@@ -6,7 +6,7 @@ tags: [硬件, 省钱, 学生, 工具, Mac]
 type: knowledge
 hall: condition
 series: 哆啦和他的硬件
-seriesOrder: 0
+seriesOrder: 1
 published: true
 summary: AI 是我的核心生产资料——省 token 就是省时间，省时间就是省钱。MacBook ¥2,800 + 便携屏 ¥350 = ¥3,150 就能干活。
 form: guide

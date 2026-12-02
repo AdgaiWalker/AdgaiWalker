@@ -13,7 +13,7 @@ published: true
 summary: "手机先把收到的文件读起来，再把主动收集的文件同步到电脑，转换成 AI 可读内容，并让处理结果回到手机。覆盖原生移动端、桌面端、CLI 与共享合同。"
 status: building
 series: 桌面点子
-seriesOrder: 4
+seriesOrder: 3
 related: [itab-agent-spaces, goout, dorazoom]
 url: https://github.com/AdgaiWalker/molan-ai-file-assistant
 aiUsePolicy:

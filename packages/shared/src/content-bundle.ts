@@ -22,6 +22,7 @@ export interface ContentBundle {
   exportedAt: string;
   count: number;
   bundleHash: string;
+  series?: string;
   items: ContentBundleItem[];
 }
 
@@ -88,6 +89,7 @@ export function buildContentBundle(
   entries: ReadonlyArray<{ slug: string; ext?: '.md' | '.mdx'; raw: string; updatedAt?: string }>,
   sha: ContentBundleSha256,
   exportedAt = new Date().toISOString(),
+  options?: { series?: string },
 ): ContentBundle {
   const items: ContentBundleItem[] = [...entries]
     .sort((a, b) => a.slug.localeCompare(b.slug))
@@ -106,6 +108,7 @@ export function buildContentBundle(
     exportedAt,
     count: items.length,
     bundleHash: computeBundleDigest(items, exportedAt, sha),
+    ...(options?.series ? { series: options.series } : {}),
     items,
   };
 }

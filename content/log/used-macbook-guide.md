@@ -12,7 +12,7 @@ valueMode: utility
 published: true
 summary: 21 年特制版 M1 Pro，核心数不输 M2。2800 块购入，没后悔。选二手 MacBook 的关键：不看代际标签，看核心数。
 series: 哆啦和他的硬件
-seriesOrder: 1
+seriesOrder: 3
 related: [hp-aftersales-tutor, ai-low-cost-access]
 aiUsePolicy:
   level: AI-2

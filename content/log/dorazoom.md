@@ -13,7 +13,7 @@ published: true
 summary: "哆啦个人版 macOS 屏幕讲解工具：快速缩放、圈画、白板/黑板、截图、OCR、录屏、摄像头画中画和滚动长截图。当前已完成并进入本地日常使用。"
 status: verified
 series: 桌面项目
-seriesOrder: 5
+seriesOrder: 2
 related: [molan-ai-file-assistant, itab-agent-spaces]
 url: https://dorazoom.iwalk.pro/
 aiUsePolicy:

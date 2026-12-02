@@ -13,7 +13,7 @@ published: true
 summary: "由 iTab 持有桌面、Space、Page 和 Card 的产品外壳，由 DeepSeek Harness 负责模型、会话与执行，让任务、文件和运行结果留在同一个空间里。"
 status: building
 series: 桌面点子
-seriesOrder: 3
+seriesOrder: 2
 related: [vibe0s, goout, molan-ai-file-assistant]
 url: https://github.com/AdgaiWalker/itab
 aiUsePolicy:

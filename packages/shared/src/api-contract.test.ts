@@ -41,6 +41,15 @@ describe('api-contract（前后端线协议 SSOT）', () => {
       '/assistant/placements/site-search/site-public',
     );
     expect(ADMIN_API_ROUTES.contentDetail('a/b')).toBe('/admin/content/a%2Fb');
+    expect(ADMIN_API_ROUTES.contentExport()).toBe('/admin/content/export');
     expect(ADMIN_API_ROUTES.contentExport('slug 1')).toBe('/admin/content/export?slug=slug%201');
+    expect(ADMIN_API_ROUTES.contentExport({ series: '桌面点子', format: 'markdown' })).toBe(
+      '/admin/content/export?series=%E6%A1%8C%E9%9D%A2%E7%82%B9%E5%AD%90&format=markdown',
+    );
+    expect(ADMIN_API_ROUTES.contentExport({ slug: 'a', format: 'bundle' })).toBe(
+      '/admin/content/export?slug=a&format=bundle',
+    );
+    expect(ADMIN_API_ROUTES.contentExport({})).toBe('/admin/content/export');
+    expect(ADMIN_API_ROUTES.contentSeries).toBe('/admin/content/series');
   });
 });

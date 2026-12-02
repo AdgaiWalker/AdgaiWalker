@@ -12,7 +12,7 @@ valueMode: utility
 published: true
 summary: 外面修电脑一次一两百。我靠惠普两年售后，学会了装系统、清灰、排查硬件——不用欠人情，问到就是赚到。代价：一次翻车，花了 200 块教训。
 series: 哆啦和他的硬件
-seriesOrder: 1
+seriesOrder: 2
 related: [walker-launch]
 aiUsePolicy:
   level: AI-2

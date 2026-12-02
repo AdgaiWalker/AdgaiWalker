@@ -72,4 +72,27 @@ describe('单一发布契约与内容包协议', () => {
     const tampered = { ...bundle, items: [{ ...bundle.items[0]!, raw: '---\ntitle: Hack\n---\n' }, bundle.items[1]!] };
     expect(verifyContentBundle(tampered, sha).ok).toBe(false);
   });
+
+  it('内容导出包支持可选 series 元数据且保持哈希与校验兼容', () => {
+    const bundle = buildContentBundle(
+      [{ slug: 'a-post', raw: '---\ntitle: A\n---\n\nbody a\n', updatedAt: '2026-11-24T00:00:00.000Z' }],
+      sha,
+      '2026-11-24T00:00:00.000Z',
+      { series: 'Ferry' },
+    );
+    expect(bundle.series).toBe('Ferry');
+    const verified = verifyContentBundle(bundle, sha);
+    expect(verified.ok).toBe(true);
+    if (verified.ok) {
+      expect(verified.bundle.series).toBe('Ferry');
+    }
+
+    const withoutSeries = buildContentBundle(
+      [{ slug: 'a-post', raw: '---\ntitle: A\n---\n\nbody a\n', updatedAt: '2026-11-24T00:00:00.000Z' }],
+      sha,
+      '2026-11-24T00:00:00.000Z',
+    );
+    expect('series' in withoutSeries).toBe(false);
+    expect(withoutSeries.bundleHash).toBe(bundle.bundleHash);
+  });
 });
