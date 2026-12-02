@@ -1,19 +1,13 @@
-import {
-  PrismaAuthorizationRepository } from './prisma-authorization.repository';
-import { Inject,
-  Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { storageUnavailable } from '../common/http-error';
 import { PrismaAdapter } from './prisma.adapter';
 import type { OperationsJournalPort, OperationsTransaction } from '../ports/operations-journal.port';
-import { PrismaAgentExecutionRepository } from './prisma-agent-execution.repository';
 import { PrismaContentReleaseRepository } from './prisma-content-release.repository';
 
 function transactionView(db: Prisma.TransactionClient): OperationsTransaction {
   return {
     client: db,
-    runs: new PrismaAgentExecutionRepository({ getClient: () => db }),
-    grants: new PrismaAuthorizationRepository({ getClient: () => db }),
     releases: new PrismaContentReleaseRepository({ getClient: () => db }),
     async appendAudit(entry) { await db.auditRecord.create({ data: entry }); },
     async ensureDeletionTombstone(id, conversationId) {

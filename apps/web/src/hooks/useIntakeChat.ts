@@ -5,7 +5,6 @@ import { isValidClueBody } from '@walker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api/http';
 import { publicApi, type IntakeResult } from '../api/public-api';
-import { writeIntakeResult } from '../lib/intake-result-store';
 import { resolveSearchBackend } from '../shared/search-backend';
 import {
   buildLocalIntakeFallback,
@@ -126,7 +125,6 @@ export function useIntakeChat() {
             setSessionId(done.sessionId);
             saveStoredSessionId(done.sessionId);
           }
-          writeIntakeResult({ result: done, body: raw });
           return;
         }
 
@@ -138,7 +136,6 @@ export function useIntakeChat() {
               : turn,
           ),
         );
-        writeIntakeResult({ result: fallback.answer, body: raw });
 
         void resolveSearchBackend()
           .then((backend) => backend.search(raw, 3))

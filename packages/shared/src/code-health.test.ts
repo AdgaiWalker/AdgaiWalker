@@ -4,7 +4,7 @@ import { buildCodeGraph, inspectCodeGraph, type CodeImport, type CodeSourceFile 
 const imp = (specifier: string, outcome: CodeImport['outcome'], target: string | null = null, form: CodeImport['form'] = 'static'): CodeImport =>
   ({ specifier, form, outcome, target });
 const file = (path: string, imports: CodeImport[] = [], lines?: number): CodeSourceFile =>
-  ({ path, created: '2026-01-01T00:00:00Z', imports, ...(lines === undefined ? {} : { lines }) });
+  ({ path, imports, ...(lines === undefined ? {} : { lines }) });
 
 describe('代码图谱体检（环、幽灵、死文件、反向依赖与风格）', () => {
   it('环依赖识别二元与三元环，单向不成环', () => {

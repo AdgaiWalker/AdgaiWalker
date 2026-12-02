@@ -37,29 +37,9 @@ export const SITE_ROUTE_METADATA: Readonly<Record<string, SiteRouteMetadata>> = 
     title: '文章 · Walker',
     description: 'Dora 公开的思考与实践记录，按「看见 · 用好 · 造物」三章归档，沿时间持续生长。',
   },
-  '/tutorials': {
-    title: '教程 · Walker',
-    description: '来自真实使用的步骤与经验：搞到条件、跟上工具，照着可以开始做。',
-  },
-  '/explore': {
-    title: '探索 · Walker',
-    description: '从一个念头开始，在实践里逐渐长成：点子可以持续推进，项目是被明确立项的持续交付。',
-  },
-  '/lab': {
-    title: '札记 · Walker',
-    description: '实验中沉淀的经验与思考；观点保留形成时的边界，并通过实践继续更新。',
-  },
-  '/tools/resources': {
-    title: '资源 · Walker',
-    description: 'Dora 实际在用或了解的群、工具与引路人；外部服务与本站无利益关系，使用前请自行核验。',
-  },
   '/graph': {
     title: '脉络 · Walker',
     description: 'Walker 公开内容的互引结构：谁引用了谁、哪些文章还没有互相引用。只由正文内链构成，不含模型推断。',
-  },
-  '/about': {
-    title: '关于本站 · Walker',
-    description: 'Walker 是 Dora 的个人知识与行动样板站：人的认识沉淀为知识库，服务判断与行动，再由实践回灌知识。',
   },
   '/me': {
     title: `${SITE_AUTHOR.name} · 关于我`,
@@ -70,67 +50,6 @@ export const SITE_ROUTE_METADATA: Readonly<Record<string, SiteRouteMetadata>> = 
     title: '问 · Walker',
     description: '说清一个真实卡点，拿到可以立即开始的下一步。',
     heading: '你卡在哪？',
-    indexable: false,
-  },
-  '/tools/result': {
-    title: '下一步 · Walker',
-    description: '这次卡点拿到的下一步与依据；结果只在生成它的浏览器里可还原。',
-    heading: '你的下一步',
-    indexable: false,
-  },
-  '/ask': {
-    title: '小影 · Walker',
-    description: '了解站主、找内容、问路径；回答只依据站内已公开且可引用的内容。',
-    heading: '小影',
-    indexable: false,
-  },
-  '/condition': {
-    title: '条件 · Walker',
-    description: '先把工具、渠道和现实条件准备好，再开始行动。',
-    indexable: false,
-  },
-  '/kit': {
-    title: '器具 · Walker',
-    description: '实际使用过的工具、设备和组合方式。',
-    indexable: false,
-  },
-  '/showcase': {
-    title: '样板 · Walker',
-    description: '已经做出来、可以查看和检验的样板。',
-    indexable: false,
-  },
-  '/exchange': {
-    title: '交换 · Walker',
-    description: '围绕真实问题、成果与经验建立联系。',
-    heading: '交换',
-    indexable: false,
-  },
-  '/projects/ferry': {
-    title: 'Ferry · Walker',
-    description: '从差距到行动、做减法并持续迭代的思考线。',
-  },
-  '/advance': {
-    title: '前进三部曲 · Walker',
-    description: '为什么走、路上留下什么，以及想走向哪里。',
-  },
-  '/learn': {
-    title: '学习 · Walker',
-    description: '沿着真实任务进入教程和学习路径。',
-  },
-  '/gear': {
-    title: '装备 · Walker',
-    description: 'Dora 当前使用的设备与工作组合。',
-  },
-  '/support': {
-    title: '支持 · Walker',
-    description: '支持 Walker 继续记录、实践与公开分享。',
-    heading: '支持 / 赞赏',
-    indexable: false,
-  },
-  '/login': {
-    title: '登录 · Walker',
-    description: 'Walker 账户入口。',
-    heading: '账号',
     indexable: false,
   },
 };
@@ -212,22 +131,6 @@ export function buildCollectionJsonLdNode(options: {
         name: item.name,
       })),
     },
-  };
-}
-
-export function buildAboutPageJsonLdNode(
-  pathname: string,
-  title: string,
-  description: string,
-): Record<string, unknown> {
-  const url = siteAbsoluteUrl(pathname);
-  return {
-    '@type': 'AboutPage',
-    '@id': `${url}#about`,
-    url,
-    name: title,
-    description,
-    about: { '@id': SITE_WEBSITE_ID },
   };
 }
 

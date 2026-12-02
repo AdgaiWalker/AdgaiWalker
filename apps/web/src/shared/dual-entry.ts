@@ -10,13 +10,6 @@ export const dualEntry = {
     hint: '拿下一步',
     title: '你卡在哪？',
     lead: '说清卡点，直接拿下一步。',
-    /** 结果页（nextStep 独立呈现）文案，避免页面硬编码 */
-    result: {
-      title: '你的下一步',
-      lead: '结果只保存在当前浏览器会话里。',
-      emptyTitle: '这一步在这里找不到了',
-      emptyLead: '结果只保存在当时的浏览器会话里，换设备或清缓存后无法还原。',
-    },
   },
   browse: {
     path: '/posts',

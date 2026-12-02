@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, Inject, Param } from '@nestjs/common';
+import { Controller, Delete, Inject, Param } from '@nestjs/common';
 import { ConversationDeletionService } from './conversation-deletion.service';
 
 @Controller('admin')
@@ -8,10 +8,5 @@ export class ConversationDeletionController {
   @Delete('log-resources/conversations/:conversationId')
   deleteConversation(@Param('conversationId') conversationId: string) {
     return this.deletions.requestDelete(conversationId, 'owner');
-  }
-
-  @Get('log-deletions/:id')
-  taskStatus(@Param('id') id: string) {
-    return this.deletions.taskStatus(id);
   }
 }

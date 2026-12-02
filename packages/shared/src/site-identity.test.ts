@@ -79,8 +79,10 @@ describe('site-identity 单一真相源与 JSON-LD 构图', () => {
         expect.objectContaining({ position: 3, name: 'A' }),
       ],
     });
+    expect(Object.keys(SITE_ROUTE_METADATA)).toEqual(['/', '/posts', '/graph', '/me', '/tools']);
     expect(SITE_ROUTE_METADATA['/posts']?.title).toBe('文章 · Walker');
     expect(SITE_ROUTE_METADATA['/tools']?.title).toBe('问 · Walker');
-    expect(SITE_ROUTE_METADATA['/ask']?.title).toBe('小影 · Walker');
+    expect(SITE_ROUTE_METADATA['/tools/result']).toBeUndefined();
+    expect(SITE_ROUTE_METADATA['/ask']).toBeUndefined();
   });
 });

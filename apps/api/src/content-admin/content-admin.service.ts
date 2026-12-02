@@ -9,14 +9,13 @@ import matter from 'gray-matter';
 import {
   computeTextDiff,
   validateProjectMetadata,
-  type AllContentSocialStats,
   type ContentDeleteMode,
   type ContentDeleteResult,
   type ContentImportResult,
   type ContentSocialStats,
   type SeriesMutationResult,
   type SocialShareRecord,
-  } from '@walker/shared';
+} from '@walker/shared';
 import {
   resolveArticleVersionsDir,
   resolveContentLogDir,
@@ -51,8 +50,6 @@ import {
   planSeriesMutation,
 } from './content-series.helper';
 import {
-  getAllContentSocialStatsSummary,
-  getContentSocialStats,
   recordContentSocialShare,
 } from './content-social-shares';
 
@@ -78,10 +75,6 @@ export class ContentAdminService {
     @Optional() @Inject(ContentSyncService)
     private readonly syncService?: ContentSyncService,
   ) {}
-
-  list() {
-    return this.files.list();
-  }
 
   async get(slug: string) {
     const doc = await this.files.get(slug);
@@ -397,13 +390,5 @@ export class ContentAdminService {
     payload: { channel?: string; angle?: string; note?: string; actor?: string },
   ): Promise<{ ok: boolean; record: SocialShareRecord; stats: ContentSocialStats }> {
     return recordContentSocialShare({ ensureDoc: (target) => this.get(target), prisma: this.prisma }, slug, payload);
-  }
-
-  getSocialStats(slug: string): Promise<ContentSocialStats> {
-    return getContentSocialStats(this.prisma, slug);
-  }
-
-  getAllSocialStatsSummary(): Promise<AllContentSocialStats> {
-    return getAllContentSocialStatsSummary(this.prisma);
   }
 }

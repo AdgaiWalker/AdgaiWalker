@@ -26,69 +26,6 @@ describe('resolveModelHomeDir（= AdgaiWalker 自己的环境）', () => {
   });
 });
 
-describe('agentHome（每个 Agent 独立环境，R26）', () => {
-  it('共享层 + Agent 覆盖层：模型各自配置、凭据默认共用', () => {
-    const dir = home({
-      settings: ['llm-deepseek:', '  apiKeyEnv: "DEEPSEEK_API_KEY"', ''].join('\n'),
-      credentials: 'DEEPSEEK_API_KEY=shared-value\n',
-    });
-    fs.mkdirSync(path.join(dir, 'agents', 'consultant'), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'agents', 'consultant', 'settings.yaml'),
-      ['agent-default-model:', '  provider: "deepseek-official"', '  model: "deepseek-v4.1-flash"', ''].join('\n'),
-    );
-    const view = new FsModelDirectory(dir).agentHome('consultant');
-    expect(view.homeDir).toBe(dir + '/agents/consultant');
-    expect(view.profileDir).toBe(dir + '/agents/consultant/profiles/sdk');
-    expect(view.hasOwnSettings).toBe(true);
-    expect(view.defaultModel).toBe('deepseek-v4.1-flash');
-    expect(view.apiKeyRef).toBe('DEEPSEEK_API_KEY');
-    expect(view.hasCredential).toBe(true);
-    expect(JSON.stringify(view)).not.toContain('shared-value');
-  });
-
-  it('不同 Agent 的配置互不串', () => {
-    const dir = home({
-      settings: ['llm-deepseek:', '  apiKeyEnv: "DEEPSEEK_API_KEY"', ''].join('\n'),
-      credentials: 'DEEPSEEK_API_KEY=v\n',
-    });
-    for (const id of ['a', 'b']) {
-      fs.mkdirSync(path.join(dir, 'agents', id), { recursive: true });
-      fs.writeFileSync(
-        path.join(dir, 'agents', id, 'settings.yaml'),
-        'agent-default-model:\n  provider: "p"\n  model: "' + (id === 'a' ? 'deepseek-v4.1-flash' : 'gpt-5.6') + '"\n',
-      );
-    }
-    const adapter = new FsModelDirectory(dir);
-    expect(adapter.agentHome('a').defaultModel).toBe('deepseek-v4.1-flash');
-    expect(adapter.agentHome('b').defaultModel).toBe('gpt-5.6');
-    expect(adapter.agentHome('a').homeDir).not.toBe(adapter.agentHome('b').homeDir);
-  });
-
-  it('未建目录的 Agent 回落共享层（标记 hasOwnSettings=false）', () => {
-    const dir = home({
-      settings: [
-        'llm-deepseek:',
-        '  apiKeyEnv: "DEEPSEEK_API_KEY"',
-        'agent-default-model:',
-        '  provider: "deepseek-official"',
-        '  model: "deepseek-flash"',
-        '',
-      ].join('\n'),
-      credentials: 'DEEPSEEK_API_KEY=v\n',
-    });
-    const view = new FsModelDirectory(dir).agentHome('brand-new');
-    expect(view.hasOwnSettings).toBe(false);
-    expect(view.defaultModel).toBe('deepseek-flash');
-    expect(view.hasCredential).toBe(true);
-  });
-
-  it('非法 agentId fail-closed（不允许穿越到共享层）', () => {
-    const dir = home({ settings: '', credentials: '' });
-    expect(() => new FsModelDirectory(dir).agentHome('../..')).toThrow(/agent-id-unsafe/);
-  });
-});
-
 describe('FsModelDirectory（读 dsh 原生管理）', () => {
   it('settings 段 + 凭据引用归一成目录快照', () => {
     const dir = home({

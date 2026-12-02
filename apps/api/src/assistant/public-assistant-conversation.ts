@@ -7,7 +7,6 @@ import {
 import { hashAnonId } from '../auth/anon-cookie';
 import { ApiError,
   validationError } from '../common/http-error';
-import type { StopResult } from '../execution/execution-lifecycle';
 import type { PrismaConversationRepository,
 } from '../adapters/prisma-conversation.repository';
 import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
@@ -222,7 +221,7 @@ export async function loadVisitorConversationHistory(
 export async function stopVisitorMessage(
   deps: {
     conversations: Pick<PrismaConversationRepository, 'isDeleted' | 'detail' | 'setAssistantMessage' | 'setAttemptState'>;
-    execution: { stopPublicRun(runId: string, principalId: string, placementKey: string, scopeSlug: string): Promise<StopResult> };
+    abortInFlight?: (anonHash: string, messageId: string) => boolean;
   },
   anonId: string,
   placementKey: string,
@@ -240,29 +239,23 @@ export async function stopVisitorMessage(
   if (message.delivery === 'sent' || message.delivery === 'ack') return { state: 'SUCCEEDED', confirmed: true };
 
   const attempt = message.attemptId ? turn.attempts.find((item) => item.id === message.attemptId) : null;
-  if (!attempt?.runId) {
-    if (attempt?.state === 'cancelled') {
-      await deps.conversations.setAssistantMessage({ id: message.id, body: message.body, delivery: 'unknown', attemptId: attempt.id });
-      return { state: 'CANCELLED', confirmed: true };
-    }
-    if (attempt?.state === 'unknown') return { state: 'UNKNOWN', confirmed: false };
-    return { state: 'PENDING', confirmed: false };
+  const aborted = deps.abortInFlight?.(anonHash, message.id) ?? false;
+  if (aborted) {
+    if (attempt) await deps.conversations.setAttemptState(attempt.id, 'cancelled');
+    await deps.conversations.setAssistantMessage({
+      id: message.id,
+      body: message.body,
+      delivery: 'unknown',
+      ...(attempt ? { attemptId: attempt.id } : {}),
+    });
+    return { state: 'CANCELLED', confirmed: true };
   }
 
-  const stopped = await deps.execution.stopPublicRun(attempt.runId, anonHash, placementKey, scopeSlug);
-  if (stopped.outcome === 'isolated') {
-    await deps.conversations.setAttemptState(attempt.id, 'unknown');
-    return { state: 'UNKNOWN', confirmed: false };
-  }
-  const state = stopped.state;
-  if (state === 'CANCELLED') {
-    await deps.conversations.setAttemptState(attempt.id, 'cancelled');
+  if (attempt?.state === 'cancelled') {
     await deps.conversations.setAssistantMessage({ id: message.id, body: message.body, delivery: 'unknown', attemptId: attempt.id });
-  } else if (state === 'FAILED') {
-    await deps.conversations.setAttemptState(attempt.id, 'failed');
+    return { state: 'CANCELLED', confirmed: true };
   }
-  if (state === 'CANCELLED' || state === 'FAILED' || state === 'SUCCEEDED') {
-    return { state, confirmed: true };
-  }
+  if (attempt?.state === 'failed') return { state: 'FAILED', confirmed: true };
+  if (attempt?.state === 'unknown') return { state: 'UNKNOWN', confirmed: false };
   return { state: 'PENDING', confirmed: false };
 }

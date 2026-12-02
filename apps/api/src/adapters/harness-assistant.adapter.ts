@@ -22,7 +22,7 @@ import type {
 } from '../ports/assistant-runner.port';
 import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
 import { buildHarnessRuntimeFactory } from '../runtime/harness-launch';
-import { readRuntimeUsage, textDelta } from './harness-runtime.adapter';
+import { readRuntimeUsage, textDelta } from './harness-protocol';
 import { FsModelDirectory } from './fs-model-directory';
 import { buildFirstTurnPrompt } from '../assistant/public-assistant-prompt';
 export { buildFirstTurnPrompt } from '../assistant/public-assistant-prompt';

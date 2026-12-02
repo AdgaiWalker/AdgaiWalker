@@ -1,18 +1,14 @@
 import 'reflect-metadata';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
-import path from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { EnvConfigAdapter } from './config/env-config.adapter';
 import { loadApiEnvFile } from './config/load-api-env';
 import { installRuntimeMonitoring } from './observability/runtime-monitoring';
-import { AgentExecutionService } from './execution/agent-execution.service';
-import { RunRetentionService } from './execution/run-retention.service';
 import { ConversationDeletionService } from './log-resources/conversation-deletion.service';
 import { DeletionManifestReplayService } from './log-resources/deletion-manifest-replay.service';
 import { LogRetentionCleanupService } from './log-resources/log-retention-cleanup.service';
-import { ConversationExportService } from './log-resources/conversation-export.service';
 import { resolveDeletionManifestPath } from './adapters/fs-deletion-manifest.store';
 import { isRestoreGatePending, resolveRestoreGatePath, restoreGateMiddleware } from './runtime/restore-gate';
 
@@ -47,17 +43,11 @@ async function bootstrap() {
     await manifestReplay.replay({ force: restoring });
     await app.init();
     await app.get(ConversationDeletionService).resumePending();
-    const runsDir = process.env.WALKER_RUNS_DIR?.trim() || path.resolve('data/runs');
-    await app.get(RunRetentionService).cleanup(runsDir);
     await app.get(LogRetentionCleanupService).cleanupExpired();
-    const conversationExports = app.get(ConversationExportService);
-    await conversationExports.prepareForStartup();
-    await conversationExports.resumePending();
     if (restoring) await manifestReplay.assertManifestCompleted();
 
     if (restoring && restoreGateFile) await fs.rm(restoreGateFile);
     process.env.WALKER_STARTUP_RECONCILIATION = '0';
-    await app.get(AgentExecutionService).startScheduler();
     const host = config.getHost();
     const port = config.getPort();
     await app.listen(port, host);

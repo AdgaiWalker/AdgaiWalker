@@ -1,8 +1,5 @@
-import {
-  HttpStatus } from '@nestjs/common';
-import type { AllContentSocialStats,
-  ContentSocialStats,
-  SocialShareRecord } from '@walker/shared';
+import { HttpStatus } from '@nestjs/common';
+import type { ContentSocialStats, SocialShareRecord } from '@walker/shared';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
 import type { PrismaAdapter,
@@ -88,38 +85,4 @@ export async function getContentSocialStats(
     lastSharedAt: records[0]?.createdAt ?? null,
     records,
   };
-}
-
-export async function getAllContentSocialStatsSummary(
-  prisma: PrismaAdapter | undefined,
-): Promise<AllContentSocialStats> {
-  const client = prisma?.getClient();
-  if (!client) {
-    return {};
-  }
-
-  const rows = await client.auditRecord.findMany({
-    where: {
-      targetType: 'content',
-      action: 'content.social-share',
-    },
-    select: {
-      targetId: true,
-      createdAt: true,
-    },
-    orderBy: { createdAt: 'desc' },
-  });
-
-  const result: AllContentSocialStats = {};
-  for (const row of rows) {
-    const slug = row.targetId;
-    const iso = row.createdAt.toISOString();
-    if (!result[slug]) {
-      result[slug] = { shareCount: 1, lastSharedAt: iso };
-    } else {
-      result[slug].shareCount += 1;
-    }
-  }
-
-  return result;
 }

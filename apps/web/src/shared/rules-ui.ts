@@ -28,13 +28,3 @@ export function explainErrorCode(code: string | undefined, fallback?: string, qu
   }
   return ERROR_CODE_LABELS[code] ?? fallback ?? code;
 }
-
-const CLUE_POOL_STATUS_LABELS: Record<string, string> = {
-  candidate: '候选（等站主主选）',
-  'in-pool': '已入池',
-  discarded: '已归档',
-};
-
-export function cluePoolStatusLabel(status: string): string {
-  return CLUE_POOL_STATUS_LABELS[status] ?? status;
-}

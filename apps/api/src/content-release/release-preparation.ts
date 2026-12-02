@@ -1,7 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
-  grantAllows,
   requireVersionNote,
   type ContentApproval,
   type ContentChange,
@@ -11,7 +10,6 @@ import {
 import { contentApprovalHash } from '../adapters/content-approval.persistence';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
-import type { AuthorizationRepositoryPort } from '../ports/authorization.repository';
 import type { ContentChangeRepositoryPort } from '../ports/content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
@@ -23,37 +21,11 @@ import {
   type ReleasePreflightDeps,
 } from './release-preflight';
 
-/** 统一校验发布授权是否有效、修订一致且包含当前文章 */
-function requireAllowedPublishGrant(
-  grant: Awaited<ReturnType<AuthorizationRepositoryPort['find']>> | undefined,
-  options: { slug: string; actor: string; expectedRevision?: number; message: string },
-) {
-  if (
-    !grant ||
-    (options.expectedRevision !== undefined && grant.revision !== options.expectedRevision) ||
-    !grant.agentId ||
-    !grantAllows(grant, {
-      origin: 'admin',
-      principalType: 'owner',
-      principalId: options.actor,
-      agentId: grant.agentId,
-      action: 'content:publish',
-      resourceKind: 'content',
-      resourceId: options.slug,
-      now: Date.now(),
-    })
-  ) {
-    throw new ApiError('grant-denied', 403, options.message);
-  }
-  return grant;
-}
-
 export interface ReleasePreparationDeps extends ReleasePreflightDeps {
   releasesRepo?: PrismaContentReleaseRepository;
   changesRepo?: ContentChangeRepositoryPort;
   files?: FsContentFileRepository;
   entries: FsContentFileRepository;
-  grants?: AuthorizationRepositoryPort;
   journal?: OperationsJournalPort;
 }
 
@@ -120,16 +92,6 @@ export async function prepareContentRelease(
   const targetHash = doc?.hash ?? preflight.targetHash;
   if (!targetHash) throw validationError('target-hash-missing');
 
-  let publishGrantRevision = 1;
-  if (input.grantId) {
-    const grant = requireAllowedPublishGrant(await deps.grants?.find(input.grantId), {
-      slug,
-      actor: input.actor || 'owner',
-      message: '发布授权不存在、已失效或不包含当前文章',
-    });
-    publishGrantRevision = grant.revision;
-  }
-
   const requestKey = input.requestKey?.trim() || `rel_req_${slug}_${targetHash.slice(0, 16)}_${Date.now()}`;
   const existing = await deps.releasesRepo.findByRequestKey(requestKey);
   if (existing) return existing;
@@ -166,8 +128,8 @@ export async function prepareContentRelease(
     target: { kind: 'content' as const, slug },
     baseHash: versionSnapshot.publishedHash || change.baseHash,
     candidateHash: sourceHash,
-    grantId: input.grantId || 'grant-publish-owner',
-    grantRevision: publishGrantRevision,
+    grantId: 'grant-publish-owner',
+    grantRevision: 1,
   };
 
   const publishApproval: ContentApproval<'publish-website'> = {
@@ -233,17 +195,8 @@ export async function commitReleaseDispatch(
       throw new ApiError('content-release-conflict', HttpStatus.CONFLICT, '线上基线已改变，需重新批准');
     }
     const binding = release.publishApproval.binding;
-    if (binding.grantId === 'grant-publish-owner') {
-      if (!['owner', 'workstation'].includes(release.publishApproval.approvedBy)) {
-        throw new ApiError('content-approval-invalid', HttpStatus.CONFLICT, '站主批准身份无效');
-      }
-    } else {
-      requireAllowedPublishGrant(await tx.grants.find(binding.grantId), {
-        slug,
-        actor: 'owner',
-        expectedRevision: binding.grantRevision,
-        message: '发布授权已失效或不包含当前文章',
-      });
+    if (binding.grantId !== 'grant-publish-owner' || !['owner', 'workstation'].includes(release.publishApproval.approvedBy)) {
+      throw new ApiError('content-approval-invalid', HttpStatus.CONFLICT, '站主批准身份或授权无效');
     }
     await tx.releases.updateStage({ id: releaseId, stage: 'COMMITTING' });
     await tx.appendAudit({

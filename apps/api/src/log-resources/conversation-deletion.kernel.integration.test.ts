@@ -17,11 +17,8 @@ import { AppModule } from '../app.module';
 import { APP_CONFIG } from '../config/config.port';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
-import { AGENT_EXECUTION_REPOSITORY, type AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
 import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
-import { TRACE_WRITER, type TraceWriterPort } from '../ports/trace.repository';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
-import { ConversationDeletionService } from './conversation-deletion.service';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 
 const prefix = `v18-delete-${randomUUID().replaceAll('-', '')}`;
@@ -45,10 +42,7 @@ let baseUrl = '';
 let db: PrismaClient;
 let conversations: PrismaConversationRepository;
 let assistant: PrismaAssistantRepository;
-let executions: AgentExecutionRepositoryPort;
-let trace: TraceWriterPort;
 let spool: FsAssistantEventSpool;
-let deletion: ConversationDeletionService;
 let modelHome = '';
 let runsDir = '';
 
@@ -78,10 +72,7 @@ beforeAll(async () => {
   db = testingModule.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   conversations = testingModule.get(PrismaConversationRepository);
   assistant = testingModule.get(PrismaAssistantRepository);
-  executions = testingModule.get(AGENT_EXECUTION_REPOSITORY);
-  trace = testingModule.get(TRACE_WRITER);
   spool = testingModule.get(FsAssistantEventSpool);
-  deletion = testingModule.get(ConversationDeletionService);
   await app.listen(0, '127.0.0.1');
   baseUrl = await app.getUrl();
 }, 30_000);
@@ -124,15 +115,26 @@ describe('conversation deletion kernel/API', () => {
       id: assistantRunId, sessionId, question: `${prefix}-legacy-question`, answer: `${prefix}-legacy-answer`, citations: '[]',
       aiUsedFlag: true, elapsedMs: 5, source: 'assistant-panel', anonIdHash: ownerHash, requestKey: turn.requestKey, conversationId,
     });
-    await executions.submitIfAbsent({
-      id: executionRunId, kind: 'chat', origin: 'public', actor: ownerHash, actorScope: `public:${ownerHash}`,
-      agentRevisionId: revisionId, deploymentId: null, placementKey: 'post-detail', deploymentGeneration: 1,
-      contentSnapshotId: 'a'.repeat(64), requestKey: `${prefix}-execution`, inputHash: 'b'.repeat(64),
-      resourceScope: { kind: 'content', ids: ['post-a'] }, input: `${prefix}-execution-prompt`, deadline: null, conversationId,
+    await db.executionRun.create({
+      data: {
+        id: executionRunId, kind: 'chat', origin: 'public', actor: ownerHash, actorScope: `public:${ownerHash}`,
+        agentRevisionId: revisionId, placementKey: 'post-detail', deploymentGeneration: 1,
+        contentSnapshotId: 'a'.repeat(64), requestKey: `${prefix}-execution`, inputHash: 'b'.repeat(64),
+        resourceScope: { kind: 'content', ids: ['post-a'] }, state: 'SUCCEEDED',
+      },
     });
-    await db.executionRun.update({ where: { id: executionRunId }, data: { state: 'SUCCEEDED' } });
-    await executions.appendEvent({ runId: executionRunId, kind: 'text', text: `${prefix}-execution-output` });
-    await trace.append(executionRunId, { type: 'run.start', payload: { message: `${prefix}-trace-body` } });
+    await db.executionEvent.create({
+      data: { id: `${prefix}-exec-event`, runId: executionRunId, seq: 1, kind: 'text', text: `${prefix}-execution-output` },
+    });
+    await db.conversationLogResource.createMany({
+      data: [
+        { id: `${prefix}-res-run`, conversationId, resourceType: 'execution-run', resourceKey: executionRunId },
+        { id: `${prefix}-res-event`, conversationId, resourceType: 'execution-event', resourceKey: `${prefix}-exec-event`, parentKey: executionRunId },
+        { id: `${prefix}-res-trace`, conversationId, resourceType: 'trace', resourceKey: executionRunId },
+      ],
+    });
+    await fs.mkdir(path.join(runsDir, executionRunId), { recursive: true });
+    await fs.writeFile(path.join(runsDir, executionRunId, 'trace.jsonl'), `${JSON.stringify({ type: 'run.start', payload: { message: `${prefix}-trace-body` } })}\n`);
     await conversations.recordEvent({
       id: eventId, eventId: `${prefix}-event-key`, featureKey: 'assistant.interaction', event: 'open', actorType: 'visitor', conversationId,
     });
@@ -168,11 +170,6 @@ describe('conversation deletion kernel/API', () => {
       entries: Array<{ tombstoneId: string; conversationId: string }>;
     };
     expect(deletionManifest.entries).toContainEqual({ tombstoneId: task.id, conversationId, requestedAt: task.requestedAt });
-    const status = await fetch(`${baseUrl}/admin/log-deletions/${task.id}`, {
-      headers: { accept: 'application/json', 'x-admin-token': adminToken },
-    });
-    expect(status.status).toBe(200);
-    expect(await status.json()).toMatchObject({ id: task.id, state: 'completed' });
 
     expect(await db.conversation.findUnique({ where: { id: conversationId } })).toBeNull();
     expect(await db.conversation.findUnique({ where: { id: otherConversationId } })).not.toBeNull();

@@ -2,8 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { NormalizedTraceEvent } from '@walker/shared';
-import { TraceService } from '../traces/trace.service';
+import type { ContentRelease } from '@walker/shared';
 import {
   StubReleaseRunner,
   buildTestPostRaw,
@@ -16,14 +15,18 @@ const COMPLETE_POST = buildTestPostRaw({
 });
 const MISSING_POST = `---\ntitle: 缺字段文\ntype: knowledge\nvisibility: public\nform: article\n---\n\n正文内容。\n`;
 
-async function waitForTerminal(traces: TraceService, runId: string, timeoutMs = 3_000): Promise<NormalizedTraceEvent[]> {
+async function waitForReleaseSettled(
+  releasesRepo: Awaited<ReturnType<typeof setupContentReleaseHarness>>['releasesRepo'],
+  releaseId: string,
+  timeoutMs = 3_000,
+): Promise<ContentRelease> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    try {
-      const { events } = await traces.getRunTrace(runId);
-      if (events.some((e) => e.type === 'run.end' || e.type === 'run.error')) return events;
-    } catch { /* 轨迹文件尚未落盘 */ }
-    if (Date.now() > deadline) throw new Error(`等待发布终态超时：${runId}`);
+    const release = await releasesRepo.findById(releaseId);
+    if (release && release.stage !== 'PREPARED' && release.stage !== 'COMMITTING' && release.stage !== 'PUSHED') {
+      return release;
+    }
+    if (Date.now() > deadline) throw new Error(`等待发布状态收敛超时：${releaseId}`);
     await new Promise((r) => setTimeout(r, 10));
   }
 }
@@ -40,7 +43,6 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
   const runner = new StubReleaseRunner();
   runner.mode = 'controllable';
   let ctx: Awaited<ReturnType<typeof setupContentReleaseHarness>>;
-  let traces: TraceService;
 
   beforeAll(async () => {
     ctx = await setupContentReleaseHarness({
@@ -50,7 +52,6 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     });
     fs.writeFileSync(path.join(ctx.contentDir, 'demo-ready.md'), COMPLETE_POST, 'utf8');
     fs.writeFileSync(path.join(ctx.contentDir, 'demo-missing.md'), MISSING_POST, 'utf8');
-    traces = ctx.moduleRef.get(TraceService);
   });
 
   afterAll(async () => {
@@ -107,73 +108,54 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     expect(runner.calls).toBe(1);
 
     runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":1,"tail":["已 push。"]}\n', stderr: '' });
-    const events = await waitForTerminal(traces, first.runId);
-    expect(events.find((e) => e.type === 'run.end')).toMatchObject({ payload: { status: 'SUCCESS' } });
+    const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
+    expect(settled.stage).toBe('VERIFYING');
   });
 
-  it('成功上线：轨迹含 kind:publish 的 run.start 与 run.end（D2 / PRD A11）', async () => {
-    const { runId } = await ctx.service.release(await prepared('demo-ready'));
+  it('成功上线：推送完成后进入 VERIFYING 并记录 gitCommit', async () => {
+    const input = await prepared('demo-ready');
+    await ctx.service.release(input);
     await vi.waitFor(() => expect(runner.calls).toBe(2), { timeout: 3000 });
     runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":5,"tail":["已 push。Vercel 将自动部署 web。"]}\n', stderr: '' });
-    const events = await waitForTerminal(traces, runId);
-
-    expect(events.find((e) => e.type === 'run.start')).toMatchObject({ source: 'publish', payload: { kind: 'publish', target: 'demo-ready' } });
-    expect(events.find((e) => e.type === 'stage.start')).toBeTruthy();
-    expect(events.find((e) => e.type === 'run.end')).toMatchObject({ payload: { status: 'SUCCESS' } });
-    expect(events.map((e) => e.seq)).toEqual(events.map((_e, index) => index + 1));
+    const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
+    expect(settled.stage).toBe('VERIFYING');
+    expect(settled.gitCommit).toBe('head-test');
   });
 
-  it('非零退出：如实回显退出码与输出尾部，绝不包装成成功（PRD A10）', async () => {
-    const { runId } = await ctx.service.release(await prepared('demo-ready'));
+  it('非零退出：状态落 UNKNOWN，绝不包装成成功（PRD A10）', async () => {
+    const input = await prepared('demo-ready');
+    await ctx.service.release(input);
     await vi.waitFor(() => expect(runner.calls).toBe(3), { timeout: 3000 });
-    const tail = ['== 3/3 commit ==', 'error: 暂存区存在 1 个非内容文件，拒绝提交', '  参考路径 /Users/someone/secret/project/file.ts'];
+    const tail = ['== 3/3 commit ==', 'error: 暂存区存在 1 个非内容文件，拒绝提交'];
     runner.finish({ exitCode: 1, timedOut: false, exitProof: 'exited', stdout: `${JSON.stringify({ exitCode: 1, elapsedMs: 42, tail })}\n`, stderr: '' });
-    const events = await waitForTerminal(traces, runId);
-
-    const error = events.find((e) => e.type === 'run.error');
-    expect(error).toMatchObject({ payload: { status: 'UNKNOWN', code: 'release-outcome-unknown', exitCode: 1 } });
-    const message = (error!.payload as { message: string }).message;
-    expect(message).toContain('暂存区存在 1 个非内容文件');
-    expect(message).not.toContain('/Users/someone');
-    expect(message).toContain('<path>');
-    expect(((events.find((e) => e.type === 'stage.end')!.payload as { data: { exitCode: number } }).data.exitCode)).toBe(1);
-    expect(events.some((e) => e.type === 'run.end')).toBe(false);
+    const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
+    expect(settled.stage).toBe('UNKNOWN');
+    expect(settled.errorCode).toBe('release-outcome-unknown');
   });
 
-  it('超时强杀：标注 release-timeout，不谎报成功', async () => {
-    const { runId } = await ctx.service.release(await prepared('demo-ready'));
+  it('超时强杀：标注 release-outcome-unknown，不谎报成功', async () => {
+    const input = await prepared('demo-ready');
+    await ctx.service.release(input);
     await vi.waitFor(() => expect(runner.calls).toBe(4), { timeout: 3000 });
     runner.finish({ exitCode: null, timedOut: true, exitProof: 'exited', stdout: '', stderr: '构建耗时过长' });
-    const events = await waitForTerminal(traces, runId);
-    expect(events.find((e) => e.type === 'run.error')).toMatchObject({ payload: { status: 'UNKNOWN', code: 'release-outcome-unknown' } });
-    expect(events.some((e) => e.type === 'run.end')).toBe(false);
+    const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
+    expect(settled.stage).toBe('UNKNOWN');
+    expect(settled.errorCode).toBe('release-outcome-unknown');
   });
 
   it('运行结束后锁释放：可以再次触发（不是一次性锁死）', async () => {
-    const { runId } = await ctx.service.release(await prepared('demo-ready'));
+    const input1 = await prepared('demo-ready');
+    const first = await ctx.service.release(input1);
     await vi.waitFor(() => expect(runner.calls).toBe(5), { timeout: 3000 });
     runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":1,"tail":[]}\n', stderr: '' });
-    await waitForTerminal(traces, runId);
+    await waitForReleaseSettled(ctx.releasesRepo, input1.releaseId);
 
-    const next = await ctx.service.release(await prepared('demo-ready'));
+    const input2 = await prepared('demo-ready');
+    const next = await ctx.service.release(input2);
     expect(next.status).toBe('RUNNING');
-    expect(next.runId).not.toBe(runId);
+    expect(next.runId).not.toBe(first.runId);
     await vi.waitFor(() => expect(runner.calls).toBe(6), { timeout: 3000 });
     runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":1,"tail":[]}\n', stderr: '' });
-    await waitForTerminal(traces, next.runId);
-  });
-
-  it('超长且含引号的输出尾部仍能落痕，且 payload 不破 2000B 契约', async () => {
-    const { runId } = await ctx.service.release(await prepared('demo-ready'));
-    await vi.waitFor(() => expect(runner.calls).toBe(7), { timeout: 3000 });
-    runner.finish({
-      exitCode: 1, timedOut: false, exitProof: 'exited',
-      stdout: `${JSON.stringify({ exitCode: 1, elapsedMs: 9, tail: ['"'.repeat(2_000)] })}\n`,
-      stderr: '"'.repeat(3_000),
-    });
-    const events = await waitForTerminal(traces, runId);
-    const error = events.find((e) => e.type === 'run.error');
-    expect(error).toBeTruthy();
-    expect(Buffer.byteLength(JSON.stringify((error!.payload as unknown) ?? {}), 'utf8')).toBeLessThanOrEqual(2_000);
+    await waitForReleaseSettled(ctx.releasesRepo, input2.releaseId);
   });
 });

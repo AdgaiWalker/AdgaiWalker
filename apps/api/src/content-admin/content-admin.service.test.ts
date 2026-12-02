@@ -119,13 +119,9 @@ it('人工保存委托受控变更服务，不再启动 content:gen 刷新公共
   }
 });
 
-it('记录社媒宣发流水，并统计总分享次数与最近分享时间', async () => {
+it('记录社媒宣发流水，并返回累计分享统计', async () => {
   const { service, close } = await setupAdminService({ getOverride: async (slug) => (slug === 'test-article' ? detail : null) });
   try {
-    const initStats = await service.getSocialStats('test-article');
-    expect(initStats.shareCount).toBe(0);
-    expect(initStats.lastSharedAt).toBeNull();
-
     const res1 = await service.recordSocialShare('test-article', { channel: 'x', angle: 'overview' });
     expect(res1.ok).toBe(true);
     expect(res1.record.channel).toBe('x');
@@ -135,10 +131,6 @@ it('记录社媒宣发流水，并统计总分享次数与最近分享时间', a
     const res2 = await service.recordSocialShare('test-article', { channel: 'x', angle: 'quote', note: '二次金句引用' });
     expect(res2.stats.shareCount).toBe(2);
     expect(res2.record.note).toBe('二次金句引用');
-
-    const summary = await service.getAllSocialStatsSummary();
-    expect(summary['test-article']?.shareCount).toBe(2);
-    expect(summary['test-article']?.lastSharedAt).toBeDefined();
   } finally {
     await close();
   }

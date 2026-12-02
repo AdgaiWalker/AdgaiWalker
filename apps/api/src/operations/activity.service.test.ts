@@ -4,8 +4,8 @@ import {
   it,
   vi } from 'vitest';
 import { ActivityService } from './activity.service';
+import type { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import type { ConversationQueryService } from '../log-resources/conversation-query.service';
-import type { OperationsService } from './operations.service';
 import { stubPrisma } from '../test-support/kernel-test-harness';
 
 function makeService(overrides?: {
@@ -21,15 +21,21 @@ function makeService(overrides?: {
   feedbacks?: Array<{ id: string; contentId: string; signal: string; note: string | null; source: string; createdAt: Date }>;
   searchMisses?: Array<{ id: string; query: string; createdAt: Date }>;
   feedbackActionable?: number;
+  executionRuns?: Array<{ id: string; state: string }>;
+  assistantRuns?: Array<{ traceId: string | null; aiUsedFlag: boolean | null; degradeReason: string | null }>;
+  workingAheadCount?: number;
 }) {
   const convList = vi.fn().mockResolvedValue({ items: overrides?.conversations ?? [] });
   const conversations = { list: convList } as unknown as ConversationQueryService;
-  const operations = {
-    overview: vi.fn().mockResolvedValue({
-      answers: { degraded: 1, failed: 2 },
-      content: { publicationAvailable: true, versionStates: { workingAhead: 3 } },
+  const ledger = {
+    ledger: vi.fn().mockResolvedValue({
+      publicationAvailable: true,
+      items: Array.from({ length: overrides?.workingAheadCount ?? 0 }, (_, idx) => ({
+        slug: `slug-${idx}`,
+        publication: { publishedHash: 'pub', currentPublicHash: 'ahead', indexedHash: 'pub' },
+      })),
     }),
-  } as unknown as OperationsService;
+  } as unknown as ContentLedgerService;
 
   const db = {
     clue: { findMany: vi.fn().mockResolvedValue(overrides?.clues ?? []) },
@@ -40,9 +46,15 @@ function makeService(overrides?: {
     searchMiss: {
       findMany: vi.fn().mockResolvedValue(overrides?.searchMisses ?? []),
     },
+    executionRun: {
+      findMany: vi.fn().mockResolvedValue(overrides?.executionRuns ?? []),
+    },
+    assistantRun: {
+      findMany: vi.fn().mockResolvedValue(overrides?.assistantRuns ?? []),
+    },
   };
   const prisma = stubPrisma(db);
-  const service = new ActivityService(conversations, operations, prisma);
+  const service = new ActivityService(conversations, ledger, prisma);
   return { service, db, convList };
 }
 
@@ -114,7 +126,18 @@ describe('ActivityService（访客信号流与搜空词投影）', () => {
   });
 
   it('counts 汇总待跟进反馈、失败/降级回答与未发布改动', async () => {
-    const { service } = makeService({ feedbackActionable: 4 });
+    const { service } = makeService({
+      feedbackActionable: 4,
+      executionRuns: [
+        { id: 'r1', state: 'SUCCEEDED' },
+        { id: 'r2', state: 'FAILED' },
+        { id: 'r3', state: 'CANCELLED' },
+      ],
+      assistantRuns: [
+        { traceId: 'r1', aiUsedFlag: false, degradeReason: 'timeout' },
+      ],
+      workingAheadCount: 3,
+    });
     await expect(service.counts()).resolves.toEqual({
       feedbackActionable: 4,
       answersDegraded: 1,

@@ -36,11 +36,6 @@ export class ContentAdminController {
     private readonly ledgerService?: ContentLedgerService,
   ) {}
 
-  @Get()
-  list() {
-    return this.content.list();
-  }
-
   /** 路由顺序硬约束：必须在 @Get(':slug') 之前，否则 '/admin/content/ledger' 会被通配吃掉 */
   @Get('ledger')
   ledger() {
@@ -98,16 +93,6 @@ export class ContentAdminController {
     @Param('b') b: string,
   ) {
     return this.content.diffVersions(slug, parsePositiveVersionParam(a), parsePositiveVersionParam(b));
-  }
-
-  @Get('social-shares/summary')
-  allSocialSharesSummary() {
-    return this.content.getAllSocialStatsSummary();
-  }
-
-  @Get(':slug/social-shares')
-  socialShares(@Param('slug') slug: string) {
-    return this.content.getSocialStats(slug);
   }
 
   @Post(':slug/social-shares')

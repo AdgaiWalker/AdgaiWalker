@@ -1,5 +1,5 @@
 /**
- * mcp 插件 — stdio MCP server：把站主判断与代码图谱查询暴露为外部 agent 工具。
+ * mcp 插件 — stdio MCP server：把站主判断暴露为外部 agent 工具。
  * 全部返回带 slug 出处（对机器调用方与对人一视同仁）。
  */
 import { Context, Service } from '@deepseek-ai/cordis';
@@ -9,13 +9,7 @@ import { z, type ZodRawShape } from 'zod';
 import { PERSONA_PROMPT, PERSONA_TOOL_BRIEF } from '../persona.js';
 import { TelemetryReporter, type TelemetryConfig } from '../telemetry.js';
 import type { TelemetryTool } from '../types.js';
-import './code-graph.js';
 import './knowledge.js';
-
-const codeTargetSchema = (maxDepth: number, defaultDepth: number) => ({
-  path: z.string().min(1).describe('仓库相对路径或唯一后缀，如 apps/web/src/App.tsx 或 App.tsx'),
-  depth: z.number().int().min(1).max(maxDepth).optional().describe(`展开层数，默认 ${defaultDepth}`),
-});
 
 export class McpService extends Service {
   static readonly provide = 'mcp';
@@ -23,8 +17,8 @@ export class McpService extends Service {
   constructor(ctx: Context, telemetryConfig?: TelemetryConfig) {
     super(ctx, 'mcp');
     const telemetry = new TelemetryReporter(telemetryConfig);
-    ctx.inject(['codeGraph', 'knowledge'], (ictx) => {
-      const { codeGraph, knowledge } = ictx;
+    ctx.inject(['knowledge'], (ictx) => {
+      const { knowledge } = ictx;
       const server = new McpServer({ name: 'walker-judgment', version: '0.1.0' });
 
       const register = <S extends ZodRawShape>(
@@ -96,46 +90,6 @@ export class McpService extends Service {
           return result
             ? { ok: true, detail: slug, payload: { persona: PERSONA_TOOL_BRIEF, ...result } }
             : { ok: false, detail: slug, payload: { error: 'not-readable', slug, hint: 'slug 不在机器可读范围内（aiUsePolicy.readable=false 或不存在）' } };
-        },
-      );
-
-      register(
-        'dependencies',
-        '查一个文件**导入了谁**（沿 import 方向展开，动态 import 也算）。改一个文件之前想知道「它靠什么活着」就用它。文件不存在或后缀命中多个时回 error 与候选。',
-        codeTargetSchema(5, 1),
-        ({ path: filePath, depth }) => {
-          const payload = codeGraph.dependencies(filePath, depth ?? 1);
-          return { ok: !('error' in payload), detail: filePath, payload };
-        },
-      );
-
-      register(
-        'dependents',
-        '查一个文件**被谁导入**（沿反向 import 方向展开）。与 dependencies 是相反的问题，不要混用。',
-        codeTargetSchema(5, 1),
-        ({ path: filePath, depth }) => {
-          const payload = codeGraph.dependents(filePath, depth ?? 1);
-          return { ok: !('error' in payload), detail: filePath, payload };
-        },
-      );
-
-      register(
-        'impact',
-        '改动影响面：谁（含间接）依赖这个文件，并按 apps/web · apps/api 等工作区单元归堆。动手改一个被广泛依赖的文件之前，先用它看会波及哪几个应用。',
-        codeTargetSchema(10, 5),
-        ({ path: filePath, depth }) => {
-          const payload = codeGraph.impact(filePath, depth ?? 5);
-          return { ok: !('error' in payload), detail: filePath, payload };
-        },
-      );
-
-      register(
-        'architecture_health',
-        '代码结构体检摘要：环依赖 / 解析不到的 import / 从入口不可达的死文件 / 包反向依赖应用（四项硬伤，进基线、新增即失败），以及超大文件与超级枢纽（风格项，只告警）。',
-        {},
-        () => {
-          const payload = codeGraph.healthSummary();
-          return { ok: !('error' in payload), payload };
         },
       );
 

@@ -16,7 +16,6 @@ const PostVersionPage = lazy(() => import('./pages/PostVersionPage').then((m) =>
 const PostHistoryPage = lazy(() => import('./pages/PostHistoryPage').then((m) => ({ default: m.PostHistoryPage })));
 const GraphPage = lazy(() => import('./pages/GraphPage').then((m) => ({ default: m.GraphPage })));
 const ToolsPage = lazy(() => import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage })));
-const ToolsResultPage = lazy(() => import('./pages/ToolsResultPage').then((m) => ({ default: m.ToolsResultPage })));
 const MePage = lazy(() => import('./pages/MePage').then((m) => ({ default: m.MePage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
@@ -47,7 +46,6 @@ export function App() {
           <Route path={`${browseBase}/:slug/v/:version`} element={<LazyRoute><PostVersionPage /></LazyRoute>} />
           <Route path={strip(WEB_ROUTES.graph)} element={<LazyRoute><GraphPage /></LazyRoute>} />
           <Route path={strip(WEB_ROUTES.ask)} element={<LazyRoute><ToolsPage /></LazyRoute>} />
-          <Route path={strip(WEB_ROUTES.toolsResult)} element={<LazyRoute><ToolsResultPage /></LazyRoute>} />
           <Route path={strip(WEB_ROUTES.me)} element={<LazyRoute><MePage /></LazyRoute>} />
           {LEGACY_REDIRECTS.map(({ source, destination }) => (
             <Route key={source} path={strip(source)} element={<Navigate to={destination} replace />} />

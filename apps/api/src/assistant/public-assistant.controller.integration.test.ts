@@ -22,7 +22,12 @@ describe('public assistant route uses the deployment-gated service', () => {
   let db: PrismaClient;
   const legacyRunner = {
     ask: vi.fn(async () => { throw new Error('legacy public runner was called'); }),
-    askStream: vi.fn(async () => { throw new Error('legacy public runner was called'); }),
+    askStream: vi.fn(async (input: { signal?: AbortSignal }) => {
+      if (input.signal) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error('legacy public runner was called');
+    }),
   };
 
   beforeAll(async () => {
@@ -64,50 +69,6 @@ describe('public assistant route uses the deployment-gated service', () => {
     await db?.conversation.deleteMany({ where: { id: { in: ids } } });
     await app?.close();
     vi.unstubAllEnvs();
-  });
-
-  it('serves spool health only behind the admin token', async () => {
-    const denied = await fetch(`${baseUrl}/admin/assistant-events/health`, {
-      headers: { accept: 'application/json' },
-    });
-    expect(denied.status).toBe(401);
-
-    const response = await fetch(`${baseUrl}/admin/assistant-events/health`, {
-      headers: { accept: 'application/json', 'x-admin-token': 'v16-health-test-token' },
-    });
-    expect(response.status).toBe(200);
-    const health = await response.json() as { status: string; queuedCount: number | null; droppedCount: number | null };
-    expect(['healthy', 'backlog', 'loss-unknown']).toContain(health.status);
-    expect(health).toHaveProperty('queuedCount');
-    expect(health).toHaveProperty('droppedCount');
-  });
-
-  it('protects retention/resource inspection and does not accept filesystem paths', async () => {
-    const denied = await fetch(`${baseUrl}/admin/log-retention`, { headers: { accept: 'application/json' } });
-    expect(denied.status).toBe(401);
-
-    const headers = { accept: 'application/json', 'x-admin-token': 'v16-health-test-token' };
-    const policyResponse = await fetch(`${baseUrl}/admin/log-retention`, { headers });
-    expect(policyResponse.status).toBe(200);
-    expect(await policyResponse.json()).toEqual(expect.objectContaining({
-      detailRetentionDays: expect.any(Number), aggregateRetentionDays: expect.any(Number),
-    }));
-
-    const resources = await fetch(`${baseUrl}/admin/log-resources/conversations/no-such-conversation`, { headers });
-    expect(resources.status).toBe(200);
-    expect(await resources.json()).toMatchObject({ conversationId: 'no-such-conversation', resources: [] });
-
-    const invalid = await fetch(`${baseUrl}/admin/log-retention`, {
-      method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
-      body: JSON.stringify({ detailRetentionDays: 30, aggregateRetentionDays: 180, path: '/private/file' }),
-    });
-    expect(invalid.status).toBe(400);
-
-    const crossOrigin = await fetch(`${baseUrl}/admin/log-retention`, {
-      method: 'PATCH', headers: { ...headers, origin: 'https://attacker.example', 'content-type': 'application/json' },
-      body: JSON.stringify({ detailRetentionDays: 30, aggregateRetentionDays: 180 }),
-    });
-    expect(crossOrigin.status).toBe(403);
   });
 
   it('denies cross-origin public writes and keeps ops/content writes behind credentials', async () => {
@@ -346,7 +307,7 @@ describe('public assistant route uses the deployment-gated service', () => {
     expect(await db.featureEvent.count({ where: { eventId: `assistant-ack:${hashAnonId(cookie)}:${messageId}` } })).toBe(1);
   });
 
-  it('stops only a public run bound to the same visitor conversation and never stops an admin run', async () => {
+  it('stops only a public message owned by the same visitor conversation and marks attempt/delivery', async () => {
     const cookie = 'e'.repeat(64);
     const anonHash = hashAnonId(cookie);
     const conversationId = `conversation-${createHash('sha256').update(`${anonHash}\npost-detail\npost-a\nconversation`).digest('hex').slice(0, 24)}`;
@@ -356,16 +317,10 @@ describe('public assistant route uses the deployment-gated service', () => {
     await db.conversationTurn.create({ data: {
       id: 'v14-turn-public', conversationId, seq: 1, requestKey: 'v14-public-key',
     } });
-    await db.executionRun.create({ data: {
-      id: 'v14-public-run', kind: 'chat', origin: 'public', actor: anonHash, actorScope: `public:${anonHash}`,
-      placementKey: 'post-detail', deploymentId: 'v14-deployment', deploymentGeneration: 2,
-      contentSnapshotId: 'a'.repeat(64), requestKey: 'v14-public-key', inputHash: 'b'.repeat(64),
-      resourceScope: { kind: 'content', ids: ['post-a'] }, state: 'QUEUED',
-    } });
     const publicMessageId = 'message-aaaaaaaaaaaaaaaaaaaaaaaa';
     await db.conversationAttempt.create({ data: {
-      id: 'attempt-aaaaaaaaaaaaaaaaaaaaaaaa', turnId: 'v14-turn-public', agentRevisionId: 'v14-revision',
-      runId: 'v14-public-run', state: 'pending',
+      id: 'attempt-aaaaaaaaaaaaaaaaaaaaaaaa', turnId: 'v14-turn-public', agentRevisionId: 'default-wiki-assistant',
+      runId: null, state: 'cancelled',
     } });
     await db.conversationMessage.create({ data: {
       id: publicMessageId, turnId: 'v14-turn-public', attemptId: 'attempt-aaaaaaaaaaaaaaaaaaaaaaaa',
@@ -380,35 +335,13 @@ describe('public assistant route uses the deployment-gated service', () => {
     });
     const crossOrigin = await request(cookie, publicMessageId, 'https://attacker.example');
     expect(crossOrigin.status).toBe(403);
-    expect(await db.executionRun.findUnique({ where: { id: 'v14-public-run' } })).toMatchObject({ state: 'QUEUED' });
     const otherVisitor = await request('f'.repeat(64), publicMessageId);
     expect(otherVisitor.status).toBe(404);
-    expect(await db.executionRun.findUnique({ where: { id: 'v14-public-run' } })).toMatchObject({ state: 'QUEUED' });
 
     const stopped = await request(cookie, publicMessageId);
     expect(stopped.status).toBe(201);
     expect(await stopped.json()).toMatchObject({ state: 'CANCELLED', confirmed: true });
-    expect(await db.executionRun.findUnique({ where: { id: 'v14-public-run' } })).toMatchObject({ state: 'CANCELLED', stopReason: 'user' });
-
-    await db.conversationTurn.create({ data: {
-      id: 'v14-turn-admin', conversationId, seq: 2, requestKey: 'v14-admin-key',
-    } });
-    await db.executionRun.create({ data: {
-      id: 'v14-admin-run', kind: 'chat', origin: 'admin', actor: 'owner', actorScope: 'admin:owner',
-      requestKey: 'v14-admin-key', inputHash: 'c'.repeat(64), state: 'QUEUED',
-    } });
-    const adminMessageId = 'message-bbbbbbbbbbbbbbbbbbbbbbbb';
-    await db.conversationAttempt.create({ data: {
-      id: 'attempt-bbbbbbbbbbbbbbbbbbbbbbbb', turnId: 'v14-turn-admin', agentRevisionId: 'admin-revision',
-      runId: 'v14-admin-run', state: 'pending',
-    } });
-    await db.conversationMessage.create({ data: {
-      id: adminMessageId, turnId: 'v14-turn-admin', attemptId: 'attempt-bbbbbbbbbbbbbbbbbbbbbbbb',
-      role: 'assistant', body: '后台回答', delivery: 'partial',
-    } });
-    const adminResponse = await request(cookie, adminMessageId);
-    expect(adminResponse.status).toBe(404);
-    expect(await db.executionRun.findUnique({ where: { id: 'v14-admin-run' } })).toMatchObject({ state: 'QUEUED' });
+    expect(await db.conversationMessage.findUnique({ where: { id: publicMessageId } })).toMatchObject({ delivery: 'unknown' });
   });
 
   it('records only whitelisted assistant panel events, deduplicates eventId, and uses server receive time', async () => {

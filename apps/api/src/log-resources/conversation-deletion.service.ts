@@ -1,7 +1,6 @@
-import { HttpStatus, Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
-import { type AgentExecutionRepositoryPort, AGENT_EXECUTION_REPOSITORY } from '../ports/agent-execution.repository';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
 import { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
@@ -11,19 +10,10 @@ import {
   type LogResourceRecord,
 } from '../adapters/prisma-log-resource.repository';
 import { type OperationsJournalPort, OPERATIONS_JOURNAL } from '../ports/operations-journal.port';
-import {
-  LogResourceService } from './log-resource.service';
-
-import { type AgentExecutionService, AgentExecutionService as AGENT_EXECUTION_SERVICE } from '../execution/agent-execution.service';
-
-import { TERMINAL_RUN_STATES } from '@walker/shared';
+import { LogResourceService } from './log-resource.service';
+import { PublicAssistantService } from '../assistant/public-assistant.service';
 
 const RESUME_INTERVAL_MS = 30_000;
-/**
- * 只有这三个终态能证明"进程已经退出、不会再写文件"（复用 shared TERMINAL_RUN_STATES）。
- * 刻意**不含 UNKNOWN**：UNKNOWN 的语义正是"没能证明退出"，删除不能拿它当停住。
- */
-const PROVEN_STOPPED_RUN_STATES = new Set<string>(TERMINAL_RUN_STATES);
 export const FILE_RESOURCE_TYPES = new Set(['native-session', 'native-fork', 'trace', 'assistant-event-spool', 'export']);
 const RESOURCE_ORDER: Record<string, number> = {
   export: -1,
@@ -53,9 +43,8 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
     @Inject(PrismaConversationDeletionRepository) private readonly deletionRepository: PrismaConversationDeletionRepository,
     @Inject(LogResourceService) private readonly logResources: LogResourceService,
     @Inject(FsLogResourceCleaner) private readonly fileCleaner: FsLogResourceCleaner,
-    @Inject(AGENT_EXECUTION_REPOSITORY) private readonly runs: AgentExecutionRepositoryPort,
-    @Inject(AGENT_EXECUTION_SERVICE) private readonly execution: AgentExecutionService,
     @Inject(FsDeletionManifestStore) private readonly manifest: FsDeletionManifestStore,
+    @Optional() @Inject(PublicAssistantService) private readonly publicAssistant?: PublicAssistantService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -159,8 +148,7 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
     });
     try {
       const conversation = await this.deletionRepository.conversation(tombstone.conversationId);
-      const currentResources = await this.logResources.resourcesForConversation(tombstone.conversationId);
-      if (conversation) await this.stopRuns(conversation, currentResources);
+      if (conversation) await this.stopRuns(conversation);
 
       await this.resources.updateTombstone({ id, state: 'deleting', lastErrorCode: null });
       const resources = (await this.logResources.resourcesForConversation(tombstone.conversationId))
@@ -184,22 +172,8 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
 
   private async stopRuns(
     conversation: NonNullable<Awaited<ReturnType<PrismaConversationDeletionRepository['conversation']>>>,
-    resources: LogResourceRecord[],
   ): Promise<void> {
-    const ids = new Set([
-      ...conversation.runIds,
-      ...resources.filter((resource) => resource.resourceType === 'execution-run').map((resource) => resource.resourceKey),
-    ]);
-    for (const runId of ids) {
-      const run = await this.runs.findById(runId);
-      if (!run) continue;
-      if (PROVEN_STOPPED_RUN_STATES.has(run.state)) continue;
-      if (run.origin !== 'public') throw new Error('conversation-run-owner-conflict');
-      const stopped = await this.execution.stopPublicRun(runId, conversation.anonId, conversation.placementKey, conversation.scopeSlug);
-      if (stopped.outcome === 'isolated' || !PROVEN_STOPPED_RUN_STATES.has(stopped.state)) {
-        throw new Error('runtime-stop-unconfirmed');
-      }
-    }
+    this.publicAssistant?.abortConversation(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
   }
 
   private view(tombstone: DeletionTombstoneRecord): DeletionTaskView {

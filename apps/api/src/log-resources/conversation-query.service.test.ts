@@ -13,7 +13,6 @@ function stubQueryRepo() {
   return {
     health: vi.fn(async () => {}),
     list: vi.fn(async () => page),
-    snapshotIds: vi.fn(async () => []),
     detail: vi.fn(async () => null),
   } as unknown as PrismaConversationQueryRepository;
 }

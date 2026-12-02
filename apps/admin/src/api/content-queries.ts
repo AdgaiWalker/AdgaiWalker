@@ -126,7 +126,7 @@ export const useLatestContentRelease = (slug: string, options?: { enabled?: bool
 });
 
 export const usePrepareContentRelease = () => useAdminMutation(
-  (input: { slug: string; grantId?: string; changeId?: string; requestKey?: string; versionNote?: string; createVersionTag?: boolean }) =>
+  (input: { slug: string; requestKey?: string; versionNote?: string; createVersionTag?: boolean }) =>
     requestJson<ContentRelease>("/admin/content/release/prepare", { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
 );
 

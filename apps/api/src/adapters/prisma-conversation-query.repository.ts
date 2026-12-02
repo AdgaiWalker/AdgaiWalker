@@ -28,8 +28,6 @@ export type ConversationQueryFilter = {
   keyword: string | null;
 };
 
-export type ConversationQuerySnapshotFilter = Omit<ConversationQueryFilter, 'cursor' | 'limit'>;
-
 type RawConversationRow = {
   conversationId: string;
   placementKey: string;
@@ -114,18 +112,6 @@ export class PrismaConversationQueryRepository {
       nextCursor: hasMore && last ? encodeCursor({ updatedAt: iso(last.lastActivityAt), id: last.conversationId }) : null,
       limit: input.limit,
     };
-  }
-
-  async snapshotIds(input: ConversationQueryFilter, limit: number): Promise<string[]> {
-    const where = this.listWhere({ ...input, cursor: null });
-    const rows = await this.db().$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      SELECT c."id" AS "id"
-      FROM "Conversation" c
-      WHERE ${Prisma.join(where, ' AND ')}
-      ORDER BY c."updatedAt" DESC, c."id" DESC
-      LIMIT ${Math.min(Math.max(Math.floor(limit), 1), 10_001)}
-    `);
-    return rows.map((row) => row.id);
   }
 
   async detail(conversationId: string, retentionCutoff: Date, asOf?: Date): Promise<ConversationLogDetail | null> {

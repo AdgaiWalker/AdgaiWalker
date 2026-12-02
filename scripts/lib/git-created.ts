@@ -4,9 +4,6 @@
  * Obsidian 的 Animate 按笔记**创建时间**播放；本站 frontmatter 只有 date（发布时间），
  * 没有创建时间。忠实做法是取该文件在 Git 中**首次出现**的时间，零内容改动、不编造数据。
  * 已知局限（PRD §8-D9）：重命名过的文件拿到的是改名时间而非原始创建时间；非 Git 环境回落 date。
- *
- * 代码图谱（PRD-CODE-GRAPH）用的是同一份事实，只是键是**仓库根相对路径**、
- * 覆盖多个目录 —— 见 `loadRepoCreatedDates`。
  */
 import { execFileSync } from 'node:child_process';
 import { repoRoot } from './paths';
@@ -63,16 +60,6 @@ export function loadContentCreatedDates(
 ): Map<string, string> {
   const output = gitLogNames([contentRelativeDir]);
   return output === null ? new Map() : firstSeenDates(output, `${contentRelativeDir}/`);
-}
-
-/**
- * 返回 <仓库根相对路径> → ISO 时间（如 `apps/web/src/App.tsx`）。
- * 代码图谱的扫描根有多个（apps/* / packages/* / scripts），故一次 git log 全取，
- * 而不是每个根跑一次再拼路径。
- */
-export function loadRepoCreatedDates(dirs: readonly string[]): Map<string, string> {
-  const output = gitLogNames(dirs);
-  return output === null ? new Map() : firstSeenDates(output);
 }
 
 /** 读取仓库根当前 HEAD commit hash；非 Git 环境返回 null。 */

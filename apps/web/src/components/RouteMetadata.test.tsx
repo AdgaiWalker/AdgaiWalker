@@ -74,29 +74,41 @@ describe('RouteMetadata', () => {
     ).toBe('noindex, follow');
   });
 
-  it('gives the assistant route its own noindex metadata instead of the 404 fallback', async () => {
-    renderAt('/ask');
+  it('sets homepage and graph metadata as indexable with canonical URLs', async () => {
+    renderAt('/');
 
     await waitFor(() => {
-      expect(document.title).toBe('小影 · Walker');
+      expect(document.title).toBe('Walker · Dora');
     });
     expect(
       document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
-    ).toBe('https://www.iwalk.pro/ask');
+    ).toBe('https://www.iwalk.pro/');
     expect(
       document.querySelector('meta[name="robots"]')?.getAttribute('content'),
-    ).toBe('noindex, follow');
-  });
+    ).toBe('index, follow');
 
-  it('结果页沿用 noindex，但有独立 canonical', async () => {
-    renderAt('/tools/result');
+    renderAt('/graph');
 
     await waitFor(() => {
-      expect(document.title).toBe('下一步 · Walker');
+      expect(document.title).toBe('脉络 · Walker');
     });
     expect(
       document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
-    ).toBe('https://www.iwalk.pro/tools/result');
+    ).toBe('https://www.iwalk.pro/graph');
+    expect(
+      document.querySelector('meta[name="robots"]')?.getAttribute('content'),
+    ).toBe('index, follow');
+  });
+
+  it('marks unknown routes noindex with fallback title', async () => {
+    renderAt('/no-such-page');
+
+    await waitFor(() => {
+      expect(document.title).toBe('没有这页 · Walker');
+    });
+    expect(
+      document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    ).toBe('https://www.iwalk.pro/no-such-page');
     expect(
       document.querySelector('meta[name="robots"]')?.getAttribute('content'),
     ).toBe('noindex, follow');
@@ -112,20 +124,6 @@ describe('RouteMetadata', () => {
       'Dora',
     );
     expect(document.querySelector('#site-json-ld')?.textContent).toContain('"name":"Dora"');
-  });
-
-  it('keeps content hubs indexable with their own canonical', async () => {
-    renderAt('/explore?view=project');
-
-    await waitFor(() => {
-      expect(document.title).toBe('探索 · Walker');
-    });
-    expect(
-      document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
-    ).toBe('https://www.iwalk.pro/explore');
-    expect(
-      document.querySelector('meta[name="robots"]')?.getAttribute('content'),
-    ).toBe('index, follow');
   });
 
   it('已下架文章历史页与版本页输出归档标题与 noindex', async () => {

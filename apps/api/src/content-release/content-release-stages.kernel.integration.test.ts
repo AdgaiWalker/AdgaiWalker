@@ -77,26 +77,6 @@ describe('C14 发布阶段与幂等脚本调用', () => {
     }
   });
 
-  it('显式 L2 授权在批准后撤销时执行拒绝', async () => {
-    const slug = 'c14-stage-post';
-    const db = ctx.db();
-    const grantId = `c14-grant-${randomUUID().slice(0, 8)}`;
-    await db.authorizationGrant.create({
-      data: {
-        id: grantId, principalType: 'owner', principalId: 'owner', agentId: 'agent-c14',
-        origin: 'admin', actions: ['content:publish'], resourceScope: { kind: 'content', ids: [slug] },
-        expiresAt: new Date(Date.now() + 3_600_000), runLimit: 1, usageLimit: 1000,
-      },
-    });
-    const release = await ctx.service.prepareRelease({ slug, grantId, requestKey: `c14-explicit-${randomUUID()}` });
-    await db.authorizationGrant.update({ where: { id: grantId }, data: { revokedAt: new Date(), revision: { increment: 1 } } });
-    await expect(ctx.service.release({ slug, releaseId: release.id })).rejects.toMatchObject({
-      response: { code: 'grant-denied' },
-    });
-    expect(runner.calls).toBe(0);
-    expect((await ctx.releasesRepo.findById(release.id))?.stage).toBe('PREPARED');
-  });
-
   it('发布阶段流转推进：PREPARED -> COMMITTING -> PUSHED -> VERIFYING，且退出码0不等于PUBLISHED', async () => {
     const slug = 'c14-stage-post';
     const { release } = await createFixtureRelease(slug);

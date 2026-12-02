@@ -106,28 +106,12 @@ function makeGuardrailService(opts: {
     sdkSessionFor: vi.fn(async () => null),
     async recordEvent() { return 'recorded'; },
   } as unknown as PrismaConversationRepository;
-  const execution = { runPublicChat: vi.fn() };
-  const deployments = {
-    resolvePublicMember: vi.fn(async () => null),
-    publicHistoryMembers: vi.fn(async () => ({ generation: null, revisions: new Map() })),
-    publicManifest: vi.fn(async (placementKey: string, scopeSlug: string) => ({
-      placementKey,
-      scopeSlug,
-      label: '文章详情',
-      available: false,
-      generation: null,
-      defaultMemberKey: null,
-      members: [],
-    })),
-  };
   const jevFastPath = { isEnabled: () => false, check: vi.fn(async () => null) };
 
   if (opts.dailyLimit !== undefined) process.env.ASSISTANT_DAILY_LIMIT = String(opts.dailyLimit);
   try {
     const service = new PublicAssistantService(
       config,
-      execution as never,
-      deployments as never,
       fallback,
       repo,
       rateLimit,
@@ -214,11 +198,5 @@ describe('PublicAssistantService 预算、限流、脱敏与问题池', () => {
     expect(saved2).toContain('/posts/ai-low-cost-access，2026-09-22');
     expect(saved2).toContain('[redacted-private-key]');
     expect(saved2).not.toContain('MIIEowIBAAKCAQEA');
-  });
-
-  it('listRuns 直接委托仓储查询问题池', async () => {
-    const d = makeGuardrailService({ listedRuns: [{ id: 'run-a' }] });
-    await expect(d.service.listRuns(25)).resolves.toEqual([{ id: 'run-a' }]);
-    expect(d.repo.listRuns).toHaveBeenCalledWith(25);
   });
 });

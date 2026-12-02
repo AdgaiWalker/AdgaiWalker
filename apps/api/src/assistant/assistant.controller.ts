@@ -6,7 +6,6 @@ import {
   Inject,
   Param,
   Post,
-  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -139,13 +138,6 @@ export class AssistantController {
   ) {
     const anonId = resolveOrSetAnonId(cookieHeader, res);
     return this.publicAssistant.acknowledgeMessage(anonId, messageId);
-  }
-
-  /** 管理侧问题池：倒序列表（转题苗由 admin 人工触发） */
-  @Get('runs')
-  async runs(@Query('limit') limit?: string) {
-    const n = limit ? Number(limit) : 50;
-    return this.publicAssistant.listRuns(Number.isFinite(n) ? n : 50);
   }
 
   /** 流式问答 SSE v2：accepted → delta* → done；错误使用同一稳定消息身份。 */

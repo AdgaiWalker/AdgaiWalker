@@ -14,10 +14,7 @@ import path from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { CORE_SCHEMA, load } from 'js-yaml';
 import {
-  agentHomeDir,
   parseModelDirectory,
-  resolveAgentHome,
-  type AgentHomeView,
   type ModelDirectorySnapshot,
 } from '@walker/shared';
 import { readAllCredentials } from '../runtime/dsh-credentials-file';
@@ -67,24 +64,6 @@ export class FsModelDirectory {
       settings: this.settingsDoc(),
       credentialRefs: this.credentialRefs(),
       home: this.home,
-    });
-  }
-
-  /**
-   * 某个 Agent 的有效环境（R26）：共享层 + 该 Agent 目录下的覆盖层。
-   * 布局：<home>/agents/<agentId>/{settings.yaml,credentials.env}
-   * 凭据默认共用共享层；Agent 自带 credentials.env 时按引用名覆盖。
-   * agentId 非法时 fail-closed 抛错（不允许穿越到共享层或其他 Agent）。
-   */
-  agentHome(agentId: string): AgentHomeView {
-    const dir = agentHomeDir(this.home, agentId);
-    return resolveAgentHome({
-      rootHome: this.home,
-      agentId,
-      sharedSettings: this.settingsDoc(),
-      agentSettings: readYaml(path.join(dir, 'settings.yaml')),
-      sharedCredentialRefs: this.credentialRefs(),
-      agentCredentialRefs: Array.from(readAllCredentials(dir).keys()),
     });
   }
 

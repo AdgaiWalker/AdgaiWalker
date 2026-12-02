@@ -20,7 +20,6 @@ import type {
 } from '@walker/shared';
 import { ApiError, validationError } from '../common/http-error';
 import { KeyedRetryScheduler } from '../common/retry-scheduler';
-import { AUTHORIZATION_REPOSITORY, type AuthorizationRepositoryPort } from '../ports/authorization.repository';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
 import { CONTENT_CHANGE_REPOSITORY, type ContentChangeRepositoryPort } from '../ports/content-change.repository';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
@@ -31,12 +30,10 @@ import { PrismaContentReleaseRepository } from '../adapters/prisma-content-relea
 import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import { OPERATIONS_JOURNAL, type OperationsJournalPort } from '../ports/operations-journal.port';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
-import { TRACE_WRITER, type TraceAppendInput, type TraceWriterPort } from '../ports/trace.repository';
 import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 import { assertReleasePreflightPassed, readContentVersionSnapshot, runReleasePreflight } from './release-preflight';
 import { commitReleaseDispatch, prepareContentRelease, type PrepareReleaseInput } from './release-preparation';
 import { cancelContentRelease, reconcileContentRelease, type RunningReleaseHandle } from './release-reconcile';
-import { extractReleaseOutputTail, fitReleaseMessage, redactAbsolutePaths } from './release-trace';
 import { verifyContentRelease } from './release-verification';
 
 /** 推送后退避核验窗口（最多 6 轮共 ~4.5 分钟），耗尽仍未确证则持久化 errorCode 并落 FAILED */
@@ -69,7 +66,6 @@ export class ContentReleaseService implements OnModuleDestroy {
   constructor(
     @Inject(GitPlumbingContentReleaseRunner)
     private readonly runner: GitPlumbingContentReleaseRunner,
-    @Inject(TRACE_WRITER) private readonly trace: TraceWriterPort,
     @Inject(FsContentFileRepository)
     private readonly files: FsContentFileRepository,
     @Optional() @Inject(NodeGitStatusRepository)
@@ -84,8 +80,6 @@ export class ContentReleaseService implements OnModuleDestroy {
     private readonly publicSnapshots?: FsPublicSnapshotRepository,
     @Optional() @Inject(CONTENT_CHANGE_REPOSITORY)
     private readonly changesRepo?: ContentChangeRepositoryPort,
-    @Optional() @Inject(AUTHORIZATION_REPOSITORY)
-    private readonly grants?: AuthorizationRepositoryPort,
     @Inject(OPERATIONS_JOURNAL)
     private readonly journal?: OperationsJournalPort,
     @Optional() @Inject(FsArticleVersionStore)
@@ -189,7 +183,6 @@ export class ContentReleaseService implements OnModuleDestroy {
         releasesRepo: this.releasesRepo,
         publicSnapshots: this.publicSnapshots,
         changesRepo: this.changesRepo,
-        grants: this.grants,
         journal: this.journal,
       },
       input,
@@ -199,13 +192,6 @@ export class ContentReleaseService implements OnModuleDestroy {
   async getLatestRelease(slug: string): Promise<ContentRelease | null> {
     if (!this.releasesRepo) return null;
     return this.releasesRepo.findLatestForTarget(slug);
-  }
-
-  async getRelease(id: string): Promise<ContentRelease | null> {
-    if (!this.releasesRepo) throw validationError('content-release-repository-unavailable');
-    const release = await this.releasesRepo.findById(id);
-    if (!release) throw new ApiError('content-release-not-found', HttpStatus.NOT_FOUND, '找不到发布记录');
-    return release;
   }
 
   private reconcileDeps() {
@@ -230,11 +216,11 @@ export class ContentReleaseService implements OnModuleDestroy {
   }
 
   private async ensurePreflightUnchanged(
-    runId: string,
+    _runId: string,
     slug: string,
     releaseId: string | undefined,
     initialPreflight: ReleasePreflightResult | undefined,
-    startedAt: number,
+    _startedAt: number,
   ): Promise<boolean> {
     if (!initialPreflight?.manifest) return true;
     const recheck = await this.preflight(slug);
@@ -246,43 +232,18 @@ export class ContentReleaseService implements OnModuleDestroy {
     ) {
       return true;
     }
-    await this.recordReleaseFailure(runId, releaseId, {
-      stage: 'FAILED',
-      errorCode: 'preflight-changed-before-dispatch',
-      traceCode: 'scope-conflict',
-      message: '构建提交前复检发现工作区发生额外变动，原发布批准与清单已失效',
-      elapsedMs: Math.max(1, Date.now() - startedAt),
-    });
+    await this.recordReleaseFailure(releaseId, 'FAILED', 'preflight-changed-before-dispatch');
     return false;
   }
 
   private async recordReleaseFailure(
-    runId: string,
     releaseId: string | undefined,
-    opts: {
-      stage?: 'FAILED' | 'UNKNOWN';
-      errorCode: string;
-      traceCode?: string;
-      status?: 'FAILED' | 'UNKNOWN';
-      message: string;
-      exitCode?: number | null;
-      elapsedMs?: number;
-    },
+    stage: 'FAILED' | 'UNKNOWN' | undefined,
+    errorCode: string,
   ): Promise<void> {
-    if (releaseId && this.releasesRepo && opts.stage) {
-      await this.releasesRepo.updateStage({ id: releaseId, stage: opts.stage, errorCode: opts.errorCode }).catch(() => {});
+    if (releaseId && this.releasesRepo && stage) {
+      await this.releasesRepo.updateStage({ id: releaseId, stage, errorCode }).catch(() => {});
     }
-    await this.safeAppend(runId, {
-      type: 'run.error',
-      source: 'publish',
-      payload: {
-        ...(opts.status ? { status: opts.status } : {}),
-        code: opts.traceCode ?? opts.errorCode,
-        ...(opts.exitCode !== undefined && opts.exitCode !== null ? { exitCode: opts.exitCode } : {}),
-        message: opts.message,
-        ...(opts.elapsedMs !== undefined ? { elapsedMs: opts.elapsedMs } : {}),
-      },
-    });
   }
 
   private async execute(
@@ -301,10 +262,6 @@ export class ContentReleaseService implements OnModuleDestroy {
       const unchanged = await this.ensurePreflightUnchanged(runId, slug, releaseId, initialPreflight, startedAt);
       if (!unchanged) return;
 
-      await this.trace.append(runId, { type: 'run.start', source: 'publish', payload: { kind: 'publish', target: slug } });
-      const stageStartedAt = Date.now();
-      await this.trace.append(runId, { type: 'stage.start', source: 'publish', payload: { stage: 'tool', label: 'content:publish --push' } });
-
       runnerStarted = true;
       const result = await this.runner.runRelease({
         signal: abortController?.signal,
@@ -313,32 +270,14 @@ export class ContentReleaseService implements OnModuleDestroy {
         onSpawn: (pid) => { if (this.running?.runId === runId) this.running.pid = pid; },
       });
       processExitUnproven = result.exitProof !== 'exited';
-      const tail = extractReleaseOutputTail(result);
-
-      await this.trace.append(runId, {
-        type: 'stage.end',
-        source: 'publish',
-        payload: { stage: 'tool', elapsedMs: Math.max(1, Date.now() - stageStartedAt), data: { exitCode: result.exitCode, timedOut: result.timedOut } },
-      });
 
       if (result.conflict === true) {
-        await this.recordReleaseFailure(runId, releaseId, {
-          stage: 'FAILED',
-          errorCode: 'remote-conflict',
-          status: 'FAILED',
-          message: fitReleaseMessage(tail.join('\n') || '远端已修改该文章，发布取消以避免覆盖'),
-        });
+        await this.recordReleaseFailure(releaseId, 'FAILED', 'remote-conflict');
         return;
       }
 
       if (result.timedOut || result.exitCode !== 0 || processExitUnproven) {
-        await this.recordReleaseFailure(runId, releaseId, {
-          stage: 'UNKNOWN',
-          errorCode: 'release-outcome-unknown',
-          status: 'UNKNOWN',
-          exitCode: result.exitCode,
-          message: fitReleaseMessage(tail.join('\n')),
-        });
+        await this.recordReleaseFailure(releaseId, 'UNKNOWN', 'release-outcome-unknown');
         return;
       }
 
@@ -348,12 +287,6 @@ export class ContentReleaseService implements OnModuleDestroy {
         await this.releasesRepo.updateStage({ id: releaseId, stage: 'VERIFYING' });
         this.scheduleAutoVerify(releaseId);
       }
-
-      await this.trace.append(runId, {
-        type: 'run.end',
-        source: 'publish',
-        payload: { status: 'SUCCESS', stage: 'VERIFYING', gitCommit, elapsedMs: Date.now() - startedAt, metrics: { exitCode: 0 } },
-      });
     } catch (error) {
       let stageForCatch: 'FAILED' | 'UNKNOWN' | undefined;
       if (releaseId && this.releasesRepo) {
@@ -363,12 +296,8 @@ export class ContentReleaseService implements OnModuleDestroy {
         }
       }
       const code = runnerStarted ? 'release-outcome-unknown' : 'release-dispatch-failed';
-      await this.recordReleaseFailure(runId, releaseId, {
-        stage: stageForCatch,
-        errorCode: code,
-        status: runnerStarted ? 'UNKNOWN' : 'FAILED',
-        message: fitReleaseMessage(redactAbsolutePaths(error instanceof Error ? error.message : String(error))),
-      });
+      this.log.error(`发布执行失败 releaseId=${releaseId ?? 'none'}：${error instanceof Error ? error.message : String(error)}`);
+      await this.recordReleaseFailure(releaseId, stageForCatch, code);
     } finally {
       if (this.running?.runId === runId) this.running = null;
       if (lock && this.contentLock && !processExitUnproven) {
@@ -411,13 +340,5 @@ export class ContentReleaseService implements OnModuleDestroy {
           ),
       },
     );
-  }
-
-  private async safeAppend(runId: string, event: TraceAppendInput): Promise<void> {
-    try {
-      await this.trace.append(runId, event);
-    } catch (error) {
-      this.log.error(`轨迹写入失败 runId=${runId}：${error instanceof Error ? error.message : String(error)}`);
-    }
   }
 }

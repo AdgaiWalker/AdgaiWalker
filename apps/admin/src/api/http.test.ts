@@ -23,9 +23,9 @@ describe("单一 HTTP 客户端", () => {
     const fetcher = vi.fn().mockResolvedValue(json({ items: [] }));
     vi.stubGlobal("fetch", fetcher);
     setAdminToken("temporary-test");
-    expect(await requestJson("/ops/agents")).toEqual({ items: [] });
+    expect(await requestJson("/ops/capabilities")).toEqual({ items: [] });
     expect(fetcher).toHaveBeenCalledWith(
-      "/api/ops/agents",
+      "/api/ops/capabilities",
       expect.objectContaining({
         headers: expect.objectContaining({ "x-admin-token": "temporary-test" }),
       }),
@@ -42,7 +42,7 @@ describe("单一 HTTP 客户端", () => {
           json({ code: "conflict", message: "实际错误" }, status),
         ),
     );
-    await expect(requestJson("/ops/agents")).rejects.toMatchObject({
+    await expect(requestJson("/ops/capabilities")).rejects.toMatchObject({
       code: "conflict",
       message: "实际错误",
       statusCode: status,
@@ -54,7 +54,7 @@ describe("单一 HTTP 客户端", () => {
     const off = onUnauthorized(clearPrivateSession);
     const fetcher = vi.fn().mockResolvedValue(json({}, 401));
     vi.stubGlobal("fetch", fetcher);
-    await expect(requestJson("/ops/agents")).rejects.toMatchObject({
+    await expect(requestJson("/ops/capabilities")).rejects.toMatchObject({
       statusCode: 401,
     });
     expect(queryClient.getQueryData(["private"])).toBeUndefined();
@@ -73,7 +73,7 @@ describe("单一 HTTP 客户端", () => {
           }),
         ),
     );
-    await expect(requestJson("/ops/agents")).rejects.toMatchObject({
+    await expect(requestJson("/ops/capabilities")).rejects.toMatchObject({
       code: "invalid-response",
       statusCode: 502,
     });
@@ -87,13 +87,13 @@ describe("单一 HTTP 客户端", () => {
           }),
         ),
     );
-    await expect(requestJson("/ops/agents")).rejects.toMatchObject({
+    await expect(requestJson("/ops/capabilities")).rejects.toMatchObject({
       code: "invalid-response",
     });
   });
   it("区分断网、取消与超时", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
-    await expect(requestJson("/ops/agents")).rejects.toMatchObject({
+    await expect(requestJson("/ops/capabilities")).rejects.toMatchObject({
       code: "network-unavailable",
     });
     vi.stubGlobal(
@@ -109,11 +109,11 @@ describe("单一 HTTP 客户端", () => {
       ),
     );
     const abort = new AbortController();
-    const pending = requestJson("/ops/agents", { signal: abort.signal });
+    const pending = requestJson("/ops/capabilities", { signal: abort.signal });
     abort.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     await expect(
-      requestJson("/ops/agents", { timeoutMs: 5 }),
+      requestJson("/ops/capabilities", { timeoutMs: 5 }),
     ).rejects.toMatchObject({ code: "request-timeout" });
   });
 
@@ -147,7 +147,7 @@ describe("单一 HTTP 客户端", () => {
       ),
     );
     await expect(
-      requestJson("/ops/agents/x/release-tests", { method: "POST", body: {}, timeoutMs: 5 }),
+      requestJson("/admin/content/release", { method: "POST", body: {}, timeoutMs: 5 }),
     ).rejects.toMatchObject({
       code: "request-timeout",
       message: expect.stringContaining("仍在后台执行"),
@@ -166,7 +166,7 @@ describe("单一 HTTP 客户端", () => {
     );
     const listener = vi.fn(),
       off = onUnauthorized(listener);
-    const old = requestJson("/ops/agents");
+    const old = requestJson("/ops/capabilities");
     setAdminToken("new-session");
     resolve(json({}, 401));
     await expect(old).rejects.toMatchObject({ name: "AbortError" });

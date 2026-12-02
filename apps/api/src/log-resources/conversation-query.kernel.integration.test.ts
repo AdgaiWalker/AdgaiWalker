@@ -1,23 +1,16 @@
 import 'reflect-metadata';
-import {
-  randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module';
 import { APP_CONFIG } from '../config/config.port';
 import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
-
 
 const prefix = `v20-http-${randomUUID().replaceAll('-', '')}`;
 const token = `${prefix}-admin`;
@@ -84,31 +77,23 @@ afterAll(async () => {
 });
 
 describe('conversation query API', () => {
-  it('requires owner credentials, applies server filters, and hides tombstoned bodies', async () => {
-    const denied = await fetch(`${baseUrl}/ops/conversations?keyword=退款`);
+  it('requires owner credentials for detail and hides tombstoned bodies', async () => {
+    const denied = await fetch(`${baseUrl}/ops/conversations/${visibleConversation}`);
     expect(denied.status).toBe(401);
 
-    const response = await fetch(`${baseUrl}/ops/conversations?keyword=${encodeURIComponent('退款')}&contentSlug=post-a&placementKey=post-detail`, {
+    const detail = await fetch(`${baseUrl}/ops/conversations/${visibleConversation}`, {
       headers: { 'x-admin-token': token, accept: 'application/json' },
     });
-    expect(response.status).toBe(200);
-    const page = await response.json() as { items: Array<{ conversationId: string; latestQuestion: string | null }> };
-    expect(page.items).toEqual([expect.objectContaining({
-      conversationId: visibleConversation, latestQuestion: '访客询问退款到账时间',
-    })]);
-    expect(JSON.stringify(page)).not.toContain('已经申请删除的退款正文');
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({
+      conversationId: visibleConversation,
+      contentSlug: 'post-a',
+      placementKey: 'post-detail',
+    });
 
     const hidden = await fetch(`${baseUrl}/ops/conversations/${deletedConversation}`, {
       headers: { 'x-admin-token': token, accept: 'application/json' },
     });
     expect(hidden.status).toBe(404);
-  });
-
-  it('rejects unsupported query limits instead of silently changing pagination', async () => {
-    const response = await fetch(`${baseUrl}/ops/conversations?limit=20`, {
-      headers: { 'x-admin-token': token, accept: 'application/json' },
-    });
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ code: 'conversation-query-invalid' });
   });
 });

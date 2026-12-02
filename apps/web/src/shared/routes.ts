@@ -8,8 +8,6 @@ export const WEB_ROUTES = {
   home: '/',
   browse: dualEntry.browse.path,
   ask: dualEntry.ask.path,
-  /** 问的结果页：nextStep 的独立呈现（noindex 壳；结果只在本机会话可还原） */
-  toolsResult: `${dualEntry.ask.path}/result`,
   /** 脉络：文章正文互引结构（Obsidian Graph View 对齐） */
   graph: '/graph',
   /** 关于（人 + 站合一） */
@@ -32,6 +30,7 @@ export const LEGACY_REDIRECTS = [
   { source: '/support', destination: '/me' },
   { source: '/login', destination: '/' },
   { source: '/ask', destination: dualEntry.ask.path },
+  { source: '/tools/result', destination: dualEntry.ask.path },
   { source: '/ideas/new', destination: dualEntry.ask.path },
   { source: '/content', destination: '/posts' },
   { source: '/architecture', destination: '/graph' },

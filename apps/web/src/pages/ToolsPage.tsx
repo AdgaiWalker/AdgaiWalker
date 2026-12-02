@@ -10,9 +10,13 @@ import { IntakeChatThread } from '../components/ui/intake/IntakeChatThread';
 import { IntakeComposer } from '../components/ui/intake/IntakeComposer';
 import { useIntakeChat } from '../hooks/useIntakeChat';
 import { dualEntry } from '../shared/dual-entry';
-import { INTAKE_TYPES } from '../shared/intake-types';
 
-const EXAMPLE_CHIPS = INTAKE_TYPES.map((type) => type.example);
+const EXAMPLE_CHIPS = [
+  '想学 AI，从哪开始？',
+  '要做一个报名表单收集信息',
+  '公众号文章写不出来，卡在选题',
+  '改页面有 bug，不知道怎么排查',
+] as const;
 
 export function ToolsPage() {
   const [params] = useSearchParams();

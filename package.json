@@ -15,7 +15,6 @@
     "content:pull": "tsx scripts/content-pull.ts",
     "content:backfill-versions": "tsx scripts/backfill-article-versions.ts",
     "snapshot:import": "tsx scripts/import-public-snapshot.ts",
-    "legacy:migrate": "tsx scripts/migrate-legacy-data.ts",
     "dev:web": "pnpm content:gen && pnpm --filter @walker/web dev",
     "dev:admin": "pnpm --filter @walker/admin dev",
     "start:api:prod": "pnpm --filter @walker/api start:prod",
@@ -40,12 +39,9 @@
     "verify:geo": "tsx scripts/verify-geo.ts",
     "verify:architecture": "tsx scripts/verify-architecture.ts",
     "verify:integration": "tsx scripts/verify-integration.ts",
-    "code:gen": "tsx scripts/generate-code-graph.ts",
     "verify:docs": "tsx scripts/verify-doc-links.ts",
     "verify:deploy": "tsx scripts/verify-deploy-readiness.ts",
-    "rebuild:legacy-db": "tsx scripts/rebuild-legacy-db.ts",
-    "probe:runtime": "tsx scripts/probe-runtime.ts",
-    "accept:ai-workstation:mvp": "tsx scripts/mvp-acceptance.ts"
+    "probe:runtime": "tsx scripts/probe-runtime.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.32",

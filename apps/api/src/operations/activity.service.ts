@@ -18,19 +18,21 @@ import {
   type ActivityKind,
   type ActivityPage,
   type ActivitySeverity,
-  } from '@walker/shared';
+} from '@walker/shared';
+import { storageUnavailable } from '../common/http-error';
+import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ConversationQueryService } from '../log-resources/conversation-query.service';
-import { OperationsService } from './operations.service';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 
 const SOURCE_FETCH = 30;
 const FEEDBACK_ACTIONABLE_WINDOW_MS = 30 * 24 * 60 * 60 * 1_000;
+const COUNTS_WINDOW_MS = 7 * 24 * 60 * 60 * 1_000;
 
 @Injectable()
 export class ActivityService {
   constructor(
     @Inject(ConversationQueryService) private readonly conversations: ConversationQueryService,
-    @Inject(OperationsService) private readonly operations: OperationsService,
+    @Optional() @Inject(ContentLedgerService) private readonly ledger?: ContentLedgerService,
     @Optional() @Inject(PrismaAdapter) private readonly prisma?: PrismaAdapter,
   ) {}
 
@@ -60,27 +62,50 @@ export class ActivityService {
 
   async counts(): Promise<ActivityCounts> {
     const db = this.prisma?.getClient();
-    const feedbackSince = new Date(Date.now() - FEEDBACK_ACTIONABLE_WINDOW_MS);
-    const [stats, feedbackActionable] = await Promise.all([
-      this.operations.overview({ window: '7d' }),
-      db
-        ? db.contentFeedback
-            .count({
-              where: {
-                signal: { in: ['needs-more', 'outdated'] },
-                createdAt: { gte: feedbackSince },
-              },
-            })
-            .catch(() => 0)
-        : Promise.resolve(0),
+    if (!db) throw storageUnavailable();
+    const now = Date.now();
+    const since7d = new Date(now - COUNTS_WINDOW_MS);
+    const feedbackSince = new Date(now - FEEDBACK_ACTIONABLE_WINDOW_MS);
+    const [publicRuns, feedbackActionable, ledger] = await Promise.all([
+      db.executionRun.findMany({
+        where: { origin: 'public', createdAt: { gte: since7d } },
+        select: { id: true, state: true },
+      }),
+      db.contentFeedback
+        .count({ where: { signal: { in: ['needs-more', 'outdated'] }, createdAt: { gte: feedbackSince } } })
+        .catch(() => 0),
+      this.ledger ? this.ledger.ledger() : Promise.resolve(null),
     ]);
+    const runIds = publicRuns.map((r) => r.id);
+    const assistantRuns = runIds.length
+      ? await db.assistantRun.findMany({
+          where: { traceId: { in: runIds } },
+          select: { traceId: true, aiUsedFlag: true, degradeReason: true },
+        })
+      : [];
+    const byTrace = new Map(assistantRuns.map((r) => [r.traceId ?? '', r]));
+    let answersDegraded = 0;
+    let runsFailed = 0;
+    for (const run of publicRuns) {
+      if (run.state === 'FAILED' || run.state === 'CANCELLED') {
+        runsFailed += 1;
+      } else if (run.state !== 'UNKNOWN') {
+        const matched = byTrace.get(run.id);
+        if (matched && matched.aiUsedFlag !== null && (!matched.aiUsedFlag || matched.degradeReason !== null)) {
+          answersDegraded += 1;
+        }
+      }
+    }
+    const releaseWorkingAhead = ledger?.publicationAvailable
+      ? ledger.items.filter(
+          (i) => i.publication.publishedHash && i.publication.currentPublicHash && i.publication.currentPublicHash !== i.publication.publishedHash,
+        ).length
+      : null;
     return {
       feedbackActionable,
-      answersDegraded: stats.answers.degraded,
-      runsFailed: stats.answers.failed,
-      releaseWorkingAhead: stats.content.publicationAvailable
-        ? stats.content.versionStates.workingAhead
-        : null,
+      answersDegraded,
+      runsFailed,
+      releaseWorkingAhead,
     };
   }
 

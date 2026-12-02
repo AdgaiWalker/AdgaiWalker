@@ -91,28 +91,3 @@ export type ConversationLogDetail = {
   turns: ConversationLogTurn[];
   interactions: ConversationLogInteraction[];
 };
-
-export type ConversationExportFormat = 'csv' | 'json';
-export type ConversationExportState = 'QUEUED' | 'PROCESSING' | 'READY' | 'FAILED' | 'REVOKED' | 'EXPIRED';
-export type ConversationExportFilters = {
-  from: string | null;
-  to: string | null;
-  contentSlug: string | null;
-  placementKey: string | null;
-  agentId: string | null;
-  runState: string | null;
-  keyword: string | null;
-};
-export type ConversationExportJobView = {
-  id: string;
-  format: ConversationExportFormat;
-  state: ConversationExportState;
-  filters: ConversationExportFilters;
-  snapshotAt: string;
-  retentionCutoff: string;
-  expiresAt: string;
-  rowCount: number;
-  errorCode: string | null;
-  downloadPath: string | null;
-  fields: string[];
-};

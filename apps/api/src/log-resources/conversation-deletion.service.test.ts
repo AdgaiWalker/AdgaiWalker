@@ -1,16 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
 import type { OperationsJournalPort } from '../ports/operations-journal.port';
 import type { PrismaLogResourceRepository, LogResourceRecord, DeletionTombstoneRecord } from '../adapters/prisma-log-resource.repository';
 import type { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import type { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
 import type { FsAssistantEventSpool, AssistantEventSpoolResource } from '../adapters/fs-assistant-event-spool';
-import {
-  LogResourceService } from './log-resource.service';
+import { LogResourceService } from './log-resource.service';
 import { ConversationDeletionService } from './conversation-deletion.service';
-import type { AgentExecutionService } from '../execution/agent-execution.service';
-import type { FsDeletionManifestStore,
-} from '../adapters/fs-deletion-manifest.store';
+import type { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
+import type { PublicAssistantService } from '../assistant/public-assistant.service';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
 const conversation = { id: 'conversation-1', anonId: 'anon-hash', placementKey: 'post-detail', scopeSlug: 'post-a', runIds: ['run-public'] };
@@ -20,7 +17,7 @@ const initialResources: LogResourceRecord[] = [
   { id: 'trace-resource', conversationId: conversation.id, resourceType: 'trace', resourceKey: 'run-public', agentRevisionId: null, parentKey: null, resourceCreatedAt: now, registeredAt: now },
 ];
 
-function createService(options: { failFirstCleanup?: boolean; auditFailure?: boolean; initialState?: string; stopUnconfirmed?: boolean; manifestFailure?: boolean } = {}) {
+function createService(options: { failFirstCleanup?: boolean; auditFailure?: boolean; initialState?: string; manifestFailure?: boolean } = {}) {
   const order: string[] = [];
   let tombstone: DeletionTombstoneRecord | null = options.initialState ? {
     id: 'existing-tombstone', conversationId: conversation.id, state: options.initialState, attempts: 1,
@@ -28,7 +25,6 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
   } : null;
   let resources = [...initialResources];
   let failCleanup = options.failFirstCleanup ?? false;
-  let runExists = true;
   const queuedResources: AssistantEventSpoolResource[] = [];
   const resourceRepository = {
     register: vi.fn(async () => {}),
@@ -55,7 +51,6 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     conversation: vi.fn(async () => conversation),
     deleteDatabaseResource: vi.fn(async (resource: LogResourceRecord) => {
       order.push(`db:${resource.resourceType}`);
-      if (resource.resourceType === 'execution-run') runExists = false;
       if (resource.resourceType === 'execution-run') resources = resources.filter((candidate) => candidate.resourceType !== 'execution-event' || candidate.parentKey !== resource.resourceKey);
     }),
     finalizeConversation: vi.fn(async () => { order.push('finalize'); tombstone = { ...tombstone!, state: 'completed', completedAt: now, updatedAt: now }; }),
@@ -84,13 +79,9 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
       return result;
     }),
   };
-  const executionRuns = { findById: vi.fn(async () => runExists ? ({ id: 'run-public', origin: 'public', state: 'RUNNING' }) : null) };
-  const execution = { stopPublicRun: vi.fn(async () => {
-    order.push('stop');
-    return options.stopUnconfirmed
-      ? { outcome: 'isolated', runId: 'run-public', reason: 'close-unconfirmed' }
-      : { outcome: 'stopped', runId: 'run-public', state: 'CANCELLED' };
-  }) };
+  const publicAssistant = {
+    abortConversation: vi.fn(() => { order.push('stop'); }),
+  } as unknown as PublicAssistantService;
   const manifest = {
     health: vi.fn(async () => {}),
     record: vi.fn(async () => {
@@ -106,11 +97,10 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     deletionRepository,
     logs,
     fileCleaner,
-    executionRuns as unknown as AgentExecutionRepositoryPort,
-    execution as unknown as AgentExecutionService,
     manifest,
+    publicAssistant,
   );
-  return { service, order, resourceRepository, deletionRepository, fileCleaner, executionRuns, execution, journal, manifest, getTombstone: () => tombstone };
+  return { service, order, resourceRepository, deletionRepository, fileCleaner, publicAssistant, journal, manifest, getTombstone: () => tombstone };
 }
 
 describe('ConversationDeletionService', () => {
@@ -122,6 +112,7 @@ describe('ConversationDeletionService', () => {
     expect(h.order[1]).toBe('audit');
     expect(h.order.indexOf('manifest')).toBeLessThan(h.order.indexOf('stop'));
     expect(h.order.indexOf('stop')).toBeLessThan(h.order.indexOf('file:trace'));
+    expect(h.publicAssistant.abortConversation).toHaveBeenCalledWith(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
     expect(task.state).toBe('completed');
     expect(h.deletionRepository.deleteDatabaseResource).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'message' }));
     expect(h.deletionRepository.finalizeConversation).toHaveBeenCalled();
@@ -145,19 +136,10 @@ describe('ConversationDeletionService', () => {
     expect(h.deletionRepository.finalizeConversation).toHaveBeenCalledWith(conversation.id, 'existing-tombstone');
   });
 
-  it('preserves all body resources when runtime stop is not confirmed', async () => {
-    const h = createService({ stopUnconfirmed: true });
-    const task = await h.service.requestDelete(conversation.id, 'owner');
-    expect(task).toMatchObject({ state: 'blocked', lastErrorCode: 'runtime-stop-unconfirmed' });
-    expect(h.deletionRepository.deleteDatabaseResource).not.toHaveBeenCalled();
-    expect(h.fileCleaner.remove).not.toHaveBeenCalled();
-    expect(h.deletionRepository.finalizeConversation).not.toHaveBeenCalled();
-  });
-
   it('refuses to start deletion when the durable audit cannot be committed', async () => {
     const h = createService({ auditFailure: true });
     await expect(h.service.requestDelete(conversation.id, 'owner')).rejects.toThrow(/audit unavailable/);
-    expect(h.execution.stopPublicRun).not.toHaveBeenCalled();
+    expect(h.publicAssistant.abortConversation).not.toHaveBeenCalled();
     expect(h.deletionRepository.deleteDatabaseResource).not.toHaveBeenCalled();
   });
 
@@ -167,7 +149,7 @@ describe('ConversationDeletionService', () => {
     const task = await h.service.requestDelete(conversation.id, 'owner');
 
     expect(task).toMatchObject({ state: 'blocked', lastErrorCode: 'deletion-manifest-write-failed' });
-    expect(h.execution.stopPublicRun).not.toHaveBeenCalled();
+    expect(h.publicAssistant.abortConversation).not.toHaveBeenCalled();
     expect(h.deletionRepository.deleteDatabaseResource).not.toHaveBeenCalled();
     expect(h.fileCleaner.remove).not.toHaveBeenCalled();
   });

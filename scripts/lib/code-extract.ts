@@ -1,20 +1,13 @@
 /**
- * 代码图谱抽取 —— **gen 与门禁共用的唯一实现**（两个调用方，一份口径）。
+ * 代码图谱抽取 —— 架构体检门禁（`verify:architecture`）的抽取实现。
  *
- * 工作区扫描与入口发现已拆入 `code-workspace.ts`，本文件专注抽取图谱与落产物。
+ * 工作区扫描与入口发现已拆入 `code-workspace.ts`，本文件专注抽取图谱与运行健康检查。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  CODE_GRAPH_SCHEMA_VERSION,
-  codeGraphCounts,
-  type CodeGraphArtifact,
-  type CodeGraphHealthArtifact,
-} from '../../packages/shared/src/code-artifact';
-import {
   buildCodeGraph,
   inspectCodeGraph,
-  type CodeGraph,
   type CodeGraphHealth,
   type CodeImport,
   type CodeSourceFile,
@@ -29,16 +22,10 @@ import {
   listRepoFiles,
   resolveContext,
   scanRoots,
-  toRepoPath,
   workspaceDirs,
 } from './code-workspace';
-import { loadRepoCreatedDates, readRepoHeadCommit } from './git-created';
-import { writeJsonIfChanged } from './json-artifact';
-import {
-  codeGraphHealthJsonPath,
-  codeGraphJsonPath,
-  repoRoot,
-} from './paths';
+import { readRepoHeadCommit } from './git-created';
+import { repoRoot } from './paths';
 
 /** 行数。末行没有换行也算一行 */
 function countLines(text: string): number {
@@ -50,7 +37,6 @@ function countLines(text: string): number {
 }
 
 export type CodeExtraction = {
-  graph: CodeGraph;
   health: CodeGraphHealth;
   sourceCommit: string;
   stats: {
@@ -69,17 +55,12 @@ export function extractCodeGraph(): CodeExtraction {
   const context = resolveContext(allFiles, dirs);
   const allFileSet = new Set(allFiles);
 
-  const artifactPaths = new Set([
-    toRepoPath(codeGraphJsonPath),
-    toRepoPath(codeGraphHealthJsonPath),
-  ]);
   const roots = scanRoots(dirs);
   const scanned = allFiles
     .filter((file) => roots.some((root) => file.startsWith(`${root}/`)))
-    .filter((file) => !DECLARATION.test(file) && !artifactPaths.has(file))
+    .filter((file) => !DECLARATION.test(file))
     .sort();
 
-  const createdDates = loadRepoCreatedDates(roots);
   const namedRefs: Array<{ from: string; text: string }> = [];
 
   let importStatements = 0;
@@ -90,7 +71,7 @@ export function extractCodeGraph(): CodeExtraction {
     const source = fs.readFileSync(path.join(repoRoot, file), 'utf8');
     const lines = countLines(source);
     if (!CODE_SOURCE.test(file)) {
-      files.push({ path: file, created: createdDates.get(file) ?? '', lines, imports: [] });
+      files.push({ path: file, lines, imports: [] });
       continue;
     }
     const parsed = parseCodeFile(source, file);
@@ -116,7 +97,7 @@ export function extractCodeGraph(): CodeExtraction {
     if (!TEST_FILE.test(file)) {
       for (const text of parsed.pathLikeStrings) namedRefs.push({ from: file, text });
     }
-    files.push({ path: file, created: createdDates.get(file) ?? '', lines, imports });
+    files.push({ path: file, lines, imports });
   }
 
   const entries = collectEntries(allFileSet, context, dirs);
@@ -141,14 +122,13 @@ export function extractCodeGraph(): CodeExtraction {
   const nominations = new Map<string, string[]>();
   for (const [target, by] of nominatedBy) nominations.set(target, [...by]);
 
-  const graph = buildCodeGraph({ files, now: new Date().toISOString() });
+  const graph = buildCodeGraph({ files });
   const health = inspectCodeGraph(graph, {
     entries: [...entries].sort(),
     nominations,
   });
 
   return {
-    graph,
     health,
     sourceCommit: readRepoHeadCommit() ?? '',
     stats: {
@@ -158,45 +138,5 @@ export function extractCodeGraph(): CodeExtraction {
       external,
       entries: health.entries.length,
     },
-  };
-}
-
-/** 写出两份产物；内容未变则不重写（保持 git 干净，与 graph.json 同一处理） */
-export function writeCodeGraphArtifacts(extraction: CodeExtraction): {
-  graphWritten: boolean;
-  healthWritten: boolean;
-} {
-  const { graph, health, sourceCommit: commit } = extraction;
-  const graphArtifact: CodeGraphArtifact = {
-    schemaVersion: CODE_GRAPH_SCHEMA_VERSION,
-    ...graph,
-  };
-  const healthArtifact: CodeGraphHealthArtifact = {
-    ...health,
-    schemaVersion: CODE_GRAPH_SCHEMA_VERSION,
-    sourceCommit: commit,
-    generatedAt: new Date().toISOString(),
-    counts: codeGraphCounts(graph),
-  };
-
-  return {
-    graphWritten: writeJsonIfChanged(
-      codeGraphJsonPath,
-      graphArtifact,
-      (value) => {
-        const { schemaVersion, nodes, edges } = value as CodeGraphArtifact;
-        return { schemaVersion, nodes, edges };
-      },
-      { trailingNewline: true },
-    ),
-    healthWritten: writeJsonIfChanged(
-      codeGraphHealthJsonPath,
-      healthArtifact,
-      (value) => {
-        const { generatedAt: _ignored, ...rest } = value as CodeGraphHealthArtifact;
-        return rest;
-      },
-      { trailingNewline: true },
-    ),
   };
 }

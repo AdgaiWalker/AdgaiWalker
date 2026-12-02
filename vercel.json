@@ -295,6 +295,11 @@
       "permanent": true
     },
     {
+      "source": "/tools/result",
+      "destination": "/tools",
+      "permanent": true
+    },
+    {
       "source": "/ideas/new",
       "destination": "/tools",
       "permanent": true

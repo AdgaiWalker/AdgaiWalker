@@ -2,9 +2,14 @@
  * 本地开发运行监控：请求指标与查询分页契约（日志分档与 UI 事件已拆入 runtime-log.ts）。
  */
 import { parseBoundedInt } from './guards.js';
-import { rateOrNull } from './ops-stats.js';
 
 export * from './runtime-log.js';
+
+/** 比率只在分母有意义时给出。 */
+export function rateOrNull(numerator: number, denominator: number): number | null {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) return null;
+  return numerator / denominator;
+}
 
 export const RUNTIME_REQUEST_OUTCOMES = [
   'success',

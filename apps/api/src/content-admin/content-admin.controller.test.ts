@@ -56,7 +56,7 @@ describe('ContentAdminController dependency injection', () => {
     vi.unstubAllEnvs();
   });
 
-  it('通过 Nest 容器注入服务并返回内容列表', async () => {
+  it('通过 Nest 容器注入服务并读取内容详情', async () => {
     const app = await NestFactory.createApplicationContext(
       ContentAdminTestModule,
       { logger: false },
@@ -64,9 +64,10 @@ describe('ContentAdminController dependency injection', () => {
     close = () => app.close();
 
     const controller = app.get(ContentAdminController);
-    await expect(controller.list()).resolves.toEqual([
-      expect.objectContaining({ slug: 'hello-world', title: '你好' }),
-    ]);
+    await expect(controller.get('hello-world')).resolves.toMatchObject({
+      slug: 'hello-world',
+      raw: 'text',
+    });
   });
 
   it('保存请求必须显式带 expectedHash 并把它传给受控变更服务', async () => {

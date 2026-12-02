@@ -19,6 +19,7 @@ import {
   parseRuntimeFlag,
   parseRuntimePageLimit,
   prepareRuntimeLogEntry,
+  rateOrNull,
   routeTemplate,
   truncateRuntimeLogText,
   utf8Length,
@@ -126,6 +127,7 @@ describe('运行监控：请求结果、指标与参数', () => {
     expect(populated).toMatchObject({ successRate: 0.75, avgDurationMs: 25, interrupted: 2, droppedLogLines: 3, droppedRequests: 1 });
     expect([formatRuntimeRatio(null), formatRuntimeRatio(1), formatRuntimeRatio(0.75), formatRuntimeRatio(0.8333)]).toEqual(['—', '100%', '75%', '83.3%']);
     expect(formatRuntimeDuration(null)).toBe('—');
+    expect([rateOrNull(3, 4), rateOrNull(1, 0), rateOrNull(1, -2), rateOrNull(Number.NaN, 2)]).toEqual([0.75, null, null, null]);
   });
 
   it.each([

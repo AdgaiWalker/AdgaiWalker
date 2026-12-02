@@ -18,7 +18,7 @@ export { SITE_ORIGIN, SITE_NAME, SITE_TITLE, SITE_DESCRIPTION, SITE_LANGUAGE };
 /** 这些路由在构建期拥有独立静态正文与 metadata，可以进入 sitemap。 */
 export const INDEXABLE_STATIC_ROUTES = ['/', '/posts', '/graph', '/me'] as const;
 
-const SPA_SHELL_PATHS = ['/tools', '/tools/result'] as const;
+const SPA_SHELL_PATHS = ['/tools'] as const;
 
 /** 有独立首屏、但不进 sitemap 的客户端路由。禁止 rewrite 到首页 HTML。 */
 export const SPA_SHELL_ROUTES = SPA_SHELL_PATHS.map((pathname) => {

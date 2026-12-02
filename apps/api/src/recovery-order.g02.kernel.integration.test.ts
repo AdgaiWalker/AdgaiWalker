@@ -18,13 +18,10 @@ import { KernelModule } from './kernel.module';
 import { ContentReleaseService } from './content-release/content-release.service';
 import { ConversationDeletionService } from './log-resources/conversation-deletion.service';
 import { DeletionManifestReplayService } from './log-resources/deletion-manifest-replay.service';
-import { AgentExecutionService } from './execution/agent-execution.service';
 import { PrismaContentReleaseRepository } from './adapters/prisma-content-release.repository';
 import { GitPlumbingContentReleaseRunner } from './adapters/git-plumbing-content-release.runner';
 import { HttpWebsiteDeploymentVerifier } from './adapters/http-website-deployment-verifier';
 import { NodeGitStatusRepository } from './adapters/node-git-status.repository';
-import { PrismaConversationDeletionRepository } from './adapters/prisma-conversation-deletion.repository';
-import { PROCESS_REGISTRY, type ProcessRegistryPort, type ProcessObservation } from './ports/process-registry.port';
 import {
   isRestoreGatePending,
   resolveRestoreGatePath,
@@ -44,25 +41,13 @@ let db: NonNullable<ReturnType<PrismaAdapter['getClient']>>;
 let releaseService: ContentReleaseService;
 let deletionService: ConversationDeletionService;
 let manifestReplay: DeletionManifestReplayService;
-let executionService: AgentExecutionService;
 let releasesRepo: PrismaContentReleaseRepository;
-let deletionRepo: PrismaConversationDeletionRepository;
-
-const CURRENT_BATCH = { bootId: 'g02-boot-current', pid: process.pid };
-/** 孤儿进程观察结果：进程仍存活 → 必须保持槽占用，不得据 PID 复用判定已退出 */
-let orphanObservation: ProcessObservation = 'alive';
 
 const mockGit = {
   async snapshot() { return { available: true, dirtyFiles: [], headCommit: 'g02-head' }; },
   async workspaceSnapshot() { return { available: true, headCommit: 'g02-head', files: [], dirtyFiles: [] }; },
   async hasCommit() { return true; },
 } as unknown as NodeGitStatusRepository;
-
-const mockProcesses: ProcessRegistryPort = {
-  async currentBatch() { return CURRENT_BATCH; },
-  async inspect() { return orphanObservation; },
-  async terminate() { return 'unproven'; },
-};
 
 describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性）', () => {
   beforeAll(async () => {
@@ -82,7 +67,6 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
 
     moduleRef = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] })
       .overrideProvider(NodeGitStatusRepository).useValue(mockGit)
-      .overrideProvider(PROCESS_REGISTRY).useValue(mockProcesses)
       .overrideProvider(GitPlumbingContentReleaseRunner).useValue({
         async runRelease() { return { exitCode: 0, timedOut: false, exitProof: 'exited', stdout: 'SUCCESS', stderr: '' }; },
       })
@@ -98,9 +82,7 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
     releaseService = app.get(ContentReleaseService);
     deletionService = app.get(ConversationDeletionService);
     manifestReplay = app.get(DeletionManifestReplayService);
-    executionService = app.get(AgentExecutionService);
     releasesRepo = app.get(PrismaContentReleaseRepository);
-    deletionRepo = app.get(PrismaConversationDeletionRepository);
     db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   });
 
@@ -172,37 +154,6 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
     expect(resolveRestoreGatePath(`file:${gateDir}/data/walker.db`)).toBe(
       resolveRestoreGatePath(`file:${gateDir}/data/walker.db`),
     );
-  });
-
-  it('失败点 2：进程孤儿（进程仍存活或无法证明退出）→ 模型槽继续占用，不误判为已退出', async () => {
-    const runId = `${TAG}orphan-run`;
-    await db.executionRun.create({
-      data: {
-        id: runId,
-        kind: 'agent-run',
-        origin: 'admin',
-        actor: 'owner',
-        actorScope: `${TAG}scope`,
-        requestKey: `rk-${runId}`,
-        inputHash: 'hash',
-        state: 'RUNNING',
-        leaseOwner: 'g02-boot-OLD', // 不属于当前批次 → 应判 UNKNOWN
-        leaseEpoch: 1,
-      },
-    });
-
-    // 进程仍存活：不得释放槽
-    orphanObservation = 'alive';
-    const recovery = await executionService.recover();
-    expect(recovery).toBeDefined();
-
-    const after = await db.executionRun.findUnique({ where: { id: runId } });
-    // 租约不属于当前批次 → 标记 UNKNOWN（不是 SUCCEEDED / FAILED 之类"终态"）
-    expect(after!.state).toBe('UNKNOWN');
-
-    // 关键：活着的孤儿不得被当作已退出（槽继续占用，不能双开模型）
-    const occupiedByUnknown = await db.executionRun.count({ where: { state: 'UNKNOWN' } });
-    expect(occupiedByUnknown).toBeGreaterThanOrEqual(1);
   });
 
   it('失败点 3：发布结果未知 → 保持 UNKNOWN 不假装已发布；reconcile 后才定时段事实', async () => {

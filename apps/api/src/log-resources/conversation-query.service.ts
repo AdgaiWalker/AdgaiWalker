@@ -35,16 +35,6 @@ export class ConversationQueryService {
     return this.repository.list(filters);
   }
 
-  async snapshotFilter(raw: ConversationQueryInput, now = new Date()): Promise<ConversationQueryFilter> {
-    const [filters, policy] = await Promise.all([parseQuery(raw), this.resources.getPolicy()]);
-    return {
-      ...filters,
-      cursor: null,
-      snapshotAt: now,
-      retentionCutoff: new Date(now.getTime() - policy.detailRetentionDays * DAY_MS),
-    };
-  }
-
   async detail(conversationId: string, now = new Date()) {
     const id = conversationId.trim();
     if (!id || id.length > 200) throw conversationNotFound();

@@ -4,7 +4,6 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stubPrisma } from '../test-support/kernel-test-harness';
 import type { FsAssistantEventSpool } from './fs-assistant-event-spool';
-import type { TraceRepositoryPort } from '../ports/trace.repository';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 import { FsLogResourceCleaner } from './fs-log-resource.cleaner';
 
@@ -25,9 +24,7 @@ afterEach(async () => {
 function makeCleaner() {
   const prisma = stubPrisma({ agentRevision: { findUnique: vi.fn(async () => ({ agentId: 'agent-1' })) } });
   const spool = { remove: vi.fn(async () => {}) } as unknown as FsAssistantEventSpool;
-  const trace = { deleteTraceFile: vi.fn(async () => {}) } as unknown as TraceRepositoryPort;
-  const exports = { revokeAndRemove: vi.fn(async () => {}) };
-  return { cleaner: new FsLogResourceCleaner(prisma, spool, trace, exports), spool, trace, exports };
+  return { cleaner: new FsLogResourceCleaner(prisma, spool), spool };
 }
 
 describe('FsLogResourceCleaner', () => {
@@ -70,14 +67,35 @@ describe('FsLogResourceCleaner', () => {
     await expect(fs.stat(path.join(outside, 'session.jsonl.zstd'))).resolves.toBeTruthy();
   });
 
-  it('revokes the whole parent export job when cleaning a conversation-owned export resource', async () => {
-    const { cleaner, exports } = makeCleaner();
-    await cleaner.remove({
-      id: 'export-resource', conversationId: 'conversation-1', resourceType: 'export',
-      resourceKey: 'job/conversation-1', agentRevisionId: null, parentKey: 'job',
-      resourceCreatedAt: new Date(), registeredAt: new Date(),
-    });
+  it('handles legacy trace and export rows safely without throwing unsupported error', async () => {
+    const root = await tempRoot();
+    const runsDir = path.join(root, 'runs');
+    const exportsDir = path.join(root, 'exports');
+    vi.stubEnv('WALKER_RUNS_DIR', runsDir);
+    vi.stubEnv('WALKER_EXPORT_DIR', exportsDir);
+    await fs.mkdir(path.join(runsDir, 'run_legacy_1'), { recursive: true });
+    await fs.writeFile(path.join(runsDir, 'run_legacy_1', 'trace.jsonl'), '{}');
+    await fs.mkdir(exportsDir, { recursive: true });
+    await fs.writeFile(path.join(exportsDir, 'job-legacy.json'), '{}');
 
-    expect(exports.revokeAndRemove).toHaveBeenCalledWith('job');
+    const { cleaner } = makeCleaner();
+    await expect(cleaner.remove({
+      id: 'trace-resource', conversationId: 'conversation-1', resourceType: 'trace',
+      resourceKey: 'run_legacy_1', agentRevisionId: null, parentKey: null,
+      resourceCreatedAt: new Date(), registeredAt: new Date(),
+    })).resolves.toBeUndefined();
+    await expect(cleaner.remove({
+      id: 'export-resource', conversationId: 'conversation-1', resourceType: 'export',
+      resourceKey: 'job-legacy/conversation-1', agentRevisionId: null, parentKey: null,
+      resourceCreatedAt: new Date(), registeredAt: new Date(),
+    })).resolves.toBeUndefined();
+    await expect(cleaner.remove({
+      id: 'export-resource-2', conversationId: 'conversation-1', resourceType: 'export',
+      resourceKey: 'job-legacy/conversation-1', agentRevisionId: null, parentKey: 'job-legacy',
+      resourceCreatedAt: new Date(), registeredAt: new Date(),
+    })).resolves.toBeUndefined();
+
+    await expect(fs.stat(path.join(runsDir, 'run_legacy_1', 'trace.jsonl'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.stat(path.join(exportsDir, 'job-legacy.json'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

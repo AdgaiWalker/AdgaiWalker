@@ -10,7 +10,7 @@ import {
   type HarnessRuntimeFactory,
   type HarnessRuntimeLike,
 } from './harness-assistant.adapter';
-import { textDelta } from './harness-runtime.adapter';
+import { textDelta } from './harness-protocol';
 import { buildHarnessRuntimeFactory } from '../runtime/harness-launch';
 
 export interface AgentRunInput {

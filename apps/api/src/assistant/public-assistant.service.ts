@@ -1,8 +1,6 @@
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
-  Inject,
-  Injectable,
-  Optional } from '@nestjs/common';
-import {
+  findPlacement,
   placementContentAvailable,
   supportsDefaultPublicRunner,
   type AssistantRunResult,
@@ -10,23 +8,17 @@ import {
   type PublicConversationHistory,
   type PublicAssistantStopStatus,
   type PublicPlacementManifest,
-  } from '@walker/shared';
+} from '@walker/shared';
 import { newId } from '../common/ids';
-import { ApiError,
-  getApiErrorCode,
-  validationError } from '../common/http-error';
+import { ApiError, validationError } from '../common/http-error';
 import { hashAnonId } from '../auth/anon-cookie';
-import { APP_CONFIG,
-  type AppConfigPort } from '../config/config.port';
+import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
 import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
 import { ASSISTANT_RUNNER, RULE_ASSISTANT, type AssistantRunnerPort } from '../ports/assistant-runner.port';
 import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { AssistantEventRecorder } from './assistant-event-recorder.service';
-import { AgentExecutionService, type PublicChatExecutionResult } from '../execution/agent-execution.service';
-import { DeploymentService } from '../deployments/deployment.service';
-import { buildFirstTurnPrompt } from './public-assistant-prompt';
 import { JevFastPathService } from './jev-fast-path.service';
 import {
   DailyBudgetTracker,
@@ -49,11 +41,7 @@ import {
   type PublicAssistantGate,
   type PublicAssistantStreamSink,
 } from './public-assistant-stream';
-import {
-  completePublicModelAnswer,
-  executePublicModelChat,
-  finishPublicAssistantRun,
-} from './public-assistant-completion';
+import { finishPublicAssistantRun } from './public-assistant-completion';
 import {
   attachConversationAttempt,
   ensureVisitorConversation,
@@ -64,7 +52,7 @@ import {
 import {
   DEFAULT_WIKI_ASSISTANT,
   invokeDefaultPostAssistant,
-  withDefaultHistoryMember,
+  type PublicDeploymentHistoryAccess,
 } from './public-assistant-default-runner';
 import {
   preflightVisitorAsk,
@@ -85,19 +73,23 @@ export const PUBLIC_ASSISTANT_TIMEOUT_MS = (() => {
 
 const ANSWER_PERSISTENCE_BUDGET_MS = 250;
 
-type PublicDeployment = NonNullable<Awaited<ReturnType<DeploymentService['resolvePublicMember']>>>;
 type CitableSnapshot = Awaited<ReturnType<FsSiteContentIndex['loadCitableSnapshot']>>;
+type ActiveControllerEntry = {
+  controller: AbortController;
+  anonHash: string;
+  placementKey: string;
+  scopeSlug: string;
+};
 
 @Injectable()
 export class PublicAssistantService {
   private readonly budget: DailyBudgetTracker;
   private readonly jevFastPath: JevFastPathService;
   private readonly inFlight = new Map<string, Promise<PublicAssistantAskResult>>();
+  private readonly activeControllers = new Map<string, ActiveControllerEntry>();
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfigPort,
-    @Inject(AgentExecutionService) private readonly execution: AgentExecutionService,
-    @Inject(DeploymentService) private readonly deployments: DeploymentService,
     @Inject(RULE_ASSISTANT) private readonly fallback: AssistantRunnerPort,
     @Inject(PrismaAssistantRepository) private readonly repo: PrismaAssistantRepository,
     @Inject(InMemoryRateLimiter) private readonly rateLimit: InMemoryRateLimiter,
@@ -122,31 +114,44 @@ export class PublicAssistantService {
     return this.once(input, () => this.run(input, sink), sink);
   }
 
-  /** 管理侧问题池：倒序列表（转题苗由后台人工触发） */
-  listRuns(limit = 50) {
-    return this.repo.listRuns(limit);
-  }
-
   async placementManifest(placementKey: string, scopeSlug: string): Promise<PublicPlacementManifest> {
-    const manifest = await this.deployments.publicManifest(placementKey, scopeSlug);
+    const placement = findPlacement(placementKey);
+    if (!placement) throw new ApiError('placement-not-found', 404, '找不到这个访客位置');
     const aiEnabled = this.config.isAiEnabled();
-    if (
-      !manifest.available &&
-      supportsDefaultPublicRunner(placementKey) &&
-      this.defaultRunner &&
-      aiEnabled
-    ) {
+    const unavailable: PublicPlacementManifest = {
+      placementKey,
+      scopeSlug,
+      label: placement.label,
+      available: false,
+      aiEnabled,
+      generation: null,
+      defaultMemberKey: null,
+      members: [],
+    };
+    if (supportsDefaultPublicRunner(placementKey) && this.defaultRunner && aiEnabled) {
       const snapshot = await this.content.loadCitableSnapshot().catch(() => null);
       if (snapshot && placementContentAvailable(placementKey, scopeSlug, snapshot.entries.map((entry) => entry.slug))) {
         const { key, name, revision, isDefault } = DEFAULT_WIKI_ASSISTANT;
-        return { ...manifest, aiEnabled, available: true, generation: 0, defaultMemberKey: key, members: [{ key, name, revision, isDefault }] };
+        return { ...unavailable, available: true, generation: 0, defaultMemberKey: key, members: [{ key, name, revision, isDefault }] };
       }
     }
-    return { ...manifest, aiEnabled };
+    return unavailable;
   }
 
   private historyDeployments() {
-    return withDefaultHistoryMember(this.deployments, this.defaultRunner ? DEFAULT_WIKI_ASSISTANT : null);
+    return {
+      publicHistoryMembers: async (placementKey: string): Promise<PublicDeploymentHistoryAccess> => {
+        if (!findPlacement(placementKey)) throw new ApiError('placement-not-found', 404, '找不到这个访客位置');
+        const revisions = new Map<string, { name: string; revision: number }>();
+        if (this.defaultRunner && supportsDefaultPublicRunner(placementKey)) {
+          revisions.set(DEFAULT_WIKI_ASSISTANT.agentRevisionId, {
+            name: DEFAULT_WIKI_ASSISTANT.name,
+            revision: DEFAULT_WIKI_ASSISTANT.revision,
+          });
+        }
+        return { generation: null, revisions };
+      },
+    };
   }
 
   conversationHistory(anonId: string, placementKey: string, scopeSlug: string): Promise<PublicConversationHistory> {
@@ -159,7 +164,30 @@ export class PublicAssistantService {
   }
 
   stopMessage(anonId: string, placementKey: string, scopeSlug: string, messageId: string): Promise<PublicAssistantStopStatus> {
-    return stopVisitorMessage({ conversations: this.conversations, execution: this.execution }, anonId, placementKey, scopeSlug, messageId);
+    return stopVisitorMessage(
+      {
+        conversations: this.conversations,
+        abortInFlight: (anonHash, id) => {
+          const entry = this.activeControllers.get(`${anonHash}:${id}`);
+          if (!entry) return false;
+          entry.controller.abort();
+          return true;
+        },
+      },
+      anonId,
+      placementKey,
+      scopeSlug,
+      messageId,
+    );
+  }
+
+  /** 会话删除前中止同一会话下的在途公开生成请求。 */
+  abortConversation(anonHash: string, placementKey: string, scopeSlug: string): void {
+    for (const entry of this.activeControllers.values()) {
+      if (entry.anonHash === anonHash && entry.placementKey === placementKey && entry.scopeSlug === scopeSlug) {
+        entry.controller.abort();
+      }
+    }
   }
 
   recordInteraction(anonId: string, ipKey: string, raw: unknown) {
@@ -206,41 +234,6 @@ export class PublicAssistantService {
     return pending;
   }
 
-  private async resolvePublicDeployment(
-    input: PublicAssistantAskInput,
-    aiEnabled: boolean,
-    placementKey: string,
-    scopeSlug: string,
-    logicalConversationId: string | null,
-  ): Promise<{ deployment: PublicDeployment | null; storageFailed: boolean; canUseDefaultRunner: boolean }> {
-    let deployment: PublicDeployment | null = null;
-    let storageFailed = false;
-    if (aiEnabled && placementKey && scopeSlug) {
-      try {
-        deployment = await this.waitForOrTimeout(this.deployments.resolvePublicMember(
-          placementKey,
-          scopeSlug,
-          input.memberKey ?? null,
-          input.deploymentGeneration ?? null,
-        ), null);
-      } catch (error) {
-        const candidate = getApiErrorCode(error) ?? '';
-        if (error instanceof ApiError && candidate !== 'public-readiness-blocked') throw error;
-        storageFailed = true;
-        void this.safeEvent({ featureKey: 'assistant.ask', event: 'fail', actorType: 'guest', failCode: 'deployment-storage-failed', conversationId: logicalConversationId });
-      }
-    }
-    const canUseDefaultRunner = Boolean(
-      aiEnabled &&
-      !deployment &&
-      !storageFailed &&
-      supportsDefaultPublicRunner(placementKey) &&
-      scopeSlug &&
-      this.defaultRunner,
-    );
-    return { deployment, storageFailed, canUseDefaultRunner };
-  }
-
   private async deliverSyncResult(options: {
     input: PublicAssistantAskInput; gate: PublicAssistantGate; delivery: AnswerDelivery;
     result: AssistantRunResult; agentRevisionId?: string; emitDelta?: boolean;
@@ -268,20 +261,29 @@ export class PublicAssistantService {
   private async runDefaultRunner(options: {
     input: PublicAssistantAskInput; gate: PublicAssistantGate; delivery: AnswerDelivery;
     snapshot: CitableSnapshot; citableSlugs: ReadonlySet<string>; scopeSlug: string;
-    sessionId: string | null; fallbackResult: (reason: DegradeReason) => Promise<PublicAssistantAskResult>;
+    sessionId: string | null; signal: AbortSignal;
+    fallbackResult: (reason: DegradeReason) => Promise<PublicAssistantAskResult>;
   }): Promise<PublicAssistantAskResult> {
-    const { input, gate, delivery, snapshot, citableSlugs, scopeSlug, sessionId, fallbackResult } = options;
+    const { input, gate, delivery, snapshot, citableSlugs, scopeSlug, sessionId, signal, fallbackResult } = options;
     const agentRevisionId = DEFAULT_WIKI_ASSISTANT.agentRevisionId;
+    const startedAt = Date.now();
     let outcome: Awaited<ReturnType<typeof invokeDefaultPostAssistant>>;
     try {
       outcome = await invokeDefaultPostAssistant({
         runner: this.defaultRunner!, sessionId, scopeSlug, entries: snapshot.entries, citableSlugs,
-        redactedText: gate.redactedText, visitorKey: gate.anonHash, signal: input.signal, emitDelta: delivery.emitDelta,
+        redactedText: gate.redactedText, visitorKey: gate.anonHash, signal, emitDelta: delivery.emitDelta,
       });
-    } catch { return fallbackResult('runtime-error'); }
-    const { result, emittedDelta, startedAt } = outcome;
-    if (result.degradeReason === 'client-abort' && input.signal?.aborted) {
-      return deliverStoppedAnswer({ conversations: this.conversations }, { gate, delivery, reason: 'client-abort', sessionId, startedAt });
+    } catch {
+      if (signal.aborted) {
+        const reason = input.signal?.aborted ? 'client-abort' : 'user-stopped';
+        return deliverStoppedAnswer({ conversations: this.conversations }, { gate, delivery, reason, sessionId, startedAt });
+      }
+      return fallbackResult('runtime-error');
+    }
+    const { result, emittedDelta } = outcome;
+    if (signal.aborted) {
+      const reason = input.signal?.aborted ? 'client-abort' : 'user-stopped';
+      return deliverStoppedAnswer({ conversations: this.conversations }, { gate, delivery, reason, sessionId, startedAt: outcome.startedAt });
     }
     if (delivery.state.conversation && result.aiUsedFlag && result.sessionId) {
       await this.waitForAnswerPersistence(this.conversations.linkSdkSession({
@@ -303,8 +305,8 @@ export class PublicAssistantService {
     const aiEnabled = this.config.isAiEnabled();
     const placementKey = input.placementKey?.trim() ?? '';
     const scopeSlug = input.scopeSlug?.trim() ?? '';
-    const { deployment, canUseDefaultRunner } = await this.resolvePublicDeployment(
-      input, aiEnabled, placementKey, scopeSlug, logicalConversationId,
+    const canUseDefaultRunner = Boolean(
+      aiEnabled && supportsDefaultPublicRunner(placementKey) && scopeSlug && this.defaultRunner,
     );
     if (gate.duplicate) {
       return deliverDuplicateAnswer(
@@ -312,7 +314,7 @@ export class PublicAssistantService {
           conversations: this.conversations,
           ensureConversation: () => ensureVisitorConversation(this.conversations, input, gate),
         },
-        { gate, prior: gate.duplicate, modelAvailable: aiEnabled && (Boolean(deployment) || canUseDefaultRunner), stream },
+        { gate, prior: gate.duplicate, modelAvailable: canUseDefaultRunner, stream },
       );
     }
     const conversation = await this.waitForOptionalValue(ensureVisitorConversation(this.conversations, input, gate), null);
@@ -326,7 +328,7 @@ export class PublicAssistantService {
     }
 
     if (!aiEnabled) return fallbackResult('ai-disabled');
-    if (!placementKey || !scopeSlug || (!deployment && !canUseDefaultRunner)) {
+    if (!placementKey || !scopeSlug || !canUseDefaultRunner) {
       return fallbackResult('deployment-disabled');
     }
 
@@ -340,50 +342,28 @@ export class PublicAssistantService {
     if (!placementContentAvailable(placementKey, scopeSlug, [...citableSlugs])) {
       return fallbackResult('content-not-citable');
     }
-    const agentRevisionId = deployment?.agentRevisionId ?? DEFAULT_WIKI_ASSISTANT.agentRevisionId;
+    const agentRevisionId = DEFAULT_WIKI_ASSISTANT.agentRevisionId;
     delivery.state.conversation = await attachConversationAttempt(this.conversations, delivery.state.conversation, gate, agentRevisionId);
     const budget = await this.useBudget(gate.actorType, delivery.state.conversation?.id ?? logicalConversationId);
     if (budget.reason) return fallbackResult(budget.reason);
     const sessionId = delivery.state.conversation
       ? await this.conversations.sdkSessionFor(delivery.state.conversation.id, agentRevisionId).catch(() => null)
       : await this.ownedRuntimeSession(input, gate.anonHash, agentRevisionId);
-    if (!deployment) {
-      return this.runDefaultRunner({ input, gate, delivery, snapshot, citableSlugs, scopeSlug, sessionId, fallbackResult });
-    }
-    const prompt = sessionId ? gate.redactedText : buildFirstTurnPrompt(snapshot.entries, gate.redactedText, null);
-    const startedAt = Date.now();
-    let execution: PublicChatExecutionResult;
+
+    const controller = new AbortController();
+    const onInputAbort = () => controller.abort();
+    if (input.signal?.aborted) controller.abort();
+    else input.signal?.addEventListener('abort', onInputAbort, { once: true });
+    const controllerKey = `${gate.anonHash}:${gate.messageId}`;
+    this.activeControllers.set(controllerKey, { controller, anonHash: gate.anonHash, placementKey, scopeSlug });
     try {
-      execution = await executePublicModelChat(
-        { execution: this.execution, conversations: this.conversations },
-        {
-          input, gate, delivery, logicalConversationId, deployment, snapshot, placementKey, scopeSlug, prompt, sessionId,
-          deadlineAt: new Date(startedAt + PUBLIC_ASSISTANT_TIMEOUT_MS),
-        },
-      );
-    } catch {
-      return fallbackResult('runtime-error');
+      return await this.runDefaultRunner({
+        input, gate, delivery, snapshot, citableSlugs, scopeSlug, sessionId, signal: controller.signal, fallbackResult,
+      });
+    } finally {
+      this.activeControllers.delete(controllerKey);
+      input.signal?.removeEventListener('abort', onInputAbort);
     }
-
-    if (execution.outcome === 'degraded') {
-      if (execution.reason === 'client-abort' || execution.reason === 'user-stopped') {
-        return deliverStoppedAnswer(
-          { conversations: this.conversations },
-          { gate, delivery, reason: execution.reason, sessionId, startedAt },
-        );
-      }
-      return fallbackResult(execution.reason);
-    }
-
-    return completePublicModelAnswer(
-      {
-        conversations: this.conversations,
-        waitPersistence: (work) => this.waitForAnswerPersistence(work),
-        fallbackAnswer: (reason) => fallbackResult(reason),
-        finish: (opts) => this.finish({ input, gate, ...opts }),
-      },
-      { delivery, agentRevisionId: deployment.agentRevisionId, execution, citableSlugs, startedAt },
-    );
   }
 
   private preflight(input: PublicAssistantAskInput): Promise<PublicAssistantGate> {
@@ -470,9 +450,5 @@ export class PublicAssistantService {
 
   private waitForOptionalValue<T>(work: Promise<T>, fallback: T): Promise<T> {
     return raceWithBudget(work, ANSWER_PERSISTENCE_BUDGET_MS, fallback, true);
-  }
-
-  private waitForOrTimeout<T>(work: Promise<T>, fallback: T): Promise<T> {
-    return raceWithBudget(work, ANSWER_PERSISTENCE_BUDGET_MS, fallback, false);
   }
 }

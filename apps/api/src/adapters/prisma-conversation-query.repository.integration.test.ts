@@ -131,18 +131,6 @@ afterAll(async () => {
 });
 
 describe('PrismaConversationQueryRepository', () => {
-  it('captures the full filtered conversation ID set for a frozen export snapshot', async () => {
-    const ids = await repository.snapshotIds({
-      limit: 50, cursor: null,
-      retentionCutoff, from: new Date('2026-09-25T00:00:00.000Z'), toExclusive: new Date('2026-09-26T00:00:00.000Z'),
-      contentSlug: 'post-a', placementKey: 'post-detail', agentId, runState: 'FAILED', keyword: '退款到账',
-    }, 10_000);
-
-    expect(ids).toEqual([visibleConversation]);
-    expect(ids).not.toContain(deletedConversation);
-    expect(ids).not.toContain(expiredConversation);
-  });
-
   it('returns only conversation detail records at or before the frozen snapshot time', async () => {
     const snapshotAt = new Date(Date.now() + 1_000);
     const laterAt = new Date(snapshotAt.getTime() + 5_000);

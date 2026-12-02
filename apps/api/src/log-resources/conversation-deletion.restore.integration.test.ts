@@ -10,12 +10,9 @@ import { afterAll,
   expect,
   it } from 'vitest';
 import { stubPrisma } from '../test-support/kernel-test-harness';
-import type { AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
-import type { AgentExecutionService } from '../execution/agent-execution.service';
 import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
 import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
-import { FsTraceRepository } from '../adapters/fs-trace.repository';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
@@ -91,9 +88,7 @@ describe('V19 restore reconciliation', () => {
       resourceRepository,
       new PrismaConversationDeletionRepository(prisma),
       logs,
-      new FsLogResourceCleaner(prisma, spool, new FsTraceRepository(), { revokeAndRemove: async () => {} }),
-      { findById: async () => null } as unknown as AgentExecutionRepositoryPort,
-      { stopPublicRun: async () => ({ outcome: 'stopped', runId: '', state: 'CANCELLED' }) } as unknown as AgentExecutionService,
+      new FsLogResourceCleaner(prisma, spool),
       manifest,
     );
     const task = await cleanup.requestDelete(conversationId, 'restore');

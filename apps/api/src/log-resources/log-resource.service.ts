@@ -33,16 +33,6 @@ export class LogResourceService {
     return true;
   }
 
-  async registerTrace(runId: string): Promise<boolean> {
-    const run = await this.resources.find('execution-run', runId);
-    return this.register({
-      conversationId: run?.conversationId ?? null,
-      resourceType: 'trace',
-      resourceKey: runId,
-      resourceCreatedAt: new Date(),
-    });
-  }
-
   async resourcesForConversation(conversationId: string, now = new Date()): Promise<LogResourceView[]> {
     const [policy, registered, spoolResources] = await Promise.all([
       this.getPolicy(),

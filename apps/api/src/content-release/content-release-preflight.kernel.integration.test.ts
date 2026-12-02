@@ -127,21 +127,6 @@ describe('C12 实际发布范围预检与 manifest 生成', () => {
     expect(preflight2.manifest?.targetHash).toBe(manifest.targetHash);
   });
 
-  it('HTTP POST /admin/content/release/preflight 端点返回完整预检与 manifest 视图', async () => {
-    fakeGitStatus.files = [{ path: 'content/log/post-a.md', staged: false, dirty: true, statusCode: ' M' }];
-    fakeGitStatus.dirtyFiles = ['content/log/post-a.md'];
-
-    const res = await fetch(`${ctx.baseUrl}/admin/content/release/preflight`, {
-      method: 'POST',
-      headers: authHeaders,
-      body: JSON.stringify({ slug: 'post-a' }),
-    });
-    expect(res.status).toBe(201);
-    const data = (await res.json()) as { ok: boolean; manifest: { manifestHash: string } };
-    expect(data.ok).toBe(true);
-    expect(data.manifest.manifestHash).toMatch(/^[a-f0-9]{64}$/);
-  });
-
   it('公开文章出现占位摘要或与既有公开文章 summary 撞车时，preflight 显式阻断 publish-contract-invalid', async () => {
     await fs.writeFile(
       path.join(ctx.contentDir, 'post-dup.md'),
