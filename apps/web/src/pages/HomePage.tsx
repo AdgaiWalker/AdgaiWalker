@@ -4,21 +4,21 @@
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getBrowseItems, type ContentItem } from '../content';
+import {
+  comparePostsByActivityDesc,
+  isSubstantiallyRevised,
+  resolveEffectivePostDay,
+} from '@walker/shared';
+import { getBrowseItems } from '../content';
 import { PROFILE, STARTER_POSTS, type WorkEntry } from '../data/profile';
 import { postHref, shortDate } from '../components/paper/EntryList';
 import { OnlineSection } from '../components/paper/OnlineSection';
 import { TransitionLink } from '../components/paper/TransitionLink';
-import { parseIsoDate } from '../shared/format';
 import { groupPostsByYear } from '../shared/posts-timeline';
 import { WEB_ROUTES } from '../shared/routes';
 
 const INITIAL_POSTS = 8;
 const HOME_BROWSE_RETURN = { href: WEB_ROUTES.home, label: '首页' } as const;
-
-function byDateDesc(a: ContentItem, b: ContentItem): number {
-  return parseIsoDate(b.date).getTime() - parseIsoDate(a.date).getTime();
-}
 
 function WorkRows({ entries }: { entries: readonly WorkEntry[] }) {
   return (
@@ -70,8 +70,8 @@ export function HomePage() {
 
   const essays = useMemo(() => {
     return [...getBrowseItems()]
-      .sort(byDateDesc)
-      .filter((item) => item.type !== 'project' && item.type !== 'idea');
+      .filter((item) => item.type !== 'project' && item.type !== 'idea')
+      .sort(comparePostsByActivityDesc);
   }, []);
 
   const visibleEssays = useMemo(
@@ -184,7 +184,17 @@ export function HomePage() {
                     className="pb-post-row"
                   >
                     <span className="pb-post-title">{item.title}</span>
-                    <span className="entry-meta">{shortDate(item.date)}</span>
+                    <span className="entry-meta">
+                      {isSubstantiallyRevised(item) ? (
+                        <span
+                          className="entry-revised"
+                          title={`首发 ${item.date.slice(0, 10)} · 修订 ${item.revisedAt?.slice(0, 10)}`}
+                        >
+                          修订
+                        </span>
+                      ) : null}
+                      {shortDate(resolveEffectivePostDay(item) || item.date)}
+                    </span>
                   </TransitionLink>
                 </li>
               ))}

@@ -24,10 +24,10 @@ describe('inferContentHall', () => {
     );
   });
 
-  it('maps trilogy series to lab', () => {
-    expect(
-      inferContentHall({ type: 'knowledge', series: '前进三部曲' }),
-    ).toBe('lab');
+  it('maps article/diary form and fallback knowledge to lab', () => {
+    expect(inferContentHall({ type: 'knowledge', form: 'article' })).toBe('lab');
+    expect(inferContentHall({ type: 'knowledge', form: 'diary' })).toBe('lab');
+    expect(inferContentHall({ type: 'knowledge' })).toBe('lab');
   });
 
   it('isContentHallId', () => {

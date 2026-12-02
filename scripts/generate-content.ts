@@ -11,6 +11,10 @@ import { inferContentHall } from '../apps/web/src/shared/content-halls';
 import { dualEntry } from '../apps/web/src/shared/dual-entry';
 import { resolveVisibility } from '../packages/shared/src/content';
 import { buildKnowledgeGraph } from '../packages/shared/src/graph';
+import {
+  comparePostsByActivityDesc,
+  resolveMilestoneRevisedAt,
+} from '../packages/shared/src/post-chrono';
 import { normalizeLegacyBody, publicManifest } from '../packages/shared/src/public-snapshot';
 import { extractSummaryFromRaw } from '../packages/shared/src/social-share';
 import { writeArticleVersionsProjection } from './lib/article-versions-projection';
@@ -93,6 +97,9 @@ function firstMarkdownImage(body: string): string {
   return match?.[1]?.trim() ?? '';
 }
 
+fs.mkdirSync(webGeneratedDir, { recursive: true });
+const versionsProjection = writeArticleVersionsProjection();
+
 const docs: ContentItem[] = [];
 if (fs.existsSync(contentLogDir)) {
   for (const file of fs.readdirSync(contentLogDir)) {
@@ -103,6 +110,7 @@ if (fs.existsSync(contentLogDir)) {
     const visibility = resolveVisibility(data as Record<string, unknown>);
     if (visibility !== 'public') continue;
     const body = normalizeLegacyBody(content);
+    const versions = versionsProjection.articles[slug] ?? [];
     docs.push({
       slug,
       title: typeof data.title === 'string' ? data.title : slug,
@@ -131,6 +139,8 @@ if (fs.existsSync(contentLogDir)) {
       url: typeof data.url === 'string' ? data.url.trim() : '',
       visibility,
       published: true,
+      versionCount: versions.length,
+      revisedAt: resolveMilestoneRevisedAt(versions),
       hall: inferContentHall({
         hall: typeof data.hall === 'string' ? data.hall : undefined,
         type: String(data.type || 'knowledge'),
@@ -146,21 +156,8 @@ if (fs.existsSync(contentLogDir)) {
   }
 }
 
-docs.sort((a, b) => {
-  const byDate = b.date.localeCompare(a.date);
-  if (byDate !== 0) return byDate;
-  if (
-    a.series &&
-    a.series === b.series &&
-    a.seriesOrder != null &&
-    b.seriesOrder != null
-  ) {
-    return a.seriesOrder - b.seriesOrder;
-  }
-  return a.title.localeCompare(b.title, 'zh-CN');
-});
+docs.sort(comparePostsByActivityDesc);
 
-fs.mkdirSync(webGeneratedDir, { recursive: true });
 const contentWritten = writeJsonIfChanged(
   contentJsonPath,
   { generatedAt: new Date().toISOString(), items: docs },
@@ -225,6 +222,3 @@ if (graphWritten) {
     `graph unchanged (${graph.nodes.length} nodes / ${graph.edges.length} edges); keep existing graph.json`,
   );
 }
-
-// ---- 文章版本历史产物（公开演进史）----
-writeArticleVersionsProjection();

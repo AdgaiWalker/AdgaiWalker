@@ -64,7 +64,7 @@ function markdownDocument(item: GeneratedContentItem): string {
     `- Canonical: ${canonical}`,
     `- 作者: ${item.author || AUTHOR.name} (${AUTHOR.url})`,
     `- 发布: ${isoDate(item.date)}`,
-    `- 更新: ${isoDate(item.updated || item.date)}`,
+    `- 更新: ${isoDate(item.revisedAt || item.updated || item.date)}`,
     `- 标签: ${item.tags.join(', ') || '无'}`,
     `- AI 使用边界: ${policyLabel(item)}`,
     item.aiUsePolicy.reason ? `- 说明: ${item.aiUsePolicy.reason}` : '',
@@ -109,7 +109,7 @@ fs.mkdirSync(webDistDir, { recursive: true });
 const rssItems = browseItems
   .map((item) => {
     const link = absoluteUrl(articlePath(item));
-    const published = isoDate(item.date);
+    const published = isoDate(item.revisedAt || item.date);
     if (!published) {
       throw new Error(`Invalid publication date for ${item.slug}`);
     }
@@ -156,7 +156,7 @@ const jsonFeed = {
       summary: item.summary,
       content_text: item.body,
       date_published: isoDate(item.date),
-      date_modified: isoDate(item.updated || item.date),
+      date_modified: isoDate(item.revisedAt || item.updated || item.date),
       authors: [{ name: item.author || AUTHOR.name, url: AUTHOR.url }],
       tags: item.tags,
       _ai_use_policy: item.aiUsePolicy,
@@ -174,7 +174,7 @@ const sitemapUrls = [
     (pathname) => `  <url><loc>${escapeXml(absoluteUrl(pathname))}</loc></url>`,
   ),
   ...browseItems.map((item) => {
-    const modified = isoDate(item.updated || item.date);
+    const modified = isoDate(item.revisedAt || item.updated || item.date);
     return `  <url>
     <loc>${escapeXml(absoluteUrl(articlePath(item)))}</loc>
     ${modified ? `<lastmod>${modified.slice(0, 10)}</lastmod>` : ''}

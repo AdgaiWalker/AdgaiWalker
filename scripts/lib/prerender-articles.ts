@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expandWikiLinks, isBrowsePostType, wikiLinkPattern } from '../../packages/shared/src/content';
 import { deriveRelatedSlugs } from '../../packages/shared/src/graph';
+import { isSubstantiallyRevised } from '../../packages/shared/src/post-chrono';
+import { sortSeriesMembers } from '../../packages/shared/src/series';
 import {
   articleHistoryLabel,
   articleHistorySummary,
@@ -12,7 +14,7 @@ import {
   resolveSiteAssetUrl,
   wrapJsonLdGraph,
 } from '../../packages/shared/src/site-identity';
-import type { GeneratedContentItem } from './content-model';
+import { getBrowseItems, type GeneratedContentItem } from './content-model';
 import { AUTHOR } from './site';
 import {
   displayDate,
@@ -67,12 +69,15 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
     renderMarkdown,
   } = ctx;
 
+  const browseItems = getBrowseItems(publicItems);
+
   for (const doc of publicItems) {
     const isBrowse = isBrowsePostType(doc.type);
     const pathname = `/posts/${encodeURIComponent(doc.slug)}`;
     const contentHash = contentHashesBySlug.get(doc.slug) || '';
     const published = safeDate(doc.date);
-    const modified = safeDate(doc.updated || doc.date) || published;
+    const revised = isSubstantiallyRevised(doc);
+    const modified = safeDate(doc.revisedAt || doc.updated || doc.date) || published;
     const authorName = doc.author || AUTHOR.name;
     const image = resolveSiteAssetUrl(doc.image);
     const articleHtml = renderArticleMarkdown(ctx, doc.body);
@@ -81,6 +86,20 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
       .filter((item): item is GeneratedContentItem => Boolean(item));
     const resources = doc.resources.filter((resource) => resource.url);
     const historyLabel = articleHistoryLabel(articleVersions[doc.slug]?.length ?? 0);
+    const seriesName = doc.series.trim();
+    const seriesItems = seriesName
+      ? sortSeriesMembers(browseItems.filter((item) => item.series.trim() === seriesName))
+      : [];
+    const seriesIndex = seriesItems.findIndex((item) => item.slug === doc.slug);
+    const seriesKicker =
+      seriesItems.length >= 2 && seriesIndex >= 0
+        ? `<p class="kicker"><a href="/posts?series=${escapeHtml(encodeURIComponent(seriesName))}">${escapeHtml(seriesName)} ${seriesIndex + 1}/${seriesItems.length}</a></p>`
+        : '';
+    const revisedMeta = revised
+      ? ` · <time datetime="${escapeHtml(safeDate(doc.revisedAt))}">修订 ${escapeHtml(displayDate(doc.revisedAt))}</time>${historyLabel ? ` · <a href="${escapeHtml(`${pathname}/history`)}">${escapeHtml(historyLabel)}</a>` : ''}`
+      : historyLabel
+        ? ` · <a href="${escapeHtml(`${pathname}/history`)}">${escapeHtml(historyLabel)}</a>`
+        : '';
     const visiblePolicy = doc.aiUsePolicy.readable
       ? `<aside aria-label="AI 使用说明"><p>AI 使用：可读取${doc.aiUsePolicy.citable ? ' · 可引用' : ' · 不可引用'}${doc.aiUsePolicy.actionable ? ' · 可转为行动步骤' : ''}。${doc.aiUsePolicy.reason ? ` ${escapeHtml(doc.aiUsePolicy.reason)}` : ''}</p></aside>`
       : '';
@@ -88,8 +107,9 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
     <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">证据</a></nav>
     <article>
       <header data-content-hash="${escapeHtml(contentHash)}">
+        ${seriesKicker}
         <h1>${escapeHtml(doc.title)}</h1>
-        <p>作者：<a href="/me">${escapeHtml(authorName)}</a> · <time datetime="${escapeHtml(published)}">发布 ${escapeHtml(displayDate(doc.date))}</time>${modified && modified !== published ? ` · <time datetime="${escapeHtml(modified)}">更新 ${escapeHtml(displayDate(doc.updated))}</time>` : ''}${historyLabel ? ` · <a href="${escapeHtml(`${pathname}/history`)}">${escapeHtml(historyLabel)}</a>` : ''}</p>
+        <p>作者：<a href="/me">${escapeHtml(authorName)}</a> · <time datetime="${escapeHtml(published)}">发布 ${escapeHtml(displayDate(doc.date))}</time>${revisedMeta}</p>
         <p>${escapeHtml(doc.summary)}</p>
         ${doc.tags.length ? `<p>标签：${doc.tags.map(escapeHtml).join('、')}</p>` : ''}
       </header>

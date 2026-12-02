@@ -86,4 +86,35 @@ describe('PostsPage 文章目录（Wiki 索引）', () => {
     });
     expect(spy).toHaveBeenCalledTimes(1);
   });
+
+  it('按活跃度排序时跨日修订文章排在首位并展示修订标记', () => {
+    renderAt('/posts');
+    const firstItem = screen.getAllByRole('listitem')[0]!;
+    expect(within(firstItem).getByRole('link')).toHaveAttribute('href', '/posts/2026-11-19');
+    expect(within(firstItem).getByText('修订')).toHaveAttribute(
+      'title',
+      '首发 2026-11-19 · 修订 2026-12-01',
+    );
+  });
+
+  it('?series=<name> 按 1..N 顺序列出同系列文章，并提供简洁系列头与全部文章返回链接', () => {
+    renderAt('/posts?series=Ferry');
+    expect(screen.getByRole('heading', { level: 1, name: /Ferry · 4 篇/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '全部文章' })).toHaveAttribute('href', WEB_ROUTES.browse);
+    const slugs = screen
+      .getAllByRole('listitem')
+      .map((li) => within(li).getByRole('link').getAttribute('href'));
+    expect(slugs).toEqual([
+      '/posts/ferry-theory',
+      '/posts/ferry-spec',
+      '/posts/walkcraft-skill-craft',
+      '/posts/side-hustle-blueprint',
+    ]);
+  });
+
+  it('?series=不存在的系列 展示 0 篇与空状态提示', () => {
+    renderAt('/posts?series=%E4%B8%8D%E5%AD%98%E5%9C%A8');
+    expect(screen.getByRole('heading', { level: 1, name: /不存在 · 0 篇/ })).toBeInTheDocument();
+    expect(screen.getByText('没有找到这个系列。')).toBeInTheDocument();
+  });
 });

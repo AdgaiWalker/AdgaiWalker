@@ -104,4 +104,16 @@ describe('HomePage 一张纸', () => {
     await user.click(expand);
     expect(within(section).getAllByRole('listitem')).toHaveLength(essaysTotal);
   });
+
+  it('里程碑修订文章按活跃度排在前面，并展示有效日期与修订标记', () => {
+    renderHome();
+    const section = screen.getByRole('region', { name: '文章' });
+    const firstItem = within(section).getAllByRole('listitem')[0]!;
+    expect(within(firstItem).getByRole('link')).toHaveAttribute('href', '/posts/2026-11-19');
+    expect(within(firstItem).getByText('修订')).toHaveAttribute(
+      'title',
+      '首发 2026-11-19 · 修订 2026-12-01',
+    );
+    expect(within(firstItem).getByText(/12\.01/)).toBeInTheDocument();
+  });
 });

@@ -4,7 +4,7 @@
  */
 import { useMemo, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { articleHistoryLabel, articleVersionListPath } from '@walker/shared';
+import { articleHistoryLabel, articleVersionListPath, isSubstantiallyRevised } from '@walker/shared';
 import {
   getBacklinksForPost,
   getOutgoingRelatedPosts,
@@ -60,7 +60,8 @@ function PostDetailBody({ post }: { post: ContentItem }) {
   const excludeNeighbors = [neighbors.prev?.slug, neighbors.next?.slug];
   const backlinks = getBacklinksForPost(post.slug, excludeNeighbors);
   const outgoing = getOutgoingRelatedPosts(post.slug, excludeNeighbors);
-  const seriesItems = post.series?.trim() ? getPostsBySeries(post.series.trim()) : [];
+  const seriesName = post.series?.trim() ?? '';
+  const seriesItems = seriesName ? getPostsBySeries(seriesName) : [];
   const seriesIndex = seriesItems.findIndex((item) => item.slug === post.slug);
   const historyLabel = articleHistoryLabel(getArticleVersions(post.slug).length);
   const statusLabel = post.status ? (STATUS_LABELS[post.status] ?? '') : '';
@@ -117,11 +118,13 @@ function PostDetailBody({ post }: { post: ContentItem }) {
               <Link to={chapterHref}>
                 {chapter.no} {chapter.label}
               </Link>
-              {seriesIndex >= 0 ? (
-                <span>
+              {seriesName && seriesItems.length >= 2 && seriesIndex >= 0 ? (
+                <>
                   {' · '}
-                  {post.series} {seriesIndex + 1}/{seriesItems.length}
-                </span>
+                  <Link to={`${WEB_ROUTES.browse}?series=${encodeURIComponent(seriesName)}`}>
+                    {seriesName} {seriesIndex + 1}/{seriesItems.length}
+                  </Link>
+                </>
               ) : null}
             </p>
             <h1 ref={titleRef} className="article-title" tabIndex={-1}>
@@ -143,7 +146,19 @@ function PostDetailBody({ post }: { post: ContentItem }) {
               <div>
                 <dt>修订</dt>
                 <dd>
-                  {historyLabel ? (
+                  {isSubstantiallyRevised(post) && post.revisedAt ? (
+                    <>
+                      <time dateTime={formatIsoDay(post.revisedAt)}>
+                        {formatIsoDay(post.revisedAt)}
+                      </time>
+                      {historyLabel ? (
+                        <>
+                          {' · '}
+                          <Link to={articleVersionListPath(post.slug)}>{historyLabel}</Link>
+                        </>
+                      ) : null}
+                    </>
+                  ) : historyLabel ? (
                     <Link to={articleVersionListPath(post.slug)}>{historyLabel}</Link>
                   ) : (
                     '首版'

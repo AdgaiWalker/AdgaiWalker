@@ -151,6 +151,13 @@ hr {
   font-size: 0.85rem;
 }
 
+.entry-revised {
+  margin-right: 0.45rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
 .kicker {
   margin: 0 0 0.9rem;
   font: 400 0.78rem/1.5 var(--mono);

@@ -113,4 +113,33 @@ describe('Wiki 详情 / 版本历史 / 归档页', () => {
     expect(graphView.container.querySelector('details.article-local-graph > summary')?.textContent).toBe('本文脉络');
     graphView.unmount();
   });
+
+  it('单篇系列隐藏 kicker 系列序号；多篇系列 kicker 可点击进入 ?series= 列表', () => {
+    const singletonView = renderRoute('/posts/bot');
+    const singletonKicker = singletonView.container.querySelector('p.kicker');
+    expect(singletonKicker?.textContent).not.toContain('工程');
+    expect(singletonKicker?.textContent).not.toContain('1/1');
+    singletonView.unmount();
+
+    const multiView = renderRoute('/posts/ferry-theory');
+    const multiKicker = multiView.container.querySelector('p.kicker') as HTMLElement;
+    expect(within(multiKicker).getByRole('link', { name: 'Ferry 1/4' })).toHaveAttribute(
+      'href',
+      '/posts?series=Ferry',
+    );
+    multiView.unmount();
+  });
+
+  it('实质修订文章在修订元信息展示修订日期与版本历史链接', () => {
+    renderRoute('/posts/2026-11-19');
+    const revisionLabel = screen.getByText('修订');
+    const dd = revisionLabel.closest('div')?.querySelector('dd');
+    expect(dd).not.toBeNull();
+    expect(dd?.querySelector('time')).toHaveAttribute('datetime', '2026-12-01');
+    expect(dd?.querySelector('time')).toHaveTextContent('2026-12-01');
+    expect(within(dd!).getByRole('link', { name: '已更新 2 次' })).toHaveAttribute(
+      'href',
+      '/posts/2026-11-19/history',
+    );
+  });
 });

@@ -68,6 +68,30 @@ describe('groupPostsByYear', () => {
     expect(g[0]?.items).toHaveLength(2);
     expect(g[1]?.items.map((i) => i.slug)).toEqual(['b']);
   });
+
+  it('有 revisedAt 跨年修订时按有效活跃年份分组', () => {
+    const revised: TimelineItem[] = [
+      {
+        slug: 'old-revised',
+        title: '旧文新修',
+        date: '2025-11-19',
+        revisedAt: '2026-12-01T02:55:23.791Z',
+        type: 'knowledge',
+        tags: [],
+      },
+      {
+        slug: 'old-v1',
+        title: '未修订旧文',
+        date: '2025-05-01',
+        type: 'knowledge',
+        tags: [],
+      },
+    ];
+    const g = groupPostsByYear(revised);
+    expect(g.map((x) => x.year)).toEqual([2026, 2025]);
+    expect(g[0]?.items.map((i) => i.slug)).toEqual(['old-revised']);
+    expect(g[1]?.items.map((i) => i.slug)).toEqual(['old-v1']);
+  });
 });
 
 describe('listFrequentTags', () => {

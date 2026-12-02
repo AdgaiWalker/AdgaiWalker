@@ -82,22 +82,13 @@ export function inferContentHall(input: {
 
   const type = (input.type ?? '').trim();
   const form = (input.form ?? '').trim();
-  const series = (input.series ?? '').trim();
 
   if (type === 'idea' || type === 'project') return 'showcase';
   if (type === 'learn' || type === 'tool') return 'kit';
   if (form === 'tutorial') return 'condition';
   if (form === 'resource') return 'kit';
-  if (
-    series === '前进三部曲' ||
-    series === '设计思考' ||
-    series === '站志' ||
-    form === 'article' ||
-    form === 'diary'
-  ) {
+  if (form === 'article' || form === 'diary') {
     return 'lab';
   }
-  if (series === 'Ferry' && type === 'knowledge') return 'lab';
-  if (series === 'Ferry') return 'showcase';
   return 'lab';
 }

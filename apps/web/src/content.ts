@@ -35,6 +35,8 @@ export interface ContentItem {
   url?: string;
   visibility: string;
   published: boolean;
+  versionCount?: number;
+  revisedAt?: string;
   series?: string;
   seriesOrder?: number | null;
   related?: string[];

@@ -36,6 +36,8 @@ export type GeneratedContentItem = {
   url: string;
   visibility: 'public' | 'draft' | 'private';
   published: boolean;
+  versionCount: number;
+  revisedAt: string;
   hall: string;
   series: string;
   seriesOrder: number | null;

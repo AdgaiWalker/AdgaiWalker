@@ -4,6 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PUBLIC_SUMMARY_PLACEHOLDER } from '../packages/shared/src/content';
+import { comparePostsByActivityDesc } from '../packages/shared/src/post-chrono';
+import { auditSeriesContinuity } from '../packages/shared/src/series';
 import type { GeneratedContent } from './lib/content-model';
 import { getBrowseItems } from './lib/content-model';
 import { contentJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
@@ -47,6 +49,21 @@ assert(browseItems.length > 0, 'no browse content was generated');
 assert(
   new Set(browseItems.map((item) => item.slug)).size === browseItems.length,
   'duplicate public slugs',
+);
+
+const seriesIssues = auditSeriesContinuity(browseItems);
+assert(
+  seriesIssues.length === 0,
+  `series continuity issues: ${seriesIssues
+    .map((issue) => `${issue.series} (${issue.reason}: ${issue.slugs.join(', ')})`)
+    .join('; ')}`,
+);
+
+const expectedOrder = [...browseItems].sort(comparePostsByActivityDesc).map((item) => item.slug);
+const actualOrder = browseItems.map((item) => item.slug);
+assert(
+  JSON.stringify(actualOrder) === JSON.stringify(expectedOrder),
+  'browseItems ordering diverges from comparePostsByActivityDesc',
 );
 
 const summaries = browseItems.map((item) => item.summary.trim());

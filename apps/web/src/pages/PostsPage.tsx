@@ -4,12 +4,12 @@
  */
 import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { comparePostsByActivityDesc } from '@walker/shared';
 import { publicApi } from '../api/public-api';
-import { getBrowseItems } from '../content';
+import { getBrowseItems, getPostsBySeries } from '../content';
 import { EntryList } from '../components/paper/EntryList';
 import { CHAPTERS, chapterById, chapterOf, parseChapterId } from '../shared/chapters';
 import { dualEntry } from '../shared/dual-entry';
-import { parseIsoDate } from '../shared/format';
 import { groupPostsByYear } from '../shared/posts-timeline';
 import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';
 
@@ -19,28 +19,32 @@ const SEARCH_MISS_DEBOUNCE_MS = 600;
 export function PostsPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const seriesParam = (params.get('series') ?? '').trim();
   const active = parseChapterId(params.get(CHAPTER_QUERY_KEY));
   const query = params.get('q') ?? '';
   const needle = query.trim().toLowerCase();
 
   const all = useMemo(
-    () =>
-      [...getBrowseItems()].sort(
-        (a, b) => parseIsoDate(b.date).getTime() - parseIsoDate(a.date).getTime(),
-      ),
+    () => [...getBrowseItems()].sort(comparePostsByActivityDesc),
     [],
   );
+  const seriesItems = useMemo(
+    () => (seriesParam ? getPostsBySeries(seriesParam) : []),
+    [seriesParam],
+  );
   const visible = useMemo(() => {
+    if (seriesParam) return [];
     const byChapter = active ? all.filter((item) => chapterOf(item) === active) : all;
     if (!needle) return byChapter;
     return byChapter.filter((item) => {
       const haystack = `${item.title} ${item.summary} ${item.series ?? ''} ${(item.tags ?? []).join(' ')} ${item.body}`.toLowerCase();
       return haystack.includes(needle);
     });
-  }, [all, active, needle]);
+  }, [all, active, needle, seriesParam]);
   const byYear = useMemo(() => groupPostsByYear(visible), [visible]);
 
   useEffect(() => {
+    if (seriesParam) return;
     const term = query.trim();
     if (term.length < 2 || visible.length > 0) return;
     const dedupKey = term.toLowerCase();
@@ -52,7 +56,36 @@ export function PostsPage() {
       });
     }, SEARCH_MISS_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [query, visible.length]);
+  }, [query, seriesParam, visible.length]);
+
+  if (seriesParam) {
+    return (
+      <div className="measure">
+        <header className="page-head">
+          <div className="page-head-row">
+            <h1 className="page-title">
+              {seriesParam} · {seriesItems.length} 篇
+            </h1>
+            <Link to={WEB_ROUTES.browse} className="section-aux">
+              全部文章
+            </Link>
+          </div>
+        </header>
+
+        {seriesItems.length === 0 ? (
+          <p className="empty-note">没有找到这个系列。</p>
+        ) : (
+          <EntryList
+            items={seriesItems}
+            fromBrowse={{
+              href: `${WEB_ROUTES.browse}?series=${encodeURIComponent(seriesParam)}`,
+              label: seriesParam,
+            }}
+          />
+        )}
+      </div>
+    );
+  }
 
   const buildBrowseHref = (nextChapter?: string, nextQ = query) => {
     const next = new URLSearchParams();
