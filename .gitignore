@@ -71,7 +71,8 @@ output/**/before-*/
 
 # Obsidian
 .obsidian/
-.claude/worktrees/
+.claude/
+.zcode/
 
 # Local agents and temp files
 .agents/

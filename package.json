@@ -55,7 +55,6 @@
     "accept": "tsx scripts/accept-dual-entry.ts && tsx scripts/accept-deep.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
     "@types/node": "^22.15.32",
     "@walker/shared": "workspace:*",
     "gray-matter": "^4.0.3",

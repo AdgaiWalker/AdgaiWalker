@@ -10,7 +10,7 @@
 - `pnpm install --frozen-lockfile` 通过。沿用工作区已固定的依赖，本批不重新选择库版本。
 - 联调库是系统临时目录中的独立 `framework.db`，仅建立现有 SQLite schema；不复制开发/生产数据库，不含真实访客、凭据或运行记录。29 篇内容仅复制到临时 `content` 目录只读浏览；验收后逐文件字节比对正本全部不变。
 - 现有本地 `apps/api/data/walker.db` 没有 AgentUnit 表，不擅自升级。浏览器如实展示 Agent/运行空态；带行的归属、分页、成功/失败、输入输出验证在隔离 Kernel 集成测试完成，不向产品页面注入演示记录。
-- 精确代码指纹：`08a66da5fff30624262eb0948cd1f8ebf13aef50c2d64ba38d3c3225a250de22`。文件清单见 [code-fingerprint.json](../../output/admin-framework/code-fingerprint.json)。该指纹不包含文档和构建产物，可用清单逐文件复核。
+- 精确代码指纹：`08a66da5fff30624262eb0948cd1f8ebf13aef50c2d64ba38d3c3225a250de22`。文件清单原位于 `output/admin-framework/code-fingerprint.json`（已随历史输出清理归档于 Git 历史）。该指纹不包含文档和构建产物，可用清单逐文件复核。
 
 ## 已交付行为
 
@@ -63,7 +63,7 @@
 | 响应式 | 1440×1000、390×844、320×800视口可用；扣滚动条后的1425/375/305宽度均无页面横向溢出，表格容器可横滚 |
 | 最终控制台 | 内置浏览器未发现 error/warn；按需详情加载验证通过 |
 
-[桌面验收截图](../../output/admin-framework/overview.png)。沿用工作区概念图的颜色、导航和内容分区；实际数据替换设计占位。
+桌面验收截图原位于 `output/admin-framework/overview.png`（已随历史输出清理归档于 Git 历史）。沿用工作区概念图的颜色、导航和内容分区；实际数据替换设计占位。
 
 Ego浏览器能读取DOM，但截图连续 `Page.captureScreenshot` 超时；改用 Codex 内置浏览器完成实际点击、截图、响应式验收。该工具故障不算应用失败。
 
