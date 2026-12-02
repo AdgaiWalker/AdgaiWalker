@@ -1,9 +1,11 @@
 import 'reflect-metadata';
+import { createHash } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTENT_FILE_REPOSITORY,
+  type ContentFileDetail,
   type ContentFileRepositoryPort,
 } from '../ports/content-file.repository';
 import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
@@ -93,6 +95,89 @@ describe('ContentAdminController dependency injection', () => {
       ok: true,
       slug: 'hello-world',
       scope: 'local-draft',
+    });
+  });
+
+  it('支持 POST /admin/content/series 与 GET /admin/content/export?series=...&format=bundle|markdown', async () => {
+    const store = new Map<string, ContentFileDetail>([
+      [
+        'ctrl-s1',
+        {
+          slug: 'ctrl-s1',
+          title: '系列一',
+          type: 'knowledge',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+          raw: '---\ntitle: 系列一\ndate: 2026-12-01\nseries: 控制线\nseriesOrder: 2\n---\n\n内容一\n',
+          hash: createHash('sha256').update('---\ntitle: 系列一\ndate: 2026-12-01\nseries: 控制线\nseriesOrder: 2\n---\n\n内容一\n', 'utf8').digest('hex'),
+          ext: '.md',
+        },
+      ],
+      [
+        'ctrl-s2',
+        {
+          slug: 'ctrl-s2',
+          title: '系列二',
+          type: 'knowledge',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+          raw: '---\ntitle: 系列二\ndate: 2026-12-02\nseries: 控制线\nseriesOrder: 1\n---\n\n内容二\n',
+          hash: createHash('sha256').update('---\ntitle: 系列二\ndate: 2026-12-02\nseries: 控制线\nseriesOrder: 1\n---\n\n内容二\n', 'utf8').digest('hex'),
+          ext: '.md',
+        },
+      ],
+    ]);
+    const repo: ContentFileRepositoryPort = {
+      list: async () => [...store.values()].map((d) => ({ slug: d.slug, title: d.title, type: d.type, updatedAt: d.updatedAt })),
+      get: async (slug) => store.get(slug) ?? null,
+      save: async (slug, raw, expectedHash) => {
+        const cur = store.get(slug);
+        if ((cur?.hash ?? null) !== expectedHash) throw new Error('conflict');
+        const next: ContentFileDetail = {
+          ...(cur ?? { slug, title: slug, type: 'knowledge', updatedAt: '2026-12-01T00:00:00.000Z', ext: '.md' }),
+          raw,
+          hash: createHash('sha256').update(raw, 'utf8').digest('hex'),
+        };
+        store.set(slug, next);
+        return next;
+      },
+      delete: async () => true,
+    };
+
+    @Module({
+      controllers: [ContentAdminController],
+      providers: [
+        ContentAdminService,
+        { provide: CONTENT_FILE_REPOSITORY, useValue: repo },
+        { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
+      ],
+    })
+    class SeriesCtrlTestModule {}
+
+    const app = await NestFactory.createApplicationContext(SeriesCtrlTestModule, { logger: false });
+    close = () => app.close();
+    const controller = app.get(ContentAdminController);
+
+    expect(() => controller.exportDocs(undefined, '控制线', 'xml')).toThrow(/format/);
+
+    await expect(controller.exportDocs(undefined, '控制线', 'markdown')).resolves.toMatchObject({
+      format: 'walker-series-markdown/v1',
+      series: '控制线',
+      slugs: ['ctrl-s2', 'ctrl-s1'],
+    });
+    await expect(controller.exportDocs(undefined, '控制线', 'bundle')).resolves.toMatchObject({
+      format: 'walker-content-bundle/v1',
+      series: '控制线',
+      count: 2,
+    });
+    await expect(
+      controller.mutateSeries({ action: 'reorder', series: '控制线', orderedSlugs: ['ctrl-s1', 'ctrl-s2'] }),
+    ).resolves.toMatchObject({
+      ok: true,
+      action: 'reorder',
+      series: '控制线',
+      affectedSlugs: ['ctrl-s1', 'ctrl-s2'],
+    });
+    await expect(controller.exportDocs(undefined, '控制线', 'markdown')).resolves.toMatchObject({
+      slugs: ['ctrl-s1', 'ctrl-s2'],
     });
   });
 });

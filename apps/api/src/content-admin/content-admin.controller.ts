@@ -38,13 +38,32 @@ export class ContentAdminController {
   }
 
   @Get('export')
-  exportDocs(@Query('slug') slug?: string) {
-    return this.content.exportContent(typeof slug === 'string' && slug.trim() ? slug.trim() : undefined);
+  exportDocs(
+    @Query('slug') slug?: string,
+    @Query('series') series?: string,
+    @Query('format') format?: string,
+  ) {
+    const cleanSlug = typeof slug === 'string' && slug.trim() ? slug.trim() : undefined;
+    const cleanSeries = typeof series === 'string' && series.trim() ? series.trim() : undefined;
+    const cleanFormat = typeof format === 'string' && format.trim() ? format.trim() : undefined;
+    if (cleanFormat && cleanFormat !== 'bundle' && cleanFormat !== 'markdown') {
+      throw validationError('format 仅支持 bundle 或 markdown');
+    }
+    return this.content.exportContent({
+      slug: cleanSlug,
+      series: cleanSeries,
+      format: cleanFormat as 'bundle' | 'markdown' | undefined,
+    });
   }
 
   @Post('import')
   importDocs(@Body() body: unknown) {
     return this.content.importContent(body);
+  }
+
+  @Post('series')
+  mutateSeries(@Body() body: unknown) {
+    return this.content.mutateSeries(body);
   }
 
   @Get(':slug/history')

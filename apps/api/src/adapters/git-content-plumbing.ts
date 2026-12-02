@@ -74,6 +74,35 @@ export interface DiscardLocalDraftResult {
   error?: string;
 }
 
+export interface CommitMultipleContentFilesInput {
+  repoRoot: string;
+  files: Array<{ slug: string; ext: '.md' | '.mdx'; rawContent: string }>;
+  message: string;
+  remote?: string;
+  branch?: string;
+}
+
+export interface CommitMultipleContentFilesResult {
+  ok: boolean;
+  commit?: string;
+  conflict?: boolean;
+  conflictSlug?: string;
+  remoteContent?: string;
+  error?: string;
+  noop?: boolean;
+}
+
+function mapRemoteTreeError(
+  stage: 'fetch' | 'no-remote' | 'build' | 'push' | 'exhausted',
+  detail: string,
+): { ok: false; error: string } {
+  if (stage === 'fetch') return { ok: false, error: `fetch 失败：${detail}` };
+  if (stage === 'no-remote') return { ok: false, error: `找不到远端分支 ${detail}` };
+  if (stage === 'build') return { ok: false, error: `构造提交失败：${detail}` };
+  if (stage === 'push') return { ok: false, error: `推送失败：${detail}` };
+  return { ok: false, error: '推送并发重试耗尽，请重试' };
+}
+
 export function removeRemoteVersionTag(input: {
   repoRoot: string; slug: string; version: number; remote?: string; branch?: string;
 }): Promise<{ ok: boolean; index?: ArticleVersionIndex; commit?: string; error?: string; code?: string }> {
@@ -109,13 +138,7 @@ export function removeRemoteVersionTag(input: {
         },
       };
     },
-    onError: (stage, detail) => {
-      if (stage === 'fetch') return { ok: false, error: `fetch 失败：${detail}` };
-      if (stage === 'no-remote') return { ok: false, error: `找不到远端分支 ${detail}` };
-      if (stage === 'build') return { ok: false, error: `构造提交失败：${detail}` };
-      if (stage === 'push') return { ok: false, error: `推送失败：${detail}` };
-      return { ok: false, error: '推送并发重试耗尽，请重试' };
-    },
+    onError: mapRemoteTreeError,
   });
 }
 
@@ -189,13 +212,56 @@ export function publishSingleArticle(input: PublishSingleArticleInput): Promise<
         },
       };
     },
-    onError: (stage, detail) => {
-      if (stage === 'fetch') return { ok: false, error: `fetch 失败：${detail}` };
-      if (stage === 'no-remote') return { ok: false, error: `找不到远端分支 ${detail}` };
-      if (stage === 'build') return { ok: false, error: `构造提交失败：${detail}` };
-      if (stage === 'push') return { ok: false, error: `推送失败：${detail}` };
-      return { ok: false, error: '推送并发重试耗尽，请重试' };
+    onError: mapRemoteTreeError,
+  });
+}
+
+export async function commitMultipleContentFiles(
+  input: CommitMultipleContentFilesInput,
+): Promise<CommitMultipleContentFilesResult> {
+  if (input.files.length === 0) return { ok: true, noop: true };
+  const prepared = input.files.map((file) => {
+    const relPath = `content/log/${file.slug}${file.ext}`;
+    const bytes = Buffer.from(normalizeLf(file.rawContent), 'utf8');
+    return { slug: file.slug, relPath, bytes, localTargetBlob: gitBlobSha1(bytes) };
+  });
+
+  return runRemoteTreeMutation<CommitMultipleContentFilesResult>({
+    repoRoot: input.repoRoot,
+    remote: input.remote,
+    branch: input.branch,
+    prepare: async ({ remoteTip, localHead }) => {
+      for (const item of prepared) {
+        const baseBlob = localHead ? await gitTry(input.repoRoot, ['rev-parse', `${localHead}:${item.relPath}`]) : null;
+        const remoteBlob = await gitTry(input.repoRoot, ['rev-parse', `${remoteTip}:${item.relPath}`]);
+        if (remoteBlob !== null && remoteBlob !== baseBlob && remoteBlob !== item.localTargetBlob) {
+          const remoteContent = normalizeLf((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteBlob])).toString('utf8'));
+          return {
+            kind: 'done',
+            result: {
+              ok: false,
+              conflict: true,
+              conflictSlug: item.slug,
+              remoteContent,
+              error: `远端已修改 ${item.relPath}，请先同步核对后再批量提交（整批未写入）`,
+            },
+          };
+        }
+      }
+      return {
+        kind: 'commit',
+        upsert: prepared.map((item) => ({ relPath: item.relPath, content: item.bytes })),
+        message: input.message,
+        skipSyncPaths: new Set(prepared.map((item) => item.relPath)),
+        onCommitted: async ({ commit, noop }) => {
+          for (const item of prepared) {
+            await atomicWrite(path.join(input.repoRoot, item.relPath), item.bytes);
+          }
+          return { ok: true, commit, noop };
+        },
+      };
     },
+    onError: mapRemoteTreeError,
   });
 }
 

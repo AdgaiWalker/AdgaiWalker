@@ -114,7 +114,7 @@ export async function applyThreeWayContentSync(
   targetCommit: string,
   skip?: ReadonlySet<string>,
 ): Promise<{ updatedFiles: string[]; conflicts: ContentSyncConflictDetail[] }> {
-  const tokens = (await gitExec(repoRoot, ['diff', '--name-status', '-z', `${baseCommit}..${targetCommit}`, '--', 'content'])).split('\0').filter(Boolean);
+  const tokens = (await gitExec(repoRoot, ['diff', '--name-status', '--no-renames', '-z', `${baseCommit}..${targetCommit}`, '--', 'content'])).split('\0').filter(Boolean);
   const updatedFiles: string[] = [];
   const conflicts: ContentSyncConflictDetail[] = [];
 

@@ -6,17 +6,23 @@ import {
   computeTextDiff,
   validateProjectMetadata,
   type AllContentSocialStats,
-  type ContentBundle,
   type ContentDeleteMode,
   type ContentDeleteResult,
   type ContentImportResult,
   type ContentSocialStats,
+  type SeriesMutationResult,
   type SocialShareRecord,
 } from '@walker/shared';
 import { resolveArticleVersionsDir } from '../adapters/article-versions-dir';
 import { resolveContentLogDir } from '../adapters/content-log-dir';
 import { resolveContentRepoRoot } from '../adapters/content-repo-dir';
-import { deleteSingleArticle, discardLocalDraft, isTrackedInHead, removeRemoteVersionTag } from '../adapters/git-content-plumbing';
+import {
+  commitMultipleContentFiles,
+  deleteSingleArticle,
+  discardLocalDraft,
+  isTrackedInHead,
+  removeRemoteVersionTag,
+} from '../adapters/git-content-plumbing';
 import { sha256Hex } from '../common/crypto';
 import { runWithContentLock } from '../common/content-lock-helper';
 import { ApiError } from '../common/http-error';
@@ -24,13 +30,24 @@ import { newId } from '../common/ids';
 import { ContentSyncService } from '../content-sync/content-sync.service';
 import {
   CONTENT_FILE_REPOSITORY,
+  type ContentFileDetail,
   type ContentFileRepositoryPort,
 } from '../ports/content-file.repository';
 import { CONTENT_LOCK, type ContentLockPort } from '../ports/content-lock.port';
 import { CONTENT_MUTATION_SERVICE, type ContentMutationPort } from '../ports/content-mutation.port';
 import { ARTICLE_VERSION_STORE, type ArticleVersionStorePort } from '../ports/article-version-store.port';
 import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { exportContentBundle, importContentBundle } from './content-bundle-io';
+import {
+  exportContentBundle,
+  importContentBundle,
+  type ContentExportOptions,
+  type ContentExportResult,
+} from './content-bundle-io';
+import {
+  extractSeriesDocMeta,
+  parseSeriesMutationOp,
+  planSeriesMutation,
+} from './content-series.helper';
 import {
   getAllContentSocialStatsSummary,
   getContentSocialStats,
@@ -166,13 +183,13 @@ export class ContentAdminService {
     });
   }
 
-  /** 导出单篇 Markdown 或全站 `walker-content-bundle/v1` 内容包。 */
-  exportContent(slug?: string): Promise<ContentBundle | { slug: string; ext: '.md' | '.mdx'; sha256: string; raw: string; updatedAt: string }> {
+  /** 导出单篇 Markdown、指定系列合集/内容包或全站 `walker-content-bundle/v1` 内容包。 */
+  exportContent(options?: ContentExportOptions): Promise<ContentExportResult> {
     return exportContentBundle({
       list: () => this.files.list(),
       get: (target) => this.get(target),
       findExisting: (target) => this.files.get(target),
-    }, slug);
+    }, options);
   }
 
   /** 批量或单篇受控导入（支持 dryRun 预览、skip/overwrite 冲突策略与包签名校验）。 */
@@ -182,6 +199,82 @@ export class ContentAdminService {
       save: (target, raw, expectedHash) => this.save(target, raw, expectedHash),
       writeAudit: (action, target, outcome) => this.writeAudit(action, target, outcome),
     }, rawBody);
+  }
+
+  /** 批量系列维护（重排 / 重命名 / 解散）：Tracked 文章原子提交远端，本地草稿仅写盘，受同一内容锁保护。 */
+  async mutateSeries(rawBody: unknown): Promise<SeriesMutationResult> {
+    const op = parseSeriesMutationOp(rawBody);
+    const logDir = await resolveContentLogDir().catch(() => null);
+    const repoRoot = resolveContentRepoRoot();
+    const inGitRepo = Boolean(repoRoot && logDir && path.resolve(logDir) === path.resolve(repoRoot, 'content/log'));
+
+    return this.withDeleteLock('content-admin-series', async () => {
+      const metas = await this.files.list();
+      const loaded = await Promise.all(metas.map((m) => this.files.get(m.slug)));
+      const docs = loaded.filter((d): d is ContentFileDetail => Boolean(d)).map(extractSeriesDocMeta);
+      const { targetSeries, commitMessage, updates } = planSeriesMutation(op, docs);
+
+      if (updates.length === 0) {
+        await this.writeAudit(`content.series.${op.action}`, targetSeries, 'noop');
+        return {
+          ok: true,
+          action: op.action,
+          series: targetSeries,
+          affectedSlugs: [],
+          commit: null,
+          publishedRemote: false,
+          message: `系列「${targetSeries}」已是最新状态，无需修改`,
+        };
+      }
+
+      const tracked: typeof updates = [];
+      const untracked: typeof updates = [];
+      for (const item of updates) {
+        if (inGitRepo && repoRoot && (await isTrackedInHead(repoRoot, item.slug, item.ext))) {
+          tracked.push(item);
+        } else {
+          untracked.push(item);
+        }
+      }
+
+      let commit: string | null = null;
+      let publishedRemote = false;
+      if (tracked.length > 0 && repoRoot) {
+        const res = await commitMultipleContentFiles({
+          repoRoot,
+          files: tracked.map((item) => ({ slug: item.slug, ext: item.ext, rawContent: item.nextRaw })),
+          message: commitMessage,
+        });
+        if (!res.ok) {
+          if (res.conflict) {
+            throw new ApiError('content-series-conflict', HttpStatus.CONFLICT, res.error || '远端已修改系列成员，请先同步');
+          }
+          throw new ApiError('content-series-remote-failed', HttpStatus.BAD_GATEWAY, res.error || '系列远端提交失败');
+        }
+        commit = res.commit ?? null;
+        publishedRemote = true;
+        this.syncService?.scheduleSnapshotSync();
+      }
+
+      for (const item of untracked) {
+        await this.files.save(item.slug, item.nextRaw, item.currentHash);
+      }
+
+      const affectedSlugs = updates.map((item) => item.slug);
+      await this.writeAudit(`content.series.${op.action}`, targetSeries, affectedSlugs.join(','), null, commit);
+
+      return {
+        ok: true,
+        action: op.action,
+        series: targetSeries,
+        affectedSlugs,
+        commit,
+        publishedRemote,
+        message: publishedRemote
+          ? `已更新系列「${targetSeries}」共 ${affectedSlugs.length} 篇（其中 ${tracked.length} 篇已原子推送远端）`
+          : `已更新系列「${targetSeries}」共 ${affectedSlugs.length} 篇本地草稿`,
+      };
+    });
   }
 
   async save(slug: string, raw: string, expectedHash: string | null) {

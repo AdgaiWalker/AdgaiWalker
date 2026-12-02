@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   backupDraftsToBranch,
+  commitMultipleContentFiles,
   parseGitPorcelainPaths,
   publishSingleArticle,
   syncFromRemote,
@@ -220,6 +221,129 @@ describe('GitContentPlumbing（真实 bare repo + 双克隆 5 类对抗场景）
       publishedAt: '2026-11-23T06:31:00.000Z',
     });
     expect(ok.ok).toBe(true);
+    expect(await git(serverClone, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('场景 6：远端删除 old.md 并以 100% 相同字节新增 new.md 时，syncFromRemote 必须删除 old.md 且工作区无残留', async () => {
+    const identical = postMd('Identical Post', 'Exact same bytes for rename detection', 'old');
+    await fs.writeFile(path.join(macClone, 'content/log/old.md'), identical, 'utf8');
+    await git(macClone, ['add', '.']);
+    await git(macClone, ['commit', '-m', 'add old.md']);
+    await git(macClone, ['push', 'origin', 'main']);
+
+    const initPull = await syncFromRemote({ repoRoot: serverClone });
+    expect(initPull.ok).toBe(true);
+    await expect(fs.access(path.join(serverClone, 'content/log/old.md'))).resolves.toBeUndefined();
+
+    // 远端删除 old.md 并创建字节完全相同的 new.md（git 默认 diff 会判为 R100 重命名）
+    await fs.rm(path.join(macClone, 'content/log/old.md'));
+    await fs.writeFile(path.join(macClone, 'content/log/new.md'), identical, 'utf8');
+    await git(macClone, ['add', '-A']);
+    await git(macClone, ['commit', '-m', 'rename old to new with 100% similarity']);
+    await git(macClone, ['push', 'origin', 'main']);
+
+    const pull = await syncFromRemote({ repoRoot: serverClone });
+    expect(pull.ok).toBe(true);
+    await expect(fs.access(path.join(serverClone, 'content/log/old.md'))).rejects.toThrow();
+    expect(await fs.readFile(path.join(serverClone, 'content/log/new.md'), 'utf8')).toBe(identical);
+    expect(await git(serverClone, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('场景 7：commitMultipleContentFiles 支持 3 篇单提交原子落地，并验证 push 失败零污染、non-fast-forward 重试与单篇冲突整批中止', async () => {
+    // 准备 3 篇基线文章
+    await fs.writeFile(path.join(macClone, 'content/log/s1.md'), postMd('S1', 'body 1', 's1'), 'utf8');
+    await fs.writeFile(path.join(macClone, 'content/log/s2.md'), postMd('S2', 'body 2', 's2'), 'utf8');
+    await fs.writeFile(path.join(macClone, 'content/log/s3.md'), postMd('S3', 'body 3', 's3'), 'utf8');
+    await git(macClone, ['add', '.']);
+    await git(macClone, ['commit', '-m', 'add 3 series articles']);
+    await git(macClone, ['push', 'origin', 'main']);
+    expect((await syncFromRemote({ repoRoot: serverClone })).ok).toBe(true);
+
+    // A) pre-receive 拒绝推送：失败后磁盘保留原内容，git status 必须为空
+    const hookPath = path.join(bareDir, 'hooks', 'pre-receive');
+    await fs.writeFile(hookPath, '#!/bin/sh\necho "simulated push failure" >&2\nexit 1\n', { mode: 0o755 });
+    const batchV2 = [
+      { slug: 's1', ext: '.md' as const, rawContent: postMd('S1 v2', 'body 1 v2', 's1') },
+      { slug: 's2', ext: '.md' as const, rawContent: postMd('S2 v2', 'body 2 v2', 's2') },
+      { slug: 's3', ext: '.md' as const, rawContent: postMd('S3 v2', 'body 3 v2', 's3') },
+    ];
+    const pushFail = await commitMultipleContentFiles({
+      repoRoot: serverClone,
+      files: batchV2,
+      message: 'series batch v2',
+    });
+    expect(pushFail.ok).toBe(false);
+    expect(pushFail.conflict).not.toBe(true);
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s1.md'), 'utf8')).toContain('body 1\n');
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s2.md'), 'utf8')).toContain('body 2\n');
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s3.md'), 'utf8')).toContain('body 3\n');
+    expect(await git(serverClone, ['status', '--porcelain'])).toBe('');
+
+    // B) 一次性的 non-fast-forward 并发竞争：mac 先推进远端，且第一次推送被 hook 拒绝为 non-fast-forward，自动重试后 3 篇同提交落地
+    await fs.rm(hookPath, { force: true });
+    await fs.writeFile(path.join(macClone, 'content/log/mac-extra.md'), postMd('Mac Extra', 'unrelated', 'mac-extra'), 'utf8');
+    await git(macClone, ['add', '.']);
+    await git(macClone, ['commit', '-m', 'mac unrelated commit']);
+    await git(macClone, ['push', 'origin', 'main']);
+
+    const marker = path.join(tmpRoot, 'nff-once');
+    await fs.writeFile(marker, '1', 'utf8');
+    await fs.writeFile(
+      hookPath,
+      `#!/bin/sh
+if [ -f "${marker}" ]; then
+  rm -f "${marker}"
+  echo "rejected non-fast-forward" >&2
+  exit 1
+fi
+exit 0
+`,
+      { mode: 0o755 },
+    );
+
+    const retryOk = await commitMultipleContentFiles({
+      repoRoot: serverClone,
+      files: batchV2,
+      message: 'series batch v2',
+    });
+    await fs.rm(hookPath, { force: true });
+    expect(retryOk.ok).toBe(true);
+    expect(retryOk.commit).toMatch(/^[0-9a-f]{40}$/);
+
+    const diffFiles = (await git(bareDir, ['diff-tree', '--no-commit-id', '--name-only', '-r', retryOk.commit!])).split('\n').sort();
+    expect(diffFiles).toEqual(['content/log/s1.md', 'content/log/s2.md', 'content/log/s3.md']);
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s1.md'), 'utf8')).toContain('body 1 v2');
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s2.md'), 'utf8')).toContain('body 2 v2');
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s3.md'), 'utf8')).toContain('body 3 v2');
+    expect(await fs.readFile(path.join(serverClone, 'content/log/mac-extra.md'), 'utf8')).toContain('unrelated');
+    expect(await git(serverClone, ['status', '--porcelain'])).toBe('');
+
+    // C) 仅 1 篇远端冲突时，整批 3 篇全部中止，本地与远端均不被部分改写
+    await git(macClone, ['pull', '--ff-only', 'origin', 'main']);
+    await fs.writeFile(path.join(macClone, 'content/log/s2.md'), postMd('S2 Mac Conflict', 'mac conflict body', 's2'), 'utf8');
+    await git(macClone, ['add', '.']);
+    await git(macClone, ['commit', '-m', 'mac edits s2']);
+    await git(macClone, ['push', 'origin', 'main']);
+
+    const batchV3 = [
+      { slug: 's1', ext: '.md' as const, rawContent: postMd('S1 v3', 'body 1 v3', 's1') },
+      { slug: 's2', ext: '.md' as const, rawContent: postMd('S2 v3', 'body 2 v3', 's2') },
+      { slug: 's3', ext: '.md' as const, rawContent: postMd('S3 v3', 'body 3 v3', 's3') },
+    ];
+    const conflictRes = await commitMultipleContentFiles({
+      repoRoot: serverClone,
+      files: batchV3,
+      message: 'series batch v3 should abort',
+    });
+    expect(conflictRes.ok).toBe(false);
+    expect(conflictRes.conflict).toBe(true);
+    expect(conflictRes.conflictSlug).toBe('s2');
+    // 远端 s1/s3 未被改写，本地磁盘 s1/s2/s3 也维持 v2 不变
+    expect(await git(bareDir, ['show', 'refs/heads/main:content/log/s1.md'])).toContain('body 1 v2');
+    expect(await git(bareDir, ['show', 'refs/heads/main:content/log/s2.md'])).toContain('mac conflict body');
+    expect(await git(bareDir, ['show', 'refs/heads/main:content/log/s3.md'])).toContain('body 3 v2');
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s1.md'), 'utf8')).toContain('body 1 v2');
+    expect(await fs.readFile(path.join(serverClone, 'content/log/s3.md'), 'utf8')).toContain('body 3 v2');
     expect(await git(serverClone, ['status', '--porcelain'])).toBe('');
   });
 });

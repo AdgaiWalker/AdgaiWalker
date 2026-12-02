@@ -1,9 +1,12 @@
+import { HttpStatus } from '@nestjs/common';
 import {
   buildContentBundle,
   CONTENT_BUNDLE_FORMAT,
   isValidContentSlug,
   MAX_CONTENT_IMPORT_ITEMS,
   normalizeLf,
+  renderSeriesAnthologyMarkdown,
+  sortSeriesMembers,
   verifyContentBundle,
   type ContentBundle,
   type ContentImportConflictPolicy,
@@ -11,10 +14,12 @@ import {
   type ContentImportItemResult,
   type ContentImportRequest,
   type ContentImportResult,
+  type SeriesMarkdownExport,
 } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
-import { validationError } from '../common/http-error';
+import { ApiError, validationError } from '../common/http-error';
 import type { ContentFileDetail, ContentFileMeta } from '../ports/content-file.repository';
+import { extractSeriesDocMeta } from './content-series.helper';
 
 export interface ContentBundleIoDeps {
   list: () => Promise<ContentFileMeta[]>;
@@ -24,18 +29,66 @@ export interface ContentBundleIoDeps {
   writeAudit: (action: string, slug: string, outcome: string) => Promise<void>;
 }
 
-/** 导出单篇 Markdown 或全站 `walker-content-bundle/v1` 内容包。 */
+export type ContentExportOptions =
+  | string
+  | { slug?: string; series?: string; format?: 'bundle' | 'markdown' };
+
+export type ContentExportResult =
+  | ContentBundle
+  | SeriesMarkdownExport
+  | { slug: string; ext: '.md' | '.mdx'; sha256: string; raw: string; updatedAt: string };
+
+/** 导出单篇 Markdown、指定系列合集/内容包或全站 `walker-content-bundle/v1` 内容包。 */
 export async function exportContentBundle(
   deps: Pick<ContentBundleIoDeps, 'list' | 'get' | 'findExisting'>,
-  slug?: string,
-): Promise<ContentBundle | { slug: string; ext: '.md' | '.mdx'; sha256: string; raw: string; updatedAt: string }> {
+  options?: ContentExportOptions,
+): Promise<ContentExportResult> {
+  const slug = typeof options === 'string' ? options : options?.slug;
+  const series = typeof options === 'string' ? undefined : options?.series;
+  const format = typeof options === 'string' ? undefined : options?.format;
+
+  if (slug && series) {
+    throw validationError('slug 与 series 不能同时指定');
+  }
   if (slug) {
     const doc = await deps.get(slug);
     return { slug: doc.slug, ext: doc.ext, sha256: doc.hash, raw: doc.raw, updatedAt: doc.updatedAt };
   }
+  if (format === 'markdown' && !series) {
+    throw validationError('导出 Markdown 合集必须指定 series');
+  }
+
   const metas = await deps.list();
   const docs = await Promise.all(metas.map((m) => deps.findExisting(m.slug)));
   const valid = docs.filter((d): d is ContentFileDetail => Boolean(d));
+
+  if (series) {
+    const matched = valid.map(extractSeriesDocMeta).filter((d) => d.series === series);
+    if (matched.length === 0) {
+      throw new ApiError('series-not-found', HttpStatus.NOT_FOUND, `找不到系列「${series}」`);
+    }
+    const sorted = sortSeriesMembers(matched);
+    if (format === 'markdown') {
+      return renderSeriesAnthologyMarkdown(
+        series,
+        sorted.map((d) => ({
+          slug: d.slug,
+          title: d.title,
+          date: d.date,
+          seriesOrder: d.seriesOrder,
+          raw: d.raw,
+        })),
+        sha256Hex,
+      );
+    }
+    return buildContentBundle(
+      sorted.map((d) => ({ slug: d.slug, ext: d.ext, raw: d.raw, updatedAt: d.updatedAt })),
+      sha256Hex,
+      undefined,
+      { series },
+    );
+  }
+
   return buildContentBundle(
     valid.map((d) => ({ slug: d.slug, ext: d.ext, raw: d.raw, updatedAt: d.updatedAt })),
     sha256Hex,

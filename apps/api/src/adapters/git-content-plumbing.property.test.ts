@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  commitMultipleContentFiles,
   deleteSingleArticle,
   discardLocalDraft,
   isTrackedInHead,
@@ -139,6 +140,45 @@ describe('GitContentPlumbing（Bare-Repo 随机状态机属性测试与对称删
     // 远端未被误删，且 server 暂存区无脏指数（I6）
     expect(await git(bareDir, ['show', 'refs/heads/main:content/log/slug-0.md'])).toContain('slug-0-3-mac');
     expect(await git(serverClone, ['diff', '--cached', '--name-only'])).toBe('');
+  });
+
+  it('多文件批量提交保持原子性与同篇冲突不变量（I2/I6），且 100% 相似删除拉取不留幽灵文件', async () => {
+    const identical = makeDoc('rename-src', 1, 'mac');
+    await fs.writeFile(path.join(macClone, 'content/log/rename-src.md'), identical, 'utf8');
+    await fs.writeFile(path.join(macClone, 'content/log/batch-a.md'), makeDoc('batch-a', 1, 'mac'), 'utf8');
+    await fs.writeFile(path.join(macClone, 'content/log/batch-b.md'), makeDoc('batch-b', 1, 'mac'), 'utf8');
+    await git(macClone, ['add', '.']);
+    await git(macClone, ['commit', '-m', 'seed batch and rename-src']);
+    await git(macClone, ['push', 'origin', 'main']);
+    expect((await syncFromRemote({ repoRoot: serverClone })).ok).toBe(true);
+
+    // 远端 100% 重命名删除 rename-src.md -> rename-dst.md，同时修改 batch-b.md
+    await fs.rm(path.join(macClone, 'content/log/rename-src.md'));
+    await fs.writeFile(path.join(macClone, 'content/log/rename-dst.md'), identical, 'utf8');
+    await fs.writeFile(path.join(macClone, 'content/log/batch-b.md'), makeDoc('batch-b', 2, 'mac'), 'utf8');
+    await git(macClone, ['add', '-A']);
+    await git(macClone, ['commit', '-m', 'rename and update batch-b']);
+    await git(macClone, ['push', 'origin', 'main']);
+
+    // Server 未拉取时批量提交 batch-a + batch-b，必须因 batch-b 冲突而整批拒绝（I2/I6）
+    const aborted = await commitMultipleContentFiles({
+      repoRoot: serverClone,
+      files: [
+        { slug: 'batch-a', ext: '.md', rawContent: makeDoc('batch-a', 9, 'admin') },
+        { slug: 'batch-b', ext: '.md', rawContent: makeDoc('batch-b', 9, 'admin') },
+      ],
+      message: 'should abort',
+    });
+    expect(aborted.ok).toBe(false);
+    expect(aborted.conflict).toBe(true);
+    expect(await git(bareDir, ['show', 'refs/heads/main:content/log/batch-a.md'])).toContain('batch-a-1-mac');
+    expect(await git(serverClone, ['diff', '--cached', '--name-only'])).toBe('');
+
+    // 3-way 同步后，rename-src.md 被清除且无残留
+    const pulled = await syncFromRemote({ repoRoot: serverClone });
+    expect(pulled.ok).toBe(true);
+    await expect(fs.access(path.join(serverClone, 'content/log/rename-src.md'))).rejects.toThrow();
+    expect(await git(serverClone, ['status', '--porcelain'])).toBe('');
   });
 
   it('确定性伪随机 84 步双端交错演练：不丢版本历史(I4)、不复活已删(I3)、不静默覆盖(I2)、索引恒净(I6)', async () => {
