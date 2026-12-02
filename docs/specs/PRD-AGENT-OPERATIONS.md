@@ -370,7 +370,6 @@ Agent 可以复用到多个位置，但每个位置都有独立的可读范围�
 
 ### 证据索引
 
-- [后台重构前资产清单](../evidence/ADMIN-REBUILD-INVENTORY.md)
 - [现有 API 契约](../api/README.md)
 - [前台导航](../../apps/web/src/shared/nav.ts)与[路由](../../apps/web/src/shared/routes.ts)
 - Agent 配置结构：`apps/api/src/ports/agent-unit.repository.ts`（已退役）

@@ -4,7 +4,7 @@
 
 **结论：完整 Agent 管理产品优先研究 Paperclip；现有项目首期落地优先评估 Refine + assistant-ui，并继续使用现有 Nest、内容发布链与 DeepSeek Harness。Harness 自身模块是运行与日志复用的第一检查对象，Langfuse 是日志产品参考。**
 
-2026-09-22 框架探针结果：Refine 5.0.12 已用于真实只读 dataProvider；assistant-ui 0.15.21 的自有 SSE Runtime 探针通过（text 增量、done覆盖、取消、断流），暂不进入产品调用链。版本与证据见 [框架验收](../evidence/ADMIN-FRAMEWORK-ACCEPTANCE.md)。其余选型仍是建议，未部署或引入整套平台。
+2026-09-22 框架探针结果：Refine 5.0.12 已用于真实只读 dataProvider；assistant-ui 0.15.21 的自有 SSE Runtime 探针通过（text 增量、done覆盖、取消、断流），暂不进入产品调用链。其余选型仍是建议，未部署或引入整套平台。
 
 ## 1. 筛选依据
 
@@ -164,7 +164,7 @@ Langfuse 也不能替代前台组件事件采集、内容发布审计与业务�
 
 ## 2026-09-22 R01–R09 实施复用
 
-参考已锁定 Paperclip 提交 `846336e5a0d3003e1b938e8c983aa5a65bda81ff` 的 `server/src/services/approvals.ts` 条件更新与幂等结果语义，使用 Prisma SQLite `updateManyAndReturn` 实现唯一领取；不复制 PG 平台层。Refine 既有资源查询继续用于 Agent 列表/修订详情，写操作复用单一 HTTP 客户端。具体测试与边界见 [Agent 基础验收](../evidence/AGENT-CORE-ACCEPTANCE.md)。
+参考已锁定 Paperclip 提交 `846336e5a0d3003e1b938e8c983aa5a65bda81ff` 的 `server/src/services/approvals.ts` 条件更新与幂等结果语义，使用 Prisma SQLite `updateManyAndReturn` 实现唯一领取；不复制 PG 平台层。Refine 既有资源查询继续用于 Agent 列表/修订详情，写操作复用单一 HTTP 客户端。
 
 ## 2026-09-22 R10 实施复用
 

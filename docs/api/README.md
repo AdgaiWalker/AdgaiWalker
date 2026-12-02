@@ -105,7 +105,7 @@ Admin 按 gate 展示 blocker；加载中、请求失败或报告缺失时启用
 
 JSON请求（`Accept: application/json`）认证失败仍返回401/code/message，但不附WWW-Authenticate，避免浏览器原生弹窗悬住请求；普通导航保留Basic挑战。没有降低认证要求，前端内存凭据清空时私有查询缓存一并清空。
 
-[验收与隔离启动](../evidence/ADMIN-FRAMEWORK-ACCEPTANCE.md)。旧写路径尚存，关闭旁路仍是R/C的必做项，不把本批只读UI视为后端写权限已治理。
+旧写路径尚存，关闭旁路仍是R/C的必做项，不把只读UI视为后端写权限已治理。
 
 ## 0. 传输
 
@@ -640,7 +640,7 @@ Google Gemini、智谱 GLM、月之暗面 Kimi、xAI Grok、MiniMax、Mistral、
 
 ## Agent 修订与授权（R06–R09，本地实现、未部署）
 
-均经过现有管理鉴权；actor 固定取服务端站主身份，body 中的 origin/principal 等未知字段拒绝。详见 [本地验收](../evidence/AGENT-CORE-ACCEPTANCE.md)。
+均经过现有管理鉴权；actor 固定取服务端站主身份，body 中的 origin/principal 等未知字段拒绝。
 
 | 接口 | 行为 |
 |---|---|

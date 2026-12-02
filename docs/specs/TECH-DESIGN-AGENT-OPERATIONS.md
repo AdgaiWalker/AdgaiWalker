@@ -28,7 +28,7 @@ applies_to: [admin, api, shared]
 - 新增受管理鉴权的 `/ops/capabilities`、`/ops/agents`、`/ops/runs`、`/ops/runs/:id`；数据来自现有仓储与 AgentRun。避免旧 Agent list 自动创建默认角色，不建设第二份历史数据。
 - capabilities 实际试读各数据源；历史零用量/版本/交付确认保留未知。只读界面不暴露旧写入口，服务端旧写路径治理仍须 R/C 完成，不能因前端不显示按钮而视为已封闭旁路。
 - JSON401由页面处理，普通导航仍保留Basic挑战，凭据条件未改变。测试入口只接受绝对 SQLite `.test.db`，每次重建隔离库；运行环境的版本迁移已由 R01 接管。
-- 完整本地结果见 [框架验收](../evidence/ADMIN-FRAMEWORK-ACCEPTANCE.md)，原子进度只在 `to-do.md`。
+- 原子进度只在 `to-do.md`。
 - C02 已新增 `ContentChange`/`ContentRelease` SQLite 模型与 Prisma 仓储：同请求键重放同一记录，不同事实冲突；审批 binding 与 SHA-256 固定在父记录，网页 release 仅能引用已应用且 hash 一致的候选。C03 为既有文件保存路径加入 CAS，但尚未让候选/发布服务消费这些新模型；跨重启写入记录、审计和新发布副作用留给 C04 及后续任务。
 - C03 的文件 adapter 在单进程内按内容 slug 加锁，读取并核对 `expectedHash` 后写同目录唯一临时文件、同步文件句柄并 rename 替换；正文详情返回当前 SHA-256，保存 API 缺少版本 hash 即拒绝。它不持久化写入意图，不协调其他进程或外部编辑器；C04 增加崩溃恢复，C05 再完成受审计保存出口并移除保存后自动重建索引。
 - C04 的 `ContentMutationService` 已接入 Kernel，校验调用方提供的候选原文 hash。仓储在一个 SQLite 事务内把候选置为 APPLYING 并写 intent audit；文件写入仍独立使用 C03 CAS；完成/冲突状态与 outcome audit 再用一个 DB 事务提交。重启后 reconcile 读取实际 hash：candidate hash 补记 APPLIED，base hash 安全重试同一已批准字节，其他 hash 标记 CONFLICT。候选字节目前由内部调用方传入并 hash 核验；C07 再实现按 opaque candidateRef 读取的独立候选仓储。
@@ -376,10 +376,10 @@ UI 可先只读展示现有资产，未过权限/终止门禁不开 Agent 写入
 
 本次已审阅的证据包括：
 
-- 产品与调研：[新 PRD](PRD-AGENT-OPERATIONS.md)、[固定源码快照调研](RESEARCH-AGENT-OPS-OPEN-SOURCE.md)、[资产清单](../evidence/ADMIN-REBUILD-INVENTORY.md)、根 PLAN/CLAUDE/旧 TECH-DESIGN、架构图面/API 契约。
+- 产品与调研：[新 PRD](PRD-AGENT-OPERATIONS.md)、[固定源码快照调研](RESEARCH-AGENT-OPS-OPEN-SOURCE.md)、根 PLAN/CLAUDE/旧 TECH-DESIGN、架构图面/API 契约。
 - 运行与配置：[Harness adapter](../../apps/api/src/adapters/harness-assistant.adapter.ts)、[dsh runner](../../apps/api/src/adapters/dsh-agent.runner.ts)、`apps/api/src/agents/agent-runner.service.ts`（已退役）、`apps/api/src/agents/agent-unit.service.ts`（已退役）、本机 SDK README.zh.md/types/package.json。
 - 内容链：[内容保存](../../apps/api/src/content-admin/content-admin.service.ts)、[文件 adapter](../../apps/api/src/adapters/fs-content-file.repository.ts)、[公开索引](../../apps/api/src/adapters/fs-site-content-index.ts)、[发布服务](../../apps/api/src/content-release/content-release.service.ts)、[发布脚本](../../scripts/content-publish.ts)、`apps/api/src/ports/website-deployment-verifier.port.ts`（已内聚为具体适配器）、工作站 publication 用例。
-- 数据与接线：[Prisma schema](../../apps/api/prisma/schema.prisma)、[assistant 用例](../../apps/api/src/assistant/public-assistant.service.ts)、[trace 合同](../../packages/shared/src/trace.ts)、[公开路由](../../apps/api/src/app.module.ts)、[Caddy](../../ops/windows/Caddyfile)。搜索核对了 runRelease、llm.chat、content:gen、session、run/close、审批 hash 与发布调用点。
+- 数据与接线：[Prisma schema](../../apps/api/prisma/schema.prisma)、[assistant 用例](../../apps/api/src/assistant/public-assistant.service.ts)、`packages/shared/src/trace.ts`（已随 Stack-2 trace 退役）、[公开路由](../../apps/api/src/app.module.ts)、[Caddy](../../ops/windows/Caddyfile)。搜索核对了 runRelease、llm.chat、content:gen、session、run/close、审批 hash 与发布调用点。
 
 未验证：Refine/assistant-ui 安装兼容、上游 Harness 新版、真实终止/内存、真实线上发布 manifest、迁移演练。本次是方案与静态证据核查，不是这些能力的实现或验收报告。
 
@@ -387,7 +387,7 @@ UI 可先只读展示现有资产，未过权限/终止门禁不开 Agent 写入
 
 实施顺序见主计划「新后台重构实施顺序」和 [原子清单](../../to-do.md)。F01–F18、R01–R33、V01–V24、C01–C02 已本地验收；C01 定义 `ContentChange`、独立 `ContentRelease`、操作绑定审批及 working/web/index 三套 hash，C02 已迁移持久模型并注册仓储，下一项 C03 做内容文件 CAS。C02 尚未接管理 API、文件副作用或实际发布服务。V10 复用部署测试门槛、只读 profile、核验快照和统一执行队列；V12 在文章页按真实位置 manifest 提供访客入口，V13 增加当前部署成员切换、修订级 SDK session 分支与访客历史恢复；V14 将 Message ID 绑定到同访客 public chat run 的真实停止；V15 复用 FeatureEvent 表记录助手部件白名单事件，V16 增加 20MiB/24小时的稳定 eventId spool 回放和管理侧健康查询，V17 登记逻辑资源及分别可调的明细/聚合保留策略，V18 实现单会话 tombstone 删除，V19 将清单 replay 与到期清理置于 API 启动门内，V20 实现只读会话筛选、游标分页与后台逐轮回看，V21 实现冻结会话 ID 集的受控 CSV/JSON 导出和 15 分钟下载，V22 固定公网路由双侧合同并全局验证变更请求 Origin；V23 在启用、启用中的回退及公开模型解析前重新计算六项 readiness gate；V24 用隔离 SQLite 与假 Runtime 做端到端闭环，实际文章页在 AI 关闭时验证规则回答、刷新和返回恢复。Nest 与 Caddyfile 的源码一致性在服务内检查，生产 Caddy 实际加载状态仍由 G08 核验。当前公共位置 readiness 因本地未配置真实探针报告而保持关闭。旧 `/assistant` DTO 可省略位置但只会规则降级。生产状态仍以已部署版本为准。
 
-2026-09-22 实施补充：R01–R09 见 [Agent 基础验收](../evidence/AGENT-CORE-ACCEPTANCE.md)。运行用例命名 AgentExecutionService，避免覆盖旧交付域 ExecutionService。对象策略暂仅开放允许引用的索引内容和当前 Agent，只读 profile 不授予模型写工具。
+2026-09-22 实施补充：R01–R09 已完成本地基础验收。运行用例命名 AgentExecutionService，避免覆盖旧交付域 ExecutionService。对象策略暂仅开放允许引用的索引内容和当前 Agent，只读 profile 不授予模型写工具。
 
 R10：公共启动配方在 `apps/api/src/runtime/harness-launch.ts`。访客用 `ASSISTANT_DSH_HOME` 或 `~/.dsh-assistant`，后台用 `WALKER_DSH_ADMIN_HOME` 或 `~/.dsh-admin`。子进程环境是启动白名单加 `deepseek-official` 的 `DEEPSEEK_API_KEY`；工作区是该会话目录下的 `materials`。工具 patch 关闭 dsh-base 0.1.5-rc.2 的文件、shell、网络插件，不插入 MCP。未使用 `sdk-minimal`，因为它仍公布持久 shell。真实进程探针留 R21。
 
