@@ -1,19 +1,40 @@
 /**
- * 文件系统内容仓储 — 读写 monorepo content/log
- * 实现 ContentFileRepositoryPort（无 gray-matter 依赖，轻量解析 title/type）
+ * 文件系统内容仓储 — 读写 monorepo content/log（含台账所需的 frontmatter 解析读取）
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ApiError, validationError } from '../common/http-error';
+import { Injectable } from '@nestjs/common';
+import matter from 'gray-matter';
+import { isContentSha256, isValidContentSlug, normalizeLf } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 import { atomicWriteFile, createKeyedLock } from '../common/fs-atomic';
-import { isContentSha256, isValidContentSlug, normalizeLf } from '@walker/shared';
-import type {
-  ContentFileDetail,
-  ContentFileMeta,
-  ContentFileRepositoryPort,
-} from '../ports/content-file.repository';
+import { ApiError, validationError } from '../common/http-error';
 import { resolveContentLogDir } from './content-log-dir';
+
+export type ContentFileMeta = {
+  slug: string;
+  title: string;
+  type: string;
+  updatedAt: string;
+};
+
+export type ContentFileDetail = ContentFileMeta & {
+  raw: string;
+  hash: string;
+  ext: '.md' | '.mdx';
+};
+
+export interface ContentLedgerSourceEntry {
+  slug: string;
+  title: string;
+  /** frontmatter.type 原值（knowledge/learn/idea/tool/project） */
+  type: string;
+  /** 原始 frontmatter：门禁判空与可见性解析共用同一份数据 */
+  frontmatter: Record<string, unknown>;
+  /** 现有文件读取已获得正文；供公开投影 hash 计算复用。 */
+  body?: string;
+  updatedAt: string;
+}
 
 const withContentLock = createKeyedLock();
 
@@ -42,7 +63,36 @@ function fmField(raw: string, key: string): string | undefined {
   return m[1]!.trim().replace(/^["']|["']$/g, '');
 }
 
-export class FsContentFileRepository implements ContentFileRepositoryPort {
+function toLedgerEntry(fileName: string, raw: string, mtime: Date): ContentLedgerSourceEntry {
+  const slug = fileName.replace(/\.(md|mdx)$/i, '');
+  const parsed = matter(raw);
+  const data = (parsed.data ?? {}) as Record<string, unknown>;
+  const title = typeof data.title === 'string' && data.title.trim() ? data.title : slug;
+  const type = typeof data.type === 'string' && data.type.trim() ? data.type : 'knowledge';
+  return {
+    slug,
+    title,
+    type,
+    frontmatter: data,
+    body: parsed.content,
+    updatedAt: mtime.toISOString(),
+  };
+}
+
+function detail(slug: string, raw: string, hash: string, ext: '.md' | '.mdx', mtime: Date): ContentFileDetail {
+  return {
+    slug,
+    title: fmField(raw, 'title') ?? slug,
+    type: fmField(raw, 'type') ?? 'knowledge',
+    updatedAt: mtime.toISOString(),
+    raw,
+    hash,
+    ext,
+  };
+}
+
+@Injectable()
+export class FsContentFileRepository {
   async list(): Promise<ContentFileMeta[]> {
     const dir = await resolveContentLogDir();
     const names = await fs.readdir(dir);
@@ -74,6 +124,7 @@ export class FsContentFileRepository implements ContentFileRepositoryPort {
     return detail(slug, raw, sha256Hex(raw), target.ext, stat.mtime);
   }
 
+  /** expectedHash is null only for create-if-absent; otherwise it must match current UTF-8 bytes. */
   async save(slug: string, raw: string, expectedHash: string | null): Promise<ContentFileDetail> {
     if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
     const normalized = normalizeLf(raw);
@@ -107,16 +158,31 @@ export class FsContentFileRepository implements ContentFileRepositoryPort {
       return true;
     });
   }
-}
 
-function detail(slug: string, raw: string, hash: string, ext: '.md' | '.mdx', mtime: Date): ContentFileDetail {
-  return {
-    slug,
-    title: fmField(raw, 'title') ?? slug,
-    type: fmField(raw, 'type') ?? 'knowledge',
-    updatedAt: mtime.toISOString(),
-    raw,
-    hash,
-    ext,
-  };
+  async listLedger(): Promise<ContentLedgerSourceEntry[]> {
+    const dir = await resolveContentLogDir();
+    const names = await fs.readdir(dir);
+    const out: ContentLedgerSourceEntry[] = [];
+    for (const name of names) {
+      if (!/\.(md|mdx)$/i.test(name)) continue;
+      const full = path.join(dir, name);
+      const st = await fs.stat(full);
+      if (!st.isFile()) continue;
+      const raw = await fs.readFile(full, 'utf8');
+      out.push(toLedgerEntry(name, raw, st.mtime));
+    }
+    return out.sort(
+      (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || a.slug.localeCompare(b.slug),
+    );
+  }
+
+  async getLedger(slug: string): Promise<ContentLedgerSourceEntry | null> {
+    if (!isValidContentSlug(slug)) return null;
+    const dir = await resolveContentLogDir();
+    const target = await existingTarget(dir, slug);
+    if (!target) return null;
+    const raw = await fs.readFile(target.full, 'utf8');
+    const st = await fs.stat(target.full);
+    return toLedgerEntry(`${slug}${target.ext}`, raw, st.mtime);
+  }
 }

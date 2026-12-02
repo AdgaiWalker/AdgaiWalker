@@ -1,9 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { AgentDeployment, AgentRevision, DeploymentMember } from '@prisma/client';
-import type { DeploymentMemberInput, DeploymentView } from '@walker/shared';
-import { ApiError, storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import type { AgentDeployment,
+  AgentRevision,
+  DeploymentMember } from '@prisma/client';
+import type { DeploymentMemberInput,
+  DeploymentView } from '@walker/shared';
+import { ApiError,
+  storageUnavailable } from '../common/http-error';
+import { PrismaAdapter } from './prisma.adapter';
 import type { DeploymentRepositoryPort } from '../ports/deployment.repository';
 
 type MemberRow = DeploymentMember & { agentRevision: AgentRevision };
@@ -35,7 +41,7 @@ const MEMBER_INCLUDE = { members: { include: { agentRevision: true }, orderBy: {
 
 @Injectable()
 export class PrismaDeploymentRepository implements DeploymentRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
     const db = this.prisma.getClient();

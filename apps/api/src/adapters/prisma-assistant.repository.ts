@@ -1,19 +1,52 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  PRISMA,
-  type PrismaPort,
-} from '../ports/prisma.port';
-import type {
-  AssistantRepositoryPort,
-  AssistantRunInput,
-  AssistantRunRecord,
-  AssistantSessionInput,
-} from '../ports/assistant.repository';
+import { PrismaAdapter } from './prisma.adapter';
 import { registerLogResource } from './log-resource.writer';
 
+export interface AssistantSessionInput {
+  id: string;
+  anonId: string;
+  sessionId: string;
+  runner: string;
+  agentRevisionId?: string | null;
+  conversationId?: string | null;
+}
+
+export interface AssistantRunInput {
+  id: string;
+  sessionId: string;
+  question: string;
+  answer: string;
+  citations: string;
+  aiUsedFlag: boolean;
+  elapsedMs: number;
+  traceId?: string | null;
+  source: string;
+  tokensIn?: number;
+  tokensOut?: number;
+  cacheReadTokens?: number;
+  firstChunkMs?: number | null;
+  queueWaitMs?: number | null;
+  degradeReason?: string | null;
+  anonIdHash?: string | null;
+  requestKey?: string | null;
+  conversationId?: string | null;
+}
+
+export interface AssistantRunRecord {
+  id: string;
+  sessionId: string;
+  question: string;
+  answer: string;
+  citations: string[];
+  aiUsedFlag: boolean;
+  elapsedMs: number;
+  source: string;
+  createdAt: string;
+}
+
 @Injectable()
-export class PrismaAssistantRepository implements AssistantRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+export class PrismaAssistantRepository {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
     return this.prisma.getClient();

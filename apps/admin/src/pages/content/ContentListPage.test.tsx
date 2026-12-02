@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentLedgerEntry } from "@walker/shared";
+import { makeExportSeriesMock, makeLedgerEntry, mockMutation, mockQuery } from "../../test/fixtures";
 import { ContentListPage } from "./ContentListPage";
 
 const {
@@ -40,114 +41,24 @@ vi.mock("../../api/queries", () => ({
   useSaveContent: useSaveContentMock,
   exportAdminContent: exportAdminContentMock,
   downloadTextFile: downloadTextFileMock,
+  exportSeriesFile: makeExportSeriesMock(exportAdminContentMock, downloadTextFileMock),
 }));
 
 const ITEMS: Array<ContentLedgerEntry & { id: string }> = [
-  {
-    id: "post-draft",
-    slug: "post-draft",
-    title: "草稿文章一",
-    type: "knowledge",
-    group: "article",
-    stage: "live",
-    visibility: "public",
-    missing: [],
-    dirty: true,
-    series: "设计思考",
-    seriesOrder: 2,
-    publication: {
-      currentPublicHash: "hash-new",
-      publishedHash: null,
-      verifiedAt: null,
-      indexedHash: null,
-      latestAttemptStage: null,
-    },
-    updatedAt: "2026-11-23T10:00:00.000Z",
-  },
-  {
-    id: "post-live",
-    slug: "post-live",
-    title: "已确证文章",
-    type: "project",
-    group: "product",
-    stage: "live",
-    visibility: "public",
-    missing: [],
-    dirty: false,
-    series: "设计思考",
-    seriesOrder: 1,
-    publication: {
-      currentPublicHash: "hash-v1",
-      publishedHash: "hash-v1",
-      verifiedAt: "2026-11-23T09:00:00.000Z",
-      indexedHash: "hash-v1",
-      latestAttemptStage: "PUBLISHED",
-    },
-    updatedAt: "2026-11-23T09:00:00.000Z",
-  },
-  {
-    id: "post-indexed",
-    slug: "post-indexed",
-    title: "Git 老文章已公开",
-    type: "knowledge",
-    group: "article",
-    stage: "live",
-    visibility: "public",
-    missing: [],
-    dirty: false,
-    publication: {
-      currentPublicHash: "hash-idx",
-      publishedHash: null,
-      verifiedAt: null,
-      indexedHash: "hash-idx",
-      latestAttemptStage: null,
-    },
-    updatedAt: "2026-11-23T08:00:00.000Z",
-  },
-  {
-    id: "post-pending",
-    slug: "post-pending",
-    title: "Git 新公开待索引文章",
-    type: "knowledge",
-    group: "article",
-    stage: "live",
-    visibility: "public",
-    missing: [],
-    dirty: false,
-    publication: {
-      currentPublicHash: "hash-pending",
-      publishedHash: null,
-      verifiedAt: null,
-      indexedHash: null,
-      latestAttemptStage: null,
-    },
-    updatedAt: "2026-11-23T07:00:00.000Z",
-  },
+  makeLedgerEntry({ slug: "post-draft", title: "草稿文章一", dirty: true, series: "设计思考", seriesOrder: 2, publication: { currentPublicHash: "hash-new", publishedHash: null, verifiedAt: null, indexedHash: null, latestAttemptStage: null } }),
+  makeLedgerEntry({ slug: "post-live", title: "已确证文章", type: "project", group: "product", series: "设计思考", seriesOrder: 1, publication: { currentPublicHash: "hash-v1", publishedHash: "hash-v1", verifiedAt: "2026-11-23T09:00:00.000Z", indexedHash: "hash-v1", latestAttemptStage: "PUBLISHED" }, updatedAt: "2026-11-23T09:00:00.000Z" }),
+  makeLedgerEntry({ slug: "post-indexed", title: "Git 老文章已公开", publication: { currentPublicHash: "hash-idx", publishedHash: null, verifiedAt: null, indexedHash: "hash-idx", latestAttemptStage: null }, updatedAt: "2026-11-23T08:00:00.000Z" }),
+  makeLedgerEntry({ slug: "post-pending", title: "Git 新公开待索引文章", publication: { currentPublicHash: "hash-pending", publishedHash: null, verifiedAt: null, indexedHash: null, latestAttemptStage: null }, updatedAt: "2026-11-23T07:00:00.000Z" }),
 ];
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useContentMock.mockReturnValue({
-    isPending: false,
-    isError: false,
-    data: { data: ITEMS, total: ITEMS.length, generatedAt: "2026-11-23T10:00:00.000Z", gitAvailable: true, publicationAvailable: true },
-    refetch: vi.fn(),
-  });
-  useGraphHealthMock.mockReturnValue({
-    isPending: false,
-    isError: false,
-    data: {
-      issues: [{ kind: "orphan", nodeId: "note:post-pending", slug: "post-pending", title: "Git 新公开待索引文章", detail: "正文内链 0" }],
-    },
-    refetch: vi.fn(),
-  });
-  useContentSyncStatusMock.mockReturnValue({
-    data: { available: true, behind: 0, ahead: 0, dirtyFiles: [], incomingFiles: [], conflicts: [], fetchError: null },
-    refetch: vi.fn(),
-  });
-  useContentSyncPullMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ ok: true, message: "已同步" })) });
-  useContentDraftBackupMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ ok: true, message: "已备份到 drafts" })) });
-  useSaveContentMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async ({ slug }: { slug: string }) => ({ slug, raw: "", hash: "h1" })) });
+  useContentMock.mockReturnValue(mockQuery({ data: ITEMS, total: ITEMS.length, generatedAt: "2026-11-23T10:00:00.000Z", gitAvailable: true, publicationAvailable: true }));
+  useGraphHealthMock.mockReturnValue(mockQuery({ issues: [{ kind: "orphan", nodeId: "note:post-pending", slug: "post-pending", title: "Git 新公开待索引文章", detail: "正文内链 0" }] }));
+  useContentSyncStatusMock.mockReturnValue({ data: { available: true, behind: 0, ahead: 0, dirtyFiles: [], incomingFiles: [], conflicts: [], fetchError: null }, refetch: vi.fn() });
+  useContentSyncPullMock.mockReturnValue(mockMutation(async () => ({ ok: true, message: "已同步" })));
+  useContentDraftBackupMock.mockReturnValue(mockMutation(async () => ({ ok: true, message: "已备份到 drafts" })));
+  useSaveContentMock.mockReturnValue(mockMutation(async ({ slug }: { slug: string }) => ({ slug, raw: "", hash: "h1" })));
   exportAdminContentMock.mockResolvedValue({
     format: "walker-series-markdown/v1",
     series: "设计思考",

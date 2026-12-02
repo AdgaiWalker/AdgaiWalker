@@ -1,15 +1,17 @@
-import { createHash } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
-import { DELETION_MANIFEST, type DeletionManifestEntry, type DeletionManifestPort } from '../ports/deletion-manifest.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import {
+  createHash } from 'node:crypto';
+import { Inject,
+  Injectable } from '@nestjs/common';
+import { FsDeletionManifestStore, type DeletionManifestEntry } from '../adapters/fs-deletion-manifest.store';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 
 export type DeletionManifestReplayResult = { entries: number; reopened: number; pending: number };
 
 @Injectable()
 export class DeletionManifestReplayService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: PrismaPort,
-    @Inject(DELETION_MANIFEST) private readonly manifest: DeletionManifestPort,
+    @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
+    @Inject(FsDeletionManifestStore) private readonly manifest: FsDeletionManifestStore,
   ) {}
 
   async replay(options: { force?: boolean } = {}): Promise<DeletionManifestReplayResult> {

@@ -1,6 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
+import { APP_CONFIG,
+  type AppConfigPort } from '../config/config.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 
 export interface HealthResult {
   ok: true;
@@ -15,7 +18,7 @@ export interface HealthResult {
 export class HealthService {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfigPort,
-    @Inject(PRISMA) private readonly db: PrismaPort,
+    @Inject(PrismaAdapter) private readonly db: PrismaAdapter,
   ) {}
 
   async getHealth(): Promise<HealthResult> {

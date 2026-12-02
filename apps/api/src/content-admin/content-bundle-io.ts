@@ -1,4 +1,5 @@
-import { HttpStatus } from '@nestjs/common';
+import {
+  HttpStatus } from '@nestjs/common';
 import {
   buildContentBundle,
   CONTENT_BUNDLE_FORMAT,
@@ -15,10 +16,13 @@ import {
   type ContentImportRequest,
   type ContentImportResult,
   type SeriesMarkdownExport,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
-import { ApiError, validationError } from '../common/http-error';
-import type { ContentFileDetail, ContentFileMeta } from '../ports/content-file.repository';
+import { ApiError,
+  validationError } from '../common/http-error';
+import type { ContentFileDetail,
+  ContentFileMeta,
+} from '../adapters/fs-content-file.repository';
 import { extractSeriesDocMeta } from './content-series.helper';
 
 export interface ContentBundleIoDeps {

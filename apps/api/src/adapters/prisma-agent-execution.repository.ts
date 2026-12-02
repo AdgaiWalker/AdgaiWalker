@@ -1,8 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { canTransitionRun, isRunTerminal, SLOT_OCCUPYING_STATES, type RunState } from '@walker/shared';
+import { canTransitionRun,
+  isRunTerminal,
+  SLOT_OCCUPYING_STATES,
+  type RunState } from '@walker/shared';
 import { storageUnavailable } from '../common/http-error';
-import { PRISMA } from '../ports/prisma.port';
+import { PrismaAdapter,
+} from './prisma.adapter';
 import type {
   AgentExecutionDraft,
   AgentExecutionRepositoryPort,
@@ -27,7 +33,7 @@ export class IdempotencyConflictError extends Error {
 
 @Injectable()
 export class PrismaAgentExecutionRepository implements AgentExecutionRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: { getClient(): ExecutionDb | null }) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: { getClient(): ExecutionDb | null }) {}
 
   private db() {
     const db = this.prisma.getClient();

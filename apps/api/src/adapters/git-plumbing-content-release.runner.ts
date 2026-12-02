@@ -1,9 +1,35 @@
 /** 无工作树单篇原子发布适配器（替代重型 pnpm content:publish 子进程） */
-import type { ContentReleaseRunnerPort, ReleaseProcessResult, RunReleaseOptions } from '../ports/content-release-runner.port';
-import { resolveContentRepoRoot } from './content-repo-dir';
+import { Injectable } from '@nestjs/common';
+import { resolveContentRepoRoot } from './content-log-dir';
 import { publishSingleArticle } from './git-content-plumbing';
 
-export class GitPlumbingContentReleaseRunner implements ContentReleaseRunnerPort {
+export interface ReleaseProcessResult {
+  exitCode: number | null;
+  timedOut: boolean;
+  stdout: string;
+  stderr: string;
+  exitProof: 'exited' | 'unproven';
+  gitCommit?: string | null;
+  conflict?: boolean;
+}
+
+export interface RunReleaseTarget {
+  slug: string;
+  ext: '.md' | '.mdx';
+  rawContent: string;
+  versionNote?: string | null;
+  releaseId: string;
+}
+
+export interface RunReleaseOptions {
+  signal?: AbortSignal;
+  onSpawn?: (pid: number) => void;
+  lock?: { lockFile: string; lockId: string };
+  target?: RunReleaseTarget;
+}
+
+@Injectable()
+export class GitPlumbingContentReleaseRunner {
   async runRelease(options?: RunReleaseOptions): Promise<ReleaseProcessResult> {
     const target = options?.target;
     if (!target) {

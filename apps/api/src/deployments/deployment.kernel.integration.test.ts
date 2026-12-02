@@ -1,18 +1,26 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
-import { mkdtemp } from 'node:fs/promises';
+import {
+  mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { READ_ONLY_PROFILE, RELEASE_TEST_CASES } from '@walker/shared';
+import { afterAll,
+  beforeAll,
+  expect,
+  it,
+  vi } from 'vitest';
+import { READ_ONLY_PROFILE,
+  RELEASE_TEST_CASES } from '@walker/shared';
 import { AppModule } from '../app.module';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { ReleaseTestService } from '../execution/release-test.service';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import {
+  ReleaseTestService } from '../execution/release-test.service';
 import { DeploymentService } from './deployment.service';
-import { SITE_CONTENT_INDEX } from '../ports/site-content-index.port';
+import { FsSiteContentIndex,
+} from '../adapters/fs-site-content-index';
 
 const token = 'v05-token';
 const headers = { 'x-admin-token': token, 'content-type': 'application/json' };
@@ -73,7 +81,7 @@ beforeAll(async () => {
   vi.stubEnv('WALKER_DELETION_MANIFEST_PATH', path.join(modelHome, 'deletion-manifest.json'));
   vi.stubEnv('WALKER_RESTORE_GATE_FILE', path.join(modelHome, 'restore.pending'));
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(SITE_CONTENT_INDEX)
+    .overrideProvider(FsSiteContentIndex)
     .useValue({
       loadCitable: async () => [{ slug: SLUG, title: 'V05', summary: 'snapshot', tags: [], actionable: false }],
       loadCitableFull: async () => [{ slug: SLUG, title: 'V05', summary: 'snapshot', tags: [], actionable: false, body: '已核验的公开正文。' }],
@@ -86,7 +94,7 @@ beforeAll(async () => {
   app = moduleRef.createNestApplication({ logger: false });
   await app.listen(0, '127.0.0.1');
   base = await app.getUrl();
-  db = app.get<PrismaPort>(PRISMA).getClient()!;
+  db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   await db.agentUnit.create({ data: { id: AGENT, name: 'V05', prompt: '只读' } });
   await db.agentRevision.create({ data: { id: REV1, agentId: AGENT, version: 1, prompt: 'v1', modelId: 'deepseek-chat', toolProfile: READ_ONLY_PROFILE, schemaVersion: 1, configHash: HASH1 } });
   await db.agentRevision.create({ data: { id: REV2, agentId: AGENT, version: 2, prompt: 'v2', modelId: 'deepseek-chat', toolProfile: READ_ONLY_PROFILE, schemaVersion: 1, configHash: HASH2 } });

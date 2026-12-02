@@ -3,10 +3,9 @@ import type { ContentRelease, ContentReleaseStage } from '@walker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { contentApprovalHash } from '../adapters/content-approval.persistence';
 import type { ContentChangeRepositoryPort } from '../ports/content-change.repository';
-import type { ContentFileRepositoryPort } from '../ports/content-file.repository';
-import type { ContentLedgerRepositoryPort } from '../ports/content-ledger.repository';
-import type { ContentReleaseRepositoryPort } from '../ports/content-release.repository';
-import type { GitStatusPort } from '../ports/git-status.repository';
+import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
+import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
+import type { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import { prepareContentRelease } from './release-preparation';
 import { computeCurrentPublicHash } from './release-preflight';
 
@@ -95,25 +94,22 @@ function buildDeps(latest: ContentRelease | null) {
       requestKey: input.requestKey,
     }),
   );
-  const entries: ContentLedgerRepositoryPort = {
-    list: vi.fn().mockResolvedValue([]),
-    get: vi.fn().mockResolvedValue({
+  const files = {
+    listLedger: vi.fn().mockResolvedValue([]),
+    getLedger: vi.fn().mockResolvedValue({
       slug: SLUG,
       title: '重入守卫测试',
       type: 'knowledge',
       frontmatter: FRONTMATTER,
     }),
-    update: vi.fn(),
-  } as unknown as ContentLedgerRepositoryPort;
-  const files: ContentFileRepositoryPort = {
     get: vi.fn().mockResolvedValue({
       slug: SLUG,
       ext: '.md',
       raw: RAW_DOC,
       hash: TARGET_HASH,
     }),
-  } as unknown as ContentFileRepositoryPort;
-  const git: GitStatusPort = {
+  } as unknown as FsContentFileRepository;
+  const git = {
     snapshot: vi.fn().mockResolvedValue({ available: true, dirtyFiles: [], headCommit: 'head-1' }),
     workspaceSnapshot: vi.fn().mockResolvedValue({
       available: true,
@@ -121,37 +117,30 @@ function buildDeps(latest: ContentRelease | null) {
       files: [],
       dirtyFiles: [],
     }),
-  };
-  const releasesRepo: ContentReleaseRepositoryPort = {
+  } as unknown as NodeGitStatusRepository;
+  const releasesRepo = {
     createOnce: createReleaseMock,
     findById: vi.fn(),
     findByRequestKey: vi.fn().mockResolvedValue(null),
-    listForChange: vi.fn().mockResolvedValue([]),
     updateStage: vi.fn(),
     updateIndexState: vi.fn(),
     findLatestForTarget: vi.fn().mockResolvedValue(latest),
     findLatestPublishedForTarget: vi.fn().mockResolvedValue(null),
     listLatestPerTarget: vi.fn().mockResolvedValue([]),
     listLatestPublishedPerTarget: vi.fn().mockResolvedValue([]),
-  };
-  const changesRepo: ContentChangeRepositoryPort = {
-    list: vi.fn().mockResolvedValue([
-      {
-        id: 'chg_applied',
-        state: 'APPLIED',
-        appliedHash: TARGET_HASH,
-        baseHash: 'a'.repeat(64),
-      },
-    ]),
-    createOnce: vi.fn(),
+  } as unknown as PrismaContentReleaseRepository;
+  const changesRepo = {
+    ensureApplied: vi.fn().mockResolvedValue({
+      id: 'chg_applied',
+      state: 'APPLIED',
+      appliedHash: TARGET_HASH,
+      baseHash: 'a'.repeat(64),
+    }),
     findById: vi.fn(),
-    recordApproval: vi.fn(),
-    beginApply: vi.fn(),
-    finishApply: vi.fn(),
   } as unknown as ContentChangeRepositoryPort;
 
   return {
-    deps: { entries, files, git, releasesRepo, changesRepo },
+    deps: { entries: files, files, git, releasesRepo, changesRepo },
     createReleaseMock,
   };
 }

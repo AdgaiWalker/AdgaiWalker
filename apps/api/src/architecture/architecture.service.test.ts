@@ -12,8 +12,12 @@ import {
   type CodeGraphHealthArtifact,
 } from '@walker/shared';
 import { ArchitectureService } from './architecture.service';
-import type { ArchitectureBaseline, CodeHealthBundle, CodeHealthPort } from '../ports/code-health.port';
-import { CodeHealthError } from '../ports/code-health.port';
+import {
+  type ArchitectureBaseline,
+  type CodeHealthBundle,
+  type CodeHealthPort,
+  CodeHealthError,
+} from '../ports/code-health.port';
 
 const graph = buildCodeGraph({
   files: [

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buildContentBundle, verifyContentBundle } from './content-bundle.js';
-import { isBrowsePostType, isPostType, PUBLIC_SUMMARY_PLACEHOLDER, validatePublishablePost } from './content.js';
+import { isBrowsePostType, PUBLIC_SUMMARY_PLACEHOLDER, validatePublishablePost } from './content.js';
 
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -25,7 +25,6 @@ describe('单一发布契约与内容包协议', () => {
     expect(isBrowsePostType('idea')).toBe(true);
     expect(isBrowsePostType('tool')).toBe(false);
     expect(isBrowsePostType('TOOL')).toBe(false);
-    expect(isPostType('wise')).toBe(true);
   });
 
   it('validatePublishablePost 拦截非 public、占位/重复摘要、缺 aiUsePolicy.level 与坏日期', () => {

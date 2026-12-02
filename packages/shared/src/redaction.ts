@@ -1,13 +1,4 @@
-/**
- * 输入侧必要脱敏（V09）。
- *
- * 设计边界（不夸大能力）：
- * - 只处理「明显」的凭据与联系方式，**不宣称能识别所有个人信息**；
- * - 面向「进入 SDK 前」与「落库前」的同一份文本，避免 native session 与
- *   业务存储各留一份未处理原文；
- * - 正文引用（文章 slug/标题内的词）不得被无差别破坏——只替换有结构特征的模式，
- *   不做通用「敏感词」猜测。
- */
+/** 输入侧必要脱敏（V09）。 */
 
 /** 脱敏项的类别，用于测试与审计（不含被替换的原值）。 */
 export type RedactionKind =
@@ -91,10 +82,7 @@ function applyAll(
   return out;
 }
 
-/**
- * 对进入模型/落库前的文本做必要脱敏。
- * 顺序：先结构化凭据（含 PEM 块），再联系方式，最后超长数字串。
- */
+/** 对进入模型/落库前的文本做必要脱敏。 */
 export function redactSensitiveText(input: string): RedactionResult {
   if (!input) return { text: input, hits: {}, changed: false };
   const hits: Partial<Record<RedactionKind, number>> = {};
@@ -104,36 +92,7 @@ export function redactSensitiveText(input: string): RedactionResult {
   return { text, hits, changed: text !== input };
 }
 
-/**
- * 便捷包装：只要脱敏后的文本。
- * 供连接 SDK 输入与业务落库两条管道共用，确保两者处理的是同一份结果。
- */
+/** 便捷包装：只要脱敏后的文本。 */
 export function redactSensitive(input: string): string {
   return redactSensitiveText(input).text;
-}
-
-/**
- * 请求元数据的可记录形态：**不**记录完整 IP 与原始 header/query。
- * 返回稳定的短摘要，够用于限流归因与排错，但不可还原原始值。
- */
-export function redactRequestMetadata(input: {
-  ip?: string | null;
-  headers?: Record<string, string | string[] | undefined> | null;
-  query?: string | null;
-}): { ipHint: string | null; headerNames: string[]; hasQuery: boolean } {
-  const ip = input.ip?.trim() || null;
-  // IP 只保留形状提示（v4/v6/未知）与前两段，不可还原完整地址
-  let ipHint: string | null = null;
-  if (ip) {
-    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
-      const parts = ip.split('.');
-      ipHint = `${parts[0]}.${parts[1]}.x.x`;
-    } else if (ip.includes(':')) {
-      ipHint = 'ipv6';
-    } else {
-      ipHint = 'unknown-shape';
-    }
-  }
-  const headerNames = input.headers ? Object.keys(input.headers).map((k) => k.toLowerCase()).sort() : [];
-  return { ipHint, headerNames, hasQuery: Boolean(input.query && input.query.length > 0) };
 }

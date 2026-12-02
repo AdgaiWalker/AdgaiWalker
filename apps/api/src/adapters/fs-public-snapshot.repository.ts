@@ -1,8 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { parsePublicDenyList, stableJson, verifyPublicSnapshot } from '@walker/shared';
+import { Injectable } from '@nestjs/common';
+import { parsePublicDenyList, stableJson, verifyPublicSnapshot, type PublicSnapshotItem } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
-import type { PublicSnapshotRepositoryPort, VerifiedPublicSnapshot } from '../ports/public-snapshot.repository';
+
+export type VerifiedPublicSnapshot = {
+  buildId: string;
+  collectionHash: string;
+  items: Array<PublicSnapshotItem & { hash: string }>;
+};
 
 function verified(snapshot: VerifiedPublicSnapshot): boolean {
   return verifyPublicSnapshot(snapshot, sha256Hex);
@@ -11,7 +17,8 @@ function verified(snapshot: VerifiedPublicSnapshot): boolean {
 /** 撤销集合状态：无文件=空集合；文件损坏/形状不符=全部撤销（fail-closed）。 */
 export type PublicDenyState = ReadonlySet<string> | 'deny-all';
 
-export class FsPublicSnapshotRepository implements PublicSnapshotRepositoryPort {
+@Injectable()
+export class FsPublicSnapshotRepository {
   constructor(private readonly root = process.env.WALKER_PUBLIC_SNAPSHOT_DIR || path.resolve(process.cwd(), 'data/public-snapshots')) {}
 
   async publish(snapshot: VerifiedPublicSnapshot): Promise<void> {

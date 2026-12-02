@@ -21,12 +21,7 @@ export interface AuthorizationGrantUsage {
   usageCharged: number;
 }
 
-/**
- * 读视图：事实 + 已用量。
- *
- * **判断一条授权现在还能不能跑，必须用这个类型**——只看 runLimit 会得出「还有额度」的
- * 错误结论。实测就是这样把三条已经用满的授权当成可用授权，反复拿去空跑。
- */
+/** 读视图：事实 + 已用量。 */
 export interface AuthorizationGrantState extends AuthorizationGrantView, AuthorizationGrantUsage {}
 
 /** 权限层面不成立的原因。调用方据此给出可执行的下一步，而不是笼统的 403。 */
@@ -75,13 +70,7 @@ function expiryOf(grant: AuthorizationGrantView): number {
   return grant.expiresAt === null ? Number.POSITIVE_INFINITY : Date.parse(grant.expiresAt);
 }
 
-/**
- * 从候选里挑一条现在能跑的——**选择顺序也只有这里一份**。
- *
- * 先用**最快到期**的那条：额度是不可续的消耗品，先挑新签的会让旧授权一直闲置到作废。
- * 同到期时间保持传入顺序（`Array.prototype.sort` 稳定），调用方给的顺序就是它的兜底。
- * 挑不中返回 null——**本函数不签发**，签发是要进审计的独立动作。
- */
+/** 从候选里挑一条现在能跑的——**选择顺序也只有这里一份**。 */
 export function pickUsableGrant<T extends AuthorizationGrantView>(
   grants: readonly T[],
   request: GrantAvailabilityRequest,
@@ -91,15 +80,7 @@ export function pickUsableGrant<T extends AuthorizationGrantView>(
   return [...usable].sort((a, b) => expiryOf(a) - expiryOf(b))[0]!;
 }
 
-/**
- * 权限判定的**唯一实现**：身份、来源、动作、范围、撤销、到期。
- *
- * **不含额度**——额度是"还剩几次"的状态，不是"准不准做"的权限，而且读侧判断天生
- * 有竞态。并发下的额度把关交给存储层的原子实现（`reserve` 的 UPDATE … WHERE），
- * 那条 UPDATE 才是权威。这条边界划清楚，执行准入的语义就不会被读侧检查悄悄改掉。
- *
- * 返回 null 表示有权限；否则返回第一个不成立的原因。
- */
+/** 权限判定的**唯一实现**：身份、来源、动作、范围、撤销、到期。 */
 export function grantDenial(
   grant: AuthorizationGrantView | null,
   request: GrantAvailabilityRequest,
@@ -118,12 +99,7 @@ export function grantDenial(
   return null;
 }
 
-/**
- * 这条授权**现在**能不能拿去跑：权限 + 剩余额度。
- *
- * 用于"选一条授权来用"（直调、试跑面板、发布测试），不用于执行准入——
- * 准入只看权限，额度由 reserve 原子把关，两者职责不同不要互相替代。
- */
+/** 这条授权**现在**能不能拿去跑：权限 + 剩余额度。 */
 export function grantUsable(
   grant: AuthorizationGrantView | null,
   request: GrantAvailabilityRequest,
@@ -163,4 +139,33 @@ export function parseGrantInput(raw: unknown): GrantInput | null {
 /** 调用点必须提供可信身份；授权存在不等于已经预留配额（额度由 reserve 原子把关）。 */
 export function grantAllows(grant: AuthorizationGrantView | null, request: GrantAvailabilityRequest): boolean {
   return grantDenial(grant, request) === null;
+}
+
+export interface ExecutionPolicyInput {
+  origin: RunOrigin;
+  principalType: string;
+  principalId: string;
+  agentId: string;
+  action: AgentAction;
+  resourceKind: ResourceScope['kind'];
+  resourceId: string;
+  now: number;
+  agentActions: readonly AgentAction[] | null;
+  objectActions: readonly AgentAction[] | null;
+  grant: AuthorizationGrantView | null;
+  parent?: { origin: RunOrigin; principalId: string; actions: readonly AgentAction[]; scope: ResourceScope; grantId: string | null };
+}
+
+export function executionPolicyAllows(input: ExecutionPolicyInput): boolean {
+  if (!input.principalId || !originAllowsAction(input.origin, input.action) ||
+      !input.agentActions?.includes(input.action) || !input.objectActions?.includes(input.action)) return false;
+  if (input.parent) {
+    const { parent } = input;
+    if (input.origin !== parent.origin && input.origin !== 'public') return false;
+    if (input.principalId !== parent.principalId || !parent.actions.includes(input.action) ||
+        parent.scope.kind !== input.resourceKind || !parent.scope.ids.includes(input.resourceId) ||
+        (input.grant?.id ?? null) !== parent.grantId) return false;
+  }
+  if (input.origin === 'public') return input.principalType === 'visitor' && input.grant === null;
+  return grantAllows(input.grant, input);
 }

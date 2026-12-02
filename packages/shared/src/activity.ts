@@ -1,16 +1,6 @@
-/**
- * 运营活动流：契约与归并/筛选纯函数（唯一来源）。
- *
- * 个人 Wiki 站主真正要看的只有三类访客侧实时信号：
- * - visitor：访客在文章页或工具页的提问
- * - feedback：读者对文章点的「有用 / 需补充 / 已过时」与留言（点击直达对应文章编辑页）
- * - search：站内搜索 0 命中搜空词（点击直达新建文章并预填标题）
- *
- * 三条纪律：
- * ① 事实时间倒序，不漂移；同刻并列用 key 定序，保证分页稳定。
- * ② 读取时投影，不落第二真相源；删了源记录，流里就没有。
- * ③ 分页如实降级：跨源归并只保证每源最近 N 条内有序；翻深建议按类型筛。
- */
+/** 运营活动流：契约与归并/筛选纯函数（唯一来源）。 */
+
+import { isOneOf, parseBoundedInt } from './guards.js';
 
 export const ACTIVITY_KINDS = ['visitor', 'feedback', 'search'] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -21,9 +11,7 @@ export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
   search: '搜空词',
 };
 
-export function isActivityKind(value: unknown): value is ActivityKind {
-  return typeof value === 'string' && (ACTIVITY_KINDS as readonly string[]).includes(value);
-}
+export const isActivityKind = isOneOf(ACTIVITY_KINDS);
 
 export const ACTIVITY_SEVERITIES = ['info', 'warn', 'error'] as const;
 export type ActivitySeverity = (typeof ACTIVITY_SEVERITIES)[number];
@@ -74,8 +62,6 @@ export interface ActivityCounts {
   releaseWorkingAhead: number | null;
 }
 
-// ── 归并与排序 ────────────────────────────────────────────────────────
-
 export function compareActivity(a: ActivityEvent, b: ActivityEvent): number {
   if (a.ts !== b.ts) return a.ts < b.ts ? 1 : -1;
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
@@ -93,32 +79,16 @@ export function mergeActivity(
   return [...byKey.values()].sort(compareActivity).slice(0, limit);
 }
 
-// ── 筛选 ──────────────────────────────────────────────────────────────
-
-export function filterActivity(
-  events: readonly ActivityEvent[],
-  kinds: readonly ActivityKind[],
-): ActivityEvent[] {
-  if (kinds.length === 0) return [...events];
-  const allow = new Set<ActivityKind>(kinds);
-  return events.filter((event) => allow.has(event.kind));
-}
-
 /** 分页游标：取严格早于 before 的事件（before 为空取最新）。 */
 export function beforeCursor(events: readonly ActivityEvent[], before?: string | null): ActivityEvent[] {
   if (!before) return [...events];
   return events.filter((event) => event.ts < before);
 }
 
-// ── 查询参数解析（非法就拒，不静默兜默认值） ──────────────────────────
-
 export const ACTIVITY_PAGE_LIMIT_MAX = 50;
 
 export function parseActivityLimit(raw: unknown): number | null {
-  if (raw === undefined || raw === null || raw === '') return ACTIVITY_PAGE_LIMIT_MAX;
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1 || value > ACTIVITY_PAGE_LIMIT_MAX) return null;
-  return value;
+  return parseBoundedInt(raw, 1, ACTIVITY_PAGE_LIMIT_MAX, ACTIVITY_PAGE_LIMIT_MAX);
 }
 
 /** kind 列表：逗号分隔；空 = 全部；出现未知值整体拒绝（不猜）。 */
@@ -140,8 +110,6 @@ export function parseActivityBefore(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   return Number.isFinite(Date.parse(raw)) ? raw : null;
 }
-
-// ── 摘要格式（服务端拼，前后端一致） ──────────────────────────────────
 
 export function visitorTitle(question: string | null, _turnCount: number): string {
   const oneLine = (question ?? '').replace(/\s+/gu, ' ').trim();

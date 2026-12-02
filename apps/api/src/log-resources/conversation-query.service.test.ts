@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { PrismaConversationQueryRepository } from '../adapters/prisma-conversation-query.repository';
 import { ApiError } from '../common/http-error';
 import { ConversationQueryService } from './conversation-query.service';
 import type { LogResourceService } from './log-resource.service';
@@ -8,9 +9,18 @@ const defaultRetention = {
   getPolicy: vi.fn(async () => ({ detailRetentionDays: 90, aggregateRetentionDays: 365, updatedAt: new Date(0) })),
 } as unknown as LogResourceService;
 
+function stubQueryRepo() {
+  return {
+    health: vi.fn(async () => {}),
+    list: vi.fn(async () => page),
+    snapshotIds: vi.fn(async () => []),
+    detail: vi.fn(async () => null),
+  } as unknown as PrismaConversationQueryRepository;
+}
+
 describe('ConversationQueryService', () => {
   it('normalizes server-side filters and supports 50/100 cursor pages', async () => {
-    const repository = { health: vi.fn(async () => {}), list: vi.fn(async () => page), snapshotIds: vi.fn(async () => []), detail: vi.fn(async () => null) };
+    const repository = stubQueryRepo();
     const service = new ConversationQueryService(repository, defaultRetention);
 
     await expect(service.list({
@@ -27,7 +37,7 @@ describe('ConversationQueryService', () => {
   });
 
   it('hides records outside the current detail-retention window before querying', async () => {
-    const repository = { health: vi.fn(async () => {}), list: vi.fn(async () => page), snapshotIds: vi.fn(async () => []), detail: vi.fn(async () => null) };
+    const repository = stubQueryRepo();
     const retention = {
       getPolicy: vi.fn(async () => ({ detailRetentionDays: 30, aggregateRetentionDays: 365, updatedAt: new Date(0) })),
     } as unknown as LogResourceService;
@@ -41,7 +51,7 @@ describe('ConversationQueryService', () => {
   });
 
   it('rejects invalid page sizes, state names, dates, and malformed cursors before querying', async () => {
-    const repository = { health: vi.fn(async () => {}), list: vi.fn(async () => page), snapshotIds: vi.fn(async () => []), detail: vi.fn(async () => null) };
+    const repository = stubQueryRepo();
     const service = new ConversationQueryService(repository, defaultRetention);
 
     for (const query of [
@@ -57,7 +67,7 @@ describe('ConversationQueryService', () => {
   });
 
   it('treats a tombstoned or missing conversation as unavailable to the admin reader', async () => {
-    const repository = { health: vi.fn(async () => {}), list: vi.fn(async () => page), snapshotIds: vi.fn(async () => []), detail: vi.fn(async () => null) };
+    const repository = stubQueryRepo();
     const service = new ConversationQueryService(repository, defaultRetention);
     await expect(service.detail('deleted-conversation')).rejects.toMatchObject({
       response: { code: 'conversation-not-found' },
@@ -66,7 +76,7 @@ describe('ConversationQueryService', () => {
 
   it('applies the current detail-retention cutoff to detail reads', async () => {
     const now = new Date('2026-09-25T00:00:00.000Z');
-    const repository = { health: vi.fn(async () => {}), list: vi.fn(async () => page), snapshotIds: vi.fn(async () => []), detail: vi.fn(async () => null) };
+    const repository = stubQueryRepo();
     const retention = {
       getPolicy: vi.fn(async () => ({ detailRetentionDays: 30, aggregateRetentionDays: 365, updatedAt: new Date(0) })),
     } as unknown as LogResourceService;

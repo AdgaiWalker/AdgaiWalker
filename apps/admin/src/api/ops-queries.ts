@@ -1,19 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type {
-  ActivityCounts,
-  ActivityPage,
-  AdminAuditLogItem,
-  ConversationLogDetail,
-  GraphHealthView,
-  KnowledgeGraph,
-  OpsCapabilities,
-  RuntimeLogChannel,
-  RuntimeLogPage,
-  RuntimeMetrics,
-  RuntimeRequestPage,
+  ActivityCounts, ActivityPage, AdminAuditLogItem, ConversationLogDetail, GraphHealthView, KnowledgeGraph,
+  OpsCapabilities, RuntimeLogChannel, RuntimeLogPage, RuntimeMetrics, RuntimeRequestPage,
 } from "@walker/shared";
 import { ADMIN_API_ROUTES } from "@walker/shared";
 import { requestJson, REQUEST_TIMEOUTS } from "./http";
+import { useAdminMutation } from "./session";
 
 const enc = encodeURIComponent;
 
@@ -23,20 +15,18 @@ export const useCapabilities = () => useQuery({
   refetchInterval: 30_000,
 });
 
-export function useDeployedAdminVersion() {
-  return useQuery({
-    queryKey: ["admin-deployed-version"],
-    queryFn: async ({ signal }): Promise<string | null> => {
-      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store", signal });
-      if (!res.ok || !res.headers.get("content-type")?.includes("application/json")) return null;
-      const body = (await res.json()) as { version?: unknown };
-      return typeof body?.version === "string" && body.version.trim() ? body.version.trim() : null;
-    },
-    refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
-    staleTime: 30_000,
-  });
-}
+export const useDeployedAdminVersion = () => useQuery({
+  queryKey: ["admin-deployed-version"],
+  queryFn: async ({ signal }): Promise<string | null> => {
+    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store", signal });
+    if (!res.ok || !res.headers.get("content-type")?.includes("application/json")) return null;
+    const body = (await res.json()) as { version?: unknown };
+    return typeof body?.version === "string" && body.version.trim() ? body.version.trim() : null;
+  },
+  refetchInterval: 60_000,
+  refetchOnWindowFocus: true,
+  staleTime: 30_000,
+});
 
 export const useConversationLogDetail = (id: string) => useQuery({
   queryKey: ["conversation-log", id],
@@ -44,20 +34,10 @@ export const useConversationLogDetail = (id: string) => useQuery({
   queryFn: ({ signal }) => requestJson<ConversationLogDetail>(`/ops/conversations/${enc(id)}`, { signal }),
 });
 
-export function useDeleteConversationLog() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      requestJson<{ id: string; state: string; lastErrorCode?: string | null }>(
-        `/admin/log-resources/conversations/${enc(id)}`,
-        { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write },
-      ),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["activity"] });
-      void qc.invalidateQueries({ queryKey: ["activity-counts"] });
-    },
-  });
-}
+export const useDeleteConversationLog = () => useAdminMutation(
+  (id: string) => requestJson<{ id: string; state: string; lastErrorCode?: string | null }>(`/admin/log-resources/conversations/${enc(id)}`, { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write }),
+  { invalidate: () => [["activity"], ["activity-counts"]] },
+);
 
 export const useGraphHealth = (options?: { enabled?: boolean }) => useQuery({
   queryKey: ["graph-health"],
@@ -94,46 +74,42 @@ export const useRuntimeMetrics = (options: { refetchInterval?: number | false } 
 export function useRuntimeRequests(input: { limit: number; errorsOnly: boolean; humanOnly: boolean; refetchInterval?: number | false }) {
   return useQuery({
     queryKey: ["runtime-requests", input.limit, input.errorsOnly, input.humanOnly],
+    refetchInterval: input.refetchInterval,
     queryFn: ({ signal }) => {
       const p = new URLSearchParams({ limit: String(input.limit) });
       if (input.errorsOnly) p.set("errorsOnly", "1");
       if (input.humanOnly) p.set("humanOnly", "1");
       return requestJson<RuntimeRequestPage>(`${ADMIN_API_ROUTES.runtimeRequests}?${p}`, { signal, backgroundPoll: true });
     },
-    refetchInterval: input.refetchInterval,
   });
 }
 
 export function useRuntimeLogs(input: { limit: number; channel?: RuntimeLogChannel; errorsOnly: boolean; refetchInterval?: number | false }) {
   return useQuery({
     queryKey: ["runtime-logs", input.limit, input.channel ?? "all", input.errorsOnly],
+    refetchInterval: input.refetchInterval,
     queryFn: ({ signal }) => {
       const p = new URLSearchParams({ limit: String(input.limit) });
       if (input.channel) p.set("ch", input.channel);
       if (input.errorsOnly) p.set("errorsOnly", "1");
       return requestJson<RuntimeLogPage>(`${ADMIN_API_ROUTES.runtimeLogs}?${p}`, { signal, backgroundPoll: true });
     },
-    refetchInterval: input.refetchInterval,
   });
 }
 
-export function useActivityCounts() {
-  return useQuery({
-    queryKey: ["activity-counts"],
-    queryFn: ({ signal }) => requestJson<ActivityCounts>(ADMIN_API_ROUTES.activityCounts, { signal, backgroundPoll: true }),
-    refetchInterval: 20_000,
-  });
-}
+export const useActivityCounts = () => useQuery({
+  queryKey: ["activity-counts"],
+  queryFn: ({ signal }) => requestJson<ActivityCounts>(ADMIN_API_ROUTES.activityCounts, { signal, backgroundPoll: true }),
+  refetchInterval: 20_000,
+});
 
-export function useActivity(input: { kinds: string; before: string | null; enabled?: boolean }) {
-  return useQuery({
-    queryKey: ["activity", input.kinds, input.before],
-    enabled: input.enabled !== false,
-    queryFn: ({ signal }) => {
-      const p = new URLSearchParams();
-      if (input.kinds) p.set("kinds", input.kinds);
-      if (input.before) p.set("before", input.before);
-      return requestJson<ActivityPage>(`${ADMIN_API_ROUTES.activity}?${p}`, { signal, backgroundPoll: true });
-    },
-  });
-}
+export const useActivity = (input: { kinds: string; before: string | null; enabled?: boolean }) => useQuery({
+  queryKey: ["activity", input.kinds, input.before],
+  enabled: input.enabled !== false,
+  queryFn: ({ signal }) => {
+    const p = new URLSearchParams();
+    if (input.kinds) p.set("kinds", input.kinds);
+    if (input.before) p.set("before", input.before);
+    return requestJson<ActivityPage>(`${ADMIN_API_ROUTES.activity}?${p}`, { signal, backgroundPoll: true });
+  },
+});

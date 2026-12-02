@@ -1,9 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { AgentRevision } from '@prisma/client';
-import { READ_ONLY_PROFILE, type AgentRevisionView } from '@walker/shared';
-import { ApiError, storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { READ_ONLY_PROFILE,
+  type AgentRevisionView } from '@walker/shared';
+import { ApiError,
+  storageUnavailable } from '../common/http-error';
+import { PrismaAdapter } from './prisma.adapter';
 import type { AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
 import { revisionHash } from '../agents/agent-config';
 function view(row: AgentRevision): AgentRevisionView {
@@ -12,7 +16,7 @@ function view(row: AgentRevision): AgentRevisionView {
 
 @Injectable()
 export class PrismaAgentRevisionRepository implements AgentRevisionRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
   private db() {
     const db = this.prisma.getClient();
     if (!db) throw storageUnavailable();

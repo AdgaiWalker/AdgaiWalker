@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FileText, MessageSquare, Search, Settings, Terminal } from "lucide-react";
 import { useContent } from "../api/queries";
 import { ADMIN_ROUTES as R } from "../shared/routes";
-import { ModalDialog } from "./ModalDialog";
+import { Dialog } from "./Dialog";
 
 interface PaletteItem {
   id: string;
@@ -56,7 +56,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <ModalDialog open={open} title="快速跳转" onClose={onClose} className="cmd-dialog">
+    <Dialog open={open} title="快速跳转" onClose={onClose} className="cmd-dialog">
       <div className="cmd-input-row">
         <Search size={16} aria-hidden="true" />
         <input
@@ -108,6 +108,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           })
         )}
       </ul>
-    </ModalDialog>
+    </Dialog>
   );
 }

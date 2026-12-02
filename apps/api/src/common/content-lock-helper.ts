@@ -1,4 +1,4 @@
-import type { ContentLockPort, ContentLockRecord } from '../ports/content-lock.port';
+import type { FsContentLock, ContentLockRecord } from '../adapters/fs-content-lock';
 
 export type ContentLockOutcome<T> =
   | { acquired: true; value: T }
@@ -9,8 +9,8 @@ export type ContentLockOutcome<T> =
  * 当未配置锁端口时直接执行操作（便于无锁单测/环境透传）。
  */
 export async function runWithContentLock<T>(
-  lock: ContentLockPort | undefined,
-  acquireOpts: Parameters<ContentLockPort['tryAcquire']>[0],
+  lock: FsContentLock | undefined,
+  acquireOpts: Parameters<FsContentLock['tryAcquire']>[0],
   fn: (record: ContentLockRecord | null) => Promise<T>,
   opts?: { checkIsLockedFirst?: boolean },
 ): Promise<ContentLockOutcome<T>> {

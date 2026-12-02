@@ -8,19 +8,16 @@ import type {
   AssistantAskInput,
   AssistantRunnerPort,
 } from '../ports/assistant-runner.port';
-import {
-  SITE_CONTENT_INDEX,
-  type SiteContentIndexPort,
-} from '../ports/site-content-index.port';
+import { FsSiteContentIndex } from './fs-site-content-index';
 
 @Injectable()
 export class RuleAssistantAdapter implements AssistantRunnerPort {
   constructor(
-    @Inject(SITE_CONTENT_INDEX) private readonly index: SiteContentIndexPort,
+    @Inject(FsSiteContentIndex) private readonly index: FsSiteContentIndex,
   ) {}
 
   async ask(input: AssistantAskInput): Promise<AssistantRunResult> {
-    let entries: Awaited<ReturnType<SiteContentIndexPort['loadCitable']>> = [];
+    let entries: Awaited<ReturnType<FsSiteContentIndex['loadCitable']>> = [];
     try {
       entries = await this.index.loadCitable();
     } catch {

@@ -1,16 +1,18 @@
-import { Inject, Injectable, Logger, Optional, type OnModuleDestroy } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+  type OnModuleDestroy } from '@nestjs/common';
 import path from 'node:path';
 import type {
   ContentDraftBackupResult,
   ContentSyncPullResult,
   ContentSyncStatus,
-} from '@walker/shared';
-import { CONTENT_LOCK, type ContentLockPort } from '../ports/content-lock.port';
-import {
-  PUBLIC_SNAPSHOT_REPOSITORY,
-  type PublicSnapshotRepositoryPort,
-} from '../ports/public-snapshot.repository';
-import { resolveContentRepoRoot } from '../adapters/content-repo-dir';
+  } from '@walker/shared';
+import { FsContentLock } from '../adapters/fs-content-lock';
+import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
+import { resolveContentRepoRoot } from '../adapters/content-log-dir';
 import { backupDraftsToBranch, parseGitPorcelainPaths, syncFromRemote } from '../adapters/git-content-plumbing';
 import { gitExec, gitTry } from '../adapters/git-plumbing-core';
 import { fetchVerifiedPublicManifest } from '../adapters/live-public-manifest';
@@ -34,11 +36,11 @@ export class ContentSyncService implements OnModuleDestroy {
 
   constructor(
     @Optional()
-    @Inject(CONTENT_LOCK)
-    private readonly lock?: ContentLockPort,
+    @Inject(FsContentLock)
+    private readonly lock?: FsContentLock,
     @Optional()
-    @Inject(PUBLIC_SNAPSHOT_REPOSITORY)
-    private readonly snapshots?: PublicSnapshotRepositoryPort,
+    @Inject(FsPublicSnapshotRepository)
+    private readonly snapshots?: FsPublicSnapshotRepository,
   ) {}
 
   onModuleDestroy(): void {

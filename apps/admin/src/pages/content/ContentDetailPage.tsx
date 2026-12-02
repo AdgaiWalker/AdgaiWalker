@@ -10,11 +10,11 @@ import {
   useRecordSocialShare, useSaveContent, useTriggerContentRelease, useVerifyContentRelease,
 } from "../../api/queries";
 import { trackAdminUiEvent } from "../../api/telemetry";
-import { SlideDrawer } from "../../components/SlideDrawer";
+import { Dialog } from "../../components/Dialog";
 import { ErrorState, LoadingState } from "../../components/States";
-import { applySystemMetadata, parseDocFrontmatter, promoteDraftForPublish, sanitizeMarkdownBody, togglePrivacyMode, updateDocFrontmatter } from "../../shared/frontmatter";
+import { parseDocFrontmatter, sanitizeMarkdownBody, updateDocFrontmatter } from "../../shared/frontmatter-core";
+import { applySystemMetadata, promoteDraftForPublish, togglePrivacyMode } from "../../shared/frontmatter-workflows";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
-import { ContentDetailDialogs } from "./ContentDetailDialogs";
 import { ContentEditorHeader, resolveReleaseStripView } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
@@ -323,14 +323,31 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         <div className="editor-footer-graph-body"><ContentGraphDrawer slug={item.slug} body={parsed.body} items={ledgerItems} onClose={() => {}} /></div>
       </details>
 
-      <ContentDetailDialogs
-        slug={item.slug} deleteOpen={deleteOpen} onCloseDelete={() => setDeleteOpen(false)}
-        deletePending={deleteMutation.isPending} onConfirmDelete={handleDelete} isTrackedOnSite={isTrackedOnSite} blocker={blocker}
-      />
+      <Dialog open={deleteOpen} title={isTrackedOnSite ? "确认删除并下架？" : "确认删除草稿？"} onClose={() => setDeleteOpen(false)}>
+        <p style={{ margin: 0 }}>
+          {isTrackedOnSite
+            ? `将删除 ${item.slug} 并触发网站下架（历史版本保留）。`
+            : `将删除本地草稿 ${item.slug}，未保存修改无法找回。`}
+        </p>
+        <div className="action-row" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn" autoFocus onClick={() => setDeleteOpen(false)}>取消</button>
+          <button type="button" className="btn btn-danger" disabled={deleteMutation.isPending} onClick={() => void handleDelete()}>
+            {deleteMutation.isPending ? "处理中…" : isTrackedOnSite ? "确认删除并下架" : "确认删除"}
+          </button>
+        </div>
+      </Dialog>
 
-      <SlideDrawer open={historyOpen} title="版本历史" onClose={() => setHistoryOpen(false)}>
+      <Dialog open={blocker.state === "blocked"} title="有未保存的改动" dismissible={false} onClose={() => blocker.reset?.()}>
+        <p style={{ margin: 0 }}>离开当前页面将丢失刚写的内容。</p>
+        <div className="action-row" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn" onClick={() => blocker.proceed?.()}>放弃并离开</button>
+          <button type="button" className="btn btn-primary" autoFocus onClick={() => blocker.reset?.()}>留下继续编辑</button>
+        </div>
+      </Dialog>
+
+      <Dialog open={historyOpen} variant="drawer" title="版本历史" onClose={() => setHistoryOpen(false)}>
         <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setHistoryOpen(false); setStatusMessage(`已载入 v${v} 为草稿`); }} />
-      </SlideDrawer>
+      </Dialog>
     </>
   );
 }

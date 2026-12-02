@@ -1,6 +1,10 @@
-import type { LoggerService } from '@nestjs/common';
-import { prepareRuntimeLogEntry, redactSensitive, type RuntimeLogLevel } from '@walker/shared';
-import type { RuntimeLogBufferPort } from '../ports/runtime-monitor.port';
+import type {
+  LoggerService } from '@nestjs/common';
+import { prepareRuntimeLogEntry,
+  redactSensitive,
+  RuntimeLogLevel } from '@walker/shared';
+import type { InMemoryRuntimeLogBuffer,
+} from '../adapters/in-memory-runtime-buffer';
 
 /**
  * 把 Nest Logger 的输出**同时**喂给终端与控制台缓冲。
@@ -14,7 +18,7 @@ import type { RuntimeLogBufferPort } from '../ports/runtime-monitor.port';
 export class RuntimeTeeLogger implements LoggerService {
   constructor(
     private readonly inner: LoggerService,
-    private readonly buffer: RuntimeLogBufferPort,
+    private readonly buffer: InMemoryRuntimeLogBuffer,
     private readonly now: () => Date = () => new Date(),
   ) {}
 

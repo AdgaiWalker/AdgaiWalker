@@ -1,10 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityCounts, ActivityEvent, ActivityPage } from '@walker/shared';
+import { mockQuery, renderAdmin } from '../../test/fixtures';
 import { ActivityStreamPanel } from './ActivityStreamPanel';
-import { RunListPage } from './RunListPage';
 
 const { useActivityCountsMock, useActivityMock } = vi.hoisted(() => ({
   useActivityCountsMock: vi.fn(),
@@ -18,74 +16,19 @@ vi.mock('../../api/queries', () => ({
 
 function event(overrides: Partial<ActivityEvent> = {}): ActivityEvent {
   return {
-    key: 'visitor:1',
-    ts: '2026-11-28T10:00:00.000Z',
-    kind: 'visitor',
-    severity: 'info',
-    title: '这篇文章怎么实践？',
-    detail: '1 轮 · design-principles',
-    provenance: { kind: 'visitor', id: '1', ref: null },
-    ...overrides,
+    key: 'visitor:1', ts: '2026-11-28T10:00:00.000Z', kind: 'visitor', severity: 'info',
+    title: '这篇文章怎么实践？', detail: '1 轮 · design-principles',
+    provenance: { kind: 'visitor', id: '1', ref: null }, ...overrides,
   };
 }
 
-function page(overrides: Partial<ActivityPage> = {}): ActivityPage {
-  return { events: [], sourceLimit: 30, next: null, ...overrides };
-}
-
-function counts(overrides: Partial<ActivityCounts> = {}): ActivityCounts {
-  return {
-    feedbackActionable: 0,
-    answersDegraded: 0,
-    runsFailed: 0,
-    releaseWorkingAhead: null,
-    ...overrides,
-  };
-}
-
-function renderPanel(initialEntry = '/records') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <ActivityStreamPanel />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
-
-function renderPage(initialEntry: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <RunListPage />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
-
-function mockQueries(input: {
-  counts?: Partial<ActivityCounts>;
-  events?: ActivityEvent[];
-  next?: string | null;
-} = {}) {
-  useActivityCountsMock.mockReturnValue({
-    data: counts(input.counts),
-    dataUpdatedAt: Date.now(),
-    isPending: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  });
-  useActivityMock.mockReturnValue({
-    data: page({ events: input.events ?? [], next: input.next ?? null }),
-    dataUpdatedAt: Date.now(),
-    isPending: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  });
+function mockQueries(input: { counts?: Partial<ActivityCounts>; events?: ActivityEvent[]; next?: string | null } = {}) {
+  useActivityCountsMock.mockReturnValue(mockQuery({
+    feedbackActionable: 0, answersDegraded: 0, runsFailed: 0, releaseWorkingAhead: null, ...input.counts,
+  }));
+  useActivityMock.mockReturnValue(mockQuery<ActivityPage>({
+    events: input.events ?? [], sourceLimit: 30, next: input.next ?? null,
+  }));
 }
 
 describe('ActivityStreamPanel（访客与读者反馈流）', () => {
@@ -103,7 +46,7 @@ describe('ActivityStreamPanel（访客与读者反馈流）', () => {
         releaseWorkingAhead: null,
       },
     });
-    renderPanel();
+    renderAdmin(<ActivityStreamPanel />, '/records');
     expect(screen.getByRole('button', { name: /待跟进反馈（30 天）：3/ })).toBeDefined();
     expect(screen.getByRole('button', { name: /降级回答（7 天）：2/ })).toBeDefined();
     expect(screen.getByRole('button', { name: /失败回答（7 天）：0/ })).toBeDefined();
@@ -131,7 +74,7 @@ describe('ActivityStreamPanel（访客与读者反馈流）', () => {
         }),
       ],
     });
-    renderPanel();
+    renderAdmin(<ActivityStreamPanel />, '/records');
 
     const visitorLink = screen.getByRole('link', { name: /异常/ }) as HTMLAnchorElement;
     expect(visitorLink.getAttribute('href')).toContain('/records/conversations/c1');
@@ -153,28 +96,28 @@ describe('ActivityStreamPanel（访客与读者反馈流）', () => {
         }),
       ],
     });
-    renderPanel();
+    renderAdmin(<ActivityStreamPanel />, '/records');
     expect(screen.getAllByText('搜空词').length).toBeGreaterThanOrEqual(2);
     const writeLink = screen.getByRole('link', { name: /去写这篇/ }) as HTMLAnchorElement;
     expect(writeLink.getAttribute('href')).toBe('/content?newTitle=%E6%9C%AC%E5%9C%B0%E9%83%A8%E7%BD%B2');
   });
 
   it('类型筛选进 URL（可分享）：点「读者反馈」后以 kind=feedback 重新拉取', () => {
-    renderPanel('/records');
+    renderAdmin(<ActivityStreamPanel />, '/records');
     expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: '' });
     fireEvent.click(screen.getByRole('button', { name: '读者反馈' }));
     expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: 'feedback', before: null });
   });
 
   it('旧链接 ?tab=visitors 映射为 kind=visitor 筛选', async () => {
-    renderPage('/records?tab=visitors');
+    renderAdmin(<ActivityStreamPanel />, '/records?tab=visitors');
     await waitFor(() => expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ kinds: 'visitor' }), {
       timeout: 2_000,
     });
   });
 
   it('空结果区分「筛完为空」与「本来就没有」', () => {
-    renderPanel('/records');
+    renderAdmin(<ActivityStreamPanel />, '/records');
     expect(screen.getByText('暂无访客或反馈记录')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: '读者反馈' }));
@@ -183,7 +126,7 @@ describe('ActivityStreamPanel（访客与读者反馈流）', () => {
 
   it('翻更早传时间游标，回到最新清掉它', () => {
     mockQueries({ next: '2026-10-11T00:00:00.000Z' });
-    renderPanel('/records');
+    renderAdmin(<ActivityStreamPanel />, '/records');
     fireEvent.click(screen.getByRole('button', { name: /加载更早/ }));
     expect(useActivityMock.mock.calls.at(-1)?.[0]).toMatchObject({ before: '2026-10-11T00:00:00.000Z' });
     fireEvent.click(screen.getByRole('button', { name: /回到最新/ }));

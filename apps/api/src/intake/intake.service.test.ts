@@ -1,31 +1,37 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  vi,
+  beforeEach } from 'vitest';
 import { IntakeService } from './intake.service';
-import type { PrismaPort } from '../ports/prisma.port';
-import type { ClueRepositoryPort } from '../ports/clue.repository';
+import type { PrismaAdapter,
+} from '../adapters/prisma.adapter';
+import type { PrismaClueRepository } from '../adapters/prisma-clue.repository';
 import type { NextStepStrategyPort } from '../ports/nextstep.port';
-import type { RateLimitPort } from '../ports/rate-limit.port';
-import type { GuestQuotaPort } from '../ports/guest-quota.port';
-import type { FeatureEventPort } from '../ports/feature-event.port';
+import type { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
+import type { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
+import type { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
 import { JevFastPathService } from '../assistant/jev-fast-path.service';
 
 describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
-  let prisma: PrismaPort;
-  let clues: ClueRepositoryPort;
+  let prisma: PrismaAdapter;
+  let clues: PrismaClueRepository;
   let nextStep: NextStepStrategyPort;
-  let rateLimit: RateLimitPort;
-  let guestQuota: GuestQuotaPort;
-  let events: FeatureEventPort;
+  let rateLimit: InMemoryRateLimiter;
+  let guestQuota: PrismaGuestQuotaAdapter;
+  let events: PrismaFeatureEventAdapter;
   let jevFastPath: JevFastPathService;
   let service: IntakeService;
 
   beforeEach(() => {
     prisma = {
       isWritable: vi.fn().mockReturnValue(true),
-    } as unknown as PrismaPort;
+    } as unknown as PrismaAdapter;
 
     clues = {
       create: vi.fn().mockResolvedValue({ id: 'clue-123', poolStatus: 'candidate' }),
-    } as unknown as ClueRepositoryPort;
+    } as unknown as PrismaClueRepository;
 
     nextStep = {
       generate: vi.fn().mockResolvedValue({
@@ -37,18 +43,18 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
 
     rateLimit = {
       consume: vi.fn().mockReturnValue(true),
-    } as unknown as RateLimitPort;
+    } as unknown as InMemoryRateLimiter;
 
     guestQuota = {
       isExhausted: vi.fn().mockResolvedValue(false),
       consume: vi.fn().mockResolvedValue(true),
       release: vi.fn().mockResolvedValue(undefined),
       getUsedCount: vi.fn().mockResolvedValue(0),
-    } as unknown as GuestQuotaPort;
+    } as unknown as PrismaGuestQuotaAdapter;
 
     events = {
       record: vi.fn().mockResolvedValue(undefined),
-    } as unknown as FeatureEventPort;
+    } as unknown as PrismaFeatureEventAdapter;
 
     jevFastPath = new JevFastPathService();
     // 模拟启用了 JEV

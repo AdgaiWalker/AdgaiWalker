@@ -1,10 +1,13 @@
 /**
  * ObservabilityService 单测 — 三标签聚合口径 + 空库不炸 + 匿名红线。
  */
-import { describe, expect, it, vi } from 'vitest';
-import type { PrismaClient } from '@prisma/client';
-import type { FeatureEventPort } from '../ports/feature-event.port';
-import type { PrismaPort } from '../ports/prisma.port';
+import {
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
+import type { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 import { ObservabilityService, isoWeekKey } from './observability.service';
 
 type FakeClient = {
@@ -19,24 +22,15 @@ type FakeClient = {
 
 function eventPort(
   record = vi.fn(async (_input: { id: string }) => {}),
-): FeatureEventPort {
-  return {
-    record,
-    listRecent: vi.fn(async () => []),
-    aggregate: vi.fn(async () => ({ byFeature: {}, failCodes: {} })),
-  };
+): PrismaFeatureEventAdapter {
+  return { record } as unknown as PrismaFeatureEventAdapter;
 }
 
 function serviceFor(
   client: FakeClient | null,
-  events: FeatureEventPort = eventPort(),
+  events: PrismaFeatureEventAdapter = eventPort(),
 ): ObservabilityService {
-  const prisma: PrismaPort = {
-    getClient: () => client as unknown as PrismaClient | null,
-    isWritable: () => client !== null,
-    ping: async () => true,
-  };
-  return new ObservabilityService(prisma, events);
+  return new ObservabilityService(stubPrisma(client), events);
 }
 
 describe('isoWeekKey', () => {

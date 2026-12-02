@@ -1,9 +1,9 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chapterOf } from '@walker/shared';
 import { publicApi } from '../api/public-api';
 import { getBrowseItems } from '../content';
-import { chapterOf } from '../shared/chapters';
 import { WEB_ROUTES } from '../shared/routes';
 import { PostsPage } from './PostsPage';
 

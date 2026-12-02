@@ -1,7 +1,6 @@
 /**
  * 公开站 API 门面：页/hooks 只依赖本模块，不直接拼 fetch。
  */
-import type { ContentFeedbackSignal } from '../shared/content-feedback';
 import {
   parseAssistantStreamEvent,
   parseIntakeStreamEvent,
@@ -11,7 +10,6 @@ import {
   type AssistantStreamEvent,
   type AssistantStreamResult,
   type ContentFeedbackResult,
-  type IntakePublicConfig,
   type IntakeResult,
   type IntakeStreamEvent,
   type LikeResult,
@@ -22,13 +20,9 @@ import {
 import { ApiError, publicRequest } from './http';
 import { consumePostSse } from './sse-client';
 
-export type {
-  ContentFeedbackResult,
-  ContentFeedbackSignal,
-  IntakePublicConfig,
-  IntakeResult,
-  LikeResult,
-};
+export type ContentFeedbackSignal = 'useful' | 'needs-more' | 'outdated';
+
+export type { ContentFeedbackResult, IntakeResult, LikeResult };
 
 export type IntakeStreamOptions = {
   body: string;
@@ -38,10 +32,6 @@ export type IntakeStreamOptions = {
   signal?: AbortSignal;
   onDelta: (delta: string) => void;
 };
-
-export interface AssistantCitationView {
-  slug: string;
-}
 
 export interface AssistantResult extends AssistantStreamResult {}
 
@@ -74,8 +64,6 @@ async function acknowledgeWhenSent(messageId: string): Promise<void> {
       return;
     } catch (error) {
       if (!(error instanceof ApiError) || error.code !== 'assistant-message-not-sent' || attempt === ACK_MAX_ATTEMPTS - 1) return;
-      // The SSE body can reach the browser before the server's response-finish
-      // callback marks the message sent. Retry only this narrow race.
       await new Promise((resolve) => setTimeout(resolve, ACK_RETRY_BASE_DELAY_MS * (attempt + 1)));
     }
   }
@@ -83,22 +71,15 @@ async function acknowledgeWhenSent(messageId: string): Promise<void> {
 
 export const publicApi = {
   assistantPlacement(placementKey: string, scopeSlug: string): Promise<PublicPlacementManifest> {
-    return publicRequest<PublicPlacementManifest>(
-      PUBLIC_API_ROUTES.assistantPlacement(placementKey, scopeSlug),
-    );
+    return publicRequest<PublicPlacementManifest>(PUBLIC_API_ROUTES.assistantPlacement(placementKey, scopeSlug));
   },
 
   assistantHistory(placementKey: string, scopeSlug: string): Promise<PublicConversationHistory> {
-    return publicRequest<PublicConversationHistory>(
-      PUBLIC_API_ROUTES.assistantHistory(placementKey, scopeSlug),
-    );
+    return publicRequest<PublicConversationHistory>(PUBLIC_API_ROUTES.assistantHistory(placementKey, scopeSlug));
   },
 
   assistantInteraction(input: AssistantInteractionInput): Promise<{ recorded: boolean; duplicate: boolean }> {
-    return publicRequest(PUBLIC_API_ROUTES.assistantEvents, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    return publicRequest(PUBLIC_API_ROUTES.assistantEvents, { method: 'POST', body: JSON.stringify(input) });
   },
 
   stopAssistant(placementKey: string, scopeSlug: string, messageId: string): Promise<PublicAssistantStopStatus> {
@@ -110,45 +91,22 @@ export const publicApi = {
 
   intake(
     body: string,
-    options?:
-      | string
-      | {
-          source?: string;
-          history?: Array<{ role: 'user' | 'assistant'; text: string }>;
-          sessionId?: string | null;
-          signal?: AbortSignal;
-        },
+    options?: { source?: string; history?: Array<{ role: 'user' | 'assistant'; text: string }>; sessionId?: string | null; signal?: AbortSignal },
   ): Promise<IntakeResult> {
-    const isLegacySource = typeof options === 'string';
-    const source = isLegacySource ? options : (options?.source ?? 'tools-visitor');
-    const history = !isLegacySource ? options?.history : undefined;
-    const sessionId = !isLegacySource ? options?.sessionId : undefined;
-    const signal = !isLegacySource ? options?.signal : undefined;
+    const source = options?.source ?? 'tools-visitor';
     return publicRequest<IntakeResult>(PUBLIC_API_ROUTES.intake, {
       method: 'POST',
       body: JSON.stringify({
         body,
         source,
-        ...(history && history.length > 0 ? { history } : {}),
-        ...(sessionId ? { sessionId } : {}),
+        ...(options?.history?.length ? { history: options.history } : {}),
+        ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
       }),
-      signal,
+      signal: options?.signal,
     });
   },
 
-  intakeConfig(): Promise<IntakePublicConfig> {
-    return publicRequest<IntakePublicConfig>(PUBLIC_API_ROUTES.intakeConfig);
-  },
-
-  /** 流式拆解下一步（SSE）：delta* → done | error；遇 404 自动回落一次性 /intake。 */
-  async intakeStream({
-    body,
-    source = 'tools-visitor',
-    history,
-    sessionId,
-    signal,
-    onDelta,
-  }: IntakeStreamOptions): Promise<IntakeResult> {
+  async intakeStream({ body, source = 'tools-visitor', history, sessionId, signal, onDelta }: IntakeStreamOptions): Promise<IntakeResult> {
     return consumePostSse<IntakeStreamEvent, IntakeResult>({
       path: PUBLIC_API_ROUTES.intakeStream,
       body: {
@@ -160,10 +118,7 @@ export const publicApi = {
       signal,
       invalidFrameError: 'intake-stream-invalid-frame',
       parse: parseIntakeStreamEvent,
-      onStatus: (status) =>
-        status === 404
-          ? publicApi.intake(body, { source, history, sessionId, signal })
-          : undefined,
+      onStatus: (status) => (status === 404 ? publicApi.intake(body, { source, history, sessionId, signal }) : undefined),
       onEvent: (event) => {
         if (event.type === 'delta') {
           onDelta(event.delta);
@@ -175,25 +130,10 @@ export const publicApi = {
     });
   },
 
-  assistant(
-    body: string,
-    sessionId?: string | null,
-    source = 'assistant-panel',
-  ): Promise<AssistantResult> {
-    return publicRequest<AssistantResult>(PUBLIC_API_ROUTES.assistantAsk, {
-      method: 'POST',
-      body: JSON.stringify({ body, sessionId: sessionId ?? null, source }),
-    }).then(async (result) => {
-      if (result.conversationId) await acknowledgeWhenSent(result.messageId);
-      return result;
-    });
-  },
-
   acknowledgeMessage(messageId: string): Promise<{ acknowledged: boolean; duplicate: boolean }> {
     return publicRequest(PUBLIC_API_ROUTES.assistantAck(messageId), { method: 'POST' });
   },
 
-  /** 流式问答（SSE）：onText 增量回调；返回 done 终值；abort 信号支持停止。 */
   async assistantStream({
     body,
     sessionId,
@@ -237,11 +177,7 @@ export const publicApi = {
     });
   },
 
-  contentFeedback(input: {
-    contentId: string;
-    signal: ContentFeedbackSignal;
-    note?: string;
-  }): Promise<{ id: string; contentId: string; signal: string }> {
+  contentFeedback(input: { contentId: string; signal: ContentFeedbackSignal; note?: string }): Promise<{ id: string; contentId: string; signal: string }> {
     return publicRequest(PUBLIC_API_ROUTES.contentFeedback, {
       method: 'POST',
       body: JSON.stringify(input),

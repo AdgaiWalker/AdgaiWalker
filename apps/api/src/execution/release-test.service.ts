@@ -10,8 +10,9 @@ import { AuthorizationService } from '../authorization/authorization.service';
 import { ApiError } from '../common/http-error';
 import { AGENT_REVISION_REPOSITORY, type AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
 import { AGENT_EXECUTION_REPOSITORY, type AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
-import { AgentExecutionService } from './agent-execution.service';
-import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
+import {
+  AgentExecutionService } from './agent-execution.service';
+import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { resolveHarnessConfiguration } from '../runtime/harness-launch';
 import { readCredential } from '../runtime/dsh-credentials-file';
 
@@ -31,7 +32,7 @@ export class ReleaseTestService {
     @Inject(AGENT_EXECUTION_REPOSITORY) private readonly runs: AgentExecutionRepositoryPort,
     @Inject(AuthorizationService) private readonly grants: AuthorizationService,
     @Inject(AgentExecutionService) private readonly execution: AgentExecutionService,
-    @Inject(MODEL_DIRECTORY) private readonly directory: ModelDirectoryPort,
+    @Inject(FsModelDirectory) private readonly directory: FsModelDirectory,
   ) {}
 
   async run(agentId: string, revisionId: string) {

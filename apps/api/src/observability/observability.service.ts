@@ -6,14 +6,13 @@
  * - 匿名红线：anonId 只用于 journey 的显式过滤，不返回身份、不落明文 IP。
  * - 空库 / 无 client 时返回零值结构，不抛错（数据页要能空着打开）。
  */
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import { storageUnavailable } from '../common/http-error';
 import { newId } from '../common/ids';
-import {
-  FEATURE_EVENT,
-  type FeatureEventPort,
-} from '../ports/feature-event.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 
 const MS_DAY = 24 * 60 * 60 * 1000;
 
@@ -128,8 +127,8 @@ function percentile(values: number[]): { p50: number; p90: number } {
 @Injectable()
 export class ObservabilityService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: PrismaPort,
-    @Inject(FEATURE_EVENT) private readonly events: FeatureEventPort,
+    @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
+    @Inject(PrismaFeatureEventAdapter) private readonly events: PrismaFeatureEventAdapter,
   ) {}
 
   /**

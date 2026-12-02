@@ -10,8 +10,8 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { readCredential } from '../apps/api/src/runtime/dsh-credentials-file';
+import { repoRoot as root } from './lib/paths';
 
 type HarnessLaunchModule = typeof import('../apps/api/src/runtime/harness-launch');
 type HarnessProviderFacts = import('../apps/api/src/runtime/harness-launch').HarnessProviderFacts;
@@ -35,7 +35,6 @@ type ProbeOutcome = {
   credentialSource: string | null;
 };
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(root, 'apps/api/package.json'));
 const reportPath = path.join(root, 'docs/evidence/runtime-probe.json');
 const PROBE_PROMPT = '只回复这两个字符：好。不要解释，不要调用任何工具。';
@@ -57,13 +56,22 @@ async function resolveChannel(
   modelHome: string,
 ): Promise<ProbeChannel | null> {
   const { FsModelDirectory } = (await import('../apps/api/src/adapters/fs-model-directory')) as typeof import('../apps/api/src/adapters/fs-model-directory');
-  const { pickUsableProvider } = (await import('@walker/shared')) as typeof import('@walker/shared');
+  const { findProvider } = (await import('@walker/shared')) as typeof import('@walker/shared');
   const directory = new FsModelDirectory(modelHome);
   const snapshot = directory.snapshot();
   const explicitProvider = process.env.WALKER_PROBE_PROVIDER?.trim() || null;
   const explicitModel = process.env.WALKER_PROBE_MODEL?.trim() || null;
 
-  const picked = pickUsableProvider(snapshot, { provider: explicitProvider, model: explicitModel });
+  const picked = (() => {
+    if (explicitProvider) {
+      const explicit = findProvider(snapshot, explicitProvider);
+      return explicit?.hasCredential ? { provider: explicit, model: explicitModel } : null;
+    }
+    const def = snapshot.defaultProvider ? findProvider(snapshot, snapshot.defaultProvider) : null;
+    if (def?.hasCredential) return { provider: def, model: snapshot.defaultModel ?? explicitModel };
+    const first = snapshot.providers.find((p) => p.hasCredential) ?? null;
+    return first ? { provider: first, model: explicitModel } : null;
+  })();
   if (!picked) return null;
 
   const known = launch.DEFAULT_PROVIDER_FACTS;

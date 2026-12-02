@@ -1,10 +1,17 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { IdempotencyConflictError } from './prisma-agent-execution.repository';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from './prisma.adapter';
 import { AGENT_EXECUTION_REPOSITORY, type AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
 import { ConfigModule } from '../config/config.module';
 import { KernelModule } from '../kernel.module';
@@ -20,7 +27,7 @@ const now = new Date();
 beforeAll(async () => {
   vi.stubEnv('AI_ENABLED', 'false');
   module = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] }).compile();
-  db = module.get<PrismaPort>(PRISMA).getClient()!;
+  db = module.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   repository = module.get<AgentExecutionRepositoryPort>(AGENT_EXECUTION_REPOSITORY);
 });
 afterAll(async () => {

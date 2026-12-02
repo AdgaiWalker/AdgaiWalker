@@ -1,5 +1,6 @@
 import 'reflect-metadata';
-import { execFile } from 'node:child_process';
+import {
+  execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -7,13 +8,15 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { Test } from '@nestjs/testing';
 import { verifyContentBundle } from '@walker/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
+import { afterEach,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
+import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
 import { ContentSyncService } from '../content-sync/content-sync.service';
-import type { ContentFileDetail, ContentFileRepositoryPort } from '../ports/content-file.repository';
-import { CONTENT_FILE_REPOSITORY } from '../ports/content-file.repository';
 import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
-import { PRISMA } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { ContentAdminService } from './content-admin.service';
 import { patchSeriesFrontmatter } from './content-series.helper';
 
@@ -46,36 +49,12 @@ afterEach(() => {
   }
 });
 
-it('人工保存委托受控变更服务，不再启动 content:gen 刷新公共索引', async () => {
-  vi.stubEnv('CONTENT_GEN_ON_SAVE', 'true');
-  const files: ContentFileRepositoryPort = {
-    async list() { return []; },
-    async get() { return detail; },
-    async save() { return detail; },
-    async delete() { return true; },
-  };
-  const mutation = { saveManual: vi.fn(async () => detail) };
-  const child = { unref: vi.fn(), on: vi.fn().mockReturnThis() };
-  spawnMock.mockReturnValue(child);
-  const module = await Test.createTestingModule({
-    providers: [
-      ContentAdminService,
-      { provide: CONTENT_FILE_REPOSITORY, useValue: files },
-      { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
-    ],
-  }).compile();
-  try {
-    await module.get(ContentAdminService).save('manual-save', raw, hash);
-    expect(mutation.saveManual).toHaveBeenCalledWith(expect.objectContaining({
-      slug: 'manual-save', raw, expectedHash: hash, actor: 'owner',
-    }));
-    expect(spawnMock).not.toHaveBeenCalled();
-  } finally {
-    await module.close();
-  }
-});
-
-it('记录社媒宣发流水，并统计总分享次数与最近分享时间', async () => {
+async function setupAdminService(options: {
+  initialDocs?: Array<[string, ContentFileDetail]>;
+  getOverride?: (slug: string) => Promise<ContentFileDetail | null>;
+  saveManual?: (input: { slug: string; raw: string; expectedHash: string | null }) => Promise<ContentFileDetail>;
+} = {}) {
+  const store = new Map<string, ContentFileDetail>(options.initialDocs ?? []);
   const auditRecords: any[] = [];
   const mockPrisma = {
     getClient: vi.fn(() => ({
@@ -84,95 +63,92 @@ it('记录社媒宣发流水，并统计总分享次数与最近分享时间', a
           auditRecords.push(data);
           return data;
         }),
-        findMany: vi.fn(async ({ where }: any) => {
-          if (where.targetId) {
-            return auditRecords.filter(
-              (r) => r.targetType === where.targetType && r.targetId === where.targetId && r.action === where.action,
-            );
-          }
-          return auditRecords.filter((r) => r.targetType === where.targetType && r.action === where.action);
-        }),
+        findMany: vi.fn(async ({ where }: any) => (where.targetId
+          ? auditRecords.filter((r) => r.targetType === where.targetType && r.targetId === where.targetId && r.action === where.action)
+          : auditRecords.filter((r) => r.targetType === where.targetType && r.action === where.action))),
       },
     })),
   };
-
-  const files: ContentFileRepositoryPort = {
-    async list() { return []; },
-    async get(slug: string) { return slug === 'test-article' ? detail : null; },
-    async save() { return detail; },
-    async delete() { return true; },
+  const files = {
+    list: async () => [...store.values()].map((d) => ({ slug: d.slug, title: d.title, type: d.type, updatedAt: d.updatedAt })),
+    get: options.getOverride ?? (async (slug: string) => store.get(slug) ?? null),
+    save: async (slug: string, rawText: string, expectedHash: string | null) => {
+      const existing = store.get(slug);
+      if ((existing?.hash ?? null) !== expectedHash) throw new Error('hash-mismatch');
+      const next: ContentFileDetail = {
+        ...(existing ?? { slug, title: slug, type: 'knowledge', updatedAt: '2026-12-01T00:00:00.000Z', ext: '.md' }),
+        raw: rawText,
+        hash: createHash('sha256').update(rawText, 'utf8').digest('hex'),
+      };
+      store.set(slug, next);
+      return next;
+    },
+    delete: vi.fn(async () => true),
+  } as unknown as FsContentFileRepository;
+  const mutation = {
+    saveManual: vi.fn(options.saveManual ?? (async ({ slug, raw: rawText }: { slug: string; raw: string }) => {
+      const next = { ...detail, slug, raw: rawText, hash: createHash('sha256').update(rawText, 'utf8').digest('hex') };
+      store.set(slug, next);
+      return next;
+    })),
   };
-  const mutation = { saveManual: vi.fn(async () => detail) };
-
   const module = await Test.createTestingModule({
     providers: [
       ContentAdminService,
-      { provide: CONTENT_FILE_REPOSITORY, useValue: files },
+      { provide: FsContentFileRepository, useValue: files },
       { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
-      { provide: PRISMA, useValue: mockPrisma },
+      { provide: PrismaAdapter, useValue: mockPrisma },
     ],
   }).compile();
+  return { service: module.get(ContentAdminService), store, auditRecords, files, mutation, close: () => module.close() };
+}
 
+it('人工保存委托受控变更服务，不再启动 content:gen 刷新公共索引', async () => {
+  vi.stubEnv('CONTENT_GEN_ON_SAVE', 'true');
+  const child = { unref: vi.fn(), on: vi.fn().mockReturnThis() };
+  spawnMock.mockReturnValue(child);
+  const { service, mutation, close } = await setupAdminService({ getOverride: async () => detail, saveManual: async () => detail });
   try {
-    const service = module.get(ContentAdminService);
+    await service.save('manual-save', raw, hash);
+    expect(mutation.saveManual).toHaveBeenCalledWith(expect.objectContaining({
+      slug: 'manual-save', raw, expectedHash: hash, actor: 'owner',
+    }));
+    expect(spawnMock).not.toHaveBeenCalled();
+  } finally {
+    await close();
+  }
+});
 
-    // 初始状态：未分享
+it('记录社媒宣发流水，并统计总分享次数与最近分享时间', async () => {
+  const { service, close } = await setupAdminService({ getOverride: async (slug) => (slug === 'test-article' ? detail : null) });
+  try {
     const initStats = await service.getSocialStats('test-article');
     expect(initStats.shareCount).toBe(0);
     expect(initStats.lastSharedAt).toBeNull();
 
-    // 第一次分享：overview 角度
     const res1 = await service.recordSocialShare('test-article', { channel: 'x', angle: 'overview' });
     expect(res1.ok).toBe(true);
     expect(res1.record.channel).toBe('x');
     expect(res1.record.angle).toBe('overview');
     expect(res1.stats.shareCount).toBe(1);
 
-    // 第二次重复引用分享：quote 角度
     const res2 = await service.recordSocialShare('test-article', { channel: 'x', angle: 'quote', note: '二次金句引用' });
     expect(res2.stats.shareCount).toBe(2);
     expect(res2.record.note).toBe('二次金句引用');
 
-    // 批量汇总
     const summary = await service.getAllSocialStatsSummary();
     expect(summary['test-article']?.shareCount).toBe(2);
     expect(summary['test-article']?.lastSharedAt).toBeDefined();
   } finally {
-    await module.close();
+    await close();
   }
 });
 
 it('支持删除草稿文章并写入审计日志', async () => {
-  const auditRecords: any[] = [];
-  const mockPrisma = {
-    getClient: vi.fn(() => ({
-      auditRecord: {
-        create: vi.fn(async ({ data }: any) => {
-          auditRecords.push(data);
-          return data;
-        }),
-      },
-    })),
-  };
-  const files: ContentFileRepositoryPort = {
-    async list() { return []; },
-    async get(slug: string) { return slug === 'draft-to-delete' ? detail : null; },
-    async save() { return detail; },
-    delete: vi.fn(async () => true),
-  };
-  const mutation = { saveManual: vi.fn(async () => detail) };
-
-  const module = await Test.createTestingModule({
-    providers: [
-      ContentAdminService,
-      { provide: CONTENT_FILE_REPOSITORY, useValue: files },
-      { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
-      { provide: PRISMA, useValue: mockPrisma },
-    ],
-  }).compile();
-
+  const { service, files, auditRecords, close } = await setupAdminService({
+    getOverride: async (slug) => (slug === 'draft-to-delete' ? detail : null),
+  });
   try {
-    const service = module.get(ContentAdminService);
     const res = await service.deleteDoc('draft-to-delete');
     expect(res).toMatchObject({ ok: true, slug: 'draft-to-delete', scope: 'local-draft' });
     expect(files.delete).toHaveBeenCalledWith('draft-to-delete');
@@ -184,53 +160,16 @@ it('支持删除草稿文章并写入审计日志', async () => {
       response: { code: 'content-not-found' },
     });
   } finally {
-    await module.close();
+    await close();
   }
 });
 
 it('支持无损导出单篇与全站校验和内容包，并拦截篡改包、支持 dryRun 与 skip/overwrite 策略导入', async () => {
-  const store = new Map<string, typeof detail>([
-    ['alpha-post', { ...detail, slug: 'alpha-post', title: 'Alpha', raw: '---\ntitle: Alpha\ntype: wise\n---\n\nAlpha body\n' }],
-  ]);
-  const auditRecords: any[] = [];
-  const mockPrisma = {
-    getClient: vi.fn(() => ({
-      auditRecord: {
-        create: vi.fn(async ({ data }: any) => {
-          auditRecords.push(data);
-          return data;
-        }),
-      },
-    })),
-  };
-  const files: ContentFileRepositoryPort = {
-    async list() {
-      return [...store.values()].map((d) => ({ slug: d.slug, title: d.title, type: d.type, updatedAt: d.updatedAt }));
-    },
-    async get(slug: string) { return store.get(slug) ?? null; },
-    async save() { return detail; },
-    async delete() { return true; },
-  };
-  const mutation = {
-    saveManual: vi.fn(async ({ slug, raw }: { slug: string; raw: string }) => {
-      const next = { ...detail, slug, raw, hash: createHash('sha256').update(raw, 'utf8').digest('hex') };
-      store.set(slug, next);
-      return next;
-    }),
-  };
-
-  const module = await Test.createTestingModule({
-    providers: [
-      ContentAdminService,
-      { provide: CONTENT_FILE_REPOSITORY, useValue: files },
-      { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
-      { provide: PRISMA, useValue: mockPrisma },
-    ],
-  }).compile();
+  const { service, store, auditRecords, mutation, close } = await setupAdminService({
+    initialDocs: [['alpha-post', { ...detail, slug: 'alpha-post', title: 'Alpha', raw: '---\ntitle: Alpha\ntype: wise\n---\n\nAlpha body\n' }]],
+  });
 
   try {
-    const service = module.get(ContentAdminService);
-
     // 1. 单篇导出
     const single = await service.exportContent('alpha-post');
     expect(single).toMatchObject({ slug: 'alpha-post', ext: '.md' });
@@ -281,7 +220,7 @@ it('支持无损导出单篇与全站校验和内容包，并拦截篡改包、�
     });
     expect(idempotent).toMatchObject({ ok: true, unchanged: 1, updated: 0, created: 0 });
   } finally {
-    await module.close();
+    await close();
   }
 });
 
@@ -344,54 +283,16 @@ it('支持系列批量重排、重命名合并、解散与按系列导出合集/
     };
   };
 
-  const store = new Map<string, ContentFileDetail>([
-    ['untracked-s-a', makeDoc('untracked-s-a', '第一篇', '2026-10-01', '线甲', 3)],
-    ['untracked-s-b', makeDoc('untracked-s-b', '第二篇', '2026-10-02', '线甲', 1)],
-    ['untracked-s-c', makeDoc('untracked-s-c', '第三篇', '2026-10-03', '线甲')],
-    ['untracked-s-t', makeDoc('untracked-s-t', '目标篇', '2026-09-01', '线乙', 5)],
-  ]);
-  const auditRecords: any[] = [];
-  const mockPrisma = {
-    getClient: vi.fn(() => ({
-      auditRecord: {
-        create: vi.fn(async ({ data }: any) => {
-          auditRecords.push(data);
-          return data;
-        }),
-      },
-    })),
-  };
-  const files: ContentFileRepositoryPort = {
-    async list() {
-      return [...store.values()].map((d) => ({ slug: d.slug, title: d.title, type: d.type, updatedAt: d.updatedAt }));
-    },
-    async get(slug: string) { return store.get(slug) ?? null; },
-    async save(slug: string, raw: string, expectedHash: string | null) {
-      const existing = store.get(slug);
-      if ((existing?.hash ?? null) !== expectedHash) throw new Error('hash-mismatch');
-      const next: ContentFileDetail = {
-        ...(existing ?? { slug, title: slug, type: 'knowledge', updatedAt: '2026-12-01T00:00:00.000Z', ext: '.md' }),
-        raw,
-        hash: createHash('sha256').update(raw, 'utf8').digest('hex'),
-      };
-      store.set(slug, next);
-      return next;
-    },
-    async delete() { return true; },
-  };
-  const mutation = { saveManual: vi.fn() };
-
-  const module = await Test.createTestingModule({
-    providers: [
-      ContentAdminService,
-      { provide: CONTENT_FILE_REPOSITORY, useValue: files },
-      { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
-      { provide: PRISMA, useValue: mockPrisma },
+  const { service, store, auditRecords, close } = await setupAdminService({
+    initialDocs: [
+      ['untracked-s-a', makeDoc('untracked-s-a', '第一篇', '2026-10-01', '线甲', 3)],
+      ['untracked-s-b', makeDoc('untracked-s-b', '第二篇', '2026-10-02', '线甲', 1)],
+      ['untracked-s-c', makeDoc('untracked-s-c', '第三篇', '2026-10-03', '线甲')],
+      ['untracked-s-t', makeDoc('untracked-s-t', '目标篇', '2026-09-01', '线乙', 5)],
     ],
-  }).compile();
+  });
 
   try {
-    const service = module.get(ContentAdminService);
 
     // 1. 参数与 404 校验
     await expect(service.mutateSeries({ action: 'reorder', series: '', orderedSlugs: [] })).rejects.toMatchObject({ status: 400 });
@@ -451,7 +352,7 @@ it('支持系列批量重排、重命名合并、解散与按系列导出合集/
     }
     expect(auditRecords.some((r) => r.action === 'content.series.dissolve')).toBe(true);
   } finally {
-    await module.close();
+    await close();
   }
 });
 
@@ -489,7 +390,7 @@ it('mutateSeries 在真实 Git 仓库中分离原子提交已入库文章与本�
     const module = await Test.createTestingModule({
       providers: [
         ContentAdminService,
-        { provide: CONTENT_FILE_REPOSITORY, useClass: FsContentFileRepository },
+        { provide: FsContentFileRepository, useClass: FsContentFileRepository },
         { provide: CONTENT_MUTATION_SERVICE, useValue: { saveManual: vi.fn() } },
         { provide: ContentSyncService, useValue: { scheduleSnapshotSync } },
       ],

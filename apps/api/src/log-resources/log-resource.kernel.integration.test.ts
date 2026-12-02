@@ -1,10 +1,15 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
-import type { PrismaPort } from '../ports/prisma.port';
-import type { AssistantEventSpoolPort } from '../ports/assistant-event-spool.port';
+import type { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 import { LogResourceService } from './log-resource.service';
 
 const conversationId = `v17-conversation-${randomUUID()}`;
@@ -15,8 +20,8 @@ let originalPolicy: { detailRetentionDays: number; aggregateRetentionDays: numbe
 
 beforeAll(async () => {
   db = new PrismaClient();
-  const repository = new PrismaLogResourceRepository({ getClient: () => db } as PrismaPort);
-  const spool = { listResources: async () => [] } as unknown as AssistantEventSpoolPort;
+  const repository = new PrismaLogResourceRepository(stubPrisma(db));
+  const spool = { listResources: async () => [] } as unknown as FsAssistantEventSpool;
   service = new LogResourceService(repository, spool);
   const policy = await service.getPolicy();
   originalPolicy = { detailRetentionDays: policy.detailRetentionDays, aggregateRetentionDays: policy.aggregateRetentionDays };

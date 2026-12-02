@@ -6,8 +6,8 @@ import { READ_ONLY_PROFILE, type DeploymentView } from '@walker/shared';
 import { PublicReadinessService } from './public-readiness.service';
 import type { DeploymentRepositoryPort } from '../ports/deployment.repository';
 import type { AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
-import type { SiteContentIndexPort } from '../ports/site-content-index.port';
-import type { DeletionTombstoneRecord, LogResourceRepositoryPort } from '../ports/log-resource.repository';
+import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
+import type { DeletionTombstoneRecord, PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 import type { PublicRouteBoundaryPort } from '../ports/public-route-boundary.port';
 import { ReleaseTestService } from '../execution/release-test.service';
 import { LogResourceService } from '../log-resources/log-resource.service';
@@ -30,7 +30,7 @@ function createService() {
   } as unknown as AgentRevisionRepositoryPort;
   const content = {
     loadCitableSnapshot: vi.fn(async () => ({ buildId: 'build-a', collectionHash: 'a'.repeat(64), entries: [{ slug: 'post-a' }] })),
-  } as unknown as SiteContentIndexPort;
+  } as unknown as FsSiteContentIndex;
   const logs = { getPolicy: vi.fn(async () => ({ detailRetentionDays: 90, aggregateRetentionDays: 365, updatedAt: new Date() })) } as unknown as LogResourceService;
   const resources = { unfinishedTombstones: vi.fn(async (): Promise<DeletionTombstoneRecord[]> => []) };
   const releaseTests = { report: vi.fn(async () => ({ gate: { ok: true } })) } as unknown as ReleaseTestService;
@@ -38,7 +38,7 @@ function createService() {
   const replay = { assertRecoveryReady: vi.fn(async () => {}) } as unknown as DeletionManifestReplayService;
   const routes = { check: vi.fn((): { matches: boolean; missingFromCaddy: string[]; extraInCaddy: string[] } => ({ matches: true, missingFromCaddy: [], extraInCaddy: [] })) };
   return {
-    service: new PublicReadinessService(deployments, agentRepository, releaseTests, content, logs, resources as unknown as LogResourceRepositoryPort, replay, routes as unknown as PublicRouteBoundaryPort),
+    service: new PublicReadinessService(deployments, agentRepository, releaseTests, content, logs, resources as unknown as PrismaLogResourceRepository, replay, routes as unknown as PublicRouteBoundaryPort),
     resources, routes, releaseTests,
   };
 }

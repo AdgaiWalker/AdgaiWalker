@@ -1,6 +1,9 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import {
+  HttpStatus,
+  Inject,
+  Injectable } from '@nestjs/common';
 import { ApiError } from '../common/http-error';
-import { CONVERSATION_QUERY_REPOSITORY, type ConversationQueryFilter, type ConversationQueryRepositoryPort } from '../ports/conversation-query.repository';
+import { PrismaConversationQueryRepository, type ConversationQueryFilter } from '../adapters/prisma-conversation-query.repository';
 import { LogResourceService } from './log-resource.service';
 
 const RUN_STATES = new Set(['QUEUED', 'CLAIMED', 'RUNNING', 'STOPPING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN', 'NONE']);
@@ -22,7 +25,7 @@ export type ConversationQueryInput = {
 @Injectable()
 export class ConversationQueryService {
   constructor(
-    @Inject(CONVERSATION_QUERY_REPOSITORY) private readonly repository: ConversationQueryRepositoryPort,
+    @Inject(PrismaConversationQueryRepository) private readonly repository: PrismaConversationQueryRepository,
     @Inject(LogResourceService) private readonly resources: LogResourceService,
   ) {}
 

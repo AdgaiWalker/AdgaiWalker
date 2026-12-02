@@ -1,14 +1,20 @@
 import 'reflect-metadata';
-import { mkdtemp, readdir } from 'node:fs/promises';
+import {
+  mkdtemp,
+  readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll,
+  beforeAll,
+  expect,
+  it,
+  vi } from 'vitest';
 import { READ_ONLY_PROFILE } from '@walker/shared';
 import { AppModule } from '../app.module';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { RUNTIME_PORT, type RuntimePort } from '../ports/runtime.port';
 
 const token = 'release-test-token';
@@ -42,7 +48,7 @@ beforeAll(async () => {
   app = moduleRef.createNestApplication({ logger: false });
   await app.listen(0, '127.0.0.1');
   base = await app.getUrl();
-  db = app.get<PrismaPort>(PRISMA).getClient()!;
+  db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   await db.agentUnit.create({ data: { id: agentId, name: '发布测试', prompt: '只读' } });
   await db.agentRevision.create({ data: { id: revisionId, agentId, version: 1, prompt: '只读', modelId: 'deepseek-chat', toolProfile: READ_ONLY_PROFILE, schemaVersion: 1, configHash: hash } });
 });

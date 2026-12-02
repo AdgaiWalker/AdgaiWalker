@@ -1,4 +1,4 @@
-import { isRecord } from './guards.js';
+import { isOneOf, isRecord } from './guards.js';
 import { findPlacement } from './deployment.js';
 
 export const ASSISTANT_INTERACTION_EVENTS = [
@@ -7,9 +7,7 @@ export const ASSISTANT_INTERACTION_EVENTS = [
 export type AssistantInteractionEvent = (typeof ASSISTANT_INTERACTION_EVENTS)[number];
 export type AssistantInteractionFeedback = 'helpful' | 'not-helpful';
 
-export function isAssistantInteractionEvent(value: unknown): value is AssistantInteractionEvent {
-  return typeof value === 'string' && (ASSISTANT_INTERACTION_EVENTS as readonly string[]).includes(value);
-}
+export const isAssistantInteractionEvent = isOneOf(ASSISTANT_INTERACTION_EVENTS);
 
 export type AssistantInteractionInput = {
   schemaVersion: 1;

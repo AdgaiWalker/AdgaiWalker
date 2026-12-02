@@ -7,9 +7,6 @@ import { useRef, type RefObject } from 'react';
 export type IntakeComposerProps = {
   draft: string;
   draftOk: boolean;
-  remaining?: number;
-  minLength?: number;
-  quotaMinLength?: number;
   loading: boolean;
   hasTurns?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;

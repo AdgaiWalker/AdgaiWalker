@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { buildKnowledgeGraph, type KnowledgeGraph } from '@walker/shared';
-import type { KnowledgeGraphPort } from '../ports/knowledge-graph.port';
+import {
+  describe,
+  expect,
+  it } from 'vitest';
+import { buildKnowledgeGraph,
+  type KnowledgeGraph } from '@walker/shared';
+import type { FsKnowledgeGraph,
+} from '../adapters/fs-knowledge-graph';
 import { GraphService } from './graph.service';
 
-function port(graph: KnowledgeGraph): KnowledgeGraphPort {
-  return { async load() { return graph; } };
+function port(graph: KnowledgeGraph): FsKnowledgeGraph {
+  return { async load() { return graph; } } as unknown as FsKnowledgeGraph;
 }
 
 function fixture(): KnowledgeGraph {
@@ -62,11 +67,11 @@ describe('图谱结构体检', () => {
   });
 
   it('数据源不可用时抛错，不假装返回空图', async () => {
-    const failing: KnowledgeGraphPort = {
+    const failing = {
       async load() {
         throw new Error('knowledge-graph-unavailable');
       },
-    };
+    } as unknown as FsKnowledgeGraph;
     await expect(new GraphService(failing).health()).rejects.toThrow(
       'knowledge-graph-unavailable',
     );

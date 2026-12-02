@@ -12,7 +12,7 @@ import { useIntakeChat } from '../hooks/useIntakeChat';
 import { dualEntry } from '../shared/dual-entry';
 import { INTAKE_TYPES } from '../shared/intake-types';
 
-const EXAMPLE_CHIPS = INTAKE_TYPES.map((type) => type.examples[0]);
+const EXAMPLE_CHIPS = INTAKE_TYPES.map((type) => type.example);
 
 export function ToolsPage() {
   const [params] = useSearchParams();

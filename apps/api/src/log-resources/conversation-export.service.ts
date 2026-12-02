@@ -1,11 +1,11 @@
 import { HttpStatus, Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type {
-  ConversationExportFilters,
-  ConversationExportFormat,
-  ConversationExportJobView,
-  ConversationLogDetail,
+import {
+  type ConversationExportFilters,
+  type ConversationExportFormat,
+  type ConversationExportJobView,
+  type ConversationLogDetail,
+  redactSensitive,
 } from '@walker/shared';
-import { redactSensitive } from '@walker/shared';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
 import {
@@ -18,7 +18,7 @@ import {
   type ConversationExportRecord,
   type ConversationExportRepositoryPort,
 } from '../ports/conversation-export.repository';
-import { CONVERSATION_QUERY_REPOSITORY, type ConversationQueryRepositoryPort } from '../ports/conversation-query.repository';
+import { PrismaConversationQueryRepository } from '../adapters/prisma-conversation-query.repository';
 import type { ConversationExportRevokerPort } from '../ports/conversation-export-revoker.port';
 import { encodeConversationCsvRow, redactExportValue } from './conversation-export.format';
 import { CONVERSATION_EXPORT_MAX_ROWS, conversationExportExpiresAt } from './conversation-export.policy';
@@ -44,7 +44,7 @@ export class ConversationExportService implements OnModuleInit, OnModuleDestroy,
 
   constructor(
     @Inject(ConversationQueryService) private readonly conversations: ConversationQueryService,
-    @Inject(CONVERSATION_QUERY_REPOSITORY) private readonly queryRepository: ConversationQueryRepositoryPort,
+    @Inject(PrismaConversationQueryRepository) private readonly queryRepository: PrismaConversationQueryRepository,
     @Inject(CONVERSATION_EXPORT_REPOSITORY) private readonly exports: ConversationExportRepositoryPort,
     @Inject(CONVERSATION_EXPORT_FILE_STORE) private readonly files: ConversationExportFileStorePort,
   ) {}

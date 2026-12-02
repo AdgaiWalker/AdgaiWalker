@@ -1,17 +1,21 @@
-import { HttpStatus, type Logger } from '@nestjs/common';
+import {
+  HttpStatus,
+  type Logger } from '@nestjs/common';
 import {
   resolvePublicSiteUrl,
   type ContentReleaseStage,
   type ReleaseCancelResult,
   type ReleaseReconcileResult,
   type ReleaseVerificationResult,
-} from '@walker/shared';
-import { ApiError, validationError } from '../common/http-error';
-import type { ContentLockPort } from '../ports/content-lock.port';
-import type { ContentReleaseRunnerPort } from '../ports/content-release-runner.port';
-import type { ContentReleaseRepositoryPort } from '../ports/content-release.repository';
-import type { GitStatusPort } from '../ports/git-status.repository';
-import type { WebsiteDeploymentVerifierPort } from '../ports/website-deployment-verifier.port';
+  } from '@walker/shared';
+import { ApiError,
+  validationError } from '../common/http-error';
+import type { FsContentLock,
+} from '../adapters/fs-content-lock';
+import type { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-content-release.runner';
+import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
+import type { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
+import type { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 
 export interface RunningReleaseHandle {
   runId: string;
@@ -22,11 +26,11 @@ export interface RunningReleaseHandle {
 }
 
 export interface ReleaseReconcileDeps {
-  releasesRepo?: ContentReleaseRepositoryPort;
-  contentLock?: ContentLockPort;
-  websiteVerifier?: WebsiteDeploymentVerifierPort;
-  git?: GitStatusPort;
-  runner: ContentReleaseRunnerPort;
+  releasesRepo?: PrismaContentReleaseRepository;
+  contentLock?: FsContentLock;
+  websiteVerifier?: HttpWebsiteDeploymentVerifier;
+  git?: NodeGitStatusRepository;
+  runner: GitPlumbingContentReleaseRunner;
   log: Logger;
   getRunning: () => RunningReleaseHandle | null;
   verifyRelease: (releaseId: string) => Promise<ReleaseVerificationResult>;
@@ -34,7 +38,7 @@ export interface ReleaseReconcileDeps {
 
 async function stopRunningRelease(
   running: RunningReleaseHandle | null,
-  runner: ContentReleaseRunnerPort,
+  runner: GitPlumbingContentReleaseRunner & { terminateProcessTree?(pid: number): Promise<unknown> },
   releaseId: string,
 ): Promise<void> {
   if (running?.releaseId !== releaseId) return;

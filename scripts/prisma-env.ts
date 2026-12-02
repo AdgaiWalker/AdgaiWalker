@@ -5,9 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { readApiEnv, repoRoot as root } from './lib/paths';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiDir = path.join(root, 'apps/api');
 const prismaDir = path.join(apiDir, 'prisma');
 const schema = path.join(prismaDir, 'schema.prisma');
@@ -15,19 +14,7 @@ const migrations = path.join(prismaDir, 'migrations');
 const baseline = '20260922000000_sqlite_baseline';
 
 function loadApiEnv(): void {
-  const envPath = path.join(apiDir, '.env');
-  if (!fs.existsSync(envPath)) return;
-  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const separator = trimmed.indexOf('=');
-    if (separator < 0) continue;
-    const key = trimmed.slice(0, separator).trim();
-    let value = trimmed.slice(separator + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
+  for (const [key, value] of Object.entries(readApiEnv())) {
     if (process.env[key] === undefined) process.env[key] = value;
   }
 }

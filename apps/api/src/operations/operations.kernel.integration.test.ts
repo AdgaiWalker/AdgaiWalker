@@ -1,16 +1,24 @@
 import "reflect-metadata";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  expect,
+  it,
+  vi } from "vitest";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
-import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
+import { mkdtemp,
+  writeFile,
+  rm,
+  readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { AppModule } from "../app.module";
-import { PRISMA, type PrismaPort } from "../ports/prisma.port";
+import { PrismaAdapter } from "../adapters/prisma.adapter";
 import { OperationsService } from "./operations.service";
 let app: INestApplication, base: string, dir: string;
-let db: NonNullable<ReturnType<PrismaPort["getClient"]>>;
+let db: NonNullable<ReturnType<PrismaAdapter["getClient"]>>;
 const agentId = `framework-${randomUUID()}`,
   secondId = `framework-${randomUUID()}`;
 const token = "isolated-kernel-test-token";
@@ -26,7 +34,7 @@ beforeAll(async () => {
   app = module.createNestApplication({ logger: false });
   await app.listen(0, "127.0.0.1");
   base = await app.getUrl();
-  db = app.get<PrismaPort>(PRISMA).getClient()!;
+  db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   await db.agentUnit.createMany({
     data: [
       {
@@ -174,7 +182,7 @@ it("内容空态、读取正本与404；GET 不写内容", async () => {
   expect(await readFile(path.join(dir, "test-note.md"), "utf8")).toBe(raw);
 });
 it("存储故障与空数据分开，能力不谎报可用", async () => {
-  const prisma = app.get<PrismaPort>(PRISMA),
+  const prisma = app.get<PrismaAdapter>(PrismaAdapter),
     spy = vi.spyOn(prisma, "getClient").mockReturnValue(null);
   const capabilities = await app.get(OperationsService).capabilities();
   expect(capabilities.items.find((x) => x.key === "agentsRead")?.state).toBe(

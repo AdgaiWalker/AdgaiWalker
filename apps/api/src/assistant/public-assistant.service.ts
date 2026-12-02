@@ -1,4 +1,7 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Optional } from '@nestjs/common';
 import {
   placementContentAvailable,
   supportsDefaultPublicRunner,
@@ -7,17 +10,20 @@ import {
   type PublicConversationHistory,
   type PublicAssistantStopStatus,
   type PublicPlacementManifest,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { newId } from '../common/ids';
-import { ApiError, getApiErrorCode, validationError } from '../common/http-error';
+import { ApiError,
+  getApiErrorCode,
+  validationError } from '../common/http-error';
 import { hashAnonId } from '../auth/anon-cookie';
-import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
-import { RATE_LIMIT, type RateLimitPort } from '../ports/rate-limit.port';
-import { ASSISTANT_REPOSITORY, type AssistantRepositoryPort } from '../ports/assistant.repository';
+import { APP_CONFIG,
+  type AppConfigPort } from '../config/config.port';
+import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
+import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
 import { ASSISTANT_RUNNER, RULE_ASSISTANT, type AssistantRunnerPort } from '../ports/assistant-runner.port';
-import { SITE_CONTENT_INDEX, type SiteContentIndexPort } from '../ports/site-content-index.port';
-import { CONVERSATION_REPOSITORY, type ConversationRepositoryPort } from '../ports/conversation.repository';
-import { ASSISTANT_EVENT_RECORDER, type AssistantEventRecorderPort } from '../ports/assistant-event-recorder.port';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
+import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
+import { AssistantEventRecorder } from './assistant-event-recorder.service';
 import { AgentExecutionService, type PublicChatExecutionResult } from '../execution/agent-execution.service';
 import { DeploymentService } from '../deployments/deployment.service';
 import { buildFirstTurnPrompt } from './public-assistant-prompt';
@@ -80,7 +86,7 @@ export const PUBLIC_ASSISTANT_TIMEOUT_MS = (() => {
 const ANSWER_PERSISTENCE_BUDGET_MS = 250;
 
 type PublicDeployment = NonNullable<Awaited<ReturnType<DeploymentService['resolvePublicMember']>>>;
-type CitableSnapshot = Awaited<ReturnType<SiteContentIndexPort['loadCitableSnapshot']>>;
+type CitableSnapshot = Awaited<ReturnType<FsSiteContentIndex['loadCitableSnapshot']>>;
 
 @Injectable()
 export class PublicAssistantService {
@@ -93,11 +99,11 @@ export class PublicAssistantService {
     @Inject(AgentExecutionService) private readonly execution: AgentExecutionService,
     @Inject(DeploymentService) private readonly deployments: DeploymentService,
     @Inject(RULE_ASSISTANT) private readonly fallback: AssistantRunnerPort,
-    @Inject(ASSISTANT_REPOSITORY) private readonly repo: AssistantRepositoryPort,
-    @Inject(RATE_LIMIT) private readonly rateLimit: RateLimitPort,
-    @Inject(ASSISTANT_EVENT_RECORDER) private readonly events: AssistantEventRecorderPort,
-    @Inject(SITE_CONTENT_INDEX) private readonly content: SiteContentIndexPort,
-    @Inject(CONVERSATION_REPOSITORY) private readonly conversations: ConversationRepositoryPort,
+    @Inject(PrismaAssistantRepository) private readonly repo: PrismaAssistantRepository,
+    @Inject(InMemoryRateLimiter) private readonly rateLimit: InMemoryRateLimiter,
+    @Inject(AssistantEventRecorder) private readonly events: AssistantEventRecorder,
+    @Inject(FsSiteContentIndex) private readonly content: FsSiteContentIndex,
+    @Inject(PrismaConversationRepository) private readonly conversations: PrismaConversationRepository,
     @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
     @Optional() @Inject(ASSISTANT_RUNNER) private readonly defaultRunner?: AssistantRunnerPort,
   ) {

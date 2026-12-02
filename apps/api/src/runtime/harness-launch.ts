@@ -4,12 +4,17 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import {
+  createRequire } from 'node:module';
 import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client';
-import { agentHomeDir, isSafeAgentId } from '@walker/shared';
+import { agentHomeDir,
+  isSafeAgentId } from '@walker/shared';
 import { resolveModelHomeDir } from './dsh-home-paths';
-import { mergeSettingsProviderRoute, mergeSettingsSection, readSettingsObject } from './dsh-settings-file';
-import type { ModelDirectoryPort } from '../ports/model-directory.port';
+import { mergeSettingsProviderRoute,
+  mergeSettingsSection,
+  readSettingsObject } from './dsh-settings-file';
+import type { FsModelDirectory,
+} from '../adapters/fs-model-directory';
 import {
   CREDENTIAL_REF_PATTERN,
   DEFAULT_PROVIDER_FACTS,
@@ -56,7 +61,7 @@ export interface HarnessLaunchOptions {
   credential?: ProviderCredential | null;
   /** 目录解析出的提供方事实；缺省时按未配置的 deepseek-official 处理。 */
   providerFacts?: HarnessProviderFacts | null;
-  modelDirectory?: ModelDirectoryPort;
+  modelDirectory?: FsModelDirectory;
   parentEnv?: NodeJS.ProcessEnv;
   homeDir?: string;
   materialsDir?: string;

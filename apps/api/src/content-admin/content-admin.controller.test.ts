@@ -1,18 +1,19 @@
 import 'reflect-metadata';
-import { createHash } from 'node:crypto';
+import {
+  createHash } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  CONTENT_FILE_REPOSITORY,
-  type ContentFileDetail,
-  type ContentFileRepositoryPort,
-} from '../ports/content-file.repository';
+import { afterEach,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
+import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
 import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
 import { ContentAdminController } from './content-admin.controller';
 import { ContentAdminService } from './content-admin.service';
 
-const files: ContentFileRepositoryPort = {
+const files = {
   list: async () => [
     {
       slug: 'hello-world',
@@ -21,13 +22,13 @@ const files: ContentFileRepositoryPort = {
       updatedAt: '2026-08-12T00:00:00.000Z',
     },
   ],
-  get: async (slug) => slug === 'hello-world' ? { slug, title: slug, type: 'knowledge', updatedAt: '2026-09-25T00:00:00.000Z', raw: 'text', hash: 'a'.repeat(64), ext: '.md' } : null,
-  save: async (slug, raw, expectedHash) => {
+  get: async (slug: string) => slug === 'hello-world' ? { slug, title: slug, type: 'knowledge', updatedAt: '2026-09-25T00:00:00.000Z', raw: 'text', hash: 'a'.repeat(64), ext: '.md' } : null,
+  save: async (slug: string, raw: string, expectedHash: string | null) => {
     savedExpectedHash = expectedHash;
     return { slug, title: slug, type: 'knowledge', updatedAt: '2026-09-25T00:00:00.000Z', raw, hash: expectedHash ?? 'b'.repeat(64), ext: '.md' };
   },
-  delete: async (slug) => slug === 'hello-world',
-};
+  delete: async (slug: string) => slug === 'hello-world',
+} as unknown as FsContentFileRepository;
 let savedExpectedHash: string | null | undefined;
 const mutation = {
   async saveManual(input: { slug: string; raw: string; expectedHash: string | null }) {
@@ -40,7 +41,7 @@ const mutation = {
   controllers: [ContentAdminController],
   providers: [
     ContentAdminService,
-    { provide: CONTENT_FILE_REPOSITORY, useValue: files },
+    { provide: FsContentFileRepository, useValue: files },
     { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
   ],
 })
@@ -125,10 +126,10 @@ describe('ContentAdminController dependency injection', () => {
         },
       ],
     ]);
-    const repo: ContentFileRepositoryPort = {
+    const repo = {
       list: async () => [...store.values()].map((d) => ({ slug: d.slug, title: d.title, type: d.type, updatedAt: d.updatedAt })),
-      get: async (slug) => store.get(slug) ?? null,
-      save: async (slug, raw, expectedHash) => {
+      get: async (slug: string) => store.get(slug) ?? null,
+      save: async (slug: string, raw: string, expectedHash: string | null) => {
         const cur = store.get(slug);
         if ((cur?.hash ?? null) !== expectedHash) throw new Error('conflict');
         const next: ContentFileDetail = {
@@ -140,13 +141,13 @@ describe('ContentAdminController dependency injection', () => {
         return next;
       },
       delete: async () => true,
-    };
+    } as unknown as FsContentFileRepository;
 
     @Module({
       controllers: [ContentAdminController],
       providers: [
         ContentAdminService,
-        { provide: CONTENT_FILE_REPOSITORY, useValue: repo },
+        { provide: FsContentFileRepository, useValue: repo },
         { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
       ],
     })

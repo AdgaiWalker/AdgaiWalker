@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { ActivityService } from './activity.service';
 import type { ConversationQueryService } from '../log-resources/conversation-query.service';
 import type { OperationsService } from './operations.service';
-import type { PrismaPort } from '../ports/prisma.port';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 function makeService(overrides?: {
   conversations?: Array<{
@@ -37,7 +41,7 @@ function makeService(overrides?: {
       findMany: vi.fn().mockResolvedValue(overrides?.searchMisses ?? []),
     },
   };
-  const prisma = { getClient: () => db } as unknown as PrismaPort;
+  const prisma = stubPrisma(db);
   const service = new ActivityService(conversations, operations, prisma);
   return { service, db, convList };
 }

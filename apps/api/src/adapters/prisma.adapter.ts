@@ -1,10 +1,10 @@
 import { Inject, Injectable, OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { storageUnavailable } from '../common/http-error';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
-import type { PrismaPort } from '../ports/prisma.port';
 
 @Injectable()
-export class PrismaAdapter implements PrismaPort, OnModuleInit, OnModuleDestroy {
+export class PrismaAdapter implements OnModuleInit, OnModuleDestroy {
   private client: PrismaClient | null = null;
   private readonly databaseUrl: string | undefined;
 
@@ -29,6 +29,12 @@ export class PrismaAdapter implements PrismaPort, OnModuleInit, OnModuleDestroy 
 
   getClient(): PrismaClient | null {
     return this.client;
+  }
+
+  requireClient(): PrismaClient {
+    const client = this.getClient();
+    if (!client) throw storageUnavailable();
+    return client;
   }
 
   isWritable(): boolean {

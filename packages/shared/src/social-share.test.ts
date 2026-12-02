@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SOCIAL_SHARE_ANGLES,
   buildAngleShareText,
   buildSocialCopyText,
   buildXShareIntentUrl,
@@ -125,7 +124,5 @@ description: "这是 description 中的摘要"
     const intentQuote = buildXShareIntentUrl({ ...payload, angle: 'quote' });
     const parsedQuoteUrl = new URL(intentQuote);
     expect(parsedQuoteUrl.searchParams.get('text')).toContain('—— 摘自《设计深模块》');
-
-    expect(SOCIAL_SHARE_ANGLES.length).toBe(3);
   });
 });

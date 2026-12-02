@@ -9,7 +9,9 @@
  * 2. 写：网址与模型进 settings.yaml 的接口段，Key 进凭据存储（不进 Git）；
  * 3. 测：真发一次最小请求验证连通，失败如实带回上游片段，不假装成功。
  */
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import path from 'node:path';
 import {
   buildAgentModelCatalog,
@@ -24,9 +26,9 @@ import {
   type ModelTestResult,
   type WireProtocol,
   type WireProtocolInfo,
-} from '@walker/shared';
-import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
-import { MODEL_CREDENTIAL, type ModelCredentialPort } from '../ports/model-credential.port';
+  } from '@walker/shared';
+import { FsModelDirectory } from '../adapters/fs-model-directory';
+import { FsModelCredential } from '../adapters/fs-model-credential';
 import { validationError } from '../common/http-error';
 import { mergeSettingsProviderRoute, mergeSettingsSection, readSettingsObject } from '../runtime/dsh-settings-file';
 
@@ -86,8 +88,8 @@ function parseModels(value: unknown): { id: string; name: string }[] {
 @Injectable()
 export class ModelConfigService {
   constructor(
-    @Inject(MODEL_DIRECTORY) private readonly directory: ModelDirectoryPort,
-    @Inject(MODEL_CREDENTIAL) private readonly credentials: ModelCredentialPort,
+    @Inject(FsModelDirectory) private readonly directory: FsModelDirectory,
+    @Inject(FsModelCredential) private readonly credentials: FsModelCredential,
   ) {}
 
   /** 当前配置：提供方 + 协议 + 凭据状态（不返回值）+ 模型列表。 */

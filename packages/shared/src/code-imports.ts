@@ -1,12 +1,4 @@
-/**
- * 源文件引用的语法层抽取 —— 纯函数，无 IO，**只在 gen 期跑**。
- *
- * 为什么不在 `index.ts` 里导出：本模块依赖 typescript 编译器 API（体积大），
- * 与 `content-load`（Node fs）同一处理 —— 消费方按相对路径显式引入，勿进浏览器 bundle。
- *
- * 只用语法树、不做类型检查：要抽的是「文件里写了什么引用」这一事实，
- * 不是「类型从哪来」。于是 410 个文件是单遍遍历，也不受类型错误影响。
- */
+/** 源文件引用的语法层抽取 —— 纯函数，无 IO，**只在 gen 期跑**。 */
 import ts from 'typescript';
 
 /** `static` = import / export-from / `import type`；`dynamic` = `import()` */
@@ -20,26 +12,13 @@ export type ParsedImport = {
 
 export type ParsedCodeFile = {
   imports: ParsedImport[];
-  /**
-   * `new URL('<相对路径>', import.meta.url)` —— 打包器识别的 worker / 资源引用。
-   * 它不是 import 语句，但确实是依赖：漏了会让 `graph.worker.ts` 变成假死文件。
-   */
+  /** `new URL('<相对路径>', import.meta.url)` —— 打包器识别的 worker / 资源引用。 */
   assetRefs: string[];
-  /**
-   * 「看起来像路径」的字符串字面量（如 `'scripts/prerender-web.ts'`）。
-   * 只有一个用途：识别**按名被直接执行**的文件（`tsx scripts/xxx.ts` 之流），
-   * 让它们成为可达性入口，而不是假死文件。
-   *
-   * 注意：import 说明符**不计入**此处。否则每条相对导入都会把自己变成入口，
-   * 死文件体检会被整体架空 —— 这是本文件最要紧的一条不变式。
-   */
+  /** 「看起来像路径」的字符串字面量（如 `'scripts/prerender-web.ts'`）。 */
   pathLikeStrings: string[];
 };
 
-/**
- * 像路径的字符串：以 `./` `../` `/` 开头，或带一个像扩展名的尾巴。
- * 故意宽松（后面还要拿真实文件表去核），因为「像路径」只用来缩小候选范围。
- */
+/** 像路径的字符串：以 `./` `../` `/` 开头，或带一个像扩展名的尾巴。 */
 const PATH_LIKE =
   /^(?:\.{1,2}\/|\/)|\.(?:ts|tsx|mts|cts|js|mjs|cjs|json|css|md|html|svg|png|jpe?g|webp|toml|ya?ml)$/i;
 
@@ -72,16 +51,7 @@ function assetRefOf(node: ts.NewExpression): string | null {
   return first.text;
 }
 
-/**
- * 抽出一个源文件的全部引用。
- *
- * 识别的形式（其余一律忽略，例如 `require(variableName)` 这种静态求不出来的）：
- * 1. `import ... from 'x'` / `import 'x'` / `import type ... from 'x'`
- * 2. `export ... from 'x'` / `export * from 'x'`
- * 3. `import('x')`
- * 4. `new URL('x', import.meta.url)`
- * 5. 像路径的字符串字面量（仅用于入口判定）
- */
+/** 抽出一个源文件的全部引用。 */
 export function parseCodeFile(source: string, fileName: string): ParsedCodeFile {
   const parsed = ts.createSourceFile(
     fileName,

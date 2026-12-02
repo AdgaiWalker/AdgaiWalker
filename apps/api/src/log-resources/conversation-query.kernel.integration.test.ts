@@ -1,17 +1,23 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { AppModule } from '../app.module';
 import { APP_CONFIG } from '../config/config.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { ASSISTANT_EVENT_SPOOL } from '../ports/assistant-event-spool.port';
 import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+
 
 const prefix = `v20-http-${randomUUID().replaceAll('-', '')}`;
 const token = `${prefix}-admin`;
@@ -41,11 +47,11 @@ beforeAll(async () => {
       getWorkRootDir: () => path.join(modelHome, 'works'),
       getWorkMaxUploadBytes: () => 1024,
     })
-    .overrideProvider(ASSISTANT_EVENT_SPOOL)
+    .overrideProvider(FsAssistantEventSpool)
     .useValue(new FsAssistantEventSpool(process.env.DATABASE_URL))
     .compile();
   app = testingModule.createNestApplication({ logger: false });
-  db = testingModule.get<PrismaPort>(PRISMA).getClient()!;
+  db = testingModule.get<PrismaAdapter>(PrismaAdapter).getClient()!;
 
   for (const [conversationId, scopeSlug, body] of [
     [visibleConversation, 'post-a', '访客询问退款到账时间'],

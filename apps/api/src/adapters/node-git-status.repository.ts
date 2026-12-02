@@ -10,13 +10,28 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type {
-  ContentLogGitStatus,
-  GitFileStatus,
-  GitStatusPort,
-  WorkspaceGitStatus,
-} from '../ports/git-status.repository';
-import { resolveContentRepoRoot } from './content-repo-dir';
+import { Injectable } from '@nestjs/common';
+import { resolveContentRepoRoot } from './content-log-dir';
+
+export interface ContentLogGitStatus {
+  available: boolean;
+  dirtyFiles: string[];
+  headCommit: string | null;
+}
+
+export interface GitFileStatus {
+  path: string;
+  staged: boolean;
+  dirty: boolean;
+  statusCode: string;
+}
+
+export interface WorkspaceGitStatus {
+  available: boolean;
+  headCommit: string | null;
+  files: GitFileStatus[];
+  dirtyFiles: string[];
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -43,7 +58,8 @@ function parseDirtyFiles(raw: string): string[] {
   return files;
 }
 
-export class NodeGitStatusRepository implements GitStatusPort {
+@Injectable()
+export class NodeGitStatusRepository {
   private pendingSnapshot: Promise<ContentLogGitStatus> | null = null;
 
   snapshot(): Promise<ContentLogGitStatus> {

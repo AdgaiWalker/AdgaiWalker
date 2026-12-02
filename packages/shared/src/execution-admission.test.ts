@@ -10,7 +10,6 @@ import {
   denialReason,
   nextPublicStreak,
   queueAdmission,
-  quotaHeadroom,
   selectClaim,
   slotOccupied,
 } from './execution-admission.js';
@@ -44,24 +43,26 @@ describe('执行调度准入', () => {
     ];
     expect(selectClaim({ waiters, consecutivePublicClaims: PUBLIC_CLAIM_STREAK_LIMIT - 1 })?.id).toBe('public-old');
     expect(selectClaim({ waiters, consecutivePublicClaims: PUBLIC_CLAIM_STREAK_LIMIT })?.id).toBe('background');
-    expect(selectClaim({
-      waiters: waiters.filter((row) => row.lane === 'public'),
-      consecutivePublicClaims: PUBLIC_CLAIM_STREAK_LIMIT,
-    })?.id).toBe('public-old');
+    expect(selectClaim({ waiters: waiters.filter((r) => r.lane === 'public'), consecutivePublicClaims: PUBLIC_CLAIM_STREAK_LIMIT })?.id).toBe('public-old');
     expect(nextPublicStreak('public', PUBLIC_CLAIM_STREAK_LIMIT)).toBe(PUBLIC_CLAIM_STREAK_LIMIT + 1);
     expect(nextPublicStreak('background', PUBLIC_CLAIM_STREAK_LIMIT)).toBe(0);
   });
 
-  it('最后一单位额度不能再预留，撤销、过期和越范围会拒绝', () => {
-    expect(quotaHeadroom({ runLimit: 1, usageLimit: 10, runsReserved: 0, runsCharged: 0, usageReserved: 0, usageCharged: 0 })).toBe(true);
-    expect(quotaHeadroom({ runLimit: 1, usageLimit: 10, runsReserved: 1, runsCharged: 0, usageReserved: 0, usageCharged: 0 })).toBe(false);
-    expect(quotaHeadroom({ runLimit: 2, usageLimit: 10, runsReserved: 0, runsCharged: 1, usageReserved: 0, usageCharged: 10 })).toBe(false);
-    const grant = { revokedAt: null, expiresAt: '2099-01-01T00:00:00.000Z', resourceScope: { kind: 'agent', ids: ['agent-a'] } };
-    const base = { expectsGrant: true, grant, resourceKind: 'agent', resourceId: 'agent-a', now: Date.parse('2026-09-22T00:00:00.000Z') };
-    expect(denialReason(base)).toBe('当前请求不允许执行');
-    expect(denialReason({ ...base, grant: { ...grant, revokedAt: '2026-09-22T00:00:00.000Z' } })).toBe('授权已撤销，拒绝执行');
-    expect(denialReason({ ...base, grant: null })).toBe('授权已撤销，拒绝执行');
-    expect(denialReason({ ...base, grant: { ...grant, expiresAt: '2000-01-01T00:00:00.000Z' } })).toBe('授权已过期，拒绝执行');
-    expect(denialReason({ ...base, resourceId: 'other' })).toBe('授权已超出原范围，拒绝执行');
+  it.each([
+    [{}, '当前请求不允许执行'],
+    [{ grantPatch: { revokedAt: '2026-09-22T00:00:00.000Z' } }, '授权已撤销，拒绝执行'],
+    [{ grantNull: true }, '授权已撤销，拒绝执行'],
+    [{ grantPatch: { expiresAt: '2000-01-01T00:00:00.000Z' } }, '授权已过期，拒绝执行'],
+    [{ resourceId: 'other' }, '授权已超出原范围，拒绝执行'],
+  ] as const)('denialReason 撤销/过期/越范围判定: %o', (patch: { grantPatch?: Record<string, string>; grantNull?: boolean; resourceId?: string }, expected) => {
+    const grant = { revokedAt: null as string | null, expiresAt: '2099-01-01T00:00:00.000Z', resourceScope: { kind: 'agent', ids: ['agent-a'] } };
+    const result = denialReason({
+      expectsGrant: true,
+      grant: patch.grantNull ? null : { ...grant, ...patch.grantPatch },
+      resourceKind: 'agent',
+      resourceId: patch.resourceId ?? 'agent-a',
+      now: Date.parse('2026-09-22T00:00:00.000Z'),
+    });
+    expect(result).toBe(expected);
   });
 });

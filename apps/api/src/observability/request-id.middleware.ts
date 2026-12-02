@@ -1,11 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import type { NextFunction, Request, Response } from 'express';
+import {
+  randomUUID } from 'node:crypto';
+import type { NextFunction,
+  Request,
+  Response } from 'express';
 import { routeTemplate } from '@walker/shared';
 import {
   ADMIN_BACKGROUND_POLL_HEADER,
   isBackgroundAdminRequest,
-} from '../auth/admin-background-request';
-import type { RuntimeRequestBufferPort } from '../ports/runtime-monitor.port';
+  } from '../auth/admin-background-request';
+import type { InMemoryRuntimeMetricsBuffer,
+} from '../adapters/in-memory-runtime-buffer';
 
 /**
  * 为每个请求注入 requestId、回写响应头、结构化日志（终端），并登记进进程内请求指标缓冲。
@@ -20,7 +24,7 @@ import type { RuntimeRequestBufferPort } from '../ports/runtime-monitor.port';
  *   但必须记，否则"进行中"计数会永久残留。
  */
 export class RequestIdMiddleware {
-  constructor(private readonly metrics?: RuntimeRequestBufferPort) {}
+  constructor(private readonly metrics?: InMemoryRuntimeMetricsBuffer) {}
 
   use(req: Request, res: Response, next: NextFunction): void {
     const incoming = req.header('x-request-id');

@@ -76,7 +76,7 @@ export function AdminShell({ buildVersion = DEFAULT_BUILD_VERSION }: { buildVers
               <RefreshCw size={13} aria-hidden="true" /><span>有新版本 · 刷新</span>
             </button>
           ) : null}
-          <GitSyncBadge compact />
+          <GitSyncBadge />
           {capabilities.isError ? <span className="conn-alert" role="status">离线</span> : null}
           <button type="button" className="icon-btn cmd-trigger" aria-label="快速跳转" title="快速跳转 (⌘K)" onClick={() => setPaletteOpen(true)}>
             <Search size={15} aria-hidden="true" /><kbd>⌘K</kbd>

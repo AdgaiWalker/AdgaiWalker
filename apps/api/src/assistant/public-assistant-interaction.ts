@@ -7,17 +7,20 @@ import {
   placementContentAvailable,
   redactSensitiveText,
   type PublicPlacementManifest,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { randomUUID } from 'node:crypto';
 import { hashAnonId } from '../auth/anon-cookie';
 import { sha256Hex } from '../common/crypto';
-import { ApiError, rateLimited, validationError } from '../common/http-error';
+import { ApiError,
+  rateLimited,
+  validationError } from '../common/http-error';
 import { newId } from '../common/ids';
-import type { AssistantEventRecorderPort } from '../ports/assistant-event-recorder.port';
-import type { AssistantRepositoryPort } from '../ports/assistant.repository';
-import type { ConversationRepositoryPort } from '../ports/conversation.repository';
-import type { RateLimitPort } from '../ports/rate-limit.port';
-import type { SiteContentIndexPort } from '../ports/site-content-index.port';
+import type { AssistantEventRecorder,
+} from './assistant-event-recorder.service';
+import type { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
+import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
+import type { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
+import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { REQUEST_KEY_RE, stableAssistantId } from './assistant-common';
 import {
   matchesConversationOwner,
@@ -32,12 +35,12 @@ import type {
 /** 校验并记录访客助手互动事件（引用点击、成员切换、反馈等）。 */
 export async function recordVisitorInteraction(
   deps: {
-    rateLimit: Pick<RateLimitPort, 'consume'>;
-    content: Pick<SiteContentIndexPort, 'loadCitableSnapshot'>;
-    conversations: Pick<ConversationRepositoryPort, 'isDeleted' | 'detail'>;
+    rateLimit: Pick<InMemoryRateLimiter, 'consume'>;
+    content: Pick<FsSiteContentIndex, 'loadCitableSnapshot'>;
+    conversations: Pick<PrismaConversationRepository, 'isDeleted' | 'detail'>;
     deployments: { publicHistoryMembers(placementKey: string, scopeSlug: string): Promise<PublicDeploymentHistoryAccess> };
-    repo: Pick<AssistantRepositoryPort, 'findRunByRequest'>;
-    events: Pick<AssistantEventRecorderPort, 'record'>;
+    repo: Pick<PrismaAssistantRepository, 'findRunByRequest'>;
+    events: Pick<AssistantEventRecorder, 'record'>;
     placementManifest: (placementKey: string, scopeSlug: string) => Promise<PublicPlacementManifest>;
     waitOptional: <T>(work: Promise<T>, fallback: T) => Promise<T>;
   },
@@ -129,9 +132,9 @@ export async function recordVisitorInteraction(
 /** 访客提问前置门禁：限流、输入长度校验、软删会话拦截、幂等键与历史 Run 重放检测。 */
 export async function preflightVisitorAsk(
   deps: {
-    rateLimit: Pick<RateLimitPort, 'consume'>;
-    conversations: Pick<ConversationRepositoryPort, 'isDeleted'>;
-    repo: Pick<AssistantRepositoryPort, 'findRunByRequest'>;
+    rateLimit: Pick<InMemoryRateLimiter, 'consume'>;
+    conversations: Pick<PrismaConversationRepository, 'isDeleted'>;
+    repo: Pick<PrismaAssistantRepository, 'findRunByRequest'>;
     safeEvent: (input: {
       featureKey: string;
       event: 'expose' | 'attempt' | 'success' | 'fail';

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mockQuery } from "../test/fixtures";
 import { AdminShell } from "./AdminShell";
 import { AppErrorBoundary } from "../components/AppErrorBoundary";
 
@@ -16,15 +17,12 @@ vi.mock("../api/queries", () => ({
   useDeployedAdminVersion: useDeployedAdminVersionMock,
   useActivityCounts: useActivityCountsMock,
   useContent: useContentMock,
-  useContentSyncStatus: () => ({ data: { available: true, behind: 0, ahead: 0, dirtyFiles: [], incomingFiles: [] }, refetch: vi.fn() }),
-  useContentSyncPull: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useContentSyncForceCheck: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useContentDraftBackup: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useContentSyncStatus: () => ({ data: { available: true, behind: 0, ahead: 0, dirtyFiles: [], incomingFiles: [] } }),
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useCapabilitiesMock.mockReturnValue({ isPending: false, isError: false, data: { items: [] } });
+  useCapabilitiesMock.mockReturnValue(mockQuery({ items: [] }));
   useDeployedAdminVersionMock.mockReturnValue({ data: "same-sha" });
   useActivityCountsMock.mockReturnValue({ data: { feedbackActionable: 0, runsFailed: 0, answersDegraded: 0, releaseWorkingAhead: 3 } });
   useContentMock.mockReturnValue({ data: { data: [{ id: "hello", slug: "hello", title: "测试标题" }] } });

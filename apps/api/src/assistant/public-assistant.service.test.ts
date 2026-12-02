@@ -1,11 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
-import type { AssistantRepositoryPort } from '../ports/assistant.repository';
+import type { PrismaAssistantRepository,
+} from '../adapters/prisma-assistant.repository';
 import type { AssistantRunnerPort } from '../ports/assistant-runner.port';
-import type { AssistantEventRecorderPort } from '../ports/assistant-event-recorder.port';
-import type { RateLimitPort } from '../ports/rate-limit.port';
-import type { SiteContentIndexPort } from '../ports/site-content-index.port';
-import type { ConversationRepositoryPort } from '../ports/conversation.repository';
+import type { AssistantEventRecorder } from './assistant-event-recorder.service';
+import type { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
+import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
+import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { ApiError } from '../common/http-error';
 import { hashAnonId } from '../auth/anon-cookie';
 import { AgentExecutionService, type PublicChatExecutionResult } from '../execution/agent-execution.service';
@@ -111,7 +116,7 @@ function makeService(options: {
       elapsedMs: 0,
     })),
   };
-  const repo: AssistantRepositoryPort = {
+  const repo = {
     upsertSession: vi.fn(async () => {
       if (options.hangSessionSave) await new Promise<void>(() => {});
     }),
@@ -121,38 +126,37 @@ function makeService(options: {
     findRunByRequest: vi.fn(async () => null),
     bumpRequests: vi.fn(async () => 1),
     addTokens: vi.fn(async () => {}),
-  };
-  const rateLimit: RateLimitPort = { consume: () => true };
-  const events: AssistantEventRecorderPort = {
+  } as unknown as PrismaAssistantRepository;
+  const rateLimit = { consume: () => true } as unknown as InMemoryRateLimiter;
+  const events = {
     record: vi.fn(async () => ({ recorded: true, duplicate: false, queued: false })),
     replayOnce: vi.fn(async () => ({ replayed: 0, pending: 0 })),
     health: vi.fn(async () => ({ status: 'healthy' as const, queuedCount: 0, queuedBytes: 0, oldestQueuedAt: null, droppedCount: 0 })),
-  };
-  const content: SiteContentIndexPort = {
+  } as unknown as AssistantEventRecorder;
+  const content = {
     loadCitable: async () => snapshot.entries.map(({ body: _body, ...entry }) => entry),
     loadCitableFull: async () => snapshot.entries,
     loadCitableSnapshot: async () => {
       if (options.snapshotFailure) throw new Error('snapshot-unavailable');
       return snapshot;
     },
-  };
-  const conversations: ConversationRepositoryPort = {
-    create: vi.fn(async (input) => ({ ...input, createdAt: '2026-09-24T00:00:00.000Z', updatedAt: '2026-09-24T00:00:00.000Z' })),
+  } as unknown as FsSiteContentIndex;
+  const conversations = {
+    create: vi.fn(async (input: any) => ({ ...input, createdAt: '2026-09-24T00:00:00.000Z', updatedAt: '2026-09-24T00:00:00.000Z' })),
     async isDeleted() { return options.conversationDeleted ?? false; },
     detail: vi.fn(async () => options.historyDetail as never ?? null),
-    async addVisitorMessage(input) { return { id: input.turnId, conversationId: input.conversationId, seq: 1, requestKey: input.requestKey, createdAt: '2026-09-24T00:00:00.000Z', messages: [], attempts: [] }; },
-    async addAttempt(input) { return { ...input, state: 'pending', createdAt: '2026-09-24T00:00:00.000Z' }; },
+    async addVisitorMessage(input: any) { return { id: input.turnId, conversationId: input.conversationId, seq: 1, requestKey: input.requestKey, createdAt: '2026-09-24T00:00:00.000Z', messages: [], attempts: [] }; },
+    async addAttempt(input: any) { return { ...input, state: 'pending', createdAt: '2026-09-24T00:00:00.000Z' }; },
     async setAttemptRunId() {},
     async setAttemptState() {},
-    async addAssistantMessage(input) { return { ...input, role: 'assistant', delivery: 'pending', createdAt: '2026-09-24T00:00:00.000Z' }; },
+    async addAssistantMessage(input: any) { return { ...input, role: 'assistant', delivery: 'pending', createdAt: '2026-09-24T00:00:00.000Z' }; },
     setAssistantMessage: vi.fn(async () => {}),
-    async setDelivery() {},
     async setAssistantDeliveryForVisitor() { return true; },
     async acknowledgeMessage() { return 'acked'; },
     linkSdkSession: vi.fn(async () => {}),
     sdkSessionFor: vi.fn(async (_conversationId: string, revisionId: string) => options.sdkSessions?.[revisionId] ?? options.sdkSession ?? null),
     async recordEvent() { return 'recorded'; },
-  };
+  } as unknown as PrismaConversationRepository;
   const defaultJevFastPath = options.jevFastPath ?? {
     isEnabled: () => false,
     check: vi.fn(async () => null),

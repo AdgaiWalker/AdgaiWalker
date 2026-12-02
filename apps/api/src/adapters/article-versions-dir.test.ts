@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { resolveArticleVersionsDir } from './article-versions-dir';
+import { resolveArticleVersionsDir } from './content-log-dir';
 
 /**
  * 解析纪律回归：版本库落点必须跟内容目录走。

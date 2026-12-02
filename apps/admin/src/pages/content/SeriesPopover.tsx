@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { sortSeriesMembers, type ContentLedgerEntry } from "@walker/shared";
-import { downloadTextFile, exportAdminContent, useMutateSeries, useSaveContent } from "../../api/queries";
-import { autoSlug, buildContinuationDraft, computeNextSeriesOrder } from "../../shared/frontmatter";
+import { exportSeriesFile, useMutateSeries, useSaveContent } from "../../api/queries";
+import { autoSlug, buildContinuationDraft, computeNextSeriesOrder } from "../../shared/frontmatter-workflows";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 
 interface SeriesPopoverProps {
@@ -110,11 +110,8 @@ export function SeriesPopover(props: SeriesPopoverProps) {
     });
   };
 
-  const handleExport = (format: "markdown" | "bundle") => runOp("导出失败", async () => {
-    const res = await exportAdminContent({ series: activeSeries, format });
-    if (format === "markdown" && "markdown" in res) { downloadTextFile(res.filename, res.markdown, "text/markdown;charset=utf-8"); onStatus("已导出系列合集"); }
-    else if (format === "bundle" && "items" in res) { downloadTextFile(`${activeSeries}.json`, JSON.stringify(res, null, 2), "application/json"); onStatus("已导出系列包"); }
-  });
+  const handleExport = (format: "markdown" | "bundle") =>
+    runOp("导出失败", async () => { onStatus(await exportSeriesFile(activeSeries, format)); });
 
   const handleDissolve = () => {
     if (!confirmDissolve) { setConfirmDissolve(true); return; }

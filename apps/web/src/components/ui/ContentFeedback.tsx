@@ -1,7 +1,7 @@
 /**
  * ContentFeedback — 展示块：读后反馈（与点赞分列），无 API。
  */
-import type { ContentFeedbackSignal } from '../../shared/content-feedback';
+import type { ContentFeedbackSignal } from '../../hooks/useContentFeedback';
 
 export type { ContentFeedbackSignal };
 

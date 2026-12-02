@@ -1,4 +1,7 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Optional } from '@nestjs/common';
 import {
   assertClueBody,
   consumesGuestQuota,
@@ -6,29 +9,23 @@ import {
   isClueSource,
   RATE_LIMITS,
   type ClueSource,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { newId } from '../common/ids';
 import {
   guestQuotaExceeded,
   rateLimited,
   storageUnavailable,
   validationError,
-} from '../common/http-error';
-import {
-  CLUE_REPOSITORY,
-  type ClueRepositoryPort,
-} from '../ports/clue.repository';
-import {
-  FEATURE_EVENT,
-  type FeatureEventPort,
-} from '../ports/feature-event.port';
-import { GUEST_QUOTA, type GuestQuotaPort } from '../ports/guest-quota.port';
+  } from '../common/http-error';
+import { PrismaClueRepository } from '../adapters/prisma-clue.repository';
+import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
+import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
 import {
   NEXT_STEP_STRATEGY,
   type NextStepStrategyPort,
 } from '../ports/nextstep.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { RATE_LIMIT, type RateLimitPort } from '../ports/rate-limit.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
 import {
   JevFastPathService,
   recordQuotaExempt,
@@ -52,12 +49,12 @@ export class IntakeService {
   private readonly fastPath: JevFastPathService;
 
   constructor(
-    @Inject(PRISMA) private readonly prisma: PrismaPort,
-    @Inject(CLUE_REPOSITORY) private readonly clues: ClueRepositoryPort,
+    @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
+    @Inject(PrismaClueRepository) private readonly clues: PrismaClueRepository,
     @Inject(NEXT_STEP_STRATEGY) private readonly nextStep: NextStepStrategyPort,
-    @Inject(RATE_LIMIT) private readonly rateLimit: RateLimitPort,
-    @Inject(GUEST_QUOTA) private readonly guestQuota: GuestQuotaPort,
-    @Inject(FEATURE_EVENT) private readonly events: FeatureEventPort,
+    @Inject(InMemoryRateLimiter) private readonly rateLimit: InMemoryRateLimiter,
+    @Inject(PrismaGuestQuotaAdapter) private readonly guestQuota: PrismaGuestQuotaAdapter,
+    @Inject(PrismaFeatureEventAdapter) private readonly events: PrismaFeatureEventAdapter,
     @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
   ) {
     this.fastPath = jevFastPath ?? new JevFastPathService();

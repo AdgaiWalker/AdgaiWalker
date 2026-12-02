@@ -8,6 +8,7 @@ import {
   Delete,
   Get,
   Inject,
+  Optional,
   Param,
   Post,
   Put,
@@ -15,6 +16,7 @@ import {
 } from '@nestjs/common';
 import type { ContentDeleteMode } from '@walker/shared';
 import { validationError } from '../common/http-error';
+import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ContentAdminService } from './content-admin.service';
 
 const DELETE_MODES = new Set<ContentDeleteMode>(['auto', 'local-draft', 'discard-draft', 'remote']);
@@ -30,11 +32,19 @@ export class ContentAdminController {
   constructor(
     @Inject(ContentAdminService)
     private readonly content: ContentAdminService,
+    @Optional() @Inject(ContentLedgerService)
+    private readonly ledgerService?: ContentLedgerService,
   ) {}
 
   @Get()
   list() {
     return this.content.list();
+  }
+
+  /** 路由顺序硬约束：必须在 @Get(':slug') 之前，否则 '/admin/content/ledger' 会被通配吃掉 */
+  @Get('ledger')
+  ledger() {
+    return this.ledgerService!.ledger();
   }
 
   @Get('export')

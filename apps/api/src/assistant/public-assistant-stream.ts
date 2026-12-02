@@ -5,9 +5,10 @@ import {
   type AssistantStreamDelta,
   type AssistantStreamDone,
   type AssistantStreamError,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { ApiError } from '../common/http-error';
-import type { ConversationRepositoryPort } from '../ports/conversation.repository';
+import type { PrismaConversationRepository,
+} from '../adapters/prisma-conversation.repository';
 
 export interface PublicAssistantAskInput {
   body: string;
@@ -74,21 +75,34 @@ export type AnswerDelivery = {
   waitWrites: () => Promise<void>;
 };
 
+function tryEmit(fn: () => void): void {
+  try {
+    fn();
+  } catch {
+    /* 写入失败或接收端已断开时交付状态由 V11.b 收敛 */
+  }
+}
+
+function baseFrame<S extends number, R extends string | null>(
+  gate: Pick<PublicAssistantGate, 'requestId' | 'messageId' | 'attemptId'>,
+  sequence: S,
+  runId: R,
+) {
+  return {
+    version: 2 as const,
+    eventId: assistantStreamEventId(gate.messageId, sequence),
+    requestId: gate.requestId,
+    messageId: gate.messageId,
+    attemptId: gate.attemptId,
+    runId,
+    sequence,
+  };
+}
+
 /** 发出流式 accepted 起始帧；写入异常时交由后续交付状态机收敛。 */
 export function emitAcceptedFrame(gate: PublicAssistantGate, stream?: PublicAssistantStreamSink): void {
   if (!stream) return;
-  try {
-    stream.accepted({
-      version: 2,
-      type: 'accepted',
-      eventId: assistantStreamEventId(gate.messageId, 0),
-      requestId: gate.requestId,
-      messageId: gate.messageId,
-      attemptId: gate.attemptId,
-      runId: null,
-      sequence: 0,
-    });
-  } catch { /* 写入失败时交付状态由 V11.b 收敛 */ }
+  tryEmit(() => stream.accepted({ type: 'accepted', ...baseFrame(gate, 0, null) }));
 }
 
 /** 根据已完成的问答结果构造三段标准回放帧（accepted → delta → done）。 */
@@ -100,38 +114,10 @@ export function completedStreamFrames(
   delta: AssistantStreamDelta;
   done: AssistantStreamDone;
 } {
-  const identity = {
-    requestId: result.requestId,
-    messageId: result.messageId,
-    attemptId: result.attemptId,
-  };
   return {
-    accepted: {
-      version: 2,
-      type: 'accepted',
-      eventId: assistantStreamEventId(result.messageId, 0),
-      ...identity,
-      runId: acceptedRunId,
-      sequence: 0,
-    },
-    delta: {
-      version: 2,
-      type: 'delta',
-      eventId: assistantStreamEventId(result.messageId, 1),
-      ...identity,
-      runId: result.runId,
-      sequence: 1,
-      delta: result.answer,
-    },
-    done: {
-      version: 2,
-      type: 'done',
-      eventId: assistantStreamEventId(result.messageId, 2),
-      ...identity,
-      runId: result.runId,
-      sequence: 2,
-      result,
-    },
+    accepted: { type: 'accepted', ...baseFrame(result, 0, acceptedRunId) },
+    delta: { type: 'delta', ...baseFrame(result, 1, result.runId), delta: result.answer },
+    done: { type: 'done', ...baseFrame(result, 2, result.runId), result },
   };
 }
 
@@ -139,16 +125,16 @@ export function completedStreamFrames(
 export function replayStreamFrames(result: PublicAssistantAskResult, stream?: PublicAssistantStreamSink): void {
   if (!stream) return;
   const frames = completedStreamFrames(result, result.runId);
-  try {
+  tryEmit(() => {
     stream.accepted(frames.accepted);
     stream.delta(frames.delta);
     stream.done(frames.done);
-  } catch { /* 写入失败时交付状态由 V11.b 收敛 */ }
+  });
 }
 
 /** 创建单次问答的流式帧分发器与增量消息落库队列。 */
 export function createAnswerDelivery(
-  deps: { conversations: Pick<ConversationRepositoryPort, 'setAssistantMessage'> },
+  deps: { conversations: Pick<PrismaConversationRepository, 'setAssistantMessage'> },
   gate: PublicAssistantGate,
   stream: PublicAssistantStreamSink | undefined,
   conversation: ConversationContext | null,
@@ -162,19 +148,7 @@ export function createAnswerDelivery(
       if (!stream || !delta) return;
       state.streamedText += delta;
       sequence += 1;
-      try {
-        stream.delta({
-          version: 2,
-          type: 'delta',
-          eventId: assistantStreamEventId(gate.messageId, sequence),
-          requestId: gate.requestId,
-          messageId: gate.messageId,
-          attemptId: gate.attemptId,
-          runId: state.runId,
-          sequence,
-          delta,
-        });
-      } catch { /* 写入失败时交付状态由 V11.b 收敛 */ }
+      tryEmit(() => stream.delta({ type: 'delta', ...baseFrame(gate, sequence, state.runId), delta }));
       if (state.conversation) {
         const body = state.streamedText;
         messageWrites = messageWrites
@@ -190,37 +164,17 @@ export function createAnswerDelivery(
     emitDone: (result) => {
       if (!stream) return;
       sequence += 1;
-      try {
-        stream.done({
-          version: 2,
-          type: 'done',
-          eventId: assistantStreamEventId(gate.messageId, sequence),
-          requestId: gate.requestId,
-          messageId: gate.messageId,
-          attemptId: gate.attemptId,
-          runId: result.runId,
-          sequence,
-          result,
-        });
-      } catch { /* 写入失败时交付状态由 V11.b 收敛 */ }
+      tryEmit(() => stream.done({ type: 'done', ...baseFrame(gate, sequence, result.runId), result }));
     },
     emitError: (reason) => {
       if (!stream) return;
       sequence += 1;
-      try {
-        stream.error({
-          version: 2,
-          type: 'error',
-          eventId: assistantStreamEventId(gate.messageId, sequence),
-          requestId: gate.requestId,
-          messageId: gate.messageId,
-          attemptId: gate.attemptId,
-          runId: state.runId,
-          sequence,
-          code: reason === 'user-stopped' ? 'user-stopped' : 'client-abort',
-          message: reason === 'user-stopped' ? '回答已停止。' : '连接已断开，本次回答未确认送达。',
-        });
-      } catch { /* 已断开连接 */ }
+      tryEmit(() => stream.error({
+        type: 'error',
+        ...baseFrame(gate, sequence, state.runId),
+        code: reason === 'user-stopped' ? 'user-stopped' : 'client-abort',
+        message: reason === 'user-stopped' ? '回答已停止。' : '连接已断开，本次回答未确认送达。',
+      }));
     },
     waitWrites: () => messageWrites,
   };
@@ -229,7 +183,7 @@ export function createAnswerDelivery(
 /** 幂等重复请求回放：确保绑定会话并向当前流补齐三帧。 */
 export async function deliverDuplicateAnswer(
   deps: {
-    conversations: Pick<ConversationRepositoryPort, 'setAssistantMessage'>;
+    conversations: Pick<PrismaConversationRepository, 'setAssistantMessage'>;
     ensureConversation: () => Promise<ConversationContext | null>;
   },
   options: {
@@ -268,7 +222,7 @@ export async function deliverDuplicateAnswer(
 /** 终止或断连时的部分结果收敛与流式 error 帧输出。 */
 export async function deliverStoppedAnswer(
   deps: {
-    conversations: Pick<ConversationRepositoryPort, 'setAssistantMessage' | 'setAttemptState'>;
+    conversations: Pick<PrismaConversationRepository, 'setAssistantMessage' | 'setAttemptState'>;
   },
   options: {
     gate: PublicAssistantGate;

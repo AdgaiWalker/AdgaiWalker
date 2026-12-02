@@ -22,9 +22,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { repoRoot } from './lib/paths';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiDir = path.join(repoRoot, 'apps/api');
 const schemaPath = path.join(apiDir, 'prisma/schema.prisma');
 const migrationsDir = path.join(apiDir, 'prisma/migrations');

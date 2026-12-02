@@ -1,22 +1,11 @@
-/**
- * 可追溯的运营统计（O06，PRD §12 / TECH-DESIGN §12.5）
- *
- * 三条诚实纪律，全部由纯函数在这里定义一次：
- *
- * 1. **按唯一实体计数**：提问数 = 唯一访客消息数（按消息 id），不是轮次数、不是事件数。
- *    重新生成只会新增 attempt 与助手消息，**不抬高提问数**；重复事件由唯一键去重。
- * 2. **缺失 ≠ 0**：没有任何一条运行记录带用量时，总量必须是 `null` 而不是 0——
- *    0 是"测到 0"，null 是"没测到"，两者含义不同，界面也不该显示成同一个数。
- * 3. **不制造没有分母的比率**：分母为 0 时一切比率返回 `null`，
- *    绝不用 0% 或 100% 冒充"留存率/转化率"。
- */
+/** 可追溯的运营统计（O06，PRD §12 / TECH-DESIGN §12.5） */
+
+import { isOneOf } from './guards.js';
 
 export const OPS_STATS_WINDOWS = ['24h', '7d', '30d'] as const;
 export type OpsStatsWindow = (typeof OPS_STATS_WINDOWS)[number];
 
-export function isOpsStatsWindow(value: unknown): value is OpsStatsWindow {
-  return typeof value === 'string' && (OPS_STATS_WINDOWS as readonly string[]).includes(value);
-}
+export const isOpsStatsWindow = isOneOf(OPS_STATS_WINDOWS);
 
 const WINDOW_HOURS: Record<OpsStatsWindow, number> = { '24h': 24, '7d': 24 * 7, '30d': 24 * 30 };
 
@@ -62,13 +51,6 @@ export function countAsks(input: {
     ),
   };
 }
-
-/**
- * 回答结果分层：成功 / 降级 / 交付确认 / 未知**分开**计数，绝不合并成"成功"。
- * 「生成成功」不等于「访客收到」——交付确认是独立事实（delivery=ack）。
- */
-export const DELIVERY_BUCKETS = ['ack', 'sent', 'pending', 'unknown'] as const;
-export type DeliveryBucket = (typeof DELIVERY_BUCKETS)[number];
 
 export interface AnswerFacts {
   /** 运行成功 **且** AI 实际产出且未降级 */
@@ -120,10 +102,7 @@ export function countAnswers(input: {
   };
 }
 
-/**
- * 用量覆盖：**分母是运行数，分子是带用量的运行数**。
- * 一条都没有时 total 是 null（不是 0），并给出覆盖率供界面标注"数据不完整"。
- */
+/** 用量覆盖：**分母是运行数，分子是带用量的运行数**。 */
 export interface UsageCoverage {
   runs: number;
   runsWithUsage: number;
@@ -161,10 +140,7 @@ export function summarizeUsage(
   };
 }
 
-/**
- * 比率只在分母有意义时给出。
- * 分母为 0、负数或非有限数一律 null——**不制造没有分母的留存率/转化率**。
- */
+/** 比率只在分母有意义时给出。 */
 export function rateOrNull(numerator: number, denominator: number): number | null {
   if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null;
   if (denominator <= 0) return null;
@@ -204,10 +180,7 @@ export interface OpsOverviewStats {
     publicationAvailable: boolean;
     /** 各阶段条目数（台账派生阶段，非人工字段） */
     stages: { draft: number; review: number; ready: number; live: number };
-    /**
-     * 内容三版本状态（C15 证据口径）：工作区 hash 与线上已确证 hash、问答索引 hash 是否一致。
-     * 三个"不一致"分开计，便于下钻到具体文章。
-     */
+    /** 内容三版本状态（C15 证据口径）：工作区 hash 与线上已确证 hash、问答索引 hash 是否一致。 */
     versionStates: {
       /** 当前公开投影与最近一次已确证发布的同命名空间 hash 不同。 */
       workingAhead: number;
@@ -219,10 +192,7 @@ export interface OpsOverviewStats {
       inSync: number;
     };
   };
-  /**
-   * 下钻目标：概览里每个数字都能追到同一筛选的明细。
-   * `filter` 直接拼到目标页查询串，保证"数字 → 明细"口径一致。
-   */
+  /** 下钻目标：概览里每个数字都能追到同一筛选的明细。 */
   drilldowns: Array<{
     key: string;
     label: string;

@@ -2,13 +2,13 @@
  * AiNextStepAdapter 单测 — 红线全覆盖：
  * AI 可关 / 失败降级规则版 / 输出不合契约拒收 / slug 只认 citable 集合
  */
-import { describe, expect, it } from 'vitest';
+import {
+  describe,
+  expect,
+  it } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
-import type { AgentRunnerPort } from '../ports/agent-runner.port';
-import type {
-  SiteContentIndexEntry,
-  SiteContentIndexPort,
-} from '../ports/site-content-index.port';
+import type { AgentRunInput, DshAgentRunner } from './dsh-agent.runner';
+import type { SiteContentIndexEntry, FsSiteContentIndex } from './fs-site-content-index';
 import {
   AiNextStepAdapter,
   buildAiNextStepPrompt,
@@ -29,17 +29,17 @@ function makeConfig(aiEnabled: boolean): AppConfigPort {
 function makeRunner(
   output: unknown,
   calls: { prompts: string[] } = { prompts: [] },
-): AgentRunnerPort {
+): DshAgentRunner {
   return {
-    async run(input) {
+    async run(input: AgentRunInput) {
       calls.prompts.push(input.prompt);
       if (output instanceof Error) throw output;
       return { output, rawEvents: [], elapsedMs: 1 };
     },
-  };
+  } as unknown as DshAgentRunner;
 }
 
-function makeIndex(entries: SiteContentIndexEntry[], fail = false): SiteContentIndexPort {
+function makeIndex(entries: SiteContentIndexEntry[], fail = false): FsSiteContentIndex {
   return {
     async loadCitable() {
       if (fail) throw new Error('site-content-index-unavailable');
@@ -53,7 +53,7 @@ function makeIndex(entries: SiteContentIndexEntry[], fail = false): SiteContentI
       if (fail) throw new Error('site-content-index-unavailable');
       return { buildId: 'test-build', collectionHash: 'a'.repeat(64), entries: entries.map((e) => ({ ...e, body: `《${e.title}》正文` })) };
     },
-  };
+  } as unknown as FsSiteContentIndex;
 }
 
 const ENTRIES = [
@@ -177,12 +177,12 @@ describe('AiNextStepAdapter', () => {
 
   it('runner 收到的超时预算是访客级（≤15s）', async () => {
     const seen: number[] = [];
-    const runner: AgentRunnerPort = {
-      async run(input) {
+    const runner = {
+      async run(input: AgentRunInput) {
         seen.push(input.timeoutMs ?? 0);
         return { output: { bucketId: 'default', nextStep: '写清场景再提交。' }, rawEvents: [], elapsedMs: 1 };
       },
-    };
+    } as unknown as DshAgentRunner;
     const adapter = new AiNextStepAdapter(makeConfig(true), runner, makeIndex(ENTRIES));
     await adapter.generate('不知道卡在哪');
     expect(seen[0]).toBeLessThanOrEqual(15_000);
@@ -191,8 +191,8 @@ describe('AiNextStepAdapter', () => {
   it('支持前序对话历史与 sessionId 贯通', async () => {
     let capturedPrompt = '';
     let capturedSessionId: string | undefined;
-    const runner: AgentRunnerPort = {
-      async run(input) {
+    const runner = {
+      async run(input: AgentRunInput) {
         capturedPrompt = input.prompt;
         capturedSessionId = input.sessionId;
         return {
@@ -202,7 +202,7 @@ describe('AiNextStepAdapter', () => {
           sessionId: 'harness-session-xyz',
         };
       },
-    };
+    } as unknown as DshAgentRunner;
     const adapter = new AiNextStepAdapter(makeConfig(true), runner, makeIndex(ENTRIES));
     const r = await adapter.generate('我说过什么', {
       history: [
@@ -223,8 +223,8 @@ describe('AiNextStepAdapter', () => {
   });
 
   it('流式增量抽取 nextStep 字段，不外发前置/后续 JSON 噪声', async () => {
-    const runner: AgentRunnerPort = {
-      async run(input) {
+    const runner = {
+      async run(input: AgentRunInput) {
         input.onText?.('{"bucketId":"cod');
         input.onText?.('ing","nextStep":"先看日志');
         input.onText?.('；再修接口","suggestedSlug":null}');
@@ -234,7 +234,7 @@ describe('AiNextStepAdapter', () => {
           elapsedMs: 5,
         };
       },
-    };
+    } as unknown as DshAgentRunner;
     const chunks: string[] = [];
     const adapter = new AiNextStepAdapter(makeConfig(true), runner, makeIndex(ENTRIES));
     const r = await adapter.generate('接口报错 500 怎么查', {

@@ -1,4 +1,4 @@
-/** 站主资料（SSOT）：首页自述 / 作品 / 工具 / 在线 与 /me 共用；以后补内容或换域名只改这里。 */
+/** 站主资料（SSOT）：首页与 /me 共用。 */
 import { SITE_DESCRIPTION } from '@walker/shared';
 
 export type WorkEntry = {
@@ -9,9 +9,6 @@ export type WorkEntry = {
   link?: string;
   devOnly?: boolean;
 };
-export type TalkEntry = { title: string; href: string; date: string };
-export type OnlineEntry = { platform: string; href?: string; copyValue?: string; handle: string };
-export type HeroImage = { src: string; alt: string; width: number; height: number };
 
 export const STARTER_POSTS = [
   { slug: 'fear-as-fuel', title: '我的畏惧，也是动力' },
@@ -19,14 +16,7 @@ export const STARTER_POSTS = [
   { slug: 'ideas-beyond-time', title: '点子是不分时空的资产' },
 ] as const;
 
-/**
- * 三站矩阵地址：
- * - iwalk.pro（本站）：个人 Wiki 站（认知、判断、复盘与人生记录）
- * - DIY_BOT_WIKI_URL：对外的 DIY Bot 工作（教程）站（后续从 bot.goodloop.si 切至 goodloop.si）
- * - STUDIO_SITE_URL：未然界域工作室站（后续从 goodloop.si 切至 cuspnow.com）
- */
 export const STUDIO_SITE_URL = 'https://goodloop.si';
-export const DIY_BOT_WIKI_URL = 'https://bot.goodloop.si';
 export const WORDS_SITE_URL = 'https://usd.goodloop.si';
 
 export const PROFILE = {
@@ -35,14 +25,10 @@ export const PROFILE = {
     `05 年生，黑河学院 24 级艺术生，AI 实践主义者。${SITE_DESCRIPTION}`,
     '吃美食、指挥 AI 干活、出海赚钱、预测未来。这是我的公开笔记本：学说人话，记下人生余下 29 年。',
   ] as readonly string[],
-  hero: null as HeroImage | null,
-  /** /me 开头：状态与方法论 */
   aboutLead: [
     'Walker 是一种状态：带着自己的目标，准备出发、正在出发、歇会再出发。空乘专业给了我时间，马哲给了我方法，AI 给了我路。',
   ] as readonly string[],
-  /** /me 里核心理念指向的公开文章 */
   aboutLink: { slug: 'bot-physical-body', title: 'Bot 的精华在物理环境，不在管理方式' },
-  /** 「我做过的事」：公开验证过的经历演进 */
   did: [
     '2026 年 11 月，在 Linux 主机上跑顺不关机的 Bot 体系，把日常拆单、执行与交叉复核交给机器。',
     '2026 年 10 月，把哥飞的公开文章蒸馏成出海 Agent 发到 GitHub 和 X，AI 还能替我写推文、回评论。做到后来发现它写的东西我自己判断不了，涨了关注，没赚到钱——注意力得先守住，再花出去。',
@@ -60,7 +46,6 @@ export const PROFILE = {
     {
       name: 'DIY Bot 工作手册',
       years: '2026–',
-      // 待 4173 教程站正式切入 bot.goodloop.si 后启用 link: DIY_BOT_WIKI_URL
       story: '花小钱养一台 24 小时不关机的私人 AI 助手：环境搭建、派单与验收记录。',
     },
     {
@@ -127,9 +112,7 @@ export const PROFILE = {
       story: '拿海外建站实战案例盘一盘：手头这个词值不值得做。',
     },
   ] as readonly WorkEntry[],
-  talks: [] as readonly TalkEntry[],
-  thanks:
-    '一路走来要感谢很多人——引我入门的秋芝，带我成长的海哥（海拉鲁编程客），还有陪我一起折腾的朋友们。',
+  thanks: '一路走来要感谢很多人——引我入门的秋芝，带我成长的海哥（海拉鲁编程客），还有陪我一起折腾的朋友们。',
   online: [
     { platform: 'X', href: 'https://x.com/praxiswalker', handle: '@praxiswalker' },
     { platform: 'GitHub', href: 'https://github.com/AdgaiWalker', handle: 'AdgaiWalker' },
@@ -137,10 +120,5 @@ export const PROFILE = {
     { platform: '小红书', href: 'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e', handle: '哆啦' },
     { platform: '微信', copyValue: 'wrjy2049', handle: 'wrjy2049' },
     { platform: '邮件', href: 'mailto:praxiswalker@outlook.com', handle: 'praxiswalker@outlook.com' },
-  ] as readonly OnlineEntry[],
+  ] as ReadonlyArray<{ platform: string; href?: string; copyValue?: string; handle: string }>,
 };
-
-/** 外链显示为干净的域名/仓库路径：去协议、www.、mailto:、末尾斜杠。 */
-export function displayHandle(url: string): string {
-  return url.replace(/^mailto:/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
-}

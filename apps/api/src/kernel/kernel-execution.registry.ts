@@ -18,8 +18,6 @@ import { AUTHORIZATION_REPOSITORY } from '../ports/authorization.repository';
 import { AGENT_EXECUTION_REPOSITORY } from '../ports/agent-execution.repository';
 import { AGENT_REVISION_REPOSITORY } from '../ports/agent-revision.repository';
 import { DEPLOYMENT_REPOSITORY } from '../ports/deployment.repository';
-import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
-import { MODEL_CREDENTIAL } from '../ports/model-credential.port';
 import { PUBLIC_ROUTE_BOUNDARY } from '../ports/public-route-boundary.port';
 import { AgentExecutionService } from '../execution/agent-execution.service';
 import { ExecutionRunsController } from '../execution/execution-runs.controller';
@@ -56,8 +54,8 @@ export const kernelExecutionRegistry = {
     { provide: EXECUTION_QUOTA, useClass: PrismaExecutionQuota },
     {
       provide: RUNTIME_PORT,
-      inject: [MODEL_DIRECTORY],
-      useFactory: (directory: ModelDirectoryPort) => harnessRuntimeAdapter({ audience: 'admin', modelDirectory: directory }),
+      inject: [FsModelDirectory],
+      useFactory: (directory: FsModelDirectory) => harnessRuntimeAdapter({ audience: 'admin', modelDirectory: directory }),
     },
     { provide: PROCESS_REGISTRY, useClass: NodeProcessRegistry },
     { provide: EXECUTION_OBJECT_POLICY, useClass: ExecutionObjectPolicy },
@@ -66,8 +64,8 @@ export const kernelExecutionRegistry = {
     { provide: AGENT_EXECUTION_REPOSITORY, useClass: PrismaAgentExecutionRepository },
     { provide: AGENT_REVISION_REPOSITORY, useClass: PrismaAgentRevisionRepository },
     { provide: DEPLOYMENT_REPOSITORY, useClass: PrismaDeploymentRepository },
-    { provide: MODEL_DIRECTORY, useFactory: () => new FsModelDirectory() },
-    { provide: MODEL_CREDENTIAL, useFactory: () => new FsModelCredential() },
+    { provide: FsModelDirectory, useFactory: () => new FsModelDirectory() },
+    { provide: FsModelCredential, useFactory: () => new FsModelCredential() },
     ModelConfigService,
     DeploymentService,
     AgentCatalogService,

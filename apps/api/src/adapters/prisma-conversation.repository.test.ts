@@ -1,7 +1,12 @@
-import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { PrismaPort } from '../ports/prisma.port';
+import {
+  PrismaClient } from '@prisma/client';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { PrismaConversationRepository } from './prisma-conversation.repository';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 const CONV = 'v07-conv';
 const TOMBSTONE_CONV = 'v18-tombstone-conv';
@@ -11,7 +16,7 @@ let repo: PrismaConversationRepository;
 
 beforeAll(async () => {
   db = new PrismaClient();
-  repo = new PrismaConversationRepository({ getClient: () => db } as PrismaPort);
+  repo = new PrismaConversationRepository(stubPrisma(db));
   await repo.create({ id: CONV, anonId: 'anon-v07', placementKey: 'post-detail', scopeSlug: 'a-post' });
 });
 
@@ -67,15 +72,11 @@ describe('PrismaConversationRepository（V07 业务会话）', () => {
       where: { resourceType_resourceKey: { resourceType: 'message', resourceKey: message.id } },
     })).toMatchObject({ conversationId: CONV, parentKey: 'v07-turn-1' });
 
-    await repo.setDelivery(message.id, 'sent');
-    await repo.setDelivery(message.id, 'ack');
+    expect(await repo.setAssistantDeliveryForVisitor(message.id, 'anon-v07', 'sent')).toBe(true);
+    expect(await repo.acknowledgeMessage(message.id, 'anon-v07')).toBe('acked');
     const detail = await repo.detail(CONV);
     const assistant = detail?.turns[0]?.messages.find((item) => item.id === message.id);
     expect(assistant?.delivery).toBe('ack');
-
-    await repo.setDelivery(message.id, 'unknown');
-    const unknown = await db.conversationMessage.findUniqueOrThrow({ where: { id: message.id } });
-    expect(unknown.delivery).toBe('unknown');
   });
 
   it('切换 Agent：同一业务会话不同成员各有独立 SDK session 关联', async () => {

@@ -2,21 +2,19 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import { agentHomeDir } from '@walker/shared';
-import { storageUnavailable } from '../common/http-error';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
-import type { LogResourceCleanerPort } from '../ports/log-resource-cleaner.port';
-import { ASSISTANT_EVENT_SPOOL, type AssistantEventSpoolPort } from '../ports/assistant-event-spool.port';
-import type { LogResourceRecord } from '../ports/log-resource.repository';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { FsAssistantEventSpool } from './fs-assistant-event-spool';
+import type { LogResourceRecord } from './prisma-log-resource.repository';
+import { PrismaAdapter } from './prisma.adapter';
 import { TRACE_REPOSITORY, type TraceRepositoryPort } from '../ports/trace.repository';
 import { CONVERSATION_EXPORT_REVOKER, type ConversationExportRevokerPort } from '../ports/conversation-export-revoker.port';
 
 @Injectable()
-export class FsLogResourceCleaner implements LogResourceCleanerPort {
+export class FsLogResourceCleaner {
   constructor(
-    @Inject(PRISMA) private readonly prisma: PrismaPort,
-    @Inject(ASSISTANT_EVENT_SPOOL) private readonly spool: AssistantEventSpoolPort,
+    @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
+    @Inject(FsAssistantEventSpool) private readonly spool: FsAssistantEventSpool,
     @Inject(TRACE_REPOSITORY) private readonly traces: TraceRepositoryPort,
     @Inject(CONVERSATION_EXPORT_REVOKER) private readonly exports: ConversationExportRevokerPort,
   ) {}
@@ -44,8 +42,7 @@ export class FsLogResourceCleaner implements LogResourceCleanerPort {
 
   private async removeNativeSession(sessionId: string, agentRevisionId: string | null): Promise<void> {
     if (!agentRevisionId) throw new Error('native-session-revision-missing');
-    const client = this.prisma.getClient();
-    if (!client) throw storageUnavailable();
+    const client = this.prisma.requireClient();
     const revision = await client.agentRevision.findUnique({ where: { id: agentRevisionId }, select: { agentId: true } });
     if (!revision) throw new Error('native-session-revision-not-found');
     const agentHome = agentHomeDir(resolveModelHomeDir(), revision.agentId);

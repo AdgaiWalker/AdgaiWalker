@@ -14,8 +14,6 @@ import { isValidAssistantBody } from '@walker/shared';
 import { getBrowseItems } from '../../content';
 import { useAssistant } from '../../hooks/useAssistant';
 import { useContentSearch } from '../../hooks/useContentSearch';
-import { navigateWithViewTransition } from '../../lib/view-transition';
-import { trackWebEvent } from '../../lib/web-telemetry';
 import { WEB_ROUTES } from '../../shared/routes';
 import { searchContentItems } from '../../shared/search-content';
 
@@ -103,15 +101,9 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
     return () => { dialog.removeEventListener('pointerdown', onDown); dialog.removeEventListener('pointerup', onUp); };
   }, [open, onClose]);
 
-  useEffect(() => {
-    if (!error) return;
-    trackWebEvent('web.ai_graceful_degraded', { surface: 'omnibar', code: 'assistant-error' });
-  }, [error]);
-
   const ask = (text: string) => {
     const trimmed = text.trim();
     if (!isValidAssistantBody(trimmed)) return false;
-    trackWebEvent('web.omnibar_escalated_to_ai', { hasHits: hits.length > 0, queryLength: trimmed.length });
     setLastAsked(trimmed);
     setMode('assistant');
     void send(trimmed);
@@ -121,7 +113,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const openHit = (url: string) => {
     const scrollY = typeof window !== 'undefined' ? window.scrollY : 0;
     onClose();
-    navigateWithViewTransition(navigate, url, {
+    navigate(url, {
       state: { fromBrowse: { href: `${location.pathname}${location.search}`, label: '搜索', scrollY } },
     });
   };

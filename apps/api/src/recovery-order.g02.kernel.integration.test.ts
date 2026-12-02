@@ -1,25 +1,35 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it } from 'vitest';
 import { ConfigModule } from './config/config.module';
 import { KernelModule } from './kernel.module';
 import { ContentReleaseService } from './content-release/content-release.service';
 import { ConversationDeletionService } from './log-resources/conversation-deletion.service';
 import { DeletionManifestReplayService } from './log-resources/deletion-manifest-replay.service';
 import { AgentExecutionService } from './execution/agent-execution.service';
-import { CONTENT_RELEASE_REPOSITORY, type ContentReleaseRepositoryPort } from './ports/content-release.repository';
-import { CONTENT_RELEASE_RUNNER } from './ports/content-release-runner.port';
-import { WEBSITE_DEPLOYMENT_VERIFIER } from './ports/website-deployment-verifier.port';
-import { GIT_STATUS, type GitStatusPort } from './ports/git-status.repository';
-import { CONVERSATION_DELETION_REPOSITORY, type ConversationDeletionRepositoryPort } from './ports/conversation-deletion.repository';
+import { PrismaContentReleaseRepository } from './adapters/prisma-content-release.repository';
+import { GitPlumbingContentReleaseRunner } from './adapters/git-plumbing-content-release.runner';
+import { HttpWebsiteDeploymentVerifier } from './adapters/http-website-deployment-verifier';
+import { NodeGitStatusRepository } from './adapters/node-git-status.repository';
+import { PrismaConversationDeletionRepository } from './adapters/prisma-conversation-deletion.repository';
 import { PROCESS_REGISTRY, type ProcessRegistryPort, type ProcessObservation } from './ports/process-registry.port';
-import { isRestoreGatePending, resolveRestoreGatePath, restoreGateMiddleware } from './runtime/restore-gate';
-import { PRISMA, type PrismaPort } from './ports/prisma.port';
+import {
+  isRestoreGatePending,
+  resolveRestoreGatePath,
+  restoreGateMiddleware } from './runtime/restore-gate';
+import { PrismaAdapter } from './adapters/prisma.adapter';
 
 const TAG = 'g02-';
 let app: INestApplication;
@@ -29,24 +39,24 @@ let lockDir: string;
 let lockFile: string;
 let gateDir: string;
 let gateFile: string;
-let db: NonNullable<ReturnType<PrismaPort['getClient']>>;
+let db: NonNullable<ReturnType<PrismaAdapter['getClient']>>;
 
 let releaseService: ContentReleaseService;
 let deletionService: ConversationDeletionService;
 let manifestReplay: DeletionManifestReplayService;
 let executionService: AgentExecutionService;
-let releasesRepo: ContentReleaseRepositoryPort;
-let deletionRepo: ConversationDeletionRepositoryPort;
+let releasesRepo: PrismaContentReleaseRepository;
+let deletionRepo: PrismaConversationDeletionRepository;
 
 const CURRENT_BATCH = { bootId: 'g02-boot-current', pid: process.pid };
 /** 孤儿进程观察结果：进程仍存活 → 必须保持槽占用，不得据 PID 复用判定已退出 */
 let orphanObservation: ProcessObservation = 'alive';
 
-const mockGit: GitStatusPort = {
+const mockGit = {
   async snapshot() { return { available: true, dirtyFiles: [], headCommit: 'g02-head' }; },
   async workspaceSnapshot() { return { available: true, headCommit: 'g02-head', files: [], dirtyFiles: [] }; },
   async hasCommit() { return true; },
-};
+} as unknown as NodeGitStatusRepository;
 
 const mockProcesses: ProcessRegistryPort = {
   async currentBatch() { return CURRENT_BATCH; },
@@ -71,12 +81,12 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
     process.env.WALKER_STARTUP_RECONCILIATION = '1';
 
     moduleRef = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] })
-      .overrideProvider(GIT_STATUS).useValue(mockGit)
+      .overrideProvider(NodeGitStatusRepository).useValue(mockGit)
       .overrideProvider(PROCESS_REGISTRY).useValue(mockProcesses)
-      .overrideProvider(CONTENT_RELEASE_RUNNER).useValue({
+      .overrideProvider(GitPlumbingContentReleaseRunner).useValue({
         async runRelease() { return { exitCode: 0, timedOut: false, exitProof: 'exited', stdout: 'SUCCESS', stderr: '' }; },
       })
-      .overrideProvider(WEBSITE_DEPLOYMENT_VERIFIER).useValue({
+      .overrideProvider(HttpWebsiteDeploymentVerifier).useValue({
         async verify() { return { ok: false, reason: 'unverified-hash-mismatch' }; },
       })
       .compile();
@@ -89,9 +99,9 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
     deletionService = app.get(ConversationDeletionService);
     manifestReplay = app.get(DeletionManifestReplayService);
     executionService = app.get(AgentExecutionService);
-    releasesRepo = app.get(CONTENT_RELEASE_REPOSITORY);
-    deletionRepo = app.get(CONVERSATION_DELETION_REPOSITORY);
-    db = app.get<PrismaPort>(PRISMA).getClient()!;
+    releasesRepo = app.get(PrismaContentReleaseRepository);
+    deletionRepo = app.get(PrismaConversationDeletionRepository);
+    db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   });
 
   afterAll(async () => {

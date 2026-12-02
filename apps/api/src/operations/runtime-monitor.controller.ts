@@ -1,4 +1,11 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Query } from '@nestjs/common';
 import {
   RUNTIME_LOG_PAGE_LIMIT_MAX,
   RUNTIME_REQUEST_PAGE_LIMIT_MAX,
@@ -10,14 +17,9 @@ import {
   prepareRuntimeLogEntry,
   redactSensitive,
   type RuntimeLogChannel,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { validationError } from '../common/http-error';
-import {
-  RUNTIME_LOG_BUFFER,
-  RUNTIME_REQUEST_BUFFER,
-  type RuntimeLogBufferPort,
-  type RuntimeRequestBufferPort,
-} from '../ports/runtime-monitor.port';
+import { InMemoryRuntimeLogBuffer, InMemoryRuntimeMetricsBuffer } from '../adapters/in-memory-runtime-buffer';
 
 /**
  * 本地开发运行监控（管理鉴权内，不进公网白名单）。
@@ -31,8 +33,8 @@ import {
 @Controller('ops/runtime')
 export class RuntimeMonitorController {
   constructor(
-    @Inject(RUNTIME_LOG_BUFFER) private readonly logs: RuntimeLogBufferPort,
-    @Inject(RUNTIME_REQUEST_BUFFER) private readonly requests: RuntimeRequestBufferPort,
+    @Inject(InMemoryRuntimeLogBuffer) private readonly logs: InMemoryRuntimeLogBuffer,
+    @Inject(InMemoryRuntimeMetricsBuffer) private readonly requests: InMemoryRuntimeMetricsBuffer,
   ) {}
 
   @Get('metrics')

@@ -3,7 +3,7 @@ import { ArrowLeft, Bot, Clock3, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useConversationLogDetail, useDeleteConversationLog } from "../../api/queries";
 import { MarkdownPreview } from "../../components/MarkdownPreview";
-import { ModalDialog } from "../../components/ModalDialog";
+import { Dialog } from "../../components/Dialog";
 import { EmptyState, ErrorState, LoadingState, PageHeading } from "../../components/States";
 import { findPlacement, type ConversationLogDetail, type ConversationLogRun } from "@walker/shared";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
@@ -91,7 +91,7 @@ function ConversationDetail({ detail }: { detail: ConversationLogDetail }) {
           </button>
         }
       />
-      <ModalDialog open={confirmOpen} title="确认删除此对话？" onClose={() => setConfirmOpen(false)}>
+      <Dialog open={confirmOpen} title="确认删除此对话？" onClose={() => setConfirmOpen(false)}>
         <p className="muted" style={{ margin: 0 }}>将永久清除该会话记录、关联运行日志与对话正文，无法撤销。</p>
         {deleteError ? <p className="error-text" role="alert">{deleteError}</p> : null}
         <div className="action-row" style={{ justifyContent: "flex-end" }}>
@@ -100,7 +100,7 @@ function ConversationDetail({ detail }: { detail: ConversationLogDetail }) {
             {deleteMut.isPending ? "删除中…" : "确认删除"}
           </button>
         </div>
-      </ModalDialog>
+      </Dialog>
       {detail.turns.length === 0 ? <EmptyState title="没有问答轮次">当前会话未记录消息正文。</EmptyState> : detail.turns.map((turn) => (
         <section className="panel conversation-turn" key={turn.id}>
           <header className="panel-heading"><h2>第 {turn.seq} 轮</h2><span className="muted">{timeLabel(turn.createdAt)}</span></header>

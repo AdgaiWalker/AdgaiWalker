@@ -1,25 +1,31 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type { AssistantEventRecordInput, AssistantEventSpoolHealth, AssistantEventSpoolPort } from '../ports/assistant-event-spool.port';
-import { ASSISTANT_EVENT_SPOOL } from '../ports/assistant-event-spool.port';
-import type { ConversationRepositoryPort } from '../ports/conversation.repository';
-import { CONVERSATION_REPOSITORY } from '../ports/conversation.repository';
-import type { AssistantEventRecorderPort, AssistantEventRecordResult } from '../ports/assistant-event-recorder.port';
-import type { LogResourceRepositoryPort } from '../ports/log-resource.repository';
-import { LOG_RESOURCE_REPOSITORY } from '../ports/log-resource.repository';
+import {
+  FsAssistantEventSpool,
+  type AssistantEventRecordInput,
+  type AssistantEventSpoolHealth,
+} from '../adapters/fs-assistant-event-spool';
+import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
+import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
+
+export type AssistantEventRecordResult = {
+  recorded: boolean;
+  duplicate: boolean;
+  queued: boolean;
+};
 
 const REPLAY_BATCH_SIZE = 100;
 const REPLAY_INTERVAL_MS = 30_000;
 const DATABASE_WRITE_BUDGET_MS = 250;
 
 @Injectable()
-export class AssistantEventRecorder implements AssistantEventRecorderPort, OnModuleInit, OnModuleDestroy {
+export class AssistantEventRecorder implements OnModuleInit, OnModuleDestroy {
   private replayTimer: ReturnType<typeof setInterval> | null = null;
   private replayInFlight: Promise<{ replayed: number; pending: number | null }> | null = null;
 
   constructor(
-    @Inject(CONVERSATION_REPOSITORY) private readonly repository: ConversationRepositoryPort,
-    @Inject(ASSISTANT_EVENT_SPOOL) private readonly spool: AssistantEventSpoolPort,
-    @Inject(LOG_RESOURCE_REPOSITORY) private readonly resources: LogResourceRepositoryPort,
+    @Inject(PrismaConversationRepository) private readonly repository: PrismaConversationRepository,
+    @Inject(FsAssistantEventSpool) private readonly spool: FsAssistantEventSpool,
+    @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
   ) {}
 
   onModuleInit(): void {

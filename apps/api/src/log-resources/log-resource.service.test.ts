@@ -1,7 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { LogResourceService } from './log-resource.service';
-import type { AssistantEventSpoolPort } from '../ports/assistant-event-spool.port';
-import type { LogResourceRepositoryPort } from '../ports/log-resource.repository';
+import type { FsAssistantEventSpool,
+} from '../adapters/fs-assistant-event-spool';
+import type { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
 const resources = [
@@ -11,25 +16,25 @@ const resources = [
 
 function createService() {
   const policy = { id: 'default', detailRetentionDays: 90, aggregateRetentionDays: 365, updatedAt: now };
-  const repository: LogResourceRepositoryPort = {
+  const repository = {
     register: vi.fn(async () => {}),
     find: vi.fn(async () => null),
     forConversation: vi.fn(async () => resources),
     expired: vi.fn(async () => resources),
     getPolicy: vi.fn(async () => policy),
-    updatePolicy: vi.fn(async (input) => Object.assign(policy, input)),
+    updatePolicy: vi.fn(async (input: any) => Object.assign(policy, input)),
     hasDeletionTombstone: vi.fn(async () => false),
     tombstoneForConversation: vi.fn(async () => null),
     tombstone: vi.fn(async () => null),
     pendingTombstones: vi.fn(async () => []),
     unfinishedTombstones: vi.fn(async () => []),
-  lateWriteResources: vi.fn(async () => []),
+    lateWriteResources: vi.fn(async () => []),
     updateTombstone: vi.fn(async () => { throw new Error('not-used'); }),
     deleteResourceRecord: vi.fn(async () => {}),
-  };
+  } as unknown as PrismaLogResourceRepository;
   const spool = {
     listResources: vi.fn(async () => []),
-  } as unknown as AssistantEventSpoolPort;
+  } as unknown as FsAssistantEventSpool;
   return { service: new LogResourceService(repository, spool), repository, spool, policy };
 }
 

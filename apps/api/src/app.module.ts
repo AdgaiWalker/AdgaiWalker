@@ -3,7 +3,6 @@ import { AdminTokenMiddleware } from './auth/admin-token.middleware';
 import { AdminRequestLogMiddleware } from './auth/admin-request-log.middleware';
 import { SameOriginMiddleware } from './auth/same-origin.middleware';
 import { ConfigModule } from './config/config.module';
-import { HealthModule } from './health/health.module';
 import { KernelModule } from './kernel.module';
 import { PUBLIC_ROUTE_EXCLUSIONS } from './auth/public-route-contract';
 
@@ -13,7 +12,7 @@ import { PUBLIC_ROUTE_EXCLUSIONS } from './auth/public-route-contract';
  * 修改任一侧时必须同步另一侧。
  */
 @Module({
-  imports: [ConfigModule, KernelModule, HealthModule],
+  imports: [ConfigModule, KernelModule],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

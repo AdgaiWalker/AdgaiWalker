@@ -4,16 +4,15 @@
  * 「图给人看形状，清单给人动手」：这里只产出可点击的清单，不做第二张图。
  * 判定全部复用 shared 的 computeGraphIssues，保证与访客面、机器面同一口径。
  */
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import {
   computeGraphIssues,
   type GraphHealthView,
   type KnowledgeGraph,
-} from '@walker/shared';
-import {
-  KNOWLEDGE_GRAPH,
-  type KnowledgeGraphPort,
-} from '../ports/knowledge-graph.port';
+  } from '@walker/shared';
+import { FsKnowledgeGraph } from '../adapters/fs-knowledge-graph';
 
 export type { GraphHealthView };
 
@@ -27,7 +26,7 @@ function tally(values: readonly string[]): Record<string, number> {
 @Injectable()
 export class GraphService {
   constructor(
-    @Inject(KNOWLEDGE_GRAPH) private readonly graphs: KnowledgeGraphPort,
+    @Inject(FsKnowledgeGraph) private readonly graphs: FsKnowledgeGraph,
   ) {}
 
   graph(): Promise<KnowledgeGraph> {

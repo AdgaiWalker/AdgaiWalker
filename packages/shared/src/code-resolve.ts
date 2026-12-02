@@ -1,12 +1,4 @@
-/**
- * 代码图谱的模块解析 —— 纯函数，无 IO（文件集合与包映射由调用方提供）。
- *
- * 为什么不放在 scripts：本仓 scripts 只有 `typecheck:scripts`、**没有测试运行器**，
- * 而解析口径决定幽灵节点的真假（漏一条规则就是成百上千个假幽灵），必须可单测。
- * scripts 侧只负责「走目录拿文件列表 + 读 package.json 建映射」这段 IO。
- *
- * 与 Obsidian 语义一致：只有仓库内部的引用算边；外部包（react / node:fs）不是边。
- */
+/** 代码图谱的模块解析 —— 纯函数，无 IO（文件集合与包映射由调用方提供）。 */
 
 export type SpecifierKind = 'relative' | 'workspace' | 'external';
 
@@ -48,10 +40,7 @@ function dirname(path: string): string {
   return cut === -1 ? '' : path.slice(0, cut);
 }
 
-/**
- * POSIX 归一化。越过仓库根（`..` 多于层级）返回 `'..'` 作为哨兵，
- * 调用方据此判为解析不到——不无限向外探测。
- */
+/** POSIX 归一化。越过仓库根（`..` 多于层级）返回 `'..'` 作为哨兵， */
 export function normalizeRepoPath(path: string): string {
   const out: string[] = [];
   for (const part of path.split('/')) {
@@ -101,13 +90,7 @@ function probe(
   return null;
 }
 
-/**
- * 解析一条 import 说明符。
- *
- * - 相对路径 → 归一化后探测；写错即 `unresolved`
- * - workspace 包 → 先查声明的子路径导出，再回落 `包目录/src/<子路径>`
- * - 其他裸包名 → `external`（不建节点也不建边）
- */
+/** 解析一条 import 说明符。 */
 export function resolveCodeSpecifier(
   specifier: string,
   fromPath: string,

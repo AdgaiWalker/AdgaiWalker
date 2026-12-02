@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeHtml } from './sanitize-html';
+import { sanitizeHtml } from '../components/ui/SafeMarkdown';
 
 describe('sanitizeHtml', () => {
   it('剥离 script 标签', () => {

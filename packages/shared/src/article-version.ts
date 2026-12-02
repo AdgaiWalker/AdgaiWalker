@@ -1,18 +1,5 @@
-/**
- * 文章版本历史（公开演进史）契约 —— 唯一真相源。
- *
- * 规则（skill article-version-history 准出纪律）：
- * - 发布即版本：只有「发布确证 PUBLISHED」才产生一条版本；草稿可反复重写，不留痕。
- * - 只追加：版本永不改写、永不删除；回退 = 新增一条内容同旧版的新版本。
- * - 内容寻址：正文按 sha256 命名，相同内容全站只存一份。
- * - 「为什么」必填：变更说明为空即拒绝。
- * - 公开纪律：每版一个稳定 URL；版本页 canonical 指向当前版；公开的是构建期静态页。
- * - 双区物理独立：草稿区 = content/log（可改）；公开区 = content/versions（只追加、无删除路径）。
- */
+/** 文章版本历史（公开演进史）契约 —— 唯一真相源。 */
 import { normalizeLf } from './content.js';
-
-/** 版本库存储根（相对仓库根）：公开区，只追加，进 Git，随构建投影为静态页 */
-export const ARTICLE_VERSIONS_DIR = 'content/versions';
 
 /** 版本号：单调递增正整数，从 1 开始 */
 export type ArticleVersionNumber = number;
@@ -46,16 +33,7 @@ export const ARTICLE_VERSION_PERMANENCE_NOTE =
 export const ARTICLE_VERSION_OUTDATED_NOTE =
   '这是历史版本，内容可能已过时；当前版本见文末链接。';
 
-/**
- * 文章页版本短标签（准出第 9 条：读者先知情）。
- *
- * 站主要求入口常驻：**只要该文有过公开版本就给一个极短的可点标签**，
- * 读者永远能找到「版本历史」这个面。文案按版本数分档，绝不铺开：
- * - 无公开版本 → null（无历史可看，不出链接）
- * - 1 版        → 「版本」（首版即当前版，不谎称「已更新」）
- * - ≥2 版       → 「已更新 N 次」（N = 版本数 − 1）
- * 日期一律留给历史页，避免文章页同一行出现两种日期格式。
- */
+/** 文章页版本短标签（准出第 9 条：读者先知情）。 */
 export function articleHistoryLabel(versionCount: number): string | null {
   if (!Number.isInteger(versionCount) || versionCount < 1) return null;
   if (versionCount === 1) return '版本';
@@ -93,8 +71,6 @@ export function articleCurrentPath(slug: string): string {
 export function stripFrontmatterBlock(raw: string): string {
   return normalizeLf(raw).replace(/^---[\s\S]*?---\n?/, '');
 }
-
-// ---------- 纯函数守卫 ----------
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
 
@@ -135,10 +111,7 @@ export function requireVersionNote(note: unknown): string {
   return trimmed;
 }
 
-/**
- * 追加新版本的纯函数（只追加 + 版本号单调 + 内容相同不建版本）。
- * @returns 新索引；内容与最新版相同则返回 null（不建版本）
- */
+/** 追加新版本的纯函数（只追加 + 版本号单调 + 内容相同不建版本）。 */
 export function appendArticleVersion(
   index: ArticleVersionIndex,
   input: { contentHash: string; note: string; publishedAt: string; releaseId: string },
@@ -157,12 +130,7 @@ export function appendArticleVersion(
   return { slug: index.slug, versions: [...index.versions, next] };
 }
 
-/**
- * 在当前最新 Tag 版本上原地更新正文哈希（日常改错字/测试上线用）：
- * - 尚无任何版本时初始化 v1（默认说明「首版上线」）
- * - 已有版本且与最新版哈希相同返回 null（幂等）
- * - 若改回与倒数第二版相同的内容，收拢回退该未封存尾部版本
- */
+/** 在当前最新 Tag 版本上原地更新正文哈希（日常改错字/测试上线用）： */
 export function upsertCurrentArticleVersion(
   index: ArticleVersionIndex,
   input: { contentHash: string; publishedAt: string; releaseId: string; defaultFirstNote?: string },
@@ -214,10 +182,7 @@ export function removeArticleVersionTag(
   };
 }
 
-/**
- * 校验版本索引不变量（verify 用）：版本号从 1 起严格递增、说明非空、哈希合法。
- * @returns 违规描述列表，空数组即通过
- */
+/** 校验版本索引不变量（verify 用）：版本号从 1 起严格递增、说明非空、哈希合法。 */
 export function verifyArticleVersionIndex(index: ArticleVersionIndex): string[] {
   const problems: string[] = [];
   index.versions.forEach((v, i) => {

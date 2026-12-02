@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationLogDetail } from "@walker/shared";
+import { renderAdmin } from "../../test/fixtures";
+import { ActivityStreamPanel } from "./ActivityStreamPanel";
 import { ConversationLogDetailPage } from "./ConversationLogDetailPage";
-import { RunListPage } from "./RunListPage";
 
 const {
   useConversationLogDetailMock,
@@ -187,14 +187,7 @@ describe("V20 conversation log UI", () => {
   });
 
   it("records 页是活动流：访客事件行出现在时间线上并链接到会话详情", () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/records"]}>
-          <RunListPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderAdmin(<ActivityStreamPanel />, "/records");
 
     expect(screen.getByText("访客询问退款到账时间")).toBeTruthy();
     const link = screen.getByRole("link", { name: /正常/ }) as HTMLAnchorElement;

@@ -1,15 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import {
+  describe,
+  expect,
+  it } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
-import type { PrismaPort } from '../ports/prisma.port';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 import { HealthService } from './health.service';
-
-function stubPrisma(pingOk: boolean): PrismaPort {
-  return {
-    getClient: () => null,
-    isWritable: () => pingOk,
-    ping: async () => pingOk,
-  };
-}
 
 function stubConfig(partial: Partial<AppConfigPort> = {}): AppConfigPort {
   return {
@@ -28,7 +23,7 @@ function stubConfig(partial: Partial<AppConfigPort> = {}): AppConfigPort {
 describe('HealthService', () => {
   it('无库时 ok=true 且 db=false，aiEnabled 来自配置端口', async () => {
     const config = stubConfig({ isAiEnabled: () => false });
-    const service = new HealthService(config, stubPrisma(false));
+    const service = new HealthService(config, stubPrisma(null, { writable: false, pingOk: false }));
     const result = await service.getHealth();
     expect(result).toEqual({ ok: true, db: false, aiEnabled: false, version: null });
   });
@@ -38,7 +33,7 @@ describe('HealthService', () => {
       getDatabaseUrl: () => 'postgresql://example',
       isAiEnabled: () => true,
     });
-    const service = new HealthService(config, stubPrisma(true));
+    const service = new HealthService(config, stubPrisma(null, { writable: true, pingOk: true }));
     await expect(service.getHealth()).resolves.toEqual({
       ok: true,
       db: true,
@@ -50,7 +45,7 @@ describe('HealthService', () => {
   it('WALKER_BUILD_VERSION 配置时透出可读构建标识', async () => {
     process.env.WALKER_BUILD_VERSION = ' 12b4f0d ';
     try {
-      const service = new HealthService(stubConfig(), stubPrisma(true));
+      const service = new HealthService(stubConfig(), stubPrisma(null, { writable: true, pingOk: true }));
       await expect(service.getHealth()).resolves.toMatchObject({ version: '12b4f0d' });
     } finally {
       delete process.env.WALKER_BUILD_VERSION;

@@ -4,11 +4,10 @@
  */
 import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { comparePostsByActivityDesc } from '@walker/shared';
+import { CHAPTERS, chapterById, chapterOf, comparePostsByActivityDesc, parseChapterId } from '@walker/shared';
 import { publicApi } from '../api/public-api';
 import { getBrowseItems, getPostsBySeries } from '../content';
 import { EntryList } from '../components/paper/EntryList';
-import { CHAPTERS, chapterById, chapterOf, parseChapterId } from '../shared/chapters';
 import { dualEntry } from '../shared/dual-entry';
 import { groupPostsByYear } from '../shared/posts-timeline';
 import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';

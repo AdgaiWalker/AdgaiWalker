@@ -1,5 +1,5 @@
 import type { PublishedPostRequiredField } from './content.js';
-import { isRecord } from './guards.js';
+import { isOneOf, isRecord } from './guards.js';
 
 /** ContentChange only describes an approved file mutation. A saved candidate is never a release. */
 export const CONTENT_CHANGE_STATES = [
@@ -52,10 +52,6 @@ export interface ContentChange {
   createdAt: string;
   updatedAt: string;
 }
-
-export type ContentChangeView = ContentChange & {
-  candidateRaw?: string | null;
-};
 
 export const CONTENT_RELEASE_STAGES = [
   'PREPARED', 'COMMITTING', 'PUSHED', 'VERIFYING', 'PUBLISHED', 'FAILED', 'UNKNOWN',
@@ -213,17 +209,9 @@ export function isContentOpaqueId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 }
 
-export function isContentChangeState(value: unknown): value is ContentChangeState {
-  return typeof value === 'string' && (CONTENT_CHANGE_STATES as readonly string[]).includes(value);
-}
-
-export function isContentReleaseStage(value: unknown): value is ContentReleaseStage {
-  return typeof value === 'string' && (CONTENT_RELEASE_STAGES as readonly string[]).includes(value);
-}
-
-export function isContentIndexSyncState(value: unknown): value is ContentIndexSyncState {
-  return typeof value === 'string' && (CONTENT_INDEX_SYNC_STATES as readonly string[]).includes(value);
-}
+export const isContentChangeState = isOneOf(CONTENT_CHANGE_STATES);
+export const isContentReleaseStage = isOneOf(CONTENT_RELEASE_STAGES);
+export const isContentIndexSyncState = isOneOf(CONTENT_INDEX_SYNC_STATES);
 
 export function isContentChangeTransitionAllowed(
   from: ContentChangeState,
@@ -275,15 +263,6 @@ export function isContentReleaseTransitionAllowed(
       verification.expectedHash === verification.verifiedHash;
   }
   return CONTENT_RELEASE_TRANSITIONS[from].includes(to);
-}
-
-/** PUBLISHED requires online proof of the exact candidate hash, after VERIFYING. */
-export function canMarkContentReleasePublished(
-  stage: ContentReleaseStage,
-  expectedHash: unknown,
-  verifiedHash: unknown,
-): boolean {
-  return isContentReleaseTransitionAllowed(stage, 'PUBLISHED', { expectedHash, verifiedHash });
 }
 
 function isContentSlug(value: unknown): value is string {

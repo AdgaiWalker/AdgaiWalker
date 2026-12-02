@@ -8,9 +8,8 @@ import type {
   ConversationView,
   MessageDelivery,
 } from '@walker/shared';
-import { ApiError, storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import type { ConversationRepositoryPort } from '../ports/conversation.repository';
+import { ApiError } from '../common/http-error';
+import { PrismaAdapter } from './prisma.adapter';
 import { registerLogResource } from './log-resource.writer';
 
 const TURN_INCLUDE = { messages: { orderBy: { createdAt: 'asc' as const } }, attempts: { orderBy: { createdAt: 'asc' as const } } };
@@ -53,13 +52,11 @@ function turnView(row: TurnRow): ConversationTurnView {
 }
 
 @Injectable()
-export class PrismaConversationRepository implements ConversationRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+export class PrismaConversationRepository {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
-    const db = this.prisma.getClient();
-    if (!db) throw storageUnavailable();
-    return db;
+    return this.prisma.requireClient();
   }
 
   async create(input: { id: string; anonId: string; placementKey: string; scopeSlug: string }): Promise<ConversationView> {
@@ -100,7 +97,13 @@ export class PrismaConversationRepository implements ConversationRepositoryPort 
     };
   }
 
-  async addVisitorMessage(input: Parameters<ConversationRepositoryPort['addVisitorMessage']>[0]): Promise<ConversationTurnView> {
+  async addVisitorMessage(input: {
+    conversationId: string;
+    turnId: string;
+    messageId: string;
+    requestKey: string;
+    body: string;
+  }): Promise<ConversationTurnView> {
     return this.db().$transaction(async (tx) => {
       const existing = await tx.conversationTurn.findUnique({
         where: { conversationId_requestKey: { conversationId: input.conversationId, requestKey: input.requestKey } },
@@ -131,7 +134,7 @@ export class PrismaConversationRepository implements ConversationRepositoryPort 
     });
   }
 
-  async addAttempt(input: Parameters<ConversationRepositoryPort['addAttempt']>[0]): Promise<ConversationAttemptView> {
+  async addAttempt(input: { id: string; turnId: string; agentRevisionId: string; runId: string | null }): Promise<ConversationAttemptView> {
     const existing = await this.db().conversationAttempt.findUnique({ where: { id: input.id } });
     if (existing) {
       if (existing.turnId !== input.turnId || existing.agentRevisionId !== input.agentRevisionId) {
@@ -151,7 +154,7 @@ export class PrismaConversationRepository implements ConversationRepositoryPort 
     await this.db().conversationAttempt.update({ where: { id }, data: { state } });
   }
 
-  async addAssistantMessage(input: Parameters<ConversationRepositoryPort['addAssistantMessage']>[0]): Promise<ConversationMessageView> {
+  async addAssistantMessage(input: { id: string; turnId: string; attemptId: string | null; body: string }): Promise<ConversationMessageView> {
     return this.db().$transaction(async (tx) => {
       const existing = await tx.conversationMessage.findUnique({ where: { id: input.id } });
       if (existing) {
@@ -175,7 +178,7 @@ export class PrismaConversationRepository implements ConversationRepositoryPort 
     });
   }
 
-  async setAssistantMessage(input: Parameters<ConversationRepositoryPort['setAssistantMessage']>[0]): Promise<void> {
+  async setAssistantMessage(input: { id: string; body: string; delivery: MessageDelivery; attemptId?: string | null }): Promise<void> {
     await this.db().$transaction(async (tx) => {
       const message = await tx.conversationMessage.findUnique({
         where: { id: input.id }, select: { turn: { select: { conversationId: true } } },
@@ -198,10 +201,6 @@ export class PrismaConversationRepository implements ConversationRepositoryPort 
       if (existing?.role === 'assistant' && (existing.delivery === 'sent' || existing.delivery === 'ack')) return;
       throw new ApiError('assistant-message-not-found', 404, '找不到助手消息');
     });
-  }
-
-  async setDelivery(messageId: string, delivery: MessageDelivery): Promise<void> {
-    await this.db().conversationMessage.update({ where: { id: messageId }, data: { delivery } });
   }
 
   async setAssistantDeliveryForVisitor(
@@ -262,7 +261,7 @@ export class PrismaConversationRepository implements ConversationRepositoryPort 
     });
   }
 
-  async linkSdkSession(input: Parameters<ConversationRepositoryPort['linkSdkSession']>[0]): Promise<void> {
+  async linkSdkSession(input: { id: string; conversationId: string; agentRevisionId: string; sdkSessionId: string }): Promise<void> {
     await this.db().$transaction(async (tx) => {
       await tx.conversationSdkSession.upsert({
         where: { conversationId_agentRevisionId: { conversationId: input.conversationId, agentRevisionId: input.agentRevisionId } },
@@ -285,7 +284,16 @@ export class PrismaConversationRepository implements ConversationRepositoryPort 
     return row?.sdkSessionId ?? null;
   }
 
-  async recordEvent(input: Parameters<ConversationRepositoryPort['recordEvent']>[0]): Promise<'recorded' | 'duplicate'> {
+  async recordEvent(input: {
+    id: string;
+    eventId: string;
+    featureKey: string;
+    event: string;
+    actorType: string;
+    failCode?: string | null;
+    conversationId?: string | null;
+    props?: unknown;
+  }): Promise<'recorded' | 'duplicate'> {
     try {
       await this.db().$transaction(async (tx) => {
         const event = await tx.featureEvent.create({

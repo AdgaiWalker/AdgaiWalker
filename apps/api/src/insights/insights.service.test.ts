@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PrismaPort } from '../ports/prisma.port';
-import type { SiteContentIndexPort } from '../ports/site-content-index.port';
+import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 import { InsightsService } from './insights.service';
 
 function harness(existing: { id: string; title: string } | null = null) {
@@ -14,14 +14,8 @@ function harness(existing: { id: string; title: string } | null = null) {
       }),
     },
   };
-  const prisma: PrismaPort = {
-    getClient: () => client as never,
-    isWritable: () => true,
-    async ping() {
-      return true;
-    },
-  };
-  const index: SiteContentIndexPort = {
+  const prisma = stubPrisma(client);
+  const index = {
     async loadCitable() {
       return [];
     },
@@ -31,7 +25,7 @@ function harness(existing: { id: string; title: string } | null = null) {
     async loadCitableSnapshot() {
       return { buildId: 'test-build', collectionHash: 'c'.repeat(64), entries: [] };
     },
-  };
+  } as unknown as FsSiteContentIndex;
   return { service: new InsightsService(prisma, index), created, client: client as never };
 }
 

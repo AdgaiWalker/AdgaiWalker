@@ -1,8 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma, AuthorizationGrant } from '@prisma/client';
-import type { AuthorizationGrantState, AuthorizationGrantView } from '@walker/shared';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
+import type { Prisma,
+  AuthorizationGrant } from '@prisma/client';
+import type { AuthorizationGrantState,
+  AuthorizationGrantView } from '@walker/shared';
 import { storageUnavailable } from '../common/http-error';
-import { PRISMA } from '../ports/prisma.port';
+import { PrismaAdapter,
+} from './prisma.adapter';
 import type { AuthorizationRepositoryPort } from '../ports/authorization.repository';
 
 /** 读视图必须带四个计数器——少了它们，任何调用点都无法判断"还剩几次"。 */
@@ -16,7 +21,7 @@ function view(row: AuthorizationGrant): AuthorizationGrantState {
 }
 @Injectable()
 export class PrismaAuthorizationRepository implements AuthorizationRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: { getClient(): Pick<Prisma.TransactionClient, 'authorizationGrant'> | null }) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: { getClient(): Pick<Prisma.TransactionClient, 'authorizationGrant'> | null }) {}
   private db() { const db = this.prisma.getClient(); if (!db) throw storageUnavailable(); return db; }
   async create(grant: AuthorizationGrantView) {
     // 逐字段显式列出：用量四列由数据库计数器维护，即使调用方结构上带了它们也不许写进来。

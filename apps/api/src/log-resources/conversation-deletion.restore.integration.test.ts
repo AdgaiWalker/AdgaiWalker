@@ -1,10 +1,15 @@
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { PrismaPort } from '../ports/prisma.port';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 import type { AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
 import type { AgentExecutionService } from '../execution/agent-execution.service';
 import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
@@ -72,7 +77,7 @@ describe('V19 restore reconciliation', () => {
     expect(await sourceDb.conversationMessage.findUnique({ where: { id: messageId } })).toBeNull();
     expect(await targetDb.conversationMessage.findUnique({ where: { id: messageId } })).toMatchObject({ body: 'deleted body from old backup' });
 
-    const prisma: PrismaPort = { getClient: () => targetDb, isWritable: () => true, ping: async () => true };
+    const prisma = stubPrisma(targetDb);
     const manifest = new FsDeletionManifestStore(manifestPath);
     const replay = new DeletionManifestReplayService(prisma, manifest);
     await replay.replay({ force: true });

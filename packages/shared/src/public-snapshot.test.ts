@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { buildKnowledgeGraph } from './graph.js';
 import {
+  parsePublicDenyList,
   publicItemHash,
   publicManifest,
   toPublicSnapshotSource,
   verifyPublicSnapshot,
-  parsePublicDenyList,
   type PublicSnapshotSource,
-} from './public-snapshot';
+} from './public-snapshot.js';
 
 const hash = (text: string) => `h:${text.length}:${text.slice(0, 12)}`;
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const article = (patch: Partial<PublicSnapshotSource> = {}): PublicSnapshotSource => ({
   slug: 'post', title: '标题', updated: '2026-09-22', summary: '摘要', body: '正文', tags: ['b', 'a'],
   type: 'knowledge', visibility: 'public', published: true, aiUsePolicy: { readable: true, citable: true }, ...patch,
@@ -24,106 +26,62 @@ describe('公开快照', () => {
       { ...article({ slug: 'leaky' }), apiKey: secret, health: { secret } } as PublicSnapshotSource,
     ];
     const first = publicManifest(input, hash);
-    const second = publicManifest([...input].reverse(), hash);
-    expect(second).toEqual(first);
+    expect(publicManifest([...input].reverse(), hash)).toEqual(first);
     expect(first.items.map((item) => item.slug)).toEqual(['leaky', 'post']);
     expect(JSON.stringify(first)).not.toContain(secret);
     expect(JSON.stringify(first)).not.toContain('health');
     const changed = publicManifest([article({ body: '另一版正文' }), input[2]], hash);
-    expect(changed.items.find((item) => item.slug === 'post')?.hash).not.toBe(first.items.find((item) => item.slug === 'post')?.hash);
+    expect(changed.items.find((i) => i.slug === 'post')?.hash).not.toBe(first.items.find((i) => i.slug === 'post')?.hash);
     expect(changed.collectionHash).not.toBe(first.collectionHash);
   });
 
-  describe('verifyPublicSnapshot', () => {
-    it('合法快照返回 true', () => {
-      const manifest = publicManifest([article()], hash);
-      expect(verifyPublicSnapshot(manifest, hash)).toBe(true);
-    });
-
-    it('正文被篡改导致 item.hash 不匹配时返回 false', () => {
-      const manifest = publicManifest([article()], hash);
-      const tampered = {
-        ...manifest,
-        items: [{ ...manifest.items[0], body: '篡改后的正文' }],
-      };
-      expect(verifyPublicSnapshot(tampered, hash)).toBe(false);
-    });
-
-    it('collectionHash 或 buildId 被篡改时返回 false', () => {
-      const manifest = publicManifest([article()], hash);
-      expect(verifyPublicSnapshot({ ...manifest, collectionHash: 'fake-hash' }, hash)).toBe(false);
-      expect(verifyPublicSnapshot({ ...manifest, buildId: 'different-id' }, hash)).toBe(false);
-    });
-
-    it('item 缺少必须字段（如 slug）时返回 false', () => {
-      const invalid = {
-        buildId: 'h:2:{}',
-        collectionHash: 'h:2:{}',
-        items: [{ hash: hash('{}') }],
-      };
-      expect(verifyPublicSnapshot(invalid, hash)).toBe(false);
-    });
-
-    it('输入非对象或非数组 items 时返回 false', () => {
-      expect(verifyPublicSnapshot(null, hash)).toBe(false);
-      expect(verifyPublicSnapshot({ items: 'not-an-array' }, hash)).toBe(false);
-    });
+  it('verifyPublicSnapshot 校验合法快照并拦截各类篡改与非法输入', () => {
+    const manifest = publicManifest([article()], hash);
+    expect(verifyPublicSnapshot(manifest, hash)).toBe(true);
+    for (const bad of [
+      { ...manifest, items: [{ ...manifest.items[0], body: '篡改后的正文' }] },
+      { ...manifest, collectionHash: 'fake-hash' },
+      { ...manifest, buildId: 'different-id' },
+      { buildId: 'h:2:{}', collectionHash: 'h:2:{}', items: [{ hash: hash('{}') }] },
+      null,
+      { items: 'not-an-array' },
+    ]) {
+      expect(verifyPublicSnapshot(bad, hash)).toBe(false);
+    }
   });
 
-  describe('parsePublicDenyList', () => {
-    it('正确解析合法 slugs 并自动去重', () => {
-      expect(parsePublicDenyList({ slugs: ['post-a', 'post-b', 'post-a'] })).toEqual({
-        slugs: ['post-a', 'post-b'],
-      });
-    });
-
-    it('遇到 null、非对象或缺少 slugs 数组时返回 null', () => {
-      expect(parsePublicDenyList(null)).toBeNull();
-      expect(parsePublicDenyList({})).toBeNull();
-      expect(parsePublicDenyList({ slugs: 'invalid' })).toBeNull();
-    });
-
-    it('遇到含非字符串或空字符串时 fail-closed 返回 null', () => {
-      expect(parsePublicDenyList({ slugs: ['valid', 123] })).toBeNull();
-      expect(parsePublicDenyList({ slugs: ['valid', ''] })).toBeNull();
-    });
+  it('parsePublicDenyList 解析并去重 slugs，遇非法输入 fail-closed 返回 null', () => {
+    expect(parsePublicDenyList({ slugs: ['post-a', 'post-b', 'post-a'] })).toEqual({ slugs: ['post-a', 'post-b'] });
+    for (const bad of [null, {}, { slugs: 'invalid' }, { slugs: ['valid', 123] }, { slugs: ['valid', ''] }]) {
+      expect(parsePublicDenyList(bad)).toBeNull();
+    }
   });
 });
 
-describe('版本证明身份唯一性（C16/C17 与 C12/C14 的接缝）', () => {
-  const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+describe('版本证明身份唯一性与公开图谱不分裂', () => {
+  it('投影 hash 与文件 hash 命名空间隔离，同标题改正文必变且 CRLF/LF 一致', () => {
+    const data = { title: '身份测试', type: 'knowledge', updated: '2026-09-26', summary: '摘要', aiUsePolicy: { readable: true, citable: true } };
+    const source = toPublicSnapshotSource({ slug: 'identity-post', data, body: '# 正文\n\n内容' });
+    const projectionHash = publicItemHash(source, sha256);
+    expect(projectionHash).not.toBe(sha256('---\ntitle: 身份测试\n---\n# 正文\n\n内容'));
+    expect(projectionHash).toBe(publicManifest([source], sha256).items[0]!.hash);
+    expect(publicItemHash(toPublicSnapshotSource({ slug: 'identity-post', data, body: '# 正文\r\n\r\n内容' }), sha256)).toBe(projectionHash);
 
-  it('公开投影 hash 与文件内容 hash 是两个命名空间，且投影 hash 可复现', () => {
-    const source = toPublicSnapshotSource({
-      slug: 'identity-post',
-      data: { title: '身份测试', type: 'knowledge', updated: '2026-09-26', summary: '摘要', aiUsePolicy: { readable: true, citable: true } },
-      body: '# 正文\n\n内容',
+    const v1 = publicManifest([article({ slug: 'same-title', body: '# 第一版' })], sha256);
+    const v2 = publicManifest([article({ slug: 'same-title', body: '# 第二版' })], sha256);
+    expect(v2.items[0]!.hash).not.toBe(v1.items[0]!.hash);
+    expect(v2.collectionHash).not.toBe(v1.collectionHash);
+  });
+
+  it('公开图谱与 content manifest 共用同一份条目数据生成节点与边', () => {
+    const docA = article({ slug: 'post-alpha', title: 'Alpha', body: '引用 [[post-beta|Beta]]。' });
+    const docB = article({ slug: 'post-beta', title: 'Beta', body: '被引用正文。' });
+    expect(publicManifest([docA, docB], sha256).items).toHaveLength(2);
+    const graph = buildKnowledgeGraph({
+      items: [docA, docB].map((d) => ({ ...d, date: '2026-09-25', author: 'Dora', created: '2026-09-25', tags: [], series: '', seriesOrder: null, related: [], resources: [] })),
+      attachments: [], browsePath: '/posts', now: '2026-09-25T00:00:00.000Z',
     });
-    const projectionHash = publicItemHash(source, hash);
-    const fileHash = hash('---\ntitle: 身份测试\n---\n# 正文\n\n内容');
-
-    // 线上 content-hash / manifest 条目 hash 走投影命名空间；文件 hash 用于 CAS，
-    // 二者不同，任何一处误用都会让线上核验永远对不上。
-    expect(projectionHash).not.toBe(fileHash);
-    expect(projectionHash).toBe(publicManifest([source], hash).items[0]!.hash);
-    // 同输入必须稳定复现（构建期与 API 期产出同一身份）
-    expect(publicItemHash(toPublicSnapshotSource({ slug: 'identity-post', data: { title: '身份测试', type: 'knowledge', updated: '2026-09-26', summary: '摘要', aiUsePolicy: { readable: true, citable: true } }, body: '# 正文\n\n内容' }), hash)).toBe(projectionHash);
-  });
-
-  it('改正文但标题相同时投影 hash 必须变化', () => {
-    const base = { slug: 'same-title', data: { title: '同标题', type: 'knowledge', updated: '2026-09-26', summary: '摘要' } };
-    const before = publicItemHash(toPublicSnapshotSource({ ...base, body: '第一版正文' }), hash);
-    const after = publicItemHash(toPublicSnapshotSource({ ...base, body: '第二版正文' }), hash);
-    expect(after).not.toBe(before);
-  });
-
-  it('Windows CRLF 与 Linux LF 正文必须产生完全一致的公开投影 hash', () => {
-    const base = {
-      slug: 'crlf-proof',
-      data: { title: '换行测试', type: 'knowledge', updated: '2026-11-20', summary: '摘要', aiUsePolicy: { readable: true, citable: true } },
-    };
-    const lf = publicItemHash(toPublicSnapshotSource({ ...base, body: '# 标题\n第一行\n\n第二行\n' }), hash);
-    const crlf = publicItemHash(toPublicSnapshotSource({ ...base, body: '# 标题\r\n第一行\r\n\r\n第二行\r\n' }), hash);
-    expect(crlf).toBe(lf);
+    expect(graph.nodes.filter((n) => n.kind === 'note').map((n) => n.slug)).toEqual(expect.arrayContaining(['post-alpha', 'post-beta']));
+    expect(graph.edges.some((e) => e.source === 'note:post-alpha' && e.target === 'note:post-beta')).toBe(true);
   });
 });

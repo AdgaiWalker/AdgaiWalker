@@ -10,13 +10,6 @@ export type DemandSignalSource =
   | 'search-miss' // 搜索没找到
   | 'feedback'; // 文章反馈（需补充）
 
-export const DEMAND_SIGNAL_LABELS: Record<DemandSignalSource, string> = {
-  assistant: '问了小影',
-  intake: '提问页问题',
-  'search-miss': '搜索没找到',
-  feedback: '文章反馈',
-} as const;
-
 export interface DemandSignal {
   id: string;
   source: DemandSignalSource;

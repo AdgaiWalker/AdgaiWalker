@@ -2,13 +2,20 @@ import 'reflect-metadata';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { INestApplication } from '@nestjs/common';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type {
+  INestApplication } from '@nestjs/common';
+import { Test,
+  TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { AppModule } from '../app.module';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { GIT_STATUS } from '../ports/git-status.repository';
-import { CONTENT_RELEASE_RUNNER } from '../ports/content-release-runner.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
+import { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-content-release.runner';
 
 const token = 'c11-bypass-token';
 const authHeaders = { 'x-admin-token': token, 'content-type': 'application/json' };
@@ -27,13 +34,13 @@ describe('C11 清点并封闭内容写入旁路 (A07 & A08 安全红线)', () =>
     vi.stubEnv('AI_ENABLED', 'false');
 
     moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(GIT_STATUS)
+      .overrideProvider(NodeGitStatusRepository)
       .useValue({
         async snapshot() { return { available: true, dirtyFiles: [], headCommit: 'head' }; },
         async workspaceSnapshot() { return { available: true, headCommit: 'head', files: [], dirtyFiles: [] }; },
         async hasCommit() { return true; },
       })
-      .overrideProvider(CONTENT_RELEASE_RUNNER)
+      .overrideProvider(GitPlumbingContentReleaseRunner)
       .useValue({
         async runRelease() { return { exitCode: 0, timedOut: false, exitProof: 'exited', stdout: 'SUCCESS', stderr: '' }; },
       })
@@ -44,7 +51,7 @@ describe('C11 清点并封闭内容写入旁路 (A07 & A08 安全红线)', () =>
   });
 
   afterAll(async () => {
-    const db = app?.get<PrismaPort>(PRISMA).getClient();
+    const db = app?.get<PrismaAdapter>(PrismaAdapter).getClient();
     if (db) {
       await db.contentChange.deleteMany({ where: { targetSlug: { startsWith: 'c11-' } } });
       await db.auditRecord.deleteMany({ where: { targetId: { startsWith: 'c11-' } } });

@@ -4,21 +4,22 @@
  * 这份测试盯的是"界面会据此做判断"的那几条规则，不是实现细节：
  * 容量溢出要如实计数、筛选在服务端生效、中断不算成功也不算失败、观测故障不影响业务。
  */
-import { describe, expect, it, vi } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import {
   RUNTIME_LOG_BUFFER_LIMIT,
   RUNTIME_LOG_PAGE_LIMIT_MAX,
   RUNTIME_REQUEST_BUFFER_LIMIT,
   RUNTIME_REQUEST_PAGE_LIMIT_MAX,
   type RuntimeLogEntry,
-} from '@walker/shared';
-import type { Request, Response } from 'express';
-import {
-  InMemoryRuntimeLogBuffer,
-  InMemoryRuntimeMetricsBuffer,
-} from '../adapters/in-memory-runtime-buffer';
+  } from '@walker/shared';
+import type { Request,
+  Response } from 'express';
+import { InMemoryRuntimeLogBuffer, InMemoryRuntimeMetricsBuffer } from '../adapters/in-memory-runtime-buffer';
 import { RuntimeMonitorController } from '../operations/runtime-monitor.controller';
-import type { RuntimeRequestBufferPort } from '../ports/runtime-monitor.port';
 import { RequestIdMiddleware } from './request-id.middleware';
 import { RuntimeTeeLogger, readableText } from './runtime-tee-logger';
 
@@ -201,7 +202,7 @@ describe('tee logger：终端照旧，另外留一份可查副本', () => {
       },
       dropped: () => 0,
       page: () => ({ entries: [], counts: { task: 0, chat: 0, sys: 0 }, dropped: 0 }),
-    };
+    } as unknown as InMemoryRuntimeLogBuffer;
     const fake = inner();
     const tee = new RuntimeTeeLogger(fake, exploding);
     expect(() => tee.log('还是照常打印')).not.toThrow();
@@ -350,7 +351,7 @@ describe('请求中间件：requestId、路由模板、只登记一次', () => {
       page: () => {
         throw new Error('down');
       },
-    } as unknown as RuntimeRequestBufferPort;
+    } as unknown as InMemoryRuntimeMetricsBuffer;
     const { req, res, emit } = exchange();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
@@ -426,7 +427,7 @@ describe('运行监控接口：参数非法就拒，不静默兜底', () => {
       expect(entries.some((e) => e.text === '[ui] publish.flow_completed slug=demo durationMs=420')).toBe(true);
 
       const broken = new RuntimeMonitorController(
-        { append: () => { throw new Error('disk'); }, dropped: () => 0, page: () => ({ entries: [], counts: { task: 0, chat: 0, sys: 0 }, dropped: 0 }) },
+        { append: () => { throw new Error('disk'); }, dropped: () => 0, page: () => ({ entries: [], counts: { task: 0, chat: 0, sys: 0 }, dropped: 0 }) } as unknown as InMemoryRuntimeLogBuffer,
         new InMemoryRuntimeMetricsBuffer(),
       );
       expect(broken.recordUiEvent({ event: 'admin.page_view', props: { surface: 'content' } })).toEqual({ ok: true });

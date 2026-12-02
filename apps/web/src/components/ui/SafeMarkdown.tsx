@@ -1,14 +1,17 @@
 /**
- * SafeMarkdown — 轻量流式安全 Markdown 渲染器（marked + DOMPurify），替代 @ant-design/x-markdown。
+ * SafeMarkdown — 轻量流式安全 Markdown 渲染器（marked + DOMPurify）。
  */
 import { useMemo } from 'react';
+import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { sanitizeHtml } from '../../lib/sanitize-html';
 
-export type SafeMarkdownProps = {
-  content: string;
-  streaming?: boolean;
-};
+export function sanitizeHtml(dirty: string): string {
+  return DOMPurify.sanitize(dirty, {
+    USE_PROFILES: { html: true },
+    ADD_TAGS: ['span'],
+    ADD_ATTR: ['class', 'title'],
+  });
+}
 
 function addSafeExternalTargets(html: string): string {
   return html.replace(
@@ -17,7 +20,7 @@ function addSafeExternalTargets(html: string): string {
   );
 }
 
-export function SafeMarkdown({ content, streaming = false }: SafeMarkdownProps) {
+export function SafeMarkdown({ content, streaming = false }: { content: string; streaming?: boolean }) {
   const html = useMemo(() => {
     if (!content) return '';
     const parsed = marked.parse(content, { async: false, breaks: true }) as string;

@@ -1,11 +1,16 @@
-import { describe, expect, it, beforeAll } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  beforeAll } from 'vitest';
 import {
   consumesGuestQuota,
   isValidClueBody,
   ruleNextStep,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { IntakeService } from './intake/intake.service';
-import type { PrismaPort } from './ports/prisma.port';
+import type { PrismaAdapter } from './adapters/prisma.adapter';
+import { stubPrisma } from './test-support/kernel-test-harness';
 import { PrismaClient } from '@prisma/client';
 import { PrismaClueRepository } from './adapters/prisma-clue.repository';
 import { PrismaGuestQuotaAdapter } from './adapters/prisma-guest-quota.adapter';
@@ -17,20 +22,13 @@ import { newId } from './common/ids';
 const url = process.env.DATABASE_URL;
 
 describe.runIf(Boolean(url))('提问卡口核集成（Intake + 访客配额原子预留）', () => {
-  let prismaPort: PrismaPort;
+  let prismaPort: PrismaAdapter;
   let intake: IntakeService;
   let client: PrismaClient;
 
   beforeAll(() => {
     client = new PrismaClient({ datasources: { db: { url: url! } } });
-    prismaPort = {
-      getClient: () => client,
-      isWritable: () => true,
-      ping: async () => {
-        await client.$queryRaw`SELECT 1`;
-        return true;
-      },
-    };
+    prismaPort = stubPrisma(client);
     const clueRepo = new PrismaClueRepository(prismaPort);
     const events = new PrismaFeatureEventAdapter(prismaPort);
     const guest = new PrismaGuestQuotaAdapter(prismaPort);
@@ -131,11 +129,7 @@ describe.runIf(Boolean(url))('提问卡口核集成（Intake + 访客配额原�
   });
 
   it('无存储时写路径 storage-unavailable', async () => {
-    const empty: PrismaPort = {
-      getClient: () => null,
-      isWritable: () => false,
-      ping: async () => false,
-    };
+    const empty = stubPrisma(null);
     const svc = new IntakeService(
       empty,
       new PrismaClueRepository(empty),

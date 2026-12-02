@@ -1,13 +1,4 @@
-/**
- * 代码结构债务的「身份」与对账 —— 纯函数，无 IO。
- *
- * 门禁（scripts/verify-architecture）与 admin 内部视图都要回答同一个问题：
- * 「基线里记着的那些，现在还有哪些、又多了哪些」。**各写一遍就是两套口径**，
- * 一处升级另一处就会悄悄说错话，所以收在这里。
- *
- * 关键词是**稳定身份**（key）：顺序变化、引入方增加、说明符重排都不该被当成新债务。
- * 否则门禁天天报「新增」而其实什么都没变，很快就会没人看它。
- */
+/** 代码结构债务的「身份」与对账 —— 纯函数，无 IO。 */
 import type { CodeGraphHealth } from './code-graph.js';
 
 /** 基线（`scripts/architecture-baseline.json` 的 accepted 段）的形状 */

@@ -1,3 +1,5 @@
+import { parseBoundedInt } from "./guards.js";
+
 /** 新后台只读合同。运行控制与内容发布尚未接通，不从旧记录推断新能力。 */
 export type OpsCapabilityState = "available" | "unavailable" | "not-connected";
 export type OpsCapabilityKey =
@@ -61,20 +63,9 @@ export interface OpsContentDetail {
 }
 
 /** 不接受负数、小数、指数或超限分页。 */
-export function parseOpsPagination(
-  page = "1",
-  pageSize = "20",
-): { page: number; pageSize: number } | null {
+export function parseOpsPagination(page = "1", pageSize = "20"): { page: number; pageSize: number } | null {
   if (!/^\d+$/.test(page) || !/^\d+$/.test(pageSize)) return null;
-  const p = Number(page),
-    size = Number(pageSize);
-  if (
-    !Number.isSafeInteger(p) ||
-    p < 1 ||
-    p > 100_000 ||
-    size < 1 ||
-    size > 100
-  )
-    return null;
-  return { page: p, pageSize: size };
+  const p = parseBoundedInt(page, 1, 100_000, 1);
+  const size = parseBoundedInt(pageSize, 1, 100, 20);
+  return p !== null && size !== null ? { page: p, pageSize: size } : null;
 }

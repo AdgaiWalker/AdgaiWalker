@@ -9,7 +9,10 @@
  * git 不可用时如实置 gitAvailable=false（阶段相关的脏/干净事实缺失），
  * 由前端显示「未知」，不得据此编造「已上线」（PRD §3.8）。
  */
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Optional } from '@nestjs/common';
 import {
   deriveContentStage,
   missingPublishedPostFields,
@@ -19,32 +22,31 @@ import {
   toPublicSnapshotSource,
   type ContentLedger,
   type ContentLedgerEntry,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 import {
-  CONTENT_LEDGER_REPOSITORY,
-  type ContentLedgerRepositoryPort,
+  FsContentFileRepository,
   type ContentLedgerSourceEntry,
-} from '../ports/content-ledger.repository';
-import { GIT_STATUS, type GitStatusPort } from '../ports/git-status.repository';
-import { CONTENT_RELEASE_REPOSITORY, type ContentReleaseRepositoryPort } from '../ports/content-release.repository';
-import { PUBLIC_SNAPSHOT_REPOSITORY, type PublicSnapshotRepositoryPort } from '../ports/public-snapshot.repository';
+  } from '../adapters/fs-content-file.repository';
+import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
+import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
+import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 
 @Injectable()
 export class ContentLedgerService {
   constructor(
-    @Inject(CONTENT_LEDGER_REPOSITORY)
-    private readonly entries: ContentLedgerRepositoryPort,
-    @Inject(GIT_STATUS) private readonly git: GitStatusPort,
-    @Optional() @Inject(CONTENT_RELEASE_REPOSITORY)
-    private readonly releases?: ContentReleaseRepositoryPort,
-    @Optional() @Inject(PUBLIC_SNAPSHOT_REPOSITORY)
-    private readonly snapshots?: PublicSnapshotRepositoryPort,
+    @Inject(FsContentFileRepository)
+    private readonly files: FsContentFileRepository,
+    @Inject(NodeGitStatusRepository) private readonly git: NodeGitStatusRepository,
+    @Optional() @Inject(PrismaContentReleaseRepository)
+    private readonly releases?: PrismaContentReleaseRepository,
+    @Optional() @Inject(FsPublicSnapshotRepository)
+    private readonly snapshots?: FsPublicSnapshotRepository,
   ) {}
 
   async ledger(): Promise<ContentLedger> {
     const [entries, git] = await Promise.all([
-      this.entries.list(),
+      this.files.listLedger(),
       this.git.snapshot(),
     ]);
     const releasesResult = this.releases

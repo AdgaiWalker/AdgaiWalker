@@ -1,21 +1,20 @@
 import { HttpStatus, Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
-import type { AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
-import { AGENT_EXECUTION_REPOSITORY } from '../ports/agent-execution.repository';
-import type { ConversationDeletionRepositoryPort } from '../ports/conversation-deletion.repository';
-import { CONVERSATION_DELETION_REPOSITORY } from '../ports/conversation-deletion.repository';
-import type { LogResourceCleanerPort } from '../ports/log-resource-cleaner.port';
-import { LOG_RESOURCE_CLEANER } from '../ports/log-resource-cleaner.port';
-import type { DeletionTombstoneRecord, LogResourceRepositoryPort, LogResourceRecord } from '../ports/log-resource.repository';
-import { LOG_RESOURCE_REPOSITORY } from '../ports/log-resource.repository';
-import type { OperationsJournalPort } from '../ports/operations-journal.port';
-import { OPERATIONS_JOURNAL } from '../ports/operations-journal.port';
-import { LogResourceService } from './log-resource.service';
-import type { DeletionManifestPort } from '../ports/deletion-manifest.port';
-import { DELETION_MANIFEST } from '../ports/deletion-manifest.port';
-import type { AgentExecutionService } from '../execution/agent-execution.service';
-import { AgentExecutionService as AGENT_EXECUTION_SERVICE } from '../execution/agent-execution.service';
+import { type AgentExecutionRepositoryPort, AGENT_EXECUTION_REPOSITORY } from '../ports/agent-execution.repository';
+import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
+import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
+import { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
+import {
+  type DeletionTombstoneRecord,
+  PrismaLogResourceRepository,
+  type LogResourceRecord,
+} from '../adapters/prisma-log-resource.repository';
+import { type OperationsJournalPort, OPERATIONS_JOURNAL } from '../ports/operations-journal.port';
+import {
+  LogResourceService } from './log-resource.service';
+
+import { type AgentExecutionService, AgentExecutionService as AGENT_EXECUTION_SERVICE } from '../execution/agent-execution.service';
 
 import { TERMINAL_RUN_STATES } from '@walker/shared';
 
@@ -50,13 +49,13 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
 
   constructor(
     @Inject(OPERATIONS_JOURNAL) private readonly journal: OperationsJournalPort,
-    @Inject(LOG_RESOURCE_REPOSITORY) private readonly resources: LogResourceRepositoryPort,
-    @Inject(CONVERSATION_DELETION_REPOSITORY) private readonly deletionRepository: ConversationDeletionRepositoryPort,
+    @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
+    @Inject(PrismaConversationDeletionRepository) private readonly deletionRepository: PrismaConversationDeletionRepository,
     @Inject(LogResourceService) private readonly logResources: LogResourceService,
-    @Inject(LOG_RESOURCE_CLEANER) private readonly fileCleaner: LogResourceCleanerPort,
+    @Inject(FsLogResourceCleaner) private readonly fileCleaner: FsLogResourceCleaner,
     @Inject(AGENT_EXECUTION_REPOSITORY) private readonly runs: AgentExecutionRepositoryPort,
     @Inject(AGENT_EXECUTION_SERVICE) private readonly execution: AgentExecutionService,
-    @Inject(DELETION_MANIFEST) private readonly manifest: DeletionManifestPort,
+    @Inject(FsDeletionManifestStore) private readonly manifest: FsDeletionManifestStore,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -184,7 +183,7 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
   }
 
   private async stopRuns(
-    conversation: NonNullable<Awaited<ReturnType<ConversationDeletionRepositoryPort['conversation']>>>,
+    conversation: NonNullable<Awaited<ReturnType<PrismaConversationDeletionRepository['conversation']>>>,
     resources: LogResourceRecord[],
   ): Promise<void> {
     const ids = new Set([

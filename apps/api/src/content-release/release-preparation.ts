@@ -13,9 +13,8 @@ import { sha256Hex } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
 import type { AuthorizationRepositoryPort } from '../ports/authorization.repository';
 import type { ContentChangeRepositoryPort } from '../ports/content-change.repository';
-import type { ContentFileRepositoryPort } from '../ports/content-file.repository';
-import type { ContentLedgerRepositoryPort } from '../ports/content-ledger.repository';
-import type { ContentReleaseRepositoryPort } from '../ports/content-release.repository';
+import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
+import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { OperationsJournalPort } from '../ports/operations-journal.port';
 import {
   assertReleasePreflightPassed,
@@ -50,10 +49,10 @@ function requireAllowedPublishGrant(
 }
 
 export interface ReleasePreparationDeps extends ReleasePreflightDeps {
-  releasesRepo?: ContentReleaseRepositoryPort;
+  releasesRepo?: PrismaContentReleaseRepository;
   changesRepo?: ContentChangeRepositoryPort;
-  files?: ContentFileRepositoryPort;
-  entries: ContentLedgerRepositoryPort;
+  files?: FsContentFileRepository;
+  entries: FsContentFileRepository;
   grants?: AuthorizationRepositoryPort;
   journal?: OperationsJournalPort;
 }
@@ -88,48 +87,13 @@ async function ensureAppliedChange(
     return found;
   }
 
-  const allChanges = await changesRepo.list({ slug: input.slug });
-  const reusable = allChanges.find((c) => c.state === 'APPLIED' && c.appliedHash === input.targetHash);
-  if (reusable) return reusable;
-
-  const manualBase = input.publishedHash ?? sha256Hex(`${input.targetHash}:prev`);
-  const created = await changesRepo.createOnce({
-    id: `chg_man_${randomUUID().slice(0, 12)}`,
-    target: { kind: 'content', slug: input.slug },
-    baseHash: manualBase,
-    candidateHash: input.targetHash,
-    candidateRef: `manual_${input.slug}`.slice(0, 100),
-    sourceRunId: null,
-    requestKey: `man_chg_${input.slug}_${input.targetHash.slice(0, 16)}_${Date.now()}`,
+  return changesRepo.ensureApplied({
+    slug: input.slug,
+    baseHash: input.publishedHash ?? sha256Hex(`${input.targetHash}:prev`),
+    targetHash: input.targetHash,
+    grantId: input.grantId,
+    actor: input.actor,
   });
-  const applyBinding = {
-    action: 'apply-candidate' as const,
-    target: { kind: 'content' as const, slug: input.slug },
-    baseHash: manualBase,
-    candidateHash: input.targetHash,
-    grantId: input.grantId || 'grant-manual-owner',
-    grantRevision: 1,
-  };
-  await changesRepo.recordApproval({
-    id: created.id,
-    approval: {
-      id: randomUUID(),
-      binding: applyBinding,
-      bindingHash: contentApprovalHash(applyBinding),
-      approvedBy: input.actor || 'owner',
-      approvedAt: new Date().toISOString(),
-    },
-  });
-  const manualRequestId = `req_${randomUUID().slice(0, 8)}`;
-  await changesRepo.beginApply({ id: created.id, actor: input.actor || 'owner', requestId: manualRequestId });
-  await changesRepo.finishApply({
-    id: created.id,
-    actor: input.actor || 'owner',
-    requestId: manualRequestId,
-    outcome: 'APPLIED',
-    observedHash: input.targetHash,
-  });
-  return created;
 }
 
 /**
@@ -144,7 +108,7 @@ export async function prepareContentRelease(
   const slug = input.slug.trim();
   if (!slug) throw validationError('slug-required');
 
-  const entry = await deps.entries.get(slug);
+  const entry = await deps.entries.getLedger(slug);
   if (!entry) {
     throw new ApiError('content-not-found', HttpStatus.NOT_FOUND, '内容不存在');
   }
@@ -231,7 +195,7 @@ export async function prepareContentRelease(
  */
 export async function commitReleaseDispatch(
   deps: {
-    files: ContentFileRepositoryPort;
+    files: FsContentFileRepository;
     changesRepo: ContentChangeRepositoryPort;
     journal: OperationsJournalPort;
   },

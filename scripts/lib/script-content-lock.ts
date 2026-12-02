@@ -7,19 +7,13 @@ import {
   parseContentLockPayload,
   type ContentLockPayload,
 } from '@walker/shared';
-import { repoRoot as defaultRepoRoot } from './paths';
+import { repoRoot as defaultRepoRoot, readApiEnv } from './paths';
 
 export function resolveContentLockPath(repoRoot = defaultRepoRoot): string {
   const fromEnv = process.env.WALKER_CONTENT_LOCK_PATH?.trim();
   if (fromEnv) return path.resolve(fromEnv);
-  try {
-    const lines = fs.readFileSync(path.join(repoRoot, 'apps/api/.env'), 'utf8').split(/\r?\n/);
-    const configured = lines.find((line) => /^\s*WALKER_CONTENT_LOCK_PATH\s*=/.test(line));
-    const value = configured?.slice(configured.indexOf('=') + 1).trim().replace(/^(["'])(.*)\1$/, '$2');
-    if (value) return path.resolve(value);
-  } catch {
-    // No API env file in a fresh local checkout; both sides use the same local default.
-  }
+  const configured = readApiEnv(repoRoot).WALKER_CONTENT_LOCK_PATH?.trim();
+  if (configured) return path.resolve(configured);
   return path.join(repoRoot, 'apps/api/data/content-publish.lock');
 }
 

@@ -1,5 +1,7 @@
-import { packFirstTurnContext } from '@walker/shared';
-import type { SiteContentFullEntry } from '../ports/site-content-index.port';
+import {
+  packFirstTurnContext } from '@walker/shared';
+import type { SiteContentFullEntry,
+} from '../adapters/fs-site-content-index';
 
 const LEGACY_ASSISTANT_RULES = [
   '你是小影，个人站 Walker（iwalk.pro）站主 Dora 的管家，替她接待访客。',

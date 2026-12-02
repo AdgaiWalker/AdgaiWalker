@@ -24,7 +24,7 @@ import {
 } from '@walker/shared';
 import { ApiError, validationError } from '../common/http-error';
 import { AGENT_REVISION_REPOSITORY, type AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
-import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
+import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { readAllCredentials } from '../runtime/dsh-credentials-file';
 import {
   mergeSettingsProviderRoute,
@@ -58,7 +58,7 @@ function asString(value: unknown): string | null {
 @Injectable()
 export class AgentModelConfigService {
   constructor(
-    @Inject(MODEL_DIRECTORY) private readonly directory: ModelDirectoryPort,
+    @Inject(FsModelDirectory) private readonly directory: FsModelDirectory,
     @Inject(AGENT_REVISION_REPOSITORY) private readonly revisions: AgentRevisionRepositoryPort,
   ) {}
 
@@ -232,7 +232,7 @@ export class AgentModelConfigService {
 }
 
 /** 按路由找提供方（找不到返回 null，由调用方 fail-closed）。 */
-function snapshotProvider(directory: ModelDirectoryPort, route: string) {
+function snapshotProvider(directory: FsModelDirectory, route: string) {
   return directory.snapshot().providers.find((item) => item.id === route) ?? null;
 }
 

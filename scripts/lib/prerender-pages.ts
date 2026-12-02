@@ -7,7 +7,7 @@ import {
   wrapJsonLdGraph,
 } from '../../packages/shared/src/site-identity';
 import type { KnowledgeGraph } from '../../packages/shared/src/graph';
-import { CHAPTERS, chapterOf } from '../../apps/web/src/shared/chapters';
+import { CHAPTERS, chapterOf } from '../../packages/shared/src/chapters';
 import { buildGraphOutline } from '../../apps/web/src/shared/graph-outline';
 import { WEB_ROUTES } from '../../apps/web/src/shared/routes';
 import { PROFILE } from '../../apps/web/src/data/profile';

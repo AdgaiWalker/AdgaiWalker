@@ -9,17 +9,45 @@ import {
   isContentSha256,
   isContentTarget,
   type ContentApproval,
+  type ContentIndexSyncState,
   type ContentRelease,
+  type ContentReleaseStage,
+  type ContentTarget,
 } from '@walker/shared';
 import { ApiError, storageUnavailable, validationError } from '../common/http-error';
-import { PRISMA } from '../ports/prisma.port';
-import type {
-  ContentReleaseRepositoryPort,
-  NewContentRelease,
-  UpdateContentReleaseIndexInput,
-  UpdateContentReleaseStageInput,
-} from '../ports/content-release.repository';
+import { PrismaAdapter } from './prisma.adapter';
 import { isPersistableContentApproval, samePersistedContentApproval } from './content-approval.persistence';
+
+export type NewContentRelease = {
+  id: string;
+  changeId: string;
+  target: ContentTarget;
+  baseHash: string;
+  /** 公开版本身份：线上 content-hash 与 public-manifest 条目 hash 的同一口径。 */
+  sourceHash: string;
+  publishApproval: ContentApproval<'publish-website'>;
+  /** 变更说明：发布确证时固化为公开版本历史的「为什么」 */
+  versionNote?: string | null;
+  requestKey: string;
+};
+
+export type UpdateContentReleaseStageInput = {
+  id: string;
+  stage: ContentReleaseStage;
+  gitCommit?: string | null;
+  manifestHash?: string | null;
+  errorCode?: string | null;
+  verifiedHash?: string | null;
+  verifiedAt?: string | null;
+  assistantIndexState?: ContentIndexSyncState;
+  publishedSnapshotId?: string | null;
+};
+
+export type UpdateContentReleaseIndexInput = {
+  id: string;
+  assistantIndexState: ContentIndexSyncState;
+  publishedSnapshotId?: string | null;
+};
 
 function approvalFromRow(row: ContentReleaseRow): ContentApproval<'publish-website'> {
   const binding = {
@@ -107,8 +135,8 @@ function sameRelease(existing: ContentRelease, input: NewContentRelease): boolea
 }
 
 @Injectable()
-export class PrismaContentReleaseRepository implements ContentReleaseRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: {
+export class PrismaContentReleaseRepository {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: {
     getClient(): Pick<Prisma.TransactionClient, 'contentRelease' | 'contentChange'> | null;
   }) {}
 
@@ -167,14 +195,6 @@ export class PrismaContentReleaseRepository implements ContentReleaseRepositoryP
   async findByRequestKey(requestKey: string): Promise<ContentRelease | null> {
     const row = await this.db().contentRelease.findUnique({ where: { requestKey } });
     return row ? view(row) : null;
-  }
-
-  async listForChange(changeId: string): Promise<ContentRelease[]> {
-    const rows = await this.db().contentRelease.findMany({
-      where: { changeId },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return rows.map(view);
   }
 
   async updateStage(input: UpdateContentReleaseStageInput): Promise<ContentRelease> {

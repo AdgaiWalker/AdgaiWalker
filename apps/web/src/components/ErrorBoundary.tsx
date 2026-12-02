@@ -2,7 +2,7 @@
  * ErrorBoundary — 双层兜底界面（死守白屏与死胡同，支持重试 / 回首页 / 复制诊断现场）。
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { formatDiagnosticsReport, trackWebEvent } from '../lib/web-telemetry';
+import { formatDiagnosticsReport } from '../lib/web-telemetry';
 
 type Props = {
   children: ReactNode;
@@ -22,10 +22,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    trackWebEvent('web.runtime_error_caught', {
-      kind: 'boundary',
-      message: error.message.slice(0, 140),
-    });
     // eslint-disable-next-line no-console
     console.error(
       JSON.stringify({

@@ -1,4 +1,5 @@
-import { HttpStatus } from '@nestjs/common';
+import {
+  HttpStatus } from '@nestjs/common';
 import {
   isBrowsePostType,
   missingPublishedPostFields,
@@ -11,21 +12,20 @@ import {
   type ReleaseManifest,
   type ReleaseManifestItem,
   type ReleasePreflightResult,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
-import type { ContentFileRepositoryPort } from '../ports/content-file.repository';
-import type { ContentLedgerRepositoryPort } from '../ports/content-ledger.repository';
-import type { ContentReleaseRepositoryPort } from '../ports/content-release.repository';
-import type { GitStatusPort } from '../ports/git-status.repository';
-import type { PublicSnapshotRepositoryPort } from '../ports/public-snapshot.repository';
+import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
+import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
+import type { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
+import type { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 
 export interface ReleasePreflightDeps {
-  entries: ContentLedgerRepositoryPort;
-  files?: ContentFileRepositoryPort;
-  git?: GitStatusPort;
-  releasesRepo?: ContentReleaseRepositoryPort;
-  publicSnapshots?: PublicSnapshotRepositoryPort;
+  entries: FsContentFileRepository;
+  files?: FsContentFileRepository;
+  git?: NodeGitStatusRepository;
+  releasesRepo?: PrismaContentReleaseRepository;
+  publicSnapshots?: FsPublicSnapshotRepository;
 }
 
 /** 统一校验 preflight 结果；遇到范围冲突抛 409，否则抛带缺口的 400。 */
@@ -75,7 +75,7 @@ export async function runReleasePreflight(
   deps: ReleasePreflightDeps,
   slug: string,
 ): Promise<ReleasePreflightResult> {
-  const entry = await deps.entries.get(slug);
+  const entry = await deps.entries.getLedger(slug);
   if (!entry) {
     throw new ApiError('content-not-found', HttpStatus.NOT_FOUND, '内容不存在');
   }
@@ -85,7 +85,7 @@ export async function runReleasePreflight(
   }
 
   const existingPublicSummaries = new Map<string, string>();
-  const allEntries = await deps.entries.list().catch(() => []);
+  const allEntries = await deps.entries.listLedger().catch(() => []);
   for (const other of allEntries) {
     if (other.slug === slug) continue;
     if (resolveVisibility(other.frontmatter) !== 'public' || !isBrowsePostType(other.type)) continue;
@@ -180,7 +180,7 @@ export async function readContentVersionSnapshot(
   let currentPublicHash: string | null = null;
   if (doc && deps.entries) {
     try {
-      const entry = await deps.entries.get(slug);
+      const entry = await deps.entries.getLedger(slug);
       if (entry) {
         currentPublicHash = computeCurrentPublicHash(slug, entry.frontmatter, doc.raw);
       }

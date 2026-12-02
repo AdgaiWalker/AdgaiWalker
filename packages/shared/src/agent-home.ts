@@ -1,17 +1,4 @@
-/**
- * 每个 Agent 的独立 Harness 环境（R26，2026-09-23 站主决定）。
- *
- * 站主明确：AdgaiWalker 里的 Agent 各自有独立配置（模型、系统提示词、插件），
- * 用与 dsh 同款的 **Cordis 框架**，能承接外部插件；不连站主个人正在用的 dsh 环境。
- *
- * 目录布局（home 由部署指定，默认 apps/api/data/dsh-home）：
- *   <home>/settings.yaml              共享层默认（凭据引用等）
- *   <home>/.credentials.yaml          共用凭据（站主手工填）
- *   <home>/agents/<agentId>/settings.yaml  该 Agent 的覆盖层（模型/提示词/插件设置）
- *   <home>/agents/<agentId>/profiles/sdk/  该 Agent 的 Cordis 组合（dsh 自动生成，可装外部插件）
- *
- * 本模块是纯函数：只做「共享层 + Agent 层」的合并与校验，不碰文件系统。
- */
+/** 每个 Agent 的独立 Harness 环境（R26，2026-09-23 站主决定）。 */
 import { asNonEmptyString, asRecord } from './guards.js';
 
 /** Agent 环境的可公开描述（不含任何凭据值）。 */
@@ -39,10 +26,7 @@ export function isSafeAgentId(agentId: string): boolean {
   return AGENT_ID_PATTERN.test(agentId);
 }
 
-/**
- * 拼接 Agent 的 home 目录。**fail-closed**：非法 agentId 直接抛错，
- * 不允许 `..` / 分隔符等把 home 指到共享层或其他 Agent 之外。
- */
+/** 拼接 Agent 的 home 目录。**fail-closed**：非法 agentId 直接抛错， */
 export function agentHomeDir(rootHome: string, agentId: string): string {
   if (!isSafeAgentId(agentId)) throw new Error(`agent-id-unsafe: ${agentId}`);
   return `${rootHome.replace(/[/\\]+$/, '')}/agents/${agentId}`;
@@ -68,10 +52,7 @@ export interface ResolveAgentHomeInput {
   settingsSection?: string;
 }
 
-/**
- * 合并「共享层 + Agent 层」得到该 Agent 的有效环境描述。
- * 合并规则：Agent 层字段优先，缺失时回落共享层；两层都没有则给接口默认。
- */
+/** 合并「共享层 + Agent 层」得到该 Agent 的有效环境描述。 */
 export function resolveAgentHome(input: ResolveAgentHomeInput): AgentHomeView {
   const section = input.settingsSection ?? 'llm-deepseek';
   const shared = asRecord(input.sharedSettings) ?? {};
@@ -115,12 +96,7 @@ export interface AgentModelConfigInput {
   modelId?: string;
   /** 显示名；留空回落到 modelId。 */
   modelName?: string;
-  /**
-   * 该 Agent 自己的 API Key。
-   * - 不传 / 空串 = 不改动已有 Key；
-   * - null = 删除该 Agent 自己的 Key（此后回落全局）；
-   * - 非空字符串 = 写入该 Agent 自己的 Key。
-   */
+  /** 该 Agent 自己的 API Key。 */
   apiKey?: string | null;
   /** 该 Agent 专用凭据的引用名（环境变量名形态）；不传则沿用全局引用名。 */
   apiKeyRef?: string;
@@ -156,11 +132,4 @@ export interface AgentModelConfigView {
   hasOwnCredential: boolean;
   /** 已登记的提供方路由，供界面下拉。 */
   knownProviders: readonly string[];
-}
-
-/** 解析 Agent 覆盖层里的显示名（与 modelId 分开保存，未设则回落 modelId）。 */
-export function resolveModelName(own: unknown, shared: unknown, modelId: string | null): string | null {
-  const ownDefault = asRecord(asRecord(own)?.['agent-default-model']) ?? {};
-  const sharedDefault = asRecord(asRecord(shared)?.['agent-default-model']) ?? {};
-  return asNonEmptyString(ownDefault.modelName) ?? asNonEmptyString(sharedDefault.modelName) ?? modelId;
 }

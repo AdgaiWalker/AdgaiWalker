@@ -1,11 +1,11 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { validationError } from '../common/http-error';
-import { ADMIN_REQUEST_LOG, type AdminRequestLogPort } from '../ports/admin-request-log.port';
 
 /** Authenticated backend HTTP timeline; no request or response payloads. */
 @Controller('ops')
 export class AdminRequestLogController {
-  constructor(@Inject(ADMIN_REQUEST_LOG) private readonly log: AdminRequestLogPort) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   @Get('admin-log')
   async list(@Query('limit') rawLimit?: string, @Query('before') before?: string, @Query('method') method?: string) {
@@ -15,7 +15,14 @@ export class AdminRequestLogController {
         (method !== undefined && !['WRITE', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method))) {
       throw validationError('日志分页或方法参数不正确');
     }
-    const items = await this.log.list({ limit, before, method });
+    const items = await this.prisma.requireClient().adminRequestLog.findMany({
+      where: method === 'WRITE'
+        ? { method: { in: ['POST', 'PUT', 'PATCH', 'DELETE'] } }
+        : method ? { method } : undefined,
+      ...(before ? { cursor: { id: before }, skip: 1 } : {}),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
     return { items, next: items.length === limit ? items.at(-1)!.id : null };
   }
 }

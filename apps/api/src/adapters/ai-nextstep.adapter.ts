@@ -5,23 +5,18 @@
  * - runner 超时/异常/输出不合契约 → 规则兜底，aiUsedFlag=false
  * - 推荐文章只来自内容索引（readable+citable），AI 原文里的 slug 不在集合内即丢弃
  */
-import { Injectable } from '@nestjs/common';
-import { extractStreamedNextStep, parseAiNextStepOutput } from '@walker/shared';
-import type { AppConfigPort } from '../config/config.port';
 import {
-  AGENT_RUNNER,
-  type AgentRunnerPort,
-} from '../ports/agent-runner.port';
+  Injectable } from '@nestjs/common';
+import { extractStreamedNextStep,
+  parseAiNextStepOutput } from '@walker/shared';
+import type { AppConfigPort } from '../config/config.port';
+import { DshAgentRunner } from './dsh-agent.runner';
 import {
   type NextStepOptions,
   type NextStepResult,
   type NextStepStrategyPort,
 } from '../ports/nextstep.port';
-import {
-  SITE_CONTENT_INDEX,
-  type SiteContentIndexEntry,
-  type SiteContentIndexPort,
-} from '../ports/site-content-index.port';
+import { FsSiteContentIndex, type SiteContentIndexEntry } from './fs-site-content-index';
 import { RuleNextStepAdapter } from './rule-nextstep.adapter';
 
 /** 访客同步等待，AI 链路必须在这个预算内出结果，超时降级规则 */
@@ -69,8 +64,8 @@ export function buildAiNextStepPrompt(
 export class AiNextStepAdapter implements NextStepStrategyPort {
   constructor(
     private readonly config: AppConfigPort,
-    private readonly runner: AgentRunnerPort,
-    private readonly index: SiteContentIndexPort,
+    private readonly runner: DshAgentRunner,
+    private readonly index: FsSiteContentIndex,
     private readonly fallback: NextStepStrategyPort = new RuleNextStepAdapter(),
     private readonly timeoutMs: number = AI_NEXT_STEP_TIMEOUT_MS,
   ) {}

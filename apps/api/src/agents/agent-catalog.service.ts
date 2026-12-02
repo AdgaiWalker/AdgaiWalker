@@ -3,14 +3,14 @@ import { createHash } from 'node:crypto';
 import { buildAgentModelCatalog, findProvider, parseAgentRevisionInput } from '@walker/shared';
 import { ApiError, validationError } from '../common/http-error';
 import { AGENT_REVISION_REPOSITORY, type AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
-import { MODEL_DIRECTORY, type ModelDirectoryPort } from '../ports/model-directory.port';
+import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { DEFAULT_AGENT_MODEL_ID, revisionHash } from './agent-config';
 
 @Injectable()
 export class AgentCatalogService {
   constructor(
     @Inject(AGENT_REVISION_REPOSITORY) private readonly revisions: AgentRevisionRepositoryPort,
-    @Inject(MODEL_DIRECTORY) private readonly directory: ModelDirectoryPort,
+    @Inject(FsModelDirectory) private readonly directory: FsModelDirectory,
   ) {}
   async save(agentId: string | null, raw: unknown, actor: string) {
     const config = parseAgentRevisionInput(raw);

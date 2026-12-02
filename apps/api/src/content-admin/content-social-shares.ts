@@ -1,11 +1,15 @@
-import { HttpStatus } from '@nestjs/common';
-import type { AllContentSocialStats, ContentSocialStats, SocialShareRecord } from '@walker/shared';
+import {
+  HttpStatus } from '@nestjs/common';
+import type { AllContentSocialStats,
+  ContentSocialStats,
+  SocialShareRecord } from '@walker/shared';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
-import type { PrismaPort } from '../ports/prisma.port';
+import type { PrismaAdapter,
+} from '../adapters/prisma.adapter';
 
 export async function recordContentSocialShare(
-  deps: { ensureDoc: (slug: string) => Promise<unknown>; prisma?: PrismaPort },
+  deps: { ensureDoc: (slug: string) => Promise<unknown>; prisma?: PrismaAdapter },
   slug: string,
   payload: { channel?: string; angle?: string; note?: string; actor?: string },
 ): Promise<{ ok: boolean; record: SocialShareRecord; stats: ContentSocialStats }> {
@@ -51,7 +55,7 @@ export async function recordContentSocialShare(
 }
 
 export async function getContentSocialStats(
-  prisma: PrismaPort | undefined,
+  prisma: PrismaAdapter | undefined,
   slug: string,
 ): Promise<ContentSocialStats> {
   const client = prisma?.getClient();
@@ -87,7 +91,7 @@ export async function getContentSocialStats(
 }
 
 export async function getAllContentSocialStatsSummary(
-  prisma: PrismaPort | undefined,
+  prisma: PrismaAdapter | undefined,
 ): Promise<AllContentSocialStats> {
   const client = prisma?.getClient();
   if (!client) {

@@ -6,14 +6,13 @@
  * - 页面明示永久保留承诺。
  * - 数据只来自构建期投影（article-versions.json），无直连查询。
  */
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ARTICLE_VERSION_OUTDATED_NOTE,
   ARTICLE_VERSION_PERMANENCE_NOTE,
   articleCurrentPath,
   articleVersionListPath,
-  articleVersionPath,
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { getArticleVersion, getArticleVersionCount } from '../article-versions';
@@ -28,18 +27,6 @@ export function PostVersionPage() {
   const post = getPostBySlug(decodedSlug);
   const entry = Number.isInteger(n) && n >= 1 ? getArticleVersion(decodedSlug, n) : null;
   const total = getArticleVersionCount(decodedSlug);
-
-  // 预渲染静态壳的 head 已带正确 canonical；只在它缺席时（dev SPA 直连）补一条，且先查重。
-  useEffect(() => {
-    if (document.head.querySelector('link[rel="canonical"]')) return;
-    const link = document.createElement('link');
-    link.rel = 'canonical';
-    link.href = post || !entry ? articleCurrentPath(decodedSlug) : articleVersionPath(decodedSlug, entry.version);
-    document.head.appendChild(link);
-    return () => {
-      document.head.removeChild(link);
-    };
-  }, [decodedSlug, post, entry]);
 
   const html = useMemo(() => {
     if (!entry) return '';

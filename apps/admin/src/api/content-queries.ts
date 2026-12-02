@@ -1,42 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  AdminArticleVersionEntry,
-  ContentBundle,
-  ContentDeleteMode,
-  ContentDeleteResult,
-  ContentDraftBackupResult,
-  ContentImportRequest,
-  ContentImportResult,
-  ContentLedger,
-  ContentLedgerEntry,
-  ContentRelease,
-  ContentSocialStats,
-  ContentSyncPullResult,
-  ContentSyncStatus,
-  ContentVersionSnapshot,
-  OpsContentDetail,
-  ReleaseCancelResult,
-  ReleaseReconcileResult,
-  ReleaseResult,
-  ReleaseVerificationResult,
-  SeriesMarkdownExport,
-  SeriesMutationOp,
-  SeriesMutationResult,
-  SocialShareRecord,
-  TextDiffSummary,
+  AdminArticleVersionEntry, ContentBundle, ContentDeleteMode, ContentDeleteResult, ContentDraftBackupResult,
+  ContentImportRequest, ContentImportResult, ContentLedger, ContentLedgerEntry, ContentRelease, ContentSocialStats,
+  ContentSyncPullResult, ContentSyncStatus, ContentVersionSnapshot, OpsContentDetail, ReleaseCancelResult,
+  ReleaseReconcileResult, ReleaseResult, ReleaseVerificationResult, SeriesMarkdownExport, SeriesMutationOp,
+  SeriesMutationResult, SocialShareRecord, TextDiffSummary,
 } from "@walker/shared";
 import { ADMIN_API_ROUTES } from "@walker/shared";
 import { ApiError, requestJson, REQUEST_TIMEOUTS } from "./http";
+import { useAdminMutation } from "./session";
 
 const enc = encodeURIComponent;
 
 export function useContent(options?: { enabled?: boolean }) {
   return useQuery<{
     data: Array<ContentLedgerEntry & { id: string }>;
-    total: number;
-    generatedAt: string;
-    gitAvailable: boolean;
-    publicationAvailable: boolean;
+    total: number; generatedAt: string; gitAvailable: boolean; publicationAvailable: boolean;
   }>({
     queryKey: ["content"],
     enabled: options?.enabled !== false,
@@ -65,96 +44,72 @@ export function useContentDetail(slug: string) {
   });
 }
 
-export function fetchContentDetail(slug: string): Promise<OpsContentDetail> {
-  return requestJson<OpsContentDetail>(ADMIN_API_ROUTES.contentDetail(slug), { timeoutMs: REQUEST_TIMEOUTS.read });
-}
+export const fetchContentDetail = (slug: string) =>
+  requestJson<OpsContentDetail>(ADMIN_API_ROUTES.contentDetail(slug), { timeoutMs: REQUEST_TIMEOUTS.read });
 
-export function useSaveContent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ slug, raw, expectedHash }: { slug: string; raw: string; expectedHash: string | null }) =>
-      requestJson<OpsContentDetail>(ADMIN_API_ROUTES.contentDetail(slug), {
-        method: "PUT",
-        body: { raw, expectedHash },
-        timeoutMs: REQUEST_TIMEOUTS.write,
-      }),
-    onSuccess: (_data, vars) => {
-      void qc.invalidateQueries({ queryKey: ["content"] });
-      void qc.invalidateQueries({ queryKey: ["content-detail", vars.slug] });
-      void qc.invalidateQueries({ queryKey: ["content-sync-status"] });
-    },
-  });
-}
+export const useSaveContent = () =>
+  useAdminMutation(
+    ({ slug, raw, expectedHash }: { slug: string; raw: string; expectedHash: string | null }) =>
+      requestJson<OpsContentDetail>(ADMIN_API_ROUTES.contentDetail(slug), { method: "PUT", body: { raw, expectedHash }, timeoutMs: REQUEST_TIMEOUTS.write }),
+    { invalidate: (vars) => [["content"], ["content-detail", vars.slug], ["content-sync-status"]] },
+  );
 
 export function useDeleteContent() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ slug, mode }: { slug: string; mode?: ContentDeleteMode }) =>
-      requestJson<ContentDeleteResult>(`${ADMIN_API_ROUTES.contentDetail(slug)}${mode ? `?mode=${enc(mode)}` : ""}`, {
-        method: "DELETE",
-        timeoutMs: REQUEST_TIMEOUTS.write,
-      }),
-    onSuccess: (_data, vars) => {
-      void qc.invalidateQueries({ queryKey: ["content"] });
-      if (vars.mode === "discard-draft") {
-        void qc.invalidateQueries({ queryKey: ["content-detail", vars.slug] });
-      } else {
-        qc.removeQueries({ queryKey: ["content-detail", vars.slug] });
-      }
-      void qc.invalidateQueries({ queryKey: ["content-sync-status"] });
+  return useAdminMutation(
+    ({ slug, mode }: { slug: string; mode?: ContentDeleteMode }) =>
+      requestJson<ContentDeleteResult>(`${ADMIN_API_ROUTES.contentDetail(slug)}${mode ? `?mode=${enc(mode)}` : ""}`, { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write }),
+    {
+      onSuccess: (_data, vars) => {
+        void qc.invalidateQueries({ queryKey: ["content"] });
+        if (vars.mode === "discard-draft") void qc.invalidateQueries({ queryKey: ["content-detail", vars.slug] });
+        else qc.removeQueries({ queryKey: ["content-detail", vars.slug] });
+        void qc.invalidateQueries({ queryKey: ["content-sync-status"] });
+      },
     },
-  });
+  );
 }
 
 export type AdminContentExportArg = string | { slug?: string; series?: string; format?: "bundle" | "markdown" };
 export type AdminContentExportResult =
-  | ContentBundle
-  | SeriesMarkdownExport
+  | ContentBundle | SeriesMarkdownExport
   | { slug: string; ext: string; sha256: string; raw: string; updatedAt: string };
 
-export function exportAdminContent(arg?: AdminContentExportArg) {
-  return requestJson<AdminContentExportResult>(
-    ADMIN_API_ROUTES.contentExport(arg),
-    { timeoutMs: REQUEST_TIMEOUTS.write },
-  );
-}
-
-export function useMutateSeries() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: SeriesMutationOp) =>
-      requestJson<SeriesMutationResult>(ADMIN_API_ROUTES.contentSeries, {
-        method: "POST",
-        body,
-        timeoutMs: REQUEST_TIMEOUTS.write,
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["content"] });
-      void qc.invalidateQueries({ queryKey: ["content-detail"] });
-      void qc.invalidateQueries({ queryKey: ["content-sync-status"] });
-    },
-  });
-}
+export const exportAdminContent = (arg?: AdminContentExportArg) =>
+  requestJson<AdminContentExportResult>(ADMIN_API_ROUTES.contentExport(arg), { timeoutMs: REQUEST_TIMEOUTS.write });
 
 export function downloadTextFile(filename: string, text: string, mime = "text/plain;charset=utf-8") {
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const a = Object.assign(document.createElement("a"), { href: url, download: filename });
-  a.click(); URL.revokeObjectURL(url);
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
-export const useImportContent = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: ContentImportRequest | (ContentBundle & { conflictPolicy?: ContentImportRequest["conflictPolicy"]; dryRun?: boolean })) =>
+export async function exportSeriesFile(series: string, format: "markdown" | "bundle"): Promise<string> {
+  const res = await exportAdminContent({ series, format });
+  if (format === "markdown" && "markdown" in res) {
+    downloadTextFile(res.filename, res.markdown, "text/markdown;charset=utf-8");
+    return "已导出系列合集";
+  }
+  if (format === "bundle" && "items" in res) {
+    downloadTextFile(`${series}.json`, JSON.stringify(res, null, 2), "application/json");
+    return "已导出系列包";
+  }
+  return "导出完成";
+}
+
+export const useMutateSeries = () =>
+  useAdminMutation(
+    (body: SeriesMutationOp) => requestJson<SeriesMutationResult>(ADMIN_API_ROUTES.contentSeries, { method: "POST", body, timeoutMs: REQUEST_TIMEOUTS.write }),
+    { invalidate: () => [["content"], ["content-detail"], ["content-sync-status"]] },
+  );
+
+export const useImportContent = () =>
+  useAdminMutation(
+    (body: ContentImportRequest | (ContentBundle & { conflictPolicy?: ContentImportRequest["conflictPolicy"]; dryRun?: boolean })) =>
       requestJson<ContentImportResult>(ADMIN_API_ROUTES.contentImport, { method: "POST", body, timeoutMs: REQUEST_TIMEOUTS.write }),
-    onSuccess: (_res, vars) => {
-      if (!vars.dryRun) {
-        void qc.invalidateQueries({ queryKey: ["content"] });
-        void qc.invalidateQueries({ queryKey: ["content-sync-status"] });
-      }
-    },
-  });
-};
+    { invalidate: (vars) => (vars.dryRun ? [] : [["content"], ["content-sync-status"]]) },
+  );
 
 export const useContentVersion = (slug: string, options?: { enabled?: boolean; refetchInterval?: number | false }) => useQuery({
   queryKey: ["content-version", slug],
@@ -170,77 +125,49 @@ export const useLatestContentRelease = (slug: string, options?: { enabled?: bool
   queryFn: ({ signal }) => requestJson<ContentRelease | null>(`/admin/content/release/target/${enc(slug)}/latest`, { signal, backgroundPoll: Boolean(options?.refetchInterval) }),
 });
 
-export const usePrepareContentRelease = () => useMutation({
-  mutationFn: (input: { slug: string; grantId?: string; changeId?: string; requestKey?: string; versionNote?: string; createVersionTag?: boolean }) =>
+export const usePrepareContentRelease = () => useAdminMutation(
+  (input: { slug: string; grantId?: string; changeId?: string; requestKey?: string; versionNote?: string; createVersionTag?: boolean }) =>
     requestJson<ContentRelease>("/admin/content/release/prepare", { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
+);
+
+export const useTriggerContentRelease = () => useAdminMutation(
+  (input: { slug: string; releaseId: string }) => requestJson<ReleaseResult>("/admin/content/release", { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
+);
+
+export const useVerifyContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseVerificationResult>(`/admin/content/release/${enc(id)}/verify`, { method: "POST", timeoutMs: 30_000 }));
+export const useReconcileContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseReconcileResult>(`/admin/content/release/${enc(id)}/reconcile`, { method: "POST", timeoutMs: 30_000 }));
+export const useCancelContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseCancelResult>(`/admin/content/release/${enc(id)}/cancel`, { method: "POST", timeoutMs: 30_000 }));
+
+export const useContentVersionHistory = (slug: string, options?: { enabled?: boolean }) => useQuery({
+  queryKey: ["content-version-history", slug],
+  enabled: options?.enabled !== false && Boolean(slug),
+  queryFn: ({ signal }) => requestJson<{ slug: string; versions: AdminArticleVersionEntry[] }>(ADMIN_API_ROUTES.contentHistory(slug), { signal }),
 });
 
-export const useTriggerContentRelease = () => useMutation({
-  mutationFn: (input: { slug: string; releaseId: string }) =>
-    requestJson<ReleaseResult>("/admin/content/release", { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
-});
+export const fetchContentVersionDetail = (slug: string, version: number) =>
+  requestJson<{ slug: string; version: AdminArticleVersionEntry; body: string }>(`${ADMIN_API_ROUTES.contentHistory(slug)}/${version}`, { timeoutMs: REQUEST_TIMEOUTS.read });
 
-export const useVerifyContentRelease = () => useMutation({ mutationFn: (id: string) => requestJson<ReleaseVerificationResult>(`/admin/content/release/${enc(id)}/verify`, { method: "POST", timeoutMs: 30_000 }) });
-export const useReconcileContentRelease = () => useMutation({ mutationFn: (id: string) => requestJson<ReleaseReconcileResult>(`/admin/content/release/${enc(id)}/reconcile`, { method: "POST", timeoutMs: 30_000 }) });
-export const useCancelContentRelease = () => useMutation({ mutationFn: (id: string) => requestJson<ReleaseCancelResult>(`/admin/content/release/${enc(id)}/cancel`, { method: "POST", timeoutMs: 30_000 }) });
-
-export function useContentVersionHistory(slug: string, options?: { enabled?: boolean }) {
-  return useQuery({
-    queryKey: ["content-version-history", slug],
-    enabled: options?.enabled !== false && Boolean(slug),
-    queryFn: ({ signal }) => requestJson<{ slug: string; versions: AdminArticleVersionEntry[] }>(ADMIN_API_ROUTES.contentHistory(slug), { signal }),
-  });
-}
-
-export function fetchContentVersionDetail(slug: string, version: number) {
-  return requestJson<{ slug: string; version: AdminArticleVersionEntry; body: string }>(`${ADMIN_API_ROUTES.contentHistory(slug)}/${version}`, { timeoutMs: REQUEST_TIMEOUTS.read });
-}
-
-export function fetchContentVersionDiff(slug: string, a: number, b: number) {
-  return requestJson<{ slug: string; a: AdminArticleVersionEntry; b: AdminArticleVersionEntry; diff: TextDiffSummary }>(
+export const fetchContentVersionDiff = (slug: string, a: number, b: number) =>
+  requestJson<{ slug: string; a: AdminArticleVersionEntry; b: AdminArticleVersionEntry; diff: TextDiffSummary }>(
     `${ADMIN_API_ROUTES.contentDetail(slug)}/diff/${a}/${b}`,
     { timeoutMs: REQUEST_TIMEOUTS.read },
   );
-}
 
-export function useDeleteContentVersionTag(slug: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (version: number) =>
-      requestJson<{ ok: boolean; slug: string; versions: AdminArticleVersionEntry[] }>(
-        `${ADMIN_API_ROUTES.contentHistory(slug)}/${version}`,
-        { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write },
-      ),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["content-version-history", slug] });
-      void qc.invalidateQueries({ queryKey: ["content-version", slug] });
-    },
-  });
-}
+export const useDeleteContentVersionTag = (slug: string) => useAdminMutation(
+  (version: number) => requestJson<{ ok: boolean; slug: string; versions: AdminArticleVersionEntry[] }>(`${ADMIN_API_ROUTES.contentHistory(slug)}/${version}`, { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write }),
+  { invalidate: () => [["content-version-history", slug], ["content-version", slug]] },
+);
 
-export function useRecordSocialShare(slug: string) {
-  return useMutation({
-    mutationFn: (body: { channel?: string; angle?: string; note?: string }) =>
-      requestJson<{ ok: boolean; record: SocialShareRecord; stats: ContentSocialStats }>(`${ADMIN_API_ROUTES.contentDetail(slug)}/social-shares`, { method: "POST", body }),
-  });
-}
+export const useRecordSocialShare = (slug: string) => useAdminMutation(
+  (body: { channel?: string; angle?: string; note?: string }) =>
+    requestJson<{ ok: boolean; record: SocialShareRecord; stats: ContentSocialStats }>(`${ADMIN_API_ROUTES.contentDetail(slug)}/social-shares`, { method: "POST", body }),
+);
 
-export function useContentSyncStatus() {
-  return useQuery({
-    queryKey: ["content-sync-status"],
-    queryFn: ({ signal }) => requestJson<ContentSyncStatus>(ADMIN_API_ROUTES.contentSyncStatus, { signal, backgroundPoll: true }),
-    refetchInterval: 30_000,
-  });
-}
+export const useContentSyncStatus = () => useQuery({
+  queryKey: ["content-sync-status"],
+  queryFn: ({ signal }) => requestJson<ContentSyncStatus>(ADMIN_API_ROUTES.contentSyncStatus, { signal, backgroundPoll: true }),
+  refetchInterval: 30_000,
+});
 
-export function useContentSyncPull() {
-  return useMutation({ mutationFn: () => requestJson<ContentSyncPullResult>(ADMIN_API_ROUTES.contentSyncPull, { method: "POST", timeoutMs: 60_000 }) });
-}
-
-export function useContentSyncForceCheck() {
-  return useMutation({ mutationFn: () => requestJson<ContentSyncStatus>(`${ADMIN_API_ROUTES.contentSyncStatus}?force=true`, { timeoutMs: 30_000 }) });
-}
-
-export function useContentDraftBackup() {
-  return useMutation({ mutationFn: () => requestJson<ContentDraftBackupResult>(ADMIN_API_ROUTES.contentBackupDrafts, { method: "POST", timeoutMs: 60_000 }) });
-}
+export const useContentSyncPull = () => useAdminMutation(() => requestJson<ContentSyncPullResult>(ADMIN_API_ROUTES.contentSyncPull, { method: "POST", timeoutMs: 60_000 }));
+export const useContentDraftBackup = () => useAdminMutation(() => requestJson<ContentDraftBackupResult>(ADMIN_API_ROUTES.contentBackupDrafts, { method: "POST", timeoutMs: 60_000 }));

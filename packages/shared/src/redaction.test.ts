@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redactRequestMetadata, redactSensitive, redactSensitiveText } from './redaction.js';
+import { redactSensitive, redactSensitiveText } from './redaction.js';
 
 describe('redactSensitiveText（V09 输入侧脱敏）', () => {
   it('过滤明显密钥形态，并按类别计数（不保留原值）', () => {
@@ -61,26 +61,5 @@ describe('redactSensitiveText（V09 输入侧脱敏）', () => {
   it('redactSensitive 包装返回同一份结果（两条管道共用）', () => {
     const input = 'key sk-abcdefghijklmnopqrstuvwx';
     expect(redactSensitive(input)).toBe(redactSensitiveText(input).text);
-  });
-});
-
-describe('redactRequestMetadata（不记录完整 IP/header/query）', () => {
-  it('IPv4 只留前两段；IPv6 只留形状；未知形状标记', () => {
-    expect(redactRequestMetadata({ ip: '203.0.113.42' }).ipHint).toBe('203.0.x.x');
-    expect(redactRequestMetadata({ ip: '2001:db8::1' }).ipHint).toBe('ipv6');
-    expect(redactRequestMetadata({ ip: 'not-an-ip' }).ipHint).toBe('unknown-shape');
-    expect(redactRequestMetadata({}).ipHint).toBeNull();
-  });
-
-  it('header 只保留小写名集合，不含值；query 只标记有无', () => {
-    const meta = redactRequestMetadata({
-      headers: { Cookie: 'walker-anon=secret', 'X-Admin-Token': 'leak' },
-      query: 'q=敏感内容',
-    });
-    expect(meta.headerNames).toEqual(['cookie', 'x-admin-token']);
-    expect(JSON.stringify(meta)).not.toContain('secret');
-    expect(JSON.stringify(meta)).not.toContain('leak');
-    expect(meta.hasQuery).toBe(true);
-    expect(redactRequestMetadata({ query: '' }).hasQuery).toBe(false);
   });
 });

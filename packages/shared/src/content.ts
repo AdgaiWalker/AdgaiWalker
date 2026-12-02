@@ -1,11 +1,9 @@
 /**
- * 内容 frontmatter + body 纯解析（唯一解析入口）。
- * 扫描目录由构建脚本调用 loadPublishedFromDir（Node）。
+ * 内容 frontmatter 契约、可见性、发布门禁与 wiki 内链解析（纯函数，无 IO）。
  */
 
 export type ContentVisibility = 'public' | 'draft' | 'private';
 
-/** 唯一内容 slug 格式契约：小写 ASCII 字母/数字与单短横线分段 */
 export const CONTENT_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function isValidContentSlug(slug: string): boolean {
@@ -17,12 +15,6 @@ export function normalizeLf(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
 
-/**
- * 公开文章 frontmatter 必需字段合同。
- * build:web 的字段门禁（scripts/check-content-fields.ts）与工作站网站发布器
- * （apps/api PublicationService）共用这一份清单：发布物必须先过校验再落盘，
- * 门禁不迁就生成物，生成物必须天然过门禁。
- */
 export const PUBLISHED_POST_REQUIRED_FIELDS = [
   'form',
   'domain',
@@ -45,29 +37,6 @@ export function missingPublishedPostFields(
   });
 }
 
-export interface ContentDoc {
-  slug: string;
-  title: string;
-  date: string;
-  type: string;
-  summary: string;
-  body: string;
-  tags: string[];
-  visibility: ContentVisibility;
-  published: boolean;
-}
-
-export interface RawFrontmatter {
-  title?: unknown;
-  date?: unknown;
-  type?: unknown;
-  summary?: unknown;
-  description?: unknown;
-  tags?: unknown;
-  visibility?: unknown;
-  published?: unknown;
-}
-
 /** 解析 visibility：显式优先，否则 published=false → draft，默认 public */
 export function resolveVisibility(data: {
   visibility?: unknown;
@@ -76,65 +45,14 @@ export function resolveVisibility(data: {
   if (data.visibility === 'public' || data.visibility === 'draft' || data.visibility === 'private') {
     return data.visibility;
   }
-  if (data.published === false) return 'draft';
-  return 'public';
-}
-
-export function isPublicDoc(doc: Pick<ContentDoc, 'visibility'>): boolean {
-  return doc.visibility === 'public';
-}
-
-/** 将 gray-matter 结果规范为 ContentDoc（纯函数，不读盘） */
-export function toContentDoc(
-  slug: string,
-  data: RawFrontmatter,
-  body: string,
-): ContentDoc {
-  const title = typeof data.title === 'string' ? data.title : slug;
-  const date =
-    data.date instanceof Date
-      ? data.date.toISOString()
-      : typeof data.date === 'string'
-        ? data.date
-        : '';
-  const type = typeof data.type === 'string' ? data.type : 'knowledge';
-  const summary =
-    typeof data.summary === 'string'
-      ? data.summary
-      : typeof data.description === 'string'
-        ? data.description
-        : '';
-  const tags = Array.isArray(data.tags)
-    ? data.tags.filter((t): t is string => typeof t === 'string')
-    : [];
-  const visibility = resolveVisibility(data);
-  const published = visibility === 'public';
-  return {
-    slug,
-    title,
-    date,
-    type,
-    summary,
-    body: body.trim(),
-    tags,
-    visibility,
-    published,
-  };
+  return data.published === false ? 'draft' : 'public';
 }
 
 export const PUBLIC_SUMMARY_PLACEHOLDER = '把一个真实问题拆开，给出可以立刻开始的最小行动。';
 
-/**
- * 唯一内容列表/GEO 分类真相源：
- * 除 `tool`（资源工具卡，独立归入器具厅且不进 /posts 信息流）外，
- * 包括 `knowledge / idea / project / learn / wise` 及其他文章类型一律进入 `/posts` 列表与订阅源。
- */
+/** 除 `tool`（资源工具卡）外，其余文章类型一律进入 `/posts` 列表与订阅源。 */
 export function isBrowsePostType(type: string): boolean {
   return type.trim().toLowerCase() !== 'tool';
-}
-
-export function isPostType(type: string): boolean {
-  return isBrowsePostType(type);
 }
 
 function isValidPostDate(value: unknown): boolean {
@@ -149,10 +67,7 @@ export interface PublishValidationResult {
   issues: string[];
 }
 
-/**
- * 发布门禁单一契约：由 preflight（API）与站内发布流程共用，
- * 确保通过 preflight 即满足 generate-content + check-content-fields + verify-geo 全部条件。
- */
+/** 发布门禁单一契约：API preflight 与站内发布共用，确保产出物天然满足构建与 GEO 门禁。 */
 export function validatePublishablePost(input: {
   slug: string;
   frontmatter: Record<string, unknown>;
@@ -188,15 +103,9 @@ export function validatePublishablePost(input: {
   return { ok: missing.length === 0 && issues.length === 0, missing, issues };
 }
 
-/** Resolve a wiki slug to a public href; return undefined to keep plain text. */
 export type WikiLinkResolver = (slug: string) => string | undefined;
 
-/**
- * 内部链接（wiki 链接）语法的唯一来源：`[[slug]]` / `[[slug|label]]`。
- * 正文渲染（expandWikiLinks）与知识图谱抽边（graph.ts）共用同一份 pattern——
- * 两处各写一个正则就会出现「渲染得出来但图谱看不见」的静默漂移。
- * 每次返回新实例：带 /g 的正则对象有 lastIndex 状态，不可跨调用共享。
- */
+/** 每次返回新 RegExp 实例：带 /g 标志有 lastIndex 状态，不可跨调用共享。 */
 export const WIKI_LINK_SOURCE = '\\[\\[([^\\]|\\n]+)(?:\\|([^\\]\\n]+))?\\]\\]';
 
 export function wikiLinkPattern(): RegExp {
@@ -204,20 +113,17 @@ export function wikiLinkPattern(): RegExp {
 }
 
 export interface ExpandWikiLinksOptions {
-  /** 为 true 且目标未公开时，输出 `<span class="wikilink-unresolved" title="待写词条">...</span>` */
   unresolvedHtml?: boolean;
 }
 
-function escapeWikiHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+const WIKI_HTML_ESCAPE: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
 
-/** Turn `[[slug]]` / `[[slug|label]]` into markdown links when the slug is public. */
 export function expandWikiLinks(
   markdown: string,
   resolveHref: WikiLinkResolver,
@@ -232,7 +138,8 @@ export function expandWikiLinks(
       const href = resolveHref(slug);
       if (!href) {
         if (options?.unresolvedHtml) {
-          return `<span class="wikilink-unresolved" title="待写词条">${escapeWikiHtml(label)}</span>`;
+          const safe = label.replace(/[&<>"']/g, (ch) => WIKI_HTML_ESCAPE[ch]!);
+          return `<span class="wikilink-unresolved" title="待写词条">${safe}</span>`;
         }
         return label;
       }

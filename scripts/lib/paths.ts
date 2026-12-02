@@ -1,8 +1,9 @@
 /**
  * paths — 仓库内脚本路径的唯一真相源
- * 依赖：node:path / node:url
- * 被调用：generate-content / build-web / prerender / accept / verify 等
+ * 依赖：node:fs / node:path / node:url
+ * 被调用：generate-content / build-web / prerender / verify 等
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,11 +34,24 @@ export const codeGraphHealthJsonPath = path.join(
 export const webDistDir = path.join(repoRoot, 'apps/web/dist');
 /** 架构门禁的基线（已知债务快照，**不是**架构真相 —— 见 PRD-CODE-GRAPH §门禁策略） */
 export const architectureBaselinePath = path.join(repoRoot, 'scripts/architecture-baseline.json');
-export const apiEnvPath = path.join(repoRoot, 'apps/api/.env');
-export const tmpDir = path.join(repoRoot, 'tmp');
-export const dualEntryPath = path.join(repoRoot, 'apps/web/src/shared/dual-entry.ts');
-export const walkerCssPath = path.join(repoRoot, 'apps/web/src/styles/walker.css');
 
 export function fromRoot(...segments: string[]): string {
   return path.join(repoRoot, ...segments);
+}
+
+/** 读取 apps/api/.env 键值（仅进内存，不自动注入 process.env；文件不存在返回空对象）。 */
+export function readApiEnv(root = repoRoot): Record<string, string> {
+  const envFile = path.join(root, 'apps/api/.env');
+  const out: Record<string, string> = {};
+  if (!fs.existsSync(envFile)) return out;
+  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim().replace(/^(["'])(.*)\1$/, '$2');
+    out[key] = val;
+  }
+  return out;
 }

@@ -1,7 +1,4 @@
-/**
- * Git 同步契约（双端写作与版本同步）
- * 覆盖：本地电脑 (Mac/Obsidian/VS Code) ⟷ GitHub ⟷ 云端网页后台 (admin.iwalk.pro)
- */
+/** Git 同步契约（双端写作与版本同步） */
 
 export interface ContentSyncStatus {
   /** git 状态可用性；若服务器无法连接远程或非 git 仓库为 false */
@@ -69,9 +66,7 @@ export interface ContentDraftBackupResult {
   message: string;
 }
 
-/**
- * 格式化同步状态的人读文案（诚实原则：fetch 失败与同篇冲突优先暴露，绝不假绿灯）
- */
+/** 格式化同步状态的人读文案（诚实原则：fetch 失败与同篇冲突优先暴露，绝不假绿灯） */
 export function formatSyncStatusSummary(status: ContentSyncStatus | null | undefined): {
   state: 'synced' | 'behind' | 'ahead' | 'diverged' | 'dirty' | 'conflict' | 'error' | 'unknown';
   label: string;

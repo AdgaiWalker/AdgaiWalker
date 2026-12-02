@@ -1,6 +1,9 @@
-import { resolvePublicSiteUrl, verifyPublicSnapshot } from '@walker/shared';
+import {
+  resolvePublicSiteUrl,
+  verifyPublicSnapshot } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
-import type { VerifiedPublicSnapshot } from '../ports/public-snapshot.repository';
+import type { VerifiedPublicSnapshot,
+} from './fs-public-snapshot.repository';
 
 /**
  * 统一从线上公开站点拉取并校验 `public-manifest.json`：

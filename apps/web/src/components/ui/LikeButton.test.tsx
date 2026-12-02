@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { LikeButton } from './LikeButton';
+import { LikeButton } from '../article/ArticleEnd';
 
 describe('LikeButton（展示块 UX）', () => {
   it('count 为数字时展示赞数', () => {

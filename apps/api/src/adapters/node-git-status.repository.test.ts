@@ -8,7 +8,7 @@ vi.mock('node:child_process', () => ({
   execFile: execFileMock,
 }));
 
-vi.mock('./content-repo-dir', () => ({
+vi.mock('./content-log-dir', () => ({
   resolveContentRepoRoot: () => '/fake/content/repo',
 }));
 

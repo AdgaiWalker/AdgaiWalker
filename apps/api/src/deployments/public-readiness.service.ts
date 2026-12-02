@@ -1,8 +1,19 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { PublicDeploymentReadiness, PublicReadinessGate, PublicReadinessGateKey } from '@walker/shared';
-import { placementContentAvailable, READ_ONLY_PROFILE } from '@walker/shared';
+import {
+  HttpStatus,
+  Inject,
+  Injectable } from '@nestjs/common';
+import {
+  type PublicDeploymentReadiness,
+  type PublicReadinessGate,
+  type PublicReadinessGateKey,
+  placementContentAvailable,
+  READ_ONLY_PROFILE,
+  type DeploymentView,
+  memoryHeadroomOk,
+  resolveMinFreeMemoryMb,
+} from '@walker/shared';
 import { ApiError } from '../common/http-error';
-import { LOG_RESOURCE_REPOSITORY, type LogResourceRepositoryPort } from '../ports/log-resource.repository';
+import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 import {
   DEFAULT_AGGREGATE_RETENTION_DAYS,
   DEFAULT_DETAIL_RETENTION_DAYS,
@@ -10,13 +21,12 @@ import {
 } from '../log-resources/log-resource.service';
 import { DeletionManifestReplayService } from '../log-resources/deletion-manifest-replay.service';
 import { DEPLOYMENT_REPOSITORY, type DeploymentRepositoryPort } from '../ports/deployment.repository';
-import type { DeploymentView } from '@walker/shared';
 import { AGENT_REVISION_REPOSITORY, type AgentRevisionRepositoryPort } from '../ports/agent-revision.repository';
-import { ReleaseTestService } from '../execution/release-test.service';
-import { SITE_CONTENT_INDEX, type SiteContentIndexPort } from '../ports/site-content-index.port';
+import {
+  ReleaseTestService } from '../execution/release-test.service';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { PUBLIC_ROUTE_BOUNDARY, type PublicRouteBoundaryPort } from '../ports/public-route-boundary.port';
 import os from 'node:os';
-import { memoryHeadroomOk, resolveMinFreeMemoryMb } from '@walker/shared';
 import { runtimeProbePassed, readRuntimeProbe } from '../runtime/probe-gate';
 import { isRestoreGatePending, resolveRestoreGatePath } from '../runtime/restore-gate';
 
@@ -26,9 +36,9 @@ export class PublicReadinessService {
     @Inject(DEPLOYMENT_REPOSITORY) private readonly deployments: DeploymentRepositoryPort,
     @Inject(AGENT_REVISION_REPOSITORY) private readonly agents: AgentRevisionRepositoryPort,
     @Inject(ReleaseTestService) private readonly releaseTests: ReleaseTestService,
-    @Inject(SITE_CONTENT_INDEX) private readonly content: SiteContentIndexPort,
+    @Inject(FsSiteContentIndex) private readonly content: FsSiteContentIndex,
     @Inject(LogResourceService) private readonly logs: LogResourceService,
-    @Inject(LOG_RESOURCE_REPOSITORY) private readonly resources: LogResourceRepositoryPort,
+    @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
     @Inject(DeletionManifestReplayService) private readonly deletionReplay: DeletionManifestReplayService,
     @Inject(PUBLIC_ROUTE_BOUNDARY) private readonly publicRoutes: PublicRouteBoundaryPort,
   ) {}

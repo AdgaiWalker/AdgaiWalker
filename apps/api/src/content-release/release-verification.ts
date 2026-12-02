@@ -1,26 +1,30 @@
-import { HttpStatus, type Logger } from '@nestjs/common';
+import {
+  HttpStatus,
+  type Logger } from '@nestjs/common';
 import {
   requireVersionNote,
   resolvePublicSiteUrl,
   type ContentRelease,
   type ReleaseVerificationResult,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { fetchVerifiedPublicManifest } from '../adapters/live-public-manifest';
-import { ApiError, validationError } from '../common/http-error';
-import type { ArticleVersionStorePort } from '../ports/article-version-store.port';
+import { ApiError,
+  validationError } from '../common/http-error';
+import type { FsArticleVersionStore,
+} from '../adapters/fs-article-version-store';
 import type { ContentChangeRepositoryPort } from '../ports/content-change.repository';
-import type { ContentFileRepositoryPort } from '../ports/content-file.repository';
-import type { ContentReleaseRepositoryPort } from '../ports/content-release.repository';
-import type { PublicSnapshotRepositoryPort } from '../ports/public-snapshot.repository';
-import type { WebsiteDeploymentVerifierPort } from '../ports/website-deployment-verifier.port';
+import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
+import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
+import type { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
+import type { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 
 export interface ReleaseVerificationDeps {
-  releasesRepo?: ContentReleaseRepositoryPort;
-  websiteVerifier?: WebsiteDeploymentVerifierPort;
-  articleVersions?: ArticleVersionStorePort;
-  files?: ContentFileRepositoryPort;
+  releasesRepo?: PrismaContentReleaseRepository;
+  websiteVerifier?: HttpWebsiteDeploymentVerifier;
+  articleVersions?: FsArticleVersionStore;
+  files?: FsContentFileRepository;
   changesRepo?: ContentChangeRepositoryPort;
-  publicSnapshots?: PublicSnapshotRepositoryPort;
+  publicSnapshots?: FsPublicSnapshotRepository;
   log: Logger;
 }
 

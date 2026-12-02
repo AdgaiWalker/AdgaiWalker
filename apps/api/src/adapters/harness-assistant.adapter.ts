@@ -20,10 +20,7 @@ import type {
   AssistantAskInput,
   AssistantRunnerPort,
 } from '../ports/assistant-runner.port';
-import type {
-  SiteContentFullEntry,
-  SiteContentIndexPort,
-} from '../ports/site-content-index.port';
+import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
 import { buildHarnessRuntimeFactory } from '../runtime/harness-launch';
 import { readRuntimeUsage, textDelta } from './harness-runtime.adapter';
 import { FsModelDirectory } from './fs-model-directory';
@@ -75,7 +72,7 @@ export class HarnessAssistantAdapter
 
   constructor(
     private readonly config: AppConfigPort,
-    private readonly index: SiteContentIndexPort,
+    private readonly index: FsSiteContentIndex,
     private readonly fallback: AssistantRunnerPort,
     runtimeFactory: HarnessRuntimeFactory | null = null,
     private readonly timeoutMs: number = ASSISTANT_ASK_TIMEOUT_MS,

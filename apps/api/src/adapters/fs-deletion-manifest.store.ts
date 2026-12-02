@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { DeletionManifestEntry, DeletionManifestPort } from '../ports/deletion-manifest.port';
+import { Injectable } from '@nestjs/common';
+
+export type DeletionManifestEntry = {
+  tombstoneId: string;
+  conversationId: string;
+  requestedAt: string;
+};
 
 const MANIFEST_VERSION = 1;
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
@@ -12,7 +18,8 @@ type ManifestDocument = {
   entries: DeletionManifestEntry[];
 };
 
-export class FsDeletionManifestStore implements DeletionManifestPort {
+@Injectable()
+export class FsDeletionManifestStore {
   private operation = Promise.resolve();
 
   constructor(

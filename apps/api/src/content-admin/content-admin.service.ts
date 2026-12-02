@@ -1,6 +1,10 @@
 /** 管理端内容应用服务 — 读取文件仓储，人工保存委托给受审计 mutation service。 */
 import path from 'node:path';
-import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  HttpStatus,
+  Inject,
+  Injectable,
+  Optional } from '@nestjs/common';
 import matter from 'gray-matter';
 import {
   computeTextDiff,
@@ -12,31 +16,29 @@ import {
   type ContentSocialStats,
   type SeriesMutationResult,
   type SocialShareRecord,
-} from '@walker/shared';
-import { resolveArticleVersionsDir } from '../adapters/article-versions-dir';
-import { resolveContentLogDir } from '../adapters/content-log-dir';
-import { resolveContentRepoRoot } from '../adapters/content-repo-dir';
+  } from '@walker/shared';
+import {
+  resolveArticleVersionsDir,
+  resolveContentLogDir,
+  resolveContentRepoRoot,
+  } from '../adapters/content-log-dir';
 import {
   commitMultipleContentFiles,
   deleteSingleArticle,
   discardLocalDraft,
   isTrackedInHead,
   removeRemoteVersionTag,
-} from '../adapters/git-content-plumbing';
+  } from '../adapters/git-content-plumbing';
 import { sha256Hex } from '../common/crypto';
 import { runWithContentLock } from '../common/content-lock-helper';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
 import { ContentSyncService } from '../content-sync/content-sync.service';
-import {
-  CONTENT_FILE_REPOSITORY,
-  type ContentFileDetail,
-  type ContentFileRepositoryPort,
-} from '../ports/content-file.repository';
-import { CONTENT_LOCK, type ContentLockPort } from '../ports/content-lock.port';
+import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
+import { FsContentLock } from '../adapters/fs-content-lock';
 import { CONTENT_MUTATION_SERVICE, type ContentMutationPort } from '../ports/content-mutation.port';
-import { ARTICLE_VERSION_STORE, type ArticleVersionStorePort } from '../ports/article-version-store.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import {
   exportContentBundle,
   importContentBundle,
@@ -63,16 +65,16 @@ const SAVE_ERROR_MAP: Record<string, [HttpStatus, string]> = {
 @Injectable()
 export class ContentAdminService {
   constructor(
-    @Inject(CONTENT_FILE_REPOSITORY)
-    private readonly files: ContentFileRepositoryPort,
+    @Inject(FsContentFileRepository)
+    private readonly files: FsContentFileRepository,
     @Inject(CONTENT_MUTATION_SERVICE)
     private readonly mutations: ContentMutationPort,
-    @Optional() @Inject(ARTICLE_VERSION_STORE)
-    private readonly versions?: ArticleVersionStorePort,
-    @Optional() @Inject(PRISMA)
-    private readonly prisma?: PrismaPort,
-    @Optional() @Inject(CONTENT_LOCK)
-    private readonly contentLock?: ContentLockPort,
+    @Optional() @Inject(FsArticleVersionStore)
+    private readonly versions?: FsArticleVersionStore,
+    @Optional() @Inject(PrismaAdapter)
+    private readonly prisma?: PrismaAdapter,
+    @Optional() @Inject(FsContentLock)
+    private readonly contentLock?: FsContentLock,
     @Optional() @Inject(ContentSyncService)
     private readonly syncService?: ContentSyncService,
   ) {}
@@ -316,14 +318,14 @@ export class ContentAdminService {
     }
   }
 
-  private requireVersions(): ArticleVersionStorePort {
+  private requireVersions(): FsArticleVersionStore {
     if (!this.versions) {
       throw new ApiError('article-versions-unavailable', HttpStatus.SERVICE_UNAVAILABLE, '版本库不可用');
     }
     return this.versions;
   }
 
-  private async requireVersionBody(versions: ArticleVersionStorePort, contentHash: string): Promise<string> {
+  private async requireVersionBody(versions: FsArticleVersionStore, contentHash: string): Promise<string> {
     const body = await versions.readBody(contentHash);
     if (body === null) {
       throw new ApiError('article-version-body-missing', HttpStatus.INTERNAL_SERVER_ERROR, '版本正文缺失');

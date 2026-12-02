@@ -74,19 +74,6 @@ export function nextPublicStreak(lane: QueueLane, consecutivePublicClaims: numbe
   return lane === 'public' ? consecutivePublicClaims + 1 : 0;
 }
 
-export function quotaHeadroom(input: {
-  runLimit: number | null;
-  usageLimit: number | null;
-  runsReserved: number;
-  runsCharged: number;
-  usageReserved: number;
-  usageCharged: number;
-}): boolean {
-  const runsOpen = input.runLimit === null || input.runsReserved + input.runsCharged < input.runLimit;
-  const usageOpen = input.usageLimit === null || input.usageReserved + input.usageCharged < input.usageLimit;
-  return runsOpen && usageOpen;
-}
-
 export function denialReason(input: {
   expectsGrant: boolean;
   grant: { revokedAt: string | null; expiresAt: string | null; resourceScope: { kind: string; ids: readonly string[] } } | null;

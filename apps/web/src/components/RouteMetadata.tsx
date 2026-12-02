@@ -1,8 +1,5 @@
 /**
  * SPA 导航 metadata 同步。
- *
- * 构建期静态 HTML 负责抓取与首次响应；本组件只在客户端切换路由后
- * 同步 head，并与 shared/site-identity 共用同源的 URL 与 Schema.org 构图逻辑。
  */
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -11,7 +8,6 @@ import {
   SITE_DEFAULT_IMAGE,
   SITE_NAME,
   SITE_ROUTE_METADATA,
-  buildAboutPageJsonLdNode,
   buildBlogPostingJsonLdGraph,
   buildCollectionJsonLdNode,
   buildCommonJsonLdNodes,
@@ -32,111 +28,17 @@ type RouteMetadataValue = {
   indexable?: boolean;
 };
 
-const STATIC_METADATA: Record<string, RouteMetadataValue> = Object.fromEntries(
-  Object.entries(SITE_ROUTE_METADATA).map(([canonicalPath, meta]) => [
-    canonicalPath,
-    {
-      title: meta.title,
-      description: meta.description,
-      canonicalPath,
-      ...(meta.type ? { type: meta.type } : {}),
-      ...(meta.indexable === false ? { indexable: false } : {}),
-    },
-  ]),
-);
-
-function upsertMeta(attribute: 'name' | 'property', key: string, value: string): void {
-  let element = document.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
-  if (!element) {
-    element = document.createElement('meta');
-    element.setAttribute(attribute, key);
-    document.head.append(element);
+function upsertHeadTag<K extends 'meta' | 'link'>(
+  tag: K,
+  selector: string,
+  init: (el: HTMLElementTagNameMap[K]) => void,
+): void {
+  let el = document.querySelector<HTMLElementTagNameMap[K]>(selector);
+  if (!el) {
+    el = document.createElement(tag);
+    document.head.append(el);
   }
-  element.content = value;
-}
-
-function upsertCanonical(href: string): void {
-  let element = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-  if (!element) {
-    element = document.createElement('link');
-    element.rel = 'canonical';
-    document.head.append(element);
-  }
-  element.href = href;
-}
-
-function syncMarkdownAlternate(item?: ContentItem): void {
-  document.querySelectorAll('link[rel="alternate"][type="text/markdown"]').forEach((element) => element.remove());
-  if (!item?.aiUsePolicy?.readable) return;
-  const element = document.createElement('link');
-  element.rel = 'alternate';
-  element.type = 'text/markdown';
-  element.href = siteAbsoluteUrl(`${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}/index.md`);
-  document.head.append(element);
-}
-
-function syncArticleMeta(item?: ContentItem): void {
-  document.querySelectorAll('meta[property^="article:"]').forEach((element) => element.remove());
-  if (!item) return;
-
-  const values = [
-    ['article:published_time', item.date],
-    ['article:modified_time', item.updated || item.date],
-    ['article:author', SITE_AUTHOR.url],
-    ...item.tags.map((tag) => ['article:tag', tag]),
-  ];
-  for (const [property, content] of values) {
-    const element = document.createElement('meta');
-    element.setAttribute('property', property);
-    element.content = content;
-    document.head.append(element);
-  }
-}
-
-function schemaFor(metadata: RouteMetadataValue, item?: ContentItem): unknown {
-  if (item) {
-    return buildBlogPostingJsonLdGraph({
-      pathname: metadata.canonicalPath,
-      browsePath: WEB_ROUTES.browse,
-      title: item.title,
-      summary: item.summary,
-      published: item.date,
-      modified: item.updated || item.date,
-      authorName: item.author,
-      image: item.image,
-      section: item.series || item.domain || item.type,
-      tags: item.tags,
-    });
-  }
-  const nodes = buildCommonJsonLdNodes(metadata.canonicalPath, metadata.title, metadata.description);
-  if (metadata.canonicalPath === WEB_ROUTES.browse) {
-    nodes.push(buildCollectionJsonLdNode({
-      pathname: metadata.canonicalPath,
-      title: metadata.title,
-      description: metadata.description,
-      items: getBrowseItems().map((entry) => ({
-        url: siteAbsoluteUrl(`${WEB_ROUTES.browse}/${encodeURIComponent(entry.slug)}`),
-        name: entry.title,
-      })),
-    }));
-  } else if (metadata.canonicalPath === WEB_ROUTES.me) {
-    nodes.push(buildProfilePageJsonLdNode(metadata.canonicalPath, metadata.title));
-  } else if (metadata.canonicalPath === WEB_ROUTES.about) {
-    nodes.push(buildAboutPageJsonLdNode(metadata.canonicalPath, metadata.title, metadata.description));
-  }
-  return wrapJsonLdGraph(nodes);
-}
-
-function syncSchema(metadata: RouteMetadataValue, item?: ContentItem): void {
-  let element = document.querySelector<HTMLScriptElement>('#site-json-ld')
-    ?? document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
-  if (!element) {
-    element = document.createElement('script');
-    element.type = 'application/ld+json';
-    document.head.append(element);
-  }
-  element.id = 'site-json-ld';
-  element.textContent = JSON.stringify(schemaFor(metadata, item));
+  init(el);
 }
 
 function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
@@ -145,48 +47,144 @@ function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
     || (metadata.type === 'profile' ? SITE_AUTHOR.image : SITE_DEFAULT_IMAGE);
 
   document.title = metadata.title;
-  upsertCanonical(canonical);
-  upsertMeta('name', 'description', metadata.description);
-  upsertMeta('name', 'author', SITE_AUTHOR.name);
-  upsertMeta('name', 'robots', metadata.indexable === false ? 'noindex, follow' : 'index, follow');
-  upsertMeta('property', 'og:type', metadata.type || 'website');
-  upsertMeta('property', 'og:site_name', SITE_NAME);
-  upsertMeta('property', 'og:locale', 'zh_CN');
-  upsertMeta('property', 'og:title', metadata.title);
-  upsertMeta('property', 'og:description', metadata.description);
-  upsertMeta('property', 'og:url', canonical);
-  upsertMeta('property', 'og:image', image);
-  upsertMeta('name', 'twitter:card', 'summary_large_image');
-  upsertMeta('name', 'twitter:title', metadata.title);
-  upsertMeta('name', 'twitter:description', metadata.description);
-  upsertMeta('name', 'twitter:image', image);
-  syncMarkdownAlternate(item);
-  syncArticleMeta(item);
-  syncSchema(metadata, item);
+  upsertHeadTag('link', 'link[rel="canonical"]', (el) => { el.rel = 'canonical'; el.href = canonical; });
+
+  const tags: Array<['name' | 'property', string, string]> = [
+    ['name', 'description', metadata.description],
+    ['name', 'author', SITE_AUTHOR.name],
+    ['name', 'robots', metadata.indexable === false ? 'noindex, follow' : 'index, follow'],
+    ['property', 'og:type', metadata.type || 'website'],
+    ['property', 'og:site_name', SITE_NAME],
+    ['property', 'og:locale', 'zh_CN'],
+    ['property', 'og:title', metadata.title],
+    ['property', 'og:description', metadata.description],
+    ['property', 'og:url', canonical],
+    ['property', 'og:image', image],
+    ['name', 'twitter:card', 'summary_large_image'],
+    ['name', 'twitter:title', metadata.title],
+    ['name', 'twitter:description', metadata.description],
+    ['name', 'twitter:image', image],
+  ];
+  for (const [attr, key, val] of tags) {
+    upsertHeadTag('meta', `meta[${attr}="${key}"]`, (el) => {
+      el.setAttribute(attr, key);
+      el.content = val;
+    });
+  }
+
+  document.querySelectorAll('link[rel="alternate"][type="text/markdown"]').forEach((el) => el.remove());
+  if (item?.aiUsePolicy?.readable) {
+    const link = document.createElement('link');
+    link.rel = 'alternate';
+    link.type = 'text/markdown';
+    link.href = siteAbsoluteUrl(`${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}/index.md`);
+    document.head.append(link);
+  }
+
+  document.querySelectorAll('meta[property^="article:"]').forEach((el) => el.remove());
+  if (item) {
+    const vals = [
+      ['article:published_time', item.date],
+      ['article:modified_time', item.updated || item.date],
+      ['article:author', SITE_AUTHOR.url],
+      ...item.tags.map((tag) => ['article:tag', tag]),
+    ];
+    for (const [property, content] of vals) {
+      const el = document.createElement('meta');
+      el.setAttribute('property', property);
+      el.content = content;
+      document.head.append(el);
+    }
+  }
+
+  const schema = item
+    ? buildBlogPostingJsonLdGraph({
+        pathname: metadata.canonicalPath,
+        browsePath: WEB_ROUTES.browse,
+        title: item.title,
+        summary: item.summary,
+        published: item.date,
+        modified: item.updated || item.date,
+        authorName: item.author,
+        image: item.image,
+        section: item.series || item.domain || item.type,
+        tags: item.tags,
+      })
+    : (() => {
+        const nodes = buildCommonJsonLdNodes(metadata.canonicalPath, metadata.title, metadata.description);
+        if (metadata.canonicalPath === WEB_ROUTES.browse) {
+          nodes.push(buildCollectionJsonLdNode({
+            pathname: metadata.canonicalPath,
+            title: metadata.title,
+            description: metadata.description,
+            items: getBrowseItems().map((entry) => ({
+              url: siteAbsoluteUrl(`${WEB_ROUTES.browse}/${encodeURIComponent(entry.slug)}`),
+              name: entry.title,
+            })),
+          }));
+        } else if (metadata.canonicalPath === WEB_ROUTES.me) {
+          nodes.push(buildProfilePageJsonLdNode(metadata.canonicalPath, metadata.title));
+        }
+        return wrapJsonLdGraph(nodes);
+      })();
+
+  let script = document.querySelector<HTMLScriptElement>('#site-json-ld')
+    ?? document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
+  if (!script) {
+    script = document.createElement('script');
+    script.type = 'application/ld+json';
+    document.head.append(script);
+  }
+  script.id = 'site-json-ld';
+  script.textContent = JSON.stringify(schema);
 }
 
-type PostSubroute =
-  | { slug: string; kind: 'detail' }
-  | { slug: string; kind: 'history' }
-  | { slug: string; kind: 'version'; version: number };
-
-function parsePostSubroute(pathname: string): PostSubroute | null {
+function resolvePostSubroute(normalizedPath: string): RouteMetadataValue | null {
   const prefix = `${WEB_ROUTES.browse}/`;
-  if (!pathname.startsWith(prefix)) return null;
-  const parts = pathname.slice(prefix.length).split('/');
+  if (!normalizedPath.startsWith(prefix)) return null;
+  const parts = normalizedPath.slice(prefix.length).split('/');
+  let slug = '';
   try {
-    const slug = decodeURIComponent(parts[0] ?? '');
-    if (!slug) return null;
-    if (parts.length === 1) return { slug, kind: 'detail' };
-    if (parts.length === 2 && parts[1] === 'history') return { slug, kind: 'history' };
-    if (parts.length === 3 && parts[1] === 'v') {
-      const version = Number(parts[2]);
-      if (Number.isInteger(version) && version >= 1) return { slug, kind: 'version', version };
-    }
-    return null;
+    slug = decodeURIComponent(parts[0] ?? '');
   } catch {
     return null;
   }
+  if (!slug) return null;
+  const item = getPostBySlug(slug);
+  if (parts.length === 1 && item) {
+    return {
+      title: `${item.title} · Walker`,
+      description: item.summary,
+      canonicalPath: `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`,
+      type: 'article',
+    };
+  }
+  if (parts.length === 2 && parts[1] === 'history') {
+    const versions = getArticleVersions(slug);
+    if (item || versions.length > 0) {
+      const title = item?.title ?? versions[versions.length - 1]?.title ?? slug;
+      return {
+        title: `版本历史 · ${title} · Walker`,
+        description: `${title} 的公开版本演进史，共 ${versions.length} 个版本`,
+        canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
+        indexable: Boolean(item),
+      };
+    }
+  }
+  if (parts.length === 3 && parts[1] === 'v') {
+    const version = Number(parts[2]);
+    const entry = Number.isInteger(version) && version >= 1 ? getArticleVersion(slug, version) : null;
+    if (entry) {
+      const title = item?.title ?? entry.title ?? slug;
+      return {
+        title: `${title} v${entry.version} · Walker`,
+        description: `${title} 的历史版本 v${entry.version}`,
+        canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
+        indexable: Boolean(item),
+      };
+    }
+  }
+  return null;
 }
 
 export function RouteMetadata() {
@@ -194,56 +192,24 @@ export function RouteMetadata() {
 
   useEffect(() => {
     const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-    const subroute = parsePostSubroute(normalizedPath);
-    if (subroute) {
-      const item = getPostBySlug(subroute.slug);
-      if (subroute.kind === 'detail' && item) {
-        syncMetadata(
-          {
-            title: `${item.title} · Walker`,
-            description: item.summary,
-            canonicalPath: `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`,
-            type: 'article',
-          },
-          item,
-        );
-        return;
-      }
-      if (subroute.kind === 'history') {
-        const versions = getArticleVersions(subroute.slug);
-        if (item || versions.length > 0) {
-          const title = item?.title ?? versions[versions.length - 1]?.title ?? subroute.slug;
-          syncMetadata({
-            title: `版本历史 · ${title} · Walker`,
-            description: `${title} 的公开版本演进史，共 ${versions.length} 个版本`,
-            canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(subroute.slug)}` : normalizedPath,
-            indexable: Boolean(item),
-          });
-          return;
-        }
-      }
-      if (subroute.kind === 'version') {
-        const entry = getArticleVersion(subroute.slug, subroute.version);
-        if (entry) {
-          const title = item?.title ?? entry.title ?? subroute.slug;
-          syncMetadata({
-            title: `${title} v${entry.version} · Walker`,
-            description: `${title} 的历史版本 v${entry.version}`,
-            canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(subroute.slug)}` : normalizedPath,
-            indexable: Boolean(item),
-          });
-          return;
-        }
-      }
+    const postMeta = resolvePostSubroute(normalizedPath);
+    if (postMeta) {
+      const slug = normalizedPath.slice(`${WEB_ROUTES.browse}/`.length).split('/')[0] ?? '';
+      const isDetail = !normalizedPath.endsWith('/history') && !/\/v\/\d+$/.test(normalizedPath);
+      syncMetadata(postMeta, isDetail ? getPostBySlug(decodeURIComponent(slug)) : undefined);
+      return;
     }
 
+    const staticMeta = SITE_ROUTE_METADATA[normalizedPath];
     syncMetadata(
-      STATIC_METADATA[normalizedPath] ?? {
-        title: '没有这页 · Walker',
-        description: '链接可能已改名，或来自旧站路径。',
-        canonicalPath: normalizedPath,
-        indexable: false,
-      },
+      staticMeta
+        ? { ...staticMeta, canonicalPath: normalizedPath }
+        : {
+            title: '没有这页 · Walker',
+            description: '链接可能已改名，或来自旧站路径。',
+            canonicalPath: normalizedPath,
+            indexable: false,
+          },
     );
   }, [pathname]);
 

@@ -4,7 +4,13 @@
  */
 import { useMemo, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { articleHistoryLabel, articleVersionListPath, isSubstantiallyRevised } from '@walker/shared';
+import {
+  articleHistoryLabel,
+  articleVersionListPath,
+  chapterById,
+  chapterOf,
+  isSubstantiallyRevised,
+} from '@walker/shared';
 import {
   getBacklinksForPost,
   getOutgoingRelatedPosts,
@@ -16,17 +22,19 @@ import {
 import { getArticleVersions } from '../article-versions';
 import { ArticleEnd } from '../components/article/ArticleEnd';
 import { ArticleStrip } from '../components/article/ArticleStrip';
+import type { BrowseLocationState } from '../components/paper/EntryList';
 import { useCodeCopyButtons } from '../hooks/useCodeCopyButtons';
 import { useTocActive } from '../hooks/useTocActive';
 import { renderArticleHtml, safeDecodeSlug } from '../lib/render-article-html';
 import { buildArticleOutline } from '../shared/article-outline';
-import type { BrowseLocationState } from '../shared/browse-return';
-import { chapterById, chapterOf } from '../shared/chapters';
 import { STATUS_LABELS } from '../shared/constants';
 import { dualEntry } from '../shared/dual-entry';
 import { formatIsoDay } from '../shared/format';
-import { estimateReadingMinutes } from '../shared/reading';
 import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';
+
+function estimateReadingMinutes(body: string): number {
+  return Math.max(1, Math.ceil(body.replace(/\s+/g, '').length / 400));
+}
 
 export function PostDetailPage() {
   const { slug = '' } = useParams();

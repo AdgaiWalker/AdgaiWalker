@@ -1,10 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { SITE_ORIGIN } from '@walker/shared';
-import type {
-  VerifyWebsiteDeploymentInput,
-  VerifyWebsiteDeploymentResult,
-  WebsiteDeploymentVerifierPort,
-} from '../ports/website-deployment-verifier.port';
+
+export interface VerifyWebsiteDeploymentInput {
+  title?: string;
+  expectedHash?: string;
+  slug?: string;
+  manifestUrl?: string;
+  timeoutMs?: number;
+  retries?: number;
+  retryDelayMs?: number;
+}
+
+export interface VerifyWebsiteDeploymentResult {
+  ok: boolean;
+  verifiedHash?: string | null;
+  observedTitle?: string | null;
+  manifestMatched?: boolean;
+  htmlMatched?: boolean;
+  reason?: string;
+}
 
 function extractMetaTag(html: string, name: string): string | null {
   const match = html.match(new RegExp(`<meta\\s+name=["']${name}["']\\s+content=["']([^"']*)["']`, 'i')) ||
@@ -32,7 +46,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 @Injectable()
-export class HttpWebsiteDeploymentVerifier implements WebsiteDeploymentVerifierPort {
+export class HttpWebsiteDeploymentVerifier {
   async verify(url: string, expected: VerifyWebsiteDeploymentInput): Promise<VerifyWebsiteDeploymentResult> {
     const retries = Math.max(0, expected.retries ?? 2);
     const retryDelay = Math.max(10, expected.retryDelayMs ?? 150);

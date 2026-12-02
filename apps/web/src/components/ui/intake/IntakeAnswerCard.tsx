@@ -1,22 +1,13 @@
 /**
- * IntakeAnswerCard — 下一步回答卡（对话式呈现：逐字 + 结构化 + 依据折叠）。
- *
- * 纯展示：数据 in / 事件 out。
- * 诚实边界：正文逐字只是呈现层动画（nextStep 由一次性 POST 返回完整文本）；
- * 「依据」只列服务端返回的真实字段，不展示、不模拟模型内部推理。
+ * IntakeAnswerCard — 下一步回答卡（Markdown + 依据折叠）。
  */
 import { Link } from 'react-router-dom';
 import { Check, Copy } from 'lucide-react';
-import {
-  matchedNextStepTrigger,
-  nextStepBucketLabel,
-  type NextStepBucketId,
-} from '@walker/shared';
+import { matchedNextStepTrigger, nextStepBucketLabel, type NextStepBucketId } from '@walker/shared';
 import { useCopyFeedback } from '../../../hooks/useCopyFeedback';
-import { useTypewriter } from '../../../hooks/useTypewriter';
 import { dualEntry } from '../../../shared/dual-entry';
 import { cluePoolStatusLabel } from '../../../shared/rules-ui';
-import { IntakeNextStepBody } from './IntakeNextStepBody';
+import { SafeMarkdown } from '../SafeMarkdown';
 
 const COPY_RESET_MS = 2200;
 
@@ -28,13 +19,8 @@ export type IntakeAnswerCardProps = {
   poolStatus: string;
   suggestedSlug?: string | null;
   suggestedTitle?: string | null;
-  /** 本次提交的原始描述：规则版用它核对命中触发词（同源于 shared 规则） */
   submittedBody: string;
-  /** 新生成时逐字呈现；刷新还原时直出，避免误以为又生成了一次 */
-  animateNextStep?: boolean;
-  /** card = 独立页卡片（默认）；plain = 对话流内平铺，不再叠一层卡片材质 */
   variant?: 'card' | 'plain';
-  /** 启发式追问延伸选项 */
   quickReplies?: string[];
   onSelectQuickReply?: (text: string) => void;
   isLatest?: boolean;
@@ -50,59 +36,40 @@ export function IntakeAnswerCard({
   suggestedSlug,
   suggestedTitle,
   submittedBody,
-  animateNextStep = false,
   variant = 'card',
   quickReplies,
   onSelectQuickReply,
   isLatest = false,
   loading = false,
 }: IntakeAnswerCardProps) {
-  const { visible, done } = useTypewriter(nextStep, { enabled: animateNextStep });
   const { isCopied, copyFailed, copy } = useCopyFeedback(COPY_RESET_MS);
   const copied = isCopied();
 
   const bucketKey = bucketId as NextStepBucketId;
-  const typing = animateNextStep && !done;
-  const sourceLabel = aiUsedFlag
-    ? 'AI 生成 · 服务端已校验'
-    : '规则兜底 · 关掉 AI 也成立';
+  const sourceLabel = aiUsedFlag ? 'AI 生成 · 服务端已校验' : '规则兜底 · 关掉 AI 也成立';
   const triggerHit = aiUsedFlag ? null : matchedNextStepTrigger(submittedBody);
-  const matchedTrigger =
-    triggerHit && triggerHit.bucketId === bucketId ? triggerHit.trigger : null;
+  const matchedTrigger = triggerHit && triggerHit.bucketId === bucketId ? triggerHit.trigger : null;
 
   return (
     <article className={`answer-card${variant === 'plain' ? ' is-plain' : ''}`}>
       <div className="answer-head">
-        <span className={`answer-source${aiUsedFlag ? ' is-ai' : ''}`}>
-          {sourceLabel}
-        </span>
+        <span className={`answer-source${aiUsedFlag ? ' is-ai' : ''}`}>{sourceLabel}</span>
         <span className="answer-bucket">{nextStepBucketLabel(bucketKey)}</span>
       </div>
 
       <p className="answer-label">下一步</p>
-
-      <IntakeNextStepBody
-        nextStep={nextStep}
-        typing={typing}
-        visible={visible}
-      />
+      <SafeMarkdown content={nextStep} />
 
       <div className="answer-actions">
         <button
           type="button"
           className="btn-secondary"
-          onClick={() =>
-            void copy(nextStep, 'default', (error) =>
-              console.error('[intake] 复制失败，剪贴板不可用', error),
-            )
-          }
+          onClick={() => void copy(nextStep, 'default', (err) => console.error('[intake] 复制失败', err))}
         >
           {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
           <span>{copied ? '已复制' : '复制结论'}</span>
         </button>
-        {copyFailed ? (
-          <span className="meta">复制失败：剪贴板不可用，请手动选中文字</span>
-        ) : null}
+        {copyFailed ? <span className="meta">复制失败：剪贴板不可用，请手动选中文字</span> : null}
       </div>
 
       {suggestedSlug ? (
@@ -143,25 +110,17 @@ export function IntakeAnswerCard({
               : '规则兜底：按关键词命中固定桶，关掉 AI 时会给出同样的下一步。'}
           </dd>
           <dt>判断桶</dt>
-          <dd>
-            {nextStepBucketLabel(bucketKey)}（<code>{bucketId}</code>）
-          </dd>
+          <dd>{nextStepBucketLabel(bucketKey)}（<code>{bucketId}</code>）</dd>
           {matchedTrigger ? (
             <>
               <dt>命中触发词</dt>
-              <dd>
-                <code>{matchedTrigger}</code>
-              </dd>
+              <dd><code>{matchedTrigger}</code></dd>
             </>
           ) : null}
           <dt>线索落库</dt>
-          <dd>
-            <code>{clueId}</code> · {cluePoolStatusLabel(poolStatus)}
-          </dd>
+          <dd><code>{clueId}</code> · {cluePoolStatusLabel(poolStatus)}</dd>
         </dl>
-        <p className="meta">
-          只列服务端真实返回的字段：不展示模型内部推理，也不替你判断对错。
-        </p>
+        <p className="meta">只列服务端真实返回的字段：不展示模型内部推理，也不替你判断对错。</p>
       </details>
     </article>
   );

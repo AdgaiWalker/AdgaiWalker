@@ -41,18 +41,11 @@
     "verify:architecture": "tsx scripts/verify-architecture.ts",
     "verify:integration": "tsx scripts/verify-integration.ts",
     "code:gen": "tsx scripts/generate-code-graph.ts",
-    "probe:production": "tsx scripts/probe-production.ts",
     "verify:docs": "tsx scripts/verify-doc-links.ts",
     "verify:deploy": "tsx scripts/verify-deploy-readiness.ts",
     "rebuild:legacy-db": "tsx scripts/rebuild-legacy-db.ts",
     "probe:runtime": "tsx scripts/probe-runtime.ts",
-    "sdk:version": "tsx scripts/sdk-version.ts",
-    "sdk:version:all": "tsx scripts/sdk-version.ts --all",
-    "verify:stage1": "tsx scripts/verify-stage1.ts",
-    "accept:ai-workstation:mvp": "tsx scripts/mvp-acceptance.ts",
-    "accept:dual-entry": "tsx scripts/accept-dual-entry.ts",
-    "accept:deep": "tsx scripts/accept-deep.ts",
-    "accept": "tsx scripts/accept-dual-entry.ts && tsx scripts/accept-deep.ts"
+    "accept:ai-workstation:mvp": "tsx scripts/mvp-acceptance.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.32",

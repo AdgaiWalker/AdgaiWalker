@@ -1,18 +1,29 @@
 import 'reflect-metadata';
-import { PrismaClient } from '@prisma/client';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
-  BACKGROUND_QUEUE_LIMIT, PUBLIC_CLAIM_STREAK_LIMIT, PUBLIC_DEADLINE_MS, PUBLIC_QUEUE_LIMIT, READ_ONLY_PROFILE,
-} from '@walker/shared';
+  PrismaClient } from '@prisma/client';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi } from 'vitest';
+import {
+  BACKGROUND_QUEUE_LIMIT,
+  PUBLIC_CLAIM_STREAK_LIMIT,
+  PUBLIC_DEADLINE_MS,
+  PUBLIC_QUEUE_LIMIT,
+  READ_ONLY_PROFILE,
+  } from '@walker/shared';
 import { ConfigModule } from '../config/config.module';
 import { KernelModule } from '../kernel.module';
 import { storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { EXECUTION_QUOTA, type ExecutionQuotaPort } from '../ports/execution-quota.port';
 import { PROCESS_REGISTRY, type ProcessRegistryPort } from '../ports/process-registry.port';
 import { RUNTIME_PORT, type RuntimePort } from '../ports/runtime.port';
-import { SITE_CONTENT_INDEX } from '../ports/site-content-index.port';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { AgentExecutionService, type ExecutionContext } from './agent-execution.service';
 
@@ -102,7 +113,7 @@ function recoveredModule() {
   return Test.createTestingModule({ imports: [ConfigModule, KernelModule] })
     .overrideProvider(RUNTIME_PORT).useValue(runtime)
     .overrideProvider(PROCESS_REGISTRY).useValue(registry)
-    .overrideProvider(SITE_CONTENT_INDEX).useValue({
+    .overrideProvider(FsSiteContentIndex).useValue({
       loadCitable: async () => [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false }],
       loadCitableFull: async () => [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false, body: '公开正文' }],
       loadCitableSnapshot: async () => ({ buildId: 'test-build', collectionHash: 'a'.repeat(64), entries: [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false, body: '公开正文' }] }),
@@ -126,13 +137,13 @@ beforeAll(async () => {
   vi.stubEnv('AI_ENABLED', 'false');
   moduleRef = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] })
     .overrideProvider(RUNTIME_PORT).useValue(runtime)
-    .overrideProvider(SITE_CONTENT_INDEX).useValue({
+    .overrideProvider(FsSiteContentIndex).useValue({
       loadCitable: async () => [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false }],
       loadCitableFull: async () => [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false, body: '公开正文' }],
       loadCitableSnapshot: async () => ({ buildId: 'test-build', collectionHash: 'a'.repeat(64), entries: [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false, body: '公开正文' }] }),
     })
     .compile();
-  db = moduleRef.get<PrismaPort>(PRISMA).getClient()!;
+  db = moduleRef.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   service = moduleRef.get(AgentExecutionService);
   auth = moduleRef.get(AuthorizationService);
   await db.agentUnit.create({ data: { id: agentId, name: '调度测试', prompt: '只读' } });

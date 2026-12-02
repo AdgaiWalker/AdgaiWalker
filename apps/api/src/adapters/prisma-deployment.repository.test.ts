@@ -1,8 +1,13 @@
-import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  PrismaClient } from '@prisma/client';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { READ_ONLY_PROFILE } from '@walker/shared';
-import type { PrismaPort } from '../ports/prisma.port';
 import { PrismaDeploymentRepository } from './prisma-deployment.repository';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 const AGENT = 'v04-agent';
 const REV1 = 'v04-rev-1';
@@ -14,8 +19,7 @@ let repo: PrismaDeploymentRepository;
 
 beforeAll(async () => {
   db = new PrismaClient();
-  const prismaPort: PrismaPort = { getClient: () => db } as PrismaPort;
-  repo = new PrismaDeploymentRepository(prismaPort);
+  repo = new PrismaDeploymentRepository(stubPrisma(db));
   await db.agentUnit.create({ data: { id: AGENT, name: 'V04', prompt: '只读 v1' } });
   await db.agentRevision.create({ data: { id: REV1, agentId: AGENT, version: 1, prompt: '只读 v1', modelId: 'deepseek-chat', toolProfile: READ_ONLY_PROFILE, schemaVersion: 1, configHash: 'a'.repeat(64) } });
   await db.agentRevision.create({ data: { id: REV2, agentId: AGENT, version: 2, prompt: '只读 v2 草稿', modelId: 'deepseek-chat', toolProfile: READ_ONLY_PROFILE, schemaVersion: 1, configHash: 'b'.repeat(64) } });

@@ -1,13 +1,19 @@
 /**
- * SiteHeader — 页眉：站名 · 关于 / 作品 / 文章 / 在线 · [问] · 配色切换。
- * 只有真正进入独立页面（如 /me、/posts 或 /posts/:slug）时点亮对应导航项；首页锚点不点亮。
+ * SiteHeader — 页眉：站名 · 关于 / 作品 / 文章 / 在线 · 搜索 · [问] · 配色切换。
  */
-import { Search } from 'lucide-react';
+import { Moon, Search, Sun, SunMoon } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { cycleThemePreference, getThemePreference, type ThemePreference } from '../../lib/theme';
 import { dualEntry } from '../../shared/dual-entry';
 import { primaryNavItems } from '../../shared/nav';
 import { WEB_ROUTES } from '../../shared/routes';
-import { ThemeToggle } from './ThemeToggle';
+
+const THEME_LABELS: Record<ThemePreference, string> = {
+  auto: '配色：跟随系统',
+  light: '配色：浅色',
+  dark: '配色：深色',
+};
 
 function isActivePrefix(pathname: string, prefix?: string): boolean {
   if (!prefix) return false;
@@ -16,7 +22,8 @@ function isActivePrefix(pathname: string, prefix?: string): boolean {
 
 export function SiteHeader({ onOpenSearch }: { onOpenSearch?: (trigger: HTMLElement) => void }) {
   const { pathname } = useLocation();
-  const askActive = isActivePrefix(pathname, dualEntry.ask.path);
+  const [pref, setPref] = useState<ThemePreference>(() => getThemePreference());
+  const ThemeIcon = pref === 'light' ? Sun : pref === 'dark' ? Moon : SunMoon;
 
   return (
     <header className="site-header">
@@ -51,11 +58,19 @@ export function SiteHeader({ onOpenSearch }: { onOpenSearch?: (trigger: HTMLElem
           <Link
             to={dualEntry.ask.path}
             className="header-pill"
-            aria-current={askActive ? 'page' : undefined}
+            aria-current={isActivePrefix(pathname, dualEntry.ask.path) ? 'page' : undefined}
           >
             {dualEntry.ask.label}
           </Link>
-          <ThemeToggle />
+          <button
+            type="button"
+            className="theme-toggle"
+            aria-label={THEME_LABELS[pref]}
+            title={THEME_LABELS[pref]}
+            onClick={() => setPref(cycleThemePreference())}
+          >
+            <ThemeIcon size={16} aria-hidden />
+          </button>
         </div>
       </div>
     </header>

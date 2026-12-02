@@ -1,14 +1,18 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { AgentAction, ResourceScope } from '@walker/shared';
-import { SITE_CONTENT_INDEX, type SiteContentIndexPort } from '../ports/site-content-index.port';
-import { CONTENT_FILE_REPOSITORY, type ContentFileRepositoryPort } from '../ports/content-file.repository';
+import {
+  Inject,
+  Injectable,
+  Optional } from '@nestjs/common';
+import type { AgentAction,
+  ResourceScope } from '@walker/shared';
+import { FsSiteContentIndex } from './fs-site-content-index';
+import { FsContentFileRepository } from './fs-content-file.repository';
 import type { ExecutionObjectPolicyPort } from '../ports/execution-object-policy.port';
 
 @Injectable()
 export class ExecutionObjectPolicy implements ExecutionObjectPolicyPort {
   constructor(
-    @Inject(SITE_CONTENT_INDEX) private readonly content: SiteContentIndexPort,
-    @Optional() @Inject(CONTENT_FILE_REPOSITORY) private readonly files?: ContentFileRepositoryPort,
+    @Inject(FsSiteContentIndex) private readonly content: FsSiteContentIndex,
+    @Optional() @Inject(FsContentFileRepository) private readonly files?: FsContentFileRepository,
   ) {}
 
   async actions(kind: ResourceScope['kind'], id: string, agentId: string): Promise<readonly AgentAction[]> {

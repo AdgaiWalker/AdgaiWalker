@@ -8,10 +8,7 @@
  * 退出码：0 = 安全可拉代码；1 = 存在未发布内容，必须先发布或备份，禁止覆盖。
  */
 import { spawnSync } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { repoRoot as root } from './lib/paths';
 
 const CONTENT_PATHS = ['content'] as const;
 

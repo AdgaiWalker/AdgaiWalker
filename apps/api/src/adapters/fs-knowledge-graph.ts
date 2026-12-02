@@ -3,6 +3,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Injectable } from '@nestjs/common';
 import matter from 'gray-matter';
 import {
   buildKnowledgeGraph,
@@ -12,13 +13,13 @@ import {
   type GraphSourceItem,
   type KnowledgeGraph,
 } from '@walker/shared';
-import type { KnowledgeGraphPort } from '../ports/knowledge-graph.port';
 import { resolveContentLogDir } from './content-log-dir';
 
 const asString = (v: unknown) => (v instanceof Date ? v.toISOString() : typeof v === 'string' ? v.trim() : '');
 const asOrder = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-export class FsKnowledgeGraph implements KnowledgeGraphPort {
+@Injectable()
+export class FsKnowledgeGraph {
   private cacheKey = '';
   private cache: KnowledgeGraph | null = null;
 

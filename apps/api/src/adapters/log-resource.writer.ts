@@ -1,5 +1,30 @@
 import type { Prisma } from '@prisma/client';
-import type { LogResourceInput } from '../ports/log-resource.repository';
+
+export const LOG_RESOURCE_TYPES = [
+  'message',
+  'event',
+  'assistant-run',
+  'execution-run',
+  'execution-event',
+  'native-session',
+  'native-fork',
+  'trace',
+  'assistant-event-spool',
+  'export',
+  'daily-aggregate',
+] as const;
+
+export type LogResourceType = (typeof LOG_RESOURCE_TYPES)[number];
+
+export type LogResourceInput = {
+  conversationId: string | null;
+  resourceType: LogResourceType;
+  resourceKey: string;
+  agentRevisionId?: string | null;
+  parentKey?: string | null;
+  resourceCreatedAt?: Date;
+  allowDuringDeletion?: boolean;
+};
 
 type LogResourceWriter = Pick<Prisma.TransactionClient, 'conversationLogResource' | 'deletionTombstone'>;
 

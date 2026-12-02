@@ -4,12 +4,14 @@ import {
   extractStreamedAnswer,
   type AssistantRunResult,
   type DegradeReason,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { newId } from '../common/ids';
-import type { AgentExecutionService, PublicChatExecutionResult } from '../execution/agent-execution.service';
-import type { AssistantRepositoryPort } from '../ports/assistant.repository';
-import type { ConversationRepositoryPort } from '../ports/conversation.repository';
-import type { SiteContentFullEntry } from '../ports/site-content-index.port';
+import type { AgentExecutionService,
+  PublicChatExecutionResult } from '../execution/agent-execution.service';
+import type { PrismaAssistantRepository,
+} from '../adapters/prisma-assistant.repository';
+import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
+import type { SiteContentFullEntry } from '../adapters/fs-site-content-index';
 import { stableAssistantId, todayCN } from './assistant-common';
 import { buildFirstTurnPrompt } from './public-assistant-prompt';
 import type {
@@ -34,7 +36,7 @@ export interface CompletedModelExecutionView {
 export function executePublicModelChat(
   deps: {
     execution: Pick<AgentExecutionService, 'runPublicChat'>;
-    conversations: Pick<ConversationRepositoryPort, 'setAttemptRunId'>;
+    conversations: Pick<PrismaConversationRepository, 'setAttemptRunId'>;
   },
   options: {
     input: PublicAssistantAskInput;
@@ -81,8 +83,8 @@ export function executePublicModelChat(
 /** 完成一次问答的结果落库、会话记录与指标打点，并组装前端响应对象。 */
 export async function finishPublicAssistantRun(
   deps: {
-    conversations: Pick<ConversationRepositoryPort, 'setAssistantMessage' | 'setAttemptState'>;
-    repo: Pick<AssistantRepositoryPort, 'upsertSession' | 'saveRun' | 'addTokens'>;
+    conversations: Pick<PrismaConversationRepository, 'setAssistantMessage' | 'setAttemptState'>;
+    repo: Pick<PrismaAssistantRepository, 'upsertSession' | 'saveRun' | 'addTokens'>;
     waitPersistence: (work: Promise<unknown>) => Promise<void>;
     safeEvent: (input: {
       featureKey: string;
@@ -175,7 +177,7 @@ export async function finishPublicAssistantRun(
 /** 校验并交付模型输出；遇到坏输出或无正文时回退规则回答，否则保留 partial/完整答案（由 finish 统一收敛消息与 Attempt 状态）。 */
 export async function completePublicModelAnswer(
   deps: {
-    conversations: Pick<ConversationRepositoryPort, 'linkSdkSession'>;
+    conversations: Pick<PrismaConversationRepository, 'linkSdkSession'>;
     waitPersistence: (work: Promise<unknown>) => Promise<void>;
     fallbackAnswer: (reason: DegradeReason) => Promise<PublicAssistantAskResult>;
     finish: (options: {

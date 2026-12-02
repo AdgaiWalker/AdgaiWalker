@@ -1,19 +1,39 @@
 /**
  * useAssistant — 小影编排：消息流状态 + 流式提交（SSE 逐字）+ 停止 + 多轮 sessionId（内存态）
  */
-import { isValidAssistantBody, type AssistantStreamAccepted, type PublicConversationHistory } from '@walker/shared';
+import {
+  extractStreamedAnswer,
+  isValidAssistantBody,
+  type AssistantStreamAccepted,
+  type NextStepAction,
+  type PublicConversationHistory,
+} from '@walker/shared';
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatApiError } from '../api/format-api-error';
 import { publicApi, type AssistantRequestContext, type AssistantResult } from '../api/public-api';
-import { assistantChatProvider, type AssistantChatMessage } from '../api/assistant-provider';
 
-export type AssistantMessage = AssistantChatMessage;
+export type AssistantMessage =
+  | { role: 'user'; text: string; id?: string }
+  | {
+      role: 'assistant';
+      text: string;
+      citations: string[];
+      aiUsedFlag: boolean;
+      member?: { name: string; revision: number } | null;
+      delivery?: string;
+      hidden?: boolean;
+      id?: string;
+      restored?: boolean;
+      stopped?: boolean;
+      partial?: boolean;
+      nextStep?: NextStepAction | null;
+      quickReplies?: string[];
+    };
+
 type AssistantTurnMessage = Extract<AssistantMessage, { role: 'assistant' }>;
-
 type AssistantContext = Pick<AssistantRequestContext, 'placementKey' | 'scopeSlug' | 'memberKey' | 'deploymentGeneration'> & {
   member?: { name: string; revision: number } | null;
 };
-
 type SetMessages = Dispatch<SetStateAction<AssistantMessage[]>>;
 
 function updateLastAssistant(
@@ -29,9 +49,8 @@ function createDeltaHandler(setMessages: SetMessages): (delta: string) => void {
   let buffer = '';
   return (delta) => {
     buffer += delta;
-    setMessages((prev) =>
-      updateLastAssistant(prev, (last) => assistantChatProvider.transformMessage(last, buffer)),
-    );
+    const text = extractStreamedAnswer(buffer) || buffer;
+    setMessages((prev) => updateLastAssistant(prev, (last) => ({ ...last, text })));
   };
 }
 
@@ -80,9 +99,7 @@ export function useAssistant(context?: AssistantContext) {
   const patchAssistantById = useCallback((
     messageId: string,
     patch: (message: AssistantTurnMessage) => AssistantTurnMessage,
-  ) => setMessages((prev) => prev.map((message) =>
-    message.role === 'assistant' && message.id === messageId ? patch(message) : message,
-  )), []);
+  ) => setMessages((prev) => prev.map((m) => (m.role === 'assistant' && m.id === messageId ? patch(m) : m))), []);
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim();
@@ -98,55 +115,57 @@ export function useAssistant(context?: AssistantContext) {
     const requestKey = globalThis.crypto.randomUUID();
     setMessages((prev) => [
       ...prev,
-      { role: 'user', text: assistantChatProvider.transformLocalMessage({ body: text }).text },
+      { role: 'user', text },
       { role: 'assistant', text: '', citations: [], aiUsedFlag: false, member },
     ]);
-    if (abortRef.current) {
-      abortRef.current.abort();
-    }
+    abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
     try {
-      const done: AssistantResult = await assistantChatProvider.requestStream(
-        {
-          body: text,
-          sessionId: sessionIdRef.current,
-          context: {
-            placementKey: context?.placementKey,
-            scopeSlug: context?.scopeSlug,
-            memberKey: context?.memberKey,
-            deploymentGeneration: context?.deploymentGeneration,
-            conversationId: conversationIdRef.current,
-            requestKey,
-          },
+      const done: AssistantResult = await publicApi.assistantStream({
+        body: text,
+        sessionId: sessionIdRef.current,
+        source: 'assistant-stream',
+        onText: createDeltaHandler(setMessages),
+        onAccepted: createAcceptedHandler({ context, hadMessages, setMessages, setActiveMessageId }),
+        context: {
+          placementKey: context?.placementKey,
+          scopeSlug: context?.scopeSlug,
+          memberKey: context?.memberKey,
+          deploymentGeneration: context?.deploymentGeneration,
+          conversationId: conversationIdRef.current,
+          requestKey,
         },
-        {
-          onDelta: createDeltaHandler(setMessages),
-          onAccepted: createAcceptedHandler({ context, hadMessages, setMessages, setActiveMessageId }),
-        },
-        ac.signal,
-      );
+        signal: ac.signal,
+      });
       sessionIdRef.current = done.sessionId;
       conversationIdRef.current = done.conversationId;
-      patchLastAssistant((last) => assistantChatProvider.transformCompletedMessage(last, done, member));
+      patchLastAssistant((last) => ({
+        role: 'assistant',
+        text: done.answer,
+        citations: done.citations.map((c) => c.slug),
+        aiUsedFlag: done.aiUsedFlag,
+        member: done.aiUsedFlag ? member : null,
+        delivery: 'sent',
+        id: done.messageId,
+        ...(done.partial ? { partial: true } : {}),
+        nextStep: done.nextStep,
+        quickReplies: done.quickReplies,
+        hidden: last.hidden,
+      }));
     } catch (e) {
       const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : null;
       if (code === 'user-stopped') {
         patchLastAssistant((m) => ({ ...m, stopped: true, delivery: 'partial' }));
       } else if (ac.signal.aborted) {
-        patchLastAssistant((m) => ({
-          ...m,
-          stopped: true,
-          aiUsedFlag: m.text.length > 0,
-        }));
+        patchLastAssistant((m) => ({ ...m, stopped: true, aiUsedFlag: m.text.length > 0 }));
       } else {
         const conflict = code === 'placement-generation-conflict' || code === 'placement-member-unavailable';
         setGenerationConflict(conflict);
         setError(conflict ? '这个页面的公开助手已更新，请确认最新成员后再试。' : formatApiError(e));
         setMessages((prev) => {
           const last = prev[prev.length - 1];
-          if (last?.role === 'assistant' && !last.text) return prev.slice(0, -1);
-          return prev;
+          return last?.role === 'assistant' && !last.text ? prev.slice(0, -1) : prev;
         });
       }
     } finally {
@@ -171,7 +190,7 @@ export function useAssistant(context?: AssistantContext) {
         status = await publicApi.stopAssistant(context.placementKey, context.scopeSlug, activeMessageId);
       }
       if (status.state === 'CANCELLED' && status.confirmed) {
-        patchAssistantById(activeMessageId, (message) => ({ ...message, stopped: true, delivery: 'partial' }));
+        patchAssistantById(activeMessageId, (m) => ({ ...m, stopped: true, delivery: 'partial' }));
         abortRef.current?.abort();
       } else if (status.state === 'UNKNOWN') {
         setError('系统尚未确认运行已停止，当前仍在隔离核对。');
@@ -190,18 +209,18 @@ export function useAssistant(context?: AssistantContext) {
   const restoreHistory = useCallback((history: PublicConversationHistory) => {
     conversationIdRef.current = history.conversationId;
     sessionIdRef.current = null;
-    setMessages(history.messages.map((message): AssistantMessage => message.role === 'visitor'
-      ? { role: 'user', id: message.id, text: message.text }
+    setMessages(history.messages.map((m): AssistantMessage => m.role === 'visitor'
+      ? { role: 'user', id: m.id, text: m.text }
       : {
           role: 'assistant',
-          id: message.id,
-          text: message.text,
+          id: m.id,
+          text: m.text,
           citations: [],
-          aiUsedFlag: message.member !== null,
-          member: message.member,
-          delivery: message.delivery,
-          hidden: message.hidden,
-          stopped: message.stopped,
+          aiUsedFlag: m.member !== null,
+          member: m.member,
+          delivery: m.delivery,
+          hidden: m.hidden,
+          stopped: m.stopped,
           restored: true,
         }));
     setError(null);

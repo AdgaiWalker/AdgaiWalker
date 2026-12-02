@@ -1,13 +1,13 @@
-import { ConsoleLogger, type INestApplication, type LoggerService } from '@nestjs/common';
-import type { NextFunction, Request, Response } from 'express';
+import {
+  ConsoleLogger,
+  type INestApplication,
+  type LoggerService } from '@nestjs/common';
+import type { NextFunction,
+  Request,
+  Response } from 'express';
 import { RequestIdMiddleware } from './request-id.middleware';
 import { RuntimeTeeLogger } from './runtime-tee-logger';
-import {
-  RUNTIME_LOG_BUFFER,
-  RUNTIME_REQUEST_BUFFER,
-  type RuntimeLogBufferPort,
-  type RuntimeRequestBufferPort,
-} from '../ports/runtime-monitor.port';
+import { InMemoryRuntimeLogBuffer, InMemoryRuntimeMetricsBuffer } from '../adapters/in-memory-runtime-buffer';
 
 /**
  * 安装本地运行监控的采集侧（生产启动与集成测共用同一份接线）。
@@ -25,8 +25,8 @@ export function installRuntimeMonitoring(
   app: INestApplication,
   options: { inner?: LoggerService } = {},
 ): void {
-  const logBuffer = app.get<RuntimeLogBufferPort>(RUNTIME_LOG_BUFFER);
-  const requestBuffer = app.get<RuntimeRequestBufferPort>(RUNTIME_REQUEST_BUFFER);
+  const logBuffer = app.get<InMemoryRuntimeLogBuffer>(InMemoryRuntimeLogBuffer);
+  const requestBuffer = app.get<InMemoryRuntimeMetricsBuffer>(InMemoryRuntimeMetricsBuffer);
   // 终端照旧打印（inner），另外留一份可查的进程内副本
   app.useLogger(new RuntimeTeeLogger(options.inner ?? new ConsoleLogger(), logBuffer));
   const requestId = new RequestIdMiddleware(requestBuffer);

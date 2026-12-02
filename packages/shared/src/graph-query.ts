@@ -1,39 +1,44 @@
 /**
- * 图谱查询语法 —— 照抄 Obsidian Search 语法（权威：docs/PRD-KNOWLEDGE-GRAPH.md §4）。
- *
- * Filters 的 `Search files` 与 Groups 的 query 共用本解析器：解析成 AST 后再对节点求值。
- * 纯函数、无 IO；非法语法返回 { ok: false }，调用方据此降级为「无匹配 + 提示」，不得抛错崩画布。
- *
- * 已知范围限制（诚实记账，见 PRD §8-D7）：属性查询不支持子查询与正则，
- * 仅支持 `[prop]` / `[prop:val]` / `[prop:null]` / `[prop:<n]` / `[prop:>n]`。
+ * 图谱查询语法（Obsidian Search 语法解析 + AST 求值，纯函数、无 IO）。
  */
-import {
-  GRAPH_QUERY_OPERATORS,
-  GraphQuerySyntaxError,
-  type GraphQueryDoc,
-  type GraphQueryField,
-  type GraphQueryNode,
-  type GraphQueryOperator,
-  type GraphQueryParseResult,
-  type GraphQueryScope,
-} from './graph-query-types.js';
-import { evaluateGraphQuery } from './graph-query-eval.js';
+import type { GraphNodeKind } from './graph-types.js';
 
-export * from './graph-query-types.js';
-export { evaluateGraphQuery } from './graph-query-eval.js';
+export const GRAPH_QUERY_OPERATORS = [
+  'file', 'path', 'content', 'tag',
+  'line', 'block', 'section', 'task', 'task-todo', 'task-done',
+  'match-case', 'ignore-case',
+] as const;
+
+export type GraphQueryOperator = (typeof GRAPH_QUERY_OPERATORS)[number];
+export type GraphQueryField = 'any' | 'file' | 'path' | 'content' | 'tag';
+export type GraphQueryScope = 'line' | 'block' | 'section' | 'task' | 'task-todo' | 'task-done';
+
+export type GraphQueryNode =
+  | { kind: 'and'; children: GraphQueryNode[] }
+  | { kind: 'or'; children: GraphQueryNode[] }
+  | { kind: 'not'; child: GraphQueryNode }
+  | { kind: 'match'; field: GraphQueryField; raw: string; mode: 'text' | 'phrase' | 'regex'; caseSensitive: boolean; flags?: string }
+  | { kind: 'property'; name: string; op: 'exists' | 'null' | 'eq' | 'lt' | 'gt'; value: string; caseSensitive: boolean }
+  | { kind: 'scope'; scope: GraphQueryScope; child: GraphQueryNode };
+
+export type GraphQueryDoc = {
+  id: string;
+  kind: GraphNodeKind;
+  slug: string;
+  title: string;
+  path: string;
+  body: string;
+  tags: readonly string[];
+  tag: string;
+  props: Record<string, string | number | null>;
+};
+
+export type GraphQueryParseResult = { ok: true; query: GraphQueryNode } | { ok: false; error: string };
+export class GraphQuerySyntaxError extends Error {}
 
 const OPERATORS = new Set<string>(GRAPH_QUERY_OPERATORS);
 const FIELD_OPERATORS = new Set(['file', 'path', 'content', 'tag']);
-const SCOPE_OPERATORS = new Set([
-  'line',
-  'block',
-  'section',
-  'task',
-  'task-todo',
-  'task-done',
-]);
-
-// ---------------------------------------------------------------- tokenizer
+const SCOPE_OPERATORS = new Set(['line', 'block', 'section', 'task', 'task-todo', 'task-done']);
 
 type Token =
   | { type: 'word'; value: string }
@@ -46,94 +51,46 @@ type Token =
   | { type: 'paren-open' }
   | { type: 'paren-close' };
 
-function readQuoted(input: string, start: number): { value: string; end: number } {
+function readDelimited(input: string, start: number, closeChar: string, unescape: boolean): { value: string; end: number } | null {
   let out = '';
-  let i = start + 1;
-  while (i < input.length) {
+  for (let i = start + 1; i < input.length; i += 1) {
     const ch = input[i]!;
     if (ch === '\\' && i + 1 < input.length) {
-      out += input[i + 1]!;
-      i += 2;
+      out += unescape ? input[i + 1]! : ch + input[i + 1]!;
+      i += 1;
       continue;
     }
-    if (ch === '"') return { value: out, end: i + 1 };
+    if (ch === closeChar) return { value: out, end: i + 1 };
     out += ch;
-    i += 1;
   }
-  throw new GraphQuerySyntaxError('引号没有闭合');
+  return null;
 }
 
 function readBracketed(input: string, start: number): { value: string; end: number } {
   let depth = 0;
-  let i = start;
   let quote = false;
-  while (i < input.length) {
+  for (let i = start; i < input.length; i += 1) {
     const ch = input[i]!;
     if (quote) {
-      if (ch === '\\') {
-        i += 2;
-        continue;
-      }
+      if (ch === '\\') { i += 1; continue; }
       if (ch === '"') quote = false;
-      i += 1;
       continue;
     }
     if (ch === '"') quote = true;
     else if (ch === '[') depth += 1;
-    else if (ch === ']') {
-      depth -= 1;
-      if (depth === 0) {
-        return { value: input.slice(start + 1, i), end: i + 1 };
-      }
-    }
-    i += 1;
+    else if (ch === ']' && --depth === 0) return { value: input.slice(start + 1, i), end: i + 1 };
   }
   throw new GraphQuerySyntaxError('方括号没有闭合');
-}
-
-function readRegex(input: string, start: number): { value: string; flags: string; end: number } | null {
-  let i = start + 1;
-  let pattern = '';
-  while (i < input.length) {
-    const ch = input[i]!;
-    if (ch === '\\' && i + 1 < input.length) {
-      pattern += ch + input[i + 1]!;
-      i += 2;
-      continue;
-    }
-    if (ch === '/') {
-      let j = i + 1;
-      let flags = '';
-      while (j < input.length && /[imsu]/.test(input[j]!)) {
-        flags += input[j]!;
-        j += 1;
-      }
-      return { value: pattern, flags, end: j };
-    }
-    pattern += ch;
-    i += 1;
-  }
-  return null;
 }
 
 export function tokenizeGraphQuery(input: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
-  const isBreak = (ch: string) => /\s/.test(ch) || ch === '(' || ch === ')';
-
   outer: while (i < input.length) {
     const ch = input[i]!;
-    if (/\s/.test(ch)) {
-      i += 1;
-      continue;
-    }
-    if (ch === '(') {
-      tokens.push({ type: 'paren-open' });
-      i += 1;
-      continue;
-    }
-    if (ch === ')') {
-      tokens.push({ type: 'paren-close' });
+    if (/\s/.test(ch)) { i += 1; continue; }
+    if (ch === '(' || ch === ')' || ch === '-') {
+      tokens.push({ type: ch === '(' ? 'paren-open' : ch === ')' ? 'paren-close' : 'not' });
       i += 1;
       continue;
     }
@@ -144,70 +101,78 @@ export function tokenizeGraphQuery(input: string): Token[] {
       continue;
     }
     if (ch === '"') {
-      const read = readQuoted(input, i);
+      const read = readDelimited(input, i, '"', true);
+      if (!read) throw new GraphQuerySyntaxError('引号没有闭合');
       tokens.push({ type: 'phrase', value: read.value });
       i = read.end;
       continue;
     }
     if (ch === '/') {
-      const read = readRegex(input, i);
+      const read = readDelimited(input, i, '/', false);
       if (read) {
-        tokens.push({ type: 'regex', value: read.value, flags: read.flags });
-        i = read.end;
+        let j = read.end;
+        let flags = '';
+        while (j < input.length && /[imsu]/.test(input[j]!)) flags += input[j++]!;
+        tokens.push({ type: 'regex', value: read.value, flags });
+        i = j;
         continue;
       }
     }
-    if (ch === '-') {
-      tokens.push({ type: 'not' });
-      i += 1;
-      continue;
-    }
-
-    // 标识符段：遇到 `操作符:` 立即切分，值交给主循环（可能是引号串/正则/括号组）
     const start = i;
-    while (i < input.length) {
-      const current = input[i]!;
-      if (isBreak(current)) break;
-      if (current === ':') {
-        const name = input.slice(start, i);
-        if (OPERATORS.has(name)) {
-          tokens.push({ type: 'operator', value: name as GraphQueryOperator });
-          i += 1;
-          continue outer;
-        }
+    while (i < input.length && !(/\s/.test(input[i]!) || input[i] === '(' || input[i] === ')')) {
+      if (input[i] === ':' && OPERATORS.has(input.slice(start, i))) {
+        tokens.push({ type: 'operator', value: input.slice(start, i) as GraphQueryOperator });
+        i += 1;
+        continue outer;
       }
       i += 1;
     }
     const word = input.slice(start, i);
-    if (!word) {
-      throw new GraphQuerySyntaxError(`无法解析的位置：${input.slice(i, i + 8)}`);
-    }
-    if (word === 'OR') tokens.push({ type: 'or' });
-    else tokens.push({ type: 'word', value: word });
+    if (!word) throw new GraphQuerySyntaxError(`无法解析的位置：${input.slice(i, i + 8)}`);
+    tokens.push(word === 'OR' ? { type: 'or' } : { type: 'word', value: word });
   }
   return tokens;
 }
 
-// ------------------------------------------------------------------- parser
+function mapAst(node: GraphQueryNode, patch: (leaf: GraphQueryNode) => GraphQueryNode): GraphQueryNode {
+  switch (node.kind) {
+    case 'and':
+    case 'or':
+      return { ...node, children: node.children.map((child) => mapAst(child, patch)) };
+    case 'not':
+    case 'scope':
+      return { ...node, child: mapAst(node.child, patch) };
+    default:
+      return patch(node);
+  }
+}
+
+function parsePropertyToken(raw: string): GraphQueryNode {
+  const trimmed = raw.trim();
+  if (!trimmed) throw new GraphQuerySyntaxError('属性名为空');
+  const cut = trimmed.indexOf(':');
+  if (cut === -1) return { kind: 'property', name: trimmed, op: 'exists', value: '', caseSensitive: false };
+  const name = trimmed.slice(0, cut).trim();
+  let value = trimmed.slice(cut + 1).trim();
+  if (!name) throw new GraphQuerySyntaxError('属性名为空');
+  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) value = value.slice(1, -1);
+  if (value === '' || value.toLowerCase() === 'null') {
+    return { kind: 'property', name, op: 'null', value: '', caseSensitive: false };
+  }
+  const cmp = /^([<>])\s*(-?\d+(?:\.\d+)?)$/.exec(value);
+  if (cmp) return { kind: 'property', name, op: cmp[1] === '<' ? 'lt' : 'gt', value: cmp[2]!, caseSensitive: false };
+  return { kind: 'property', name, op: 'eq', value, caseSensitive: false };
+}
 
 class Parser {
   private index = 0;
-
   constructor(private readonly tokens: Token[]) {}
-
-  private peek(): Token | undefined {
-    return this.tokens[this.index];
-  }
-
-  private next(): Token | undefined {
-    return this.tokens[this.index++];
-  }
+  private peek = () => this.tokens[this.index];
+  private next = () => this.tokens[this.index++];
 
   parse(): GraphQueryNode {
     const node = this.parseOr();
-    if (this.index < this.tokens.length) {
-      throw new GraphQuerySyntaxError('表达式尾部有多余内容');
-    }
+    if (this.index < this.tokens.length) throw new GraphQuerySyntaxError('表达式尾部有多余内容');
     return node;
   }
 
@@ -222,141 +187,47 @@ class Parser {
 
   private parseAnd(): GraphQueryNode {
     const children: GraphQueryNode[] = [];
-    for (;;) {
-      const token = this.peek();
-      if (!token || token.type === 'or' || token.type === 'paren-close') break;
-      children.push(this.parseUnary());
+    for (let tok = this.peek(); tok && tok.type !== 'or' && tok.type !== 'paren-close'; tok = this.peek()) {
+      children.push(this.parseUnary(false));
     }
     if (children.length === 0) throw new GraphQuerySyntaxError('表达式缺少数值');
     return children.length === 1 ? children[0]! : { kind: 'and', children };
   }
 
-  private parseUnary(): GraphQueryNode {
-    const token = this.peek();
-    if (token?.type === 'not') {
+  private parseUnary(inOperand: boolean): GraphQueryNode {
+    if (this.peek()?.type === 'not') {
       this.next();
-      return { kind: 'not', child: this.parseUnary() };
+      if (inOperand && !this.peek()) throw new GraphQuerySyntaxError('操作符后面没有值');
+      return { kind: 'not', child: this.parseUnary(inOperand) };
     }
-    return this.parseAtom();
-  }
-
-  private parseAtom(): GraphQueryNode {
     const token = this.next();
-    if (!token) throw new GraphQuerySyntaxError('表达式意外结束');
+    if (!token) throw new GraphQuerySyntaxError(inOperand ? '操作符后面没有值' : '表达式意外结束');
     switch (token.type) {
       case 'paren-open': {
         const inner = this.parseOr();
-        const close = this.next();
-        if (close?.type !== 'paren-close') {
-          throw new GraphQuerySyntaxError('括号没有闭合');
-        }
+        if (this.next()?.type !== 'paren-close') throw new GraphQuerySyntaxError('括号没有闭合');
         return inner;
       }
-      case 'word':
-        return { kind: 'match', field: 'any', raw: token.value, mode: 'text', caseSensitive: false };
-      case 'phrase':
-        return { kind: 'match', field: 'any', raw: token.value, mode: 'phrase', caseSensitive: false };
-      case 'regex':
-        return {
-          kind: 'match',
-          field: 'any',
-          raw: token.value,
-          mode: 'regex',
-          caseSensitive: false,
-          flags: token.flags,
-        };
-      case 'property':
-        return parsePropertyToken(token.value);
-      case 'operator':
-        return this.parseOperator(token.value);
-      default:
-        throw new GraphQuerySyntaxError('表达式结构非法');
+      case 'word': return { kind: 'match', field: 'any', raw: token.value, mode: 'text', caseSensitive: false };
+      case 'phrase': return { kind: 'match', field: 'any', raw: token.value, mode: 'phrase', caseSensitive: false };
+      case 'regex': return { kind: 'match', field: 'any', raw: token.value, mode: 'regex', caseSensitive: false, flags: token.flags };
+      case 'property': return parsePropertyToken(token.value);
+      case 'operator': {
+        const child = this.parseUnary(true);
+        const name = token.value;
+        if (SCOPE_OPERATORS.has(name)) return { kind: 'scope', scope: name as GraphQueryScope, child };
+        if (name === 'match-case' || name === 'ignore-case') {
+          const cs = name === 'match-case';
+          return mapAst(child, (n) => (n.kind === 'match' || n.kind === 'property' ? { ...n, caseSensitive: cs } : n));
+        }
+        if (FIELD_OPERATORS.has(name)) {
+          return mapAst(child, (n) => (n.kind === 'match' ? { ...n, field: name as GraphQueryField } : n));
+        }
+        throw new GraphQuerySyntaxError(`未知操作符：${name}`);
+      }
+      default: throw new GraphQuerySyntaxError('表达式结构非法');
     }
   }
-
-  private parseOperator(name: GraphQueryOperator): GraphQueryNode {
-    const child = this.parseOperand();
-    if (SCOPE_OPERATORS.has(name)) {
-      return { kind: 'scope', scope: name as GraphQueryScope, child };
-    }
-    if (name === 'match-case') return withCase(child, true);
-    if (name === 'ignore-case') return withCase(child, false);
-    if (FIELD_OPERATORS.has(name)) return withField(child, name as GraphQueryField);
-    throw new GraphQuerySyntaxError(`未知操作符：${name}`);
-  }
-
-  private parseOperand(): GraphQueryNode {
-    const token = this.peek();
-    if (!token) throw new GraphQuerySyntaxError('操作符后面没有值');
-    if (token.type === 'not') {
-      this.next();
-      return { kind: 'not', child: this.parseOperand() };
-    }
-    return this.parseAtom();
-  }
-}
-
-function withCase(node: GraphQueryNode, caseSensitive: boolean): GraphQueryNode {
-  switch (node.kind) {
-    case 'match':
-    case 'property':
-      return { ...node, caseSensitive };
-    case 'and':
-    case 'or':
-      return { ...node, children: node.children.map((child) => withCase(child, caseSensitive)) };
-    case 'not':
-      return { ...node, child: withCase(node.child, caseSensitive) };
-    case 'scope':
-      return { ...node, child: withCase(node.child, caseSensitive) };
-  }
-}
-
-function withField(node: GraphQueryNode, field: GraphQueryField): GraphQueryNode {
-  switch (node.kind) {
-    case 'match':
-      return { ...node, field };
-    case 'and':
-    case 'or':
-      return { ...node, children: node.children.map((child) => withField(child, field)) };
-    case 'not':
-      return { ...node, child: withField(node.child, field) };
-    case 'scope':
-      return { ...node, child: withField(node.child, field) };
-    default:
-      return node;
-  }
-}
-
-function parsePropertyToken(raw: string): GraphQueryNode {
-  const trimmed = raw.trim();
-  if (!trimmed) throw new GraphQuerySyntaxError('属性名为空');
-  const cut = trimmed.indexOf(':');
-  if (cut === -1) {
-    return { kind: 'property', name: trimmed, op: 'exists', value: '', caseSensitive: false };
-  }
-  const name = trimmed.slice(0, cut).trim();
-  let value = trimmed.slice(cut + 1).trim();
-  if (!name) throw new GraphQuerySyntaxError('属性名为空');
-  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
-    value = value.slice(1, -1);
-  }
-  if (value.toLowerCase() === 'null') {
-    return { kind: 'property', name, op: 'null', value: '', caseSensitive: false };
-  }
-  const compare = /^([<>])\s*(-?\d+(?:\.\d+)?)$/.exec(value);
-  if (compare) {
-    return {
-      kind: 'property',
-      name,
-      op: compare[1] === '<' ? 'lt' : 'gt',
-      value: compare[2]!,
-      caseSensitive: false,
-    };
-  }
-  if (value === '') {
-    return { kind: 'property', name, op: 'null', value: '', caseSensitive: false };
-  }
-  return { kind: 'property', name, op: 'eq', value, caseSensitive: false };
 }
 
 export function parseGraphQuery(input: string): GraphQueryParseResult {
@@ -364,19 +235,79 @@ export function parseGraphQuery(input: string): GraphQueryParseResult {
   if (!trimmed) return { ok: false, error: '空查询' };
   try {
     const tokens = tokenizeGraphQuery(trimmed);
-    if (tokens.length === 0) return { ok: false, error: '空查询' };
-    return { ok: true, query: new Parser(tokens).parse() };
+    return tokens.length ? { ok: true, query: new Parser(tokens).parse() } : { ok: false, error: '空查询' };
   } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : '语法错误',
-    };
+    return { ok: false, error: error instanceof Error ? error.message : '语法错误' };
   }
 }
 
-/** 便捷入口：解析 + 求值；语法错误一律返回 false（画布不因用户输入崩溃） */
-export function matchesGraphQueryText(query: string, doc: GraphQueryDoc): boolean {
-  const parsed = parseGraphQuery(query);
-  if (!parsed.ok) return false;
-  return evaluateGraphQuery(parsed.query, doc);
+const includesText = (haystack: string, needle: string, cs: boolean): boolean =>
+  Boolean(needle) && (cs ? haystack.includes(needle) : haystack.toLowerCase().includes(needle.toLowerCase()));
+
+function fieldHaystack(doc: GraphQueryDoc, field: GraphQueryField): string {
+  if (field === 'file') return `${doc.slug}\n${doc.title}`;
+  if (field === 'path') return doc.path;
+  if (field === 'content') return doc.body;
+  if (field === 'tag') return doc.tags.join('\n');
+  return `${doc.slug}\n${doc.title}\n${doc.body}\n${doc.tags.join('\n')}\n${doc.tag}`;
+}
+
+function segmentsFor(body: string, scope: GraphQueryScope): string[] {
+  if (scope === 'line') return body.split('\n');
+  if (scope === 'block') return body.split(/\n\s*\n/);
+  if (scope === 'section') {
+    const sections: string[] = [];
+    let current: string[] = [];
+    for (const line of body.split('\n')) {
+      if (/^#{1,6}\s/.test(line) && current.length) {
+        sections.push(current.join('\n'));
+        current = [];
+      }
+      current.push(line);
+    }
+    sections.push(current.join('\n'));
+    return sections;
+  }
+  const re = scope === 'task' ? /^\s*[-*+]\s+\[[ xX]\]/ : scope === 'task-todo' ? /^\s*[-*+]\s+\[ \]/ : /^\s*[-*+]\s+\[[xX]\]/;
+  return body.split('\n').filter((line) => re.test(line));
+}
+
+function matchesProperty(doc: GraphQueryDoc, node: Extract<GraphQueryNode, { kind: 'property' }>): boolean {
+  const present = Object.prototype.hasOwnProperty.call(doc.props, node.name);
+  const value = doc.props[node.name];
+  if (node.op === 'exists') return present && value !== undefined;
+  if (node.op === 'null') return present && (value === null || value === '');
+  if (!present || value === null || value === undefined) return false;
+  if (node.op === 'eq') {
+    if (Array.isArray(value)) return value.some((entry) => includesText(String(entry), node.value, node.caseSensitive));
+    return node.caseSensitive ? String(value) === node.value : String(value).toLowerCase() === node.value.toLowerCase();
+  }
+  const left = Number(value);
+  const right = Number(node.value);
+  return !Number.isNaN(left) && !Number.isNaN(right) && (node.op === 'lt' ? left < right : left > right);
+}
+
+export function evaluateGraphQuery(node: GraphQueryNode, doc: GraphQueryDoc): boolean {
+  switch (node.kind) {
+    case 'and': return node.children.every((child) => evaluateGraphQuery(child, doc));
+    case 'or': return node.children.some((child) => evaluateGraphQuery(child, doc));
+    case 'not': return !evaluateGraphQuery(node.child, doc);
+    case 'property': return matchesProperty(doc, node);
+    case 'scope': {
+      const segments = segmentsFor(doc.body, node.scope);
+      return segments.length > 0 && segments.some((body) => evaluateGraphQuery(node.child, { ...doc, body }));
+    }
+    case 'match': {
+      const haystack = fieldHaystack(doc, node.field);
+      const needle = node.field === 'tag' ? node.raw.replace(/^#/, '') : node.raw;
+      if (node.mode === 'regex') {
+        try {
+          return new RegExp(node.raw, (node.flags ?? '').replace(/i/g, '') + (node.caseSensitive ? '' : 'i')).test(haystack);
+        } catch {
+          return false;
+        }
+      }
+      return includesText(haystack, needle, node.caseSensitive);
+    }
+  }
 }

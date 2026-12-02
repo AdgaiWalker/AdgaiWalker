@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { REQUEST_TIMEOUTS, requestBlob, requestJson, setAdminToken, onUnauthorized } from "./http";
+import { REQUEST_TIMEOUTS, requestJson, setAdminToken, onUnauthorized } from "./http";
 import {
   adminSession,
   queryClient,
@@ -19,21 +19,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("单一 HTTP 客户端", () => {
-  it("下载受鉴权的二进制文件并保留同源代理凭据", async () => {
-    const fetcher = vi.fn().mockResolvedValue(new Response(new Blob(["file-data"]), {
-      status: 200, headers: { "content-type": "text/csv; charset=utf-8" },
-    }));
-    vi.stubGlobal("fetch", fetcher);
-    setAdminToken("temporary-test");
-
-    const file = await requestBlob("/ops/exports/job-id/download");
-
-    expect(file.size).toBeGreaterThan(0);
-    expect(file.type).toContain("text/csv");
-    expect(fetcher).toHaveBeenCalledWith("/api/ops/exports/job-id/download", expect.objectContaining({
-      headers: expect.objectContaining({ "x-admin-token": "temporary-test" }),
-    }));
-  });
   it("通过代理读取 JSON，凭据只在内存", async () => {
     const fetcher = vi.fn().mockResolvedValue(json({ items: [] }));
     vi.stubGlobal("fetch", fetcher);

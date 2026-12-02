@@ -12,11 +12,10 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DEFAULT_SITE_BASE_URL, verifyPublicSnapshot, type PublicSnapshotManifest } from '@walker/shared';
 import { FsPublicSnapshotRepository } from '../apps/api/src/adapters/fs-public-snapshot.repository';
+import { repoRoot } from './lib/paths';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 function argValue(name: string): string | undefined {

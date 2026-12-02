@@ -1,11 +1,17 @@
 import 'reflect-metadata';
-import { PrismaClient } from '@prisma/client';
-import { Test, type TestingModule } from '@nestjs/testing';
+import {
+  PrismaClient } from '@prisma/client';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll,
+  beforeAll,
+  expect,
+  it,
+  vi } from 'vitest';
 import { READ_ONLY_PROFILE } from '@walker/shared';
 import { AppModule } from '../app.module';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { RUNTIME_PORT, type RuntimePort } from '../ports/runtime.port';
 
 const token = 'execution-runs-test';
@@ -50,7 +56,7 @@ beforeAll(async () => {
   app = moduleRef.createNestApplication({ logger: false });
   await app.listen(0, '127.0.0.1');
   base = await app.getUrl();
-  db = app.get<PrismaPort>(PRISMA).getClient()!;
+  db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   await db.agentUnit.create({ data: { id: agentId, name: '试跑角色', prompt: '只读' } });
   await db.agentRevision.create({
     data: {

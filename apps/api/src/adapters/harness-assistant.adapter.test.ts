@@ -5,10 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
 import type { AssistantRunnerPort } from '../ports/assistant-runner.port';
-import type {
-  SiteContentFullEntry,
-  SiteContentIndexPort,
-} from '../ports/site-content-index.port';
+import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
 import {
   ASSISTANT_MAX_QUEUE_WAITERS,
   HarnessAssistantAdapter,
@@ -45,7 +42,7 @@ const ENTRIES: SiteContentFullEntry[] = [
   },
 ];
 
-const index: SiteContentIndexPort = {
+const index = {
   async loadCitable() {
     return ENTRIES.map(({ body: _b, ...rest }) => rest);
   },
@@ -55,7 +52,7 @@ const index: SiteContentIndexPort = {
   async loadCitableSnapshot() {
     return { buildId: 'test-build', collectionHash: 'b'.repeat(64), entries: ENTRIES };
   },
-};
+} as unknown as FsSiteContentIndex;
 
 /** 总是返回规则兜底的假 fallback */
 const fallback: AssistantRunnerPort = {

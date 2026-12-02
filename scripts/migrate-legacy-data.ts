@@ -10,30 +10,17 @@
  *   3. 诚实未知：无法恢复的修订/用量保持 null。
  */
 import path from 'node:path';
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { migrateLegacyData } from '../apps/api/src/migration/legacy-data-migration.core';
+import { readApiEnv, repoRoot } from './lib/paths';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiDir = path.join(repoRoot, 'apps/api');
 const requireApi = createRequire(path.join(apiDir, 'package.json'));
 const { PrismaClient } = requireApi('@prisma/client');
 
 function loadApiEnv(): void {
-  const envPath = path.join(apiDir, '.env');
-  if (!fs.existsSync(envPath)) return;
-  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const separator = trimmed.indexOf('=');
-    if (separator < 0) continue;
-    const key = trimmed.slice(0, separator).trim();
-    let value = trimmed.slice(separator + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
+  for (const [key, value] of Object.entries(readApiEnv())) {
     if (!process.env[key]) process.env[key] = value;
   }
 }

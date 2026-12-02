@@ -1,9 +1,8 @@
 /**
- * 契约层的通用运行时守卫 —— 所有「读外部数据」的解析器共用一份。
- *
- * 各写一遍的后果不是重复几行，而是**漂移**：某个解析器收紧了 `isRecord`，
- * 另一个还收着 `typeof === 'object'`（连数组都放行）。收在一处，语义只有一份。
+ * Shared runtime guards, schema-version checks, and parse result primitives.
  */
+
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; reason: string };
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -22,15 +21,25 @@ export const isStringMatrix = (value: unknown): value is string[][] =>
 
 export const isNumber = (value: unknown): value is number => typeof value === 'number';
 
-/** 把一组「[不对劲, 说明]」收成问题清单；全对则返回空 */
+export const isOneOf =
+  <const T extends readonly string[]>(values: T) =>
+  (value: unknown): value is T[number] =>
+    typeof value === 'string' && (values as readonly string[]).includes(value);
+
+export const everyItem = (value: unknown, check: (item: unknown) => boolean): boolean =>
+  Array.isArray(value) && value.every(check);
+
+export function parseBoundedInt(raw: unknown, min: number, max: number, emptyValue: number | null): number | null {
+  if (raw === undefined || raw === null || raw === '') return emptyValue;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < min || value > max) return null;
+  return value;
+}
+
 export function collect(...pairs: Array<[boolean, string]>): string[] {
   return pairs.filter(([bad]) => bad).map(([, message]) => message);
 }
 
-/**
- * 版本位校验。旧数据最常见，原因里直接给出出路（`remediation` 按契约类型不同）。
- * 返回 null 表示通过。
- */
 export function checkSchemaVersion(
   raw: Record<string, unknown>,
   expected: number,

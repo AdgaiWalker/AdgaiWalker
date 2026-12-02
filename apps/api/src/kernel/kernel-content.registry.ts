@@ -1,7 +1,5 @@
 import type { ModuleMetadata } from '@nestjs/common';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
-import { FsCandidateFileRepository } from '../adapters/fs-candidate-file.repository';
-import { FsContentLedgerRepository } from '../adapters/fs-content-ledger.repository';
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
@@ -10,19 +8,8 @@ import { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-conten
 import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import { CONTENT_FILE_REPOSITORY } from '../ports/content-file.repository';
-import { CANDIDATE_FILE_REPOSITORY } from '../ports/candidate-file.repository';
-import { CONTENT_LEDGER_REPOSITORY } from '../ports/content-ledger.repository';
-import { GIT_STATUS } from '../ports/git-status.repository';
-import { CONTENT_LOCK } from '../ports/content-lock.port';
 import { CONTENT_CHANGE_REPOSITORY } from '../ports/content-change.repository';
-import { CONTENT_RELEASE_REPOSITORY } from '../ports/content-release.repository';
-import { CONTENT_RELEASE_RUNNER } from '../ports/content-release-runner.port';
-import { ARTICLE_VERSION_STORE } from '../ports/article-version-store.port';
 import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
-import { WEBSITE_DEPLOYMENT_VERIFIER } from '../ports/website-deployment-verifier.port';
-import { PUBLIC_SNAPSHOT_REPOSITORY } from '../ports/public-snapshot.repository';
-import { ContentLedgerController } from '../content-ledger/content-ledger.controller';
 import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ContentSyncController, GithubWebhookController } from '../content-sync/content-sync.controller';
 import { ContentSyncService } from '../content-sync/content-sync.service';
@@ -35,9 +22,8 @@ import { ContentReleaseService } from '../content-release/content-release.servic
 /** 内容工作台、双端同步、单篇原子发布与不可变版本演进 */
 export const kernelContentRegistry = {
   controllers: [
-    // 路由顺序约束：ledger 与 sync 必须在 ContentAdminController 之前注册 ——
-    // 后者已有 @Get(':slug')（content-admin.controller.ts），注册在前会把 'ledger'/'sync' 当 slug 吃掉
-    ContentLedgerController,
+    // 路由顺序约束：sync 必须在 ContentAdminController 之前注册 ——
+    // 后者已有 @Get(':slug')，注册在前会把 'sync' 当 slug 吃掉
     ContentSyncController,
     GithubWebhookController,
     ContentAdminController,
@@ -45,20 +31,18 @@ export const kernelContentRegistry = {
   ] satisfies NonNullable<ModuleMetadata['controllers']>,
   providers: [
     ContentSyncService,
-    { provide: CONTENT_FILE_REPOSITORY, useClass: FsContentFileRepository },
-    { provide: CONTENT_LEDGER_REPOSITORY, useClass: FsContentLedgerRepository },
-    { provide: GIT_STATUS, useClass: NodeGitStatusRepository },
-    { provide: CONTENT_LOCK, useFactory: () => new FsContentLock() },
-    { provide: CANDIDATE_FILE_REPOSITORY, useFactory: () => new FsCandidateFileRepository() },
+    FsContentFileRepository,
+    NodeGitStatusRepository,
+    { provide: FsContentLock, useFactory: () => new FsContentLock() },
     { provide: CONTENT_CHANGE_REPOSITORY, useClass: PrismaContentChangeRepository },
-    { provide: CONTENT_RELEASE_REPOSITORY, useClass: PrismaContentReleaseRepository },
-    { provide: ARTICLE_VERSION_STORE, useClass: FsArticleVersionStore },
+    PrismaContentReleaseRepository,
+    FsArticleVersionStore,
     { provide: CONTENT_MUTATION_SERVICE, useClass: ContentMutationService },
     ContentLedgerService,
     ContentReleaseService,
-    { provide: CONTENT_RELEASE_RUNNER, useClass: GitPlumbingContentReleaseRunner },
+    GitPlumbingContentReleaseRunner,
     ContentAdminService,
-    { provide: WEBSITE_DEPLOYMENT_VERIFIER, useClass: HttpWebsiteDeploymentVerifier },
-    { provide: PUBLIC_SNAPSHOT_REPOSITORY, useFactory: () => new FsPublicSnapshotRepository() },
+    HttpWebsiteDeploymentVerifier,
+    { provide: FsPublicSnapshotRepository, useFactory: () => new FsPublicSnapshotRepository() },
   ] satisfies NonNullable<ModuleMetadata['providers']>,
 };

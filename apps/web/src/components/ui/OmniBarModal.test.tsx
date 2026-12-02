@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearWebTelemetryForTest, getWebTelemetryEntries } from '../../lib/web-telemetry';
 import { resetSearchBackendForTest } from '../../shared/search-backend';
 import { OmniBarModal } from './OmniBarModal';
 
@@ -30,13 +29,10 @@ vi.mock('../../hooks/useAssistant', () => ({ useAssistant: useAssistantMock }));
 describe('OmniBarModal (⌘K 全局秒搜与原位 AI 无声降级)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    clearWebTelemetryForTest();
     resetSearchBackendForTest();
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  afterEach(() => vi.useRealTimers());
 
   it('输入关键词触发检索结果；无命中按 Enter 原位升级问小影，AI 报错时无声降级到站内文章与问页入口', async () => {
     useAssistantMock.mockReturnValue({
@@ -53,11 +49,10 @@ describe('OmniBarModal (⌘K 全局秒搜与原位 AI 无声降级)', () => {
       restoreHistory: vi.fn(),
     });
 
-    const onClose = vi.fn();
     render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
-          <Route index element={<OmniBarModal open onClose={onClose} />} />
+          <Route index element={<OmniBarModal open onClose={vi.fn()} />} />
           <Route path="/posts/:slug" element={<div>POST</div>} />
         </Routes>
       </MemoryRouter>,
@@ -72,15 +67,12 @@ describe('OmniBarModal (⌘K 全局秒搜与原位 AI 无声降级)', () => {
 
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(sendMock).toHaveBeenCalledWith('外星人量子飞船怎么修理');
-    expect(getWebTelemetryEntries().some((e) => e.event === 'web.omnibar_escalated_to_ai')).toBe(true);
 
-    // AI 报错时不出现红字报警，展示站内相关文章与 /tools 兜底出口
     await act(async () => {});
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('link', { name: '去问页拆解 →' })).toHaveAttribute(
       'href',
       expect.stringContaining('/tools?q='),
     );
-    expect(getWebTelemetryEntries().some((e) => e.event === 'web.ai_graceful_degraded' && e.props.surface === 'omnibar')).toBe(true);
   });
 });

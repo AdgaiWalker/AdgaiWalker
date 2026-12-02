@@ -1,22 +1,28 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { ConfigModule } from '../config/config.module';
 import { KernelModule } from '../kernel.module';
-import { LegacyDataMigrationService } from './legacy-data-migration.service';
+import { migrateLegacyData } from './legacy-data-migration.core';
 import { PrismaOperationsReadRepository } from '../adapters/prisma-operations-read.repository';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 const TAG = 'g01-';
 let app: TestingModule;
-let migrationService: LegacyDataMigrationService;
 let opsReadRepo: PrismaOperationsReadRepository;
 let contentDir: string;
-let db: NonNullable<ReturnType<PrismaPort['getClient']>>;
+let db: NonNullable<ReturnType<PrismaAdapter['getClient']>>;
 
 describe('G01 旧数据导入与兼容读演练（K6 幂等与历史保全）', () => {
   beforeAll(async () => {
@@ -28,9 +34,8 @@ describe('G01 旧数据导入与兼容读演练（K6 幂等与历史保全）', 
 
     app = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] }).compile();
     await app.init();
-    migrationService = app.get(LegacyDataMigrationService);
-    db = app.get<PrismaPort>(PRISMA).getClient()!;
-    opsReadRepo = new PrismaOperationsReadRepository({ getClient: () => db, isWritable: () => true, ping: async () => true });
+    db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
+    opsReadRepo = new PrismaOperationsReadRepository(stubPrisma(db));
 
     // 播种历史数据（包括旧 Agent、旧 AgentRun、旧 SkillRun、旧 AssistantRun）
     // 1. 无修订的历史 AgentUnit
@@ -134,7 +139,7 @@ describe('G01 旧数据导入与兼容读演练（K6 幂等与历史保全）', 
   });
 
   it('第一次执行迁移：成功为历史 Agent 生成初始修订，全量旧 run 迁移并补齐会话资源索引', async () => {
-    const res1 = await migrationService.migrateAll('g01-test-job-1');
+    const res1 = await migrateLegacyData(db as never, { idFactory: () => randomUUID(), actor: 'g01-test-job-1' });
 
     // 1. Agent 初始修订生成
     expect(res1.revisionsCreated).toBeGreaterThanOrEqual(1);
@@ -193,7 +198,7 @@ describe('G01 旧数据导入与兼容读演练（K6 幂等与历史保全）', 
     const logResCountBefore = await db.conversationLogResource.count({ where: { conversationId: { startsWith: TAG } } });
 
     // 执行第二次迁移
-    const res2 = await migrationService.migrateAll('g01-test-job-2');
+    const res2 = await migrateLegacyData(db as never, { idFactory: () => randomUUID(), actor: 'g01-test-job-2' });
 
     // 所有迁移增量必须严格为 0
     expect(res2.revisionsCreated).toBe(0);

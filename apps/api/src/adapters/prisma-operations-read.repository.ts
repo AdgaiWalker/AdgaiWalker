@@ -1,7 +1,9 @@
-import { Inject, Injectable } from "@nestjs/common";
+import {
+  Inject,
+  Injectable } from "@nestjs/common";
 import type { AgentRun } from "@prisma/client";
 import type { OpsRun } from "@walker/shared";
-import { PRISMA, type PrismaPort } from "../ports/prisma.port";
+import { PrismaAdapter } from "./prisma.adapter";
 import type { OperationsReadPort } from "../ports/operations-read.repository";
 import { storageUnavailable } from "../common/http-error";
 
@@ -22,7 +24,7 @@ function summary(row: AgentRun & { agent: { name: string } }): OpsRun {
 }
 @Injectable()
 export class PrismaOperationsReadRepository implements OperationsReadPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
   private db() {
     const db = this.prisma.getClient();
     if (!db) throw storageUnavailable();

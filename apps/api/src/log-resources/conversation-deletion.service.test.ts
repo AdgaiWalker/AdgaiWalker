@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
 import type { OperationsJournalPort } from '../ports/operations-journal.port';
-import type { LogResourceRepositoryPort, LogResourceRecord, DeletionTombstoneRecord } from '../ports/log-resource.repository';
-import type { ConversationDeletionRepositoryPort } from '../ports/conversation-deletion.repository';
-import type { LogResourceCleanerPort } from '../ports/log-resource-cleaner.port';
-import type { AssistantEventSpoolPort, AssistantEventSpoolResource } from '../ports/assistant-event-spool.port';
-import { LogResourceService } from './log-resource.service';
+import type { PrismaLogResourceRepository, LogResourceRecord, DeletionTombstoneRecord } from '../adapters/prisma-log-resource.repository';
+import type { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
+import type { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
+import type { FsAssistantEventSpool, AssistantEventSpoolResource } from '../adapters/fs-assistant-event-spool';
+import {
+  LogResourceService } from './log-resource.service';
 import { ConversationDeletionService } from './conversation-deletion.service';
 import type { AgentExecutionService } from '../execution/agent-execution.service';
-import type { DeletionManifestPort } from '../ports/deletion-manifest.port';
+import type { FsDeletionManifestStore,
+} from '../adapters/fs-deletion-manifest.store';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
 const conversation = { id: 'conversation-1', anonId: 'anon-hash', placementKey: 'post-detail', scopeSlug: 'post-a', runIds: ['run-public'] };
@@ -28,7 +30,7 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
   let failCleanup = options.failFirstCleanup ?? false;
   let runExists = true;
   const queuedResources: AssistantEventSpoolResource[] = [];
-  const resourceRepository: LogResourceRepositoryPort = {
+  const resourceRepository = {
     register: vi.fn(async () => {}),
     find: vi.fn(async () => null),
     forConversation: vi.fn(async () => resources),
@@ -41,29 +43,29 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     pendingTombstones: vi.fn(async () => tombstone && tombstone.state !== 'completed' && tombstone.state !== 'blocked' ? [tombstone] : []),
     unfinishedTombstones: vi.fn(async () => tombstone && tombstone.state !== 'completed' ? [tombstone] : []),
     lateWriteResources: vi.fn(async () => []),
-    updateTombstone: vi.fn(async (input) => {
+    updateTombstone: vi.fn(async (input: { state: string; incrementAttempts?: boolean; lastErrorCode?: string | null; completedAt?: Date | null }) => {
       tombstone = { ...tombstone!, state: input.state, attempts: tombstone!.attempts + (input.incrementAttempts ? 1 : 0), lastErrorCode: input.lastErrorCode ?? null, completedAt: input.completedAt ?? tombstone!.completedAt, updatedAt: now };
       return tombstone;
     }),
-    deleteResourceRecord: vi.fn(async (id) => { resources = resources.filter((resource) => resource.id !== id); }),
-  };
-  const spool = { listResources: vi.fn(async () => queuedResources), remove: vi.fn(async () => {}) } as unknown as AssistantEventSpoolPort;
+    deleteResourceRecord: vi.fn(async (id: string) => { resources = resources.filter((resource) => resource.id !== id); }),
+  } as unknown as PrismaLogResourceRepository;
+  const spool = { listResources: vi.fn(async () => queuedResources), remove: vi.fn(async () => {}) } as unknown as FsAssistantEventSpool;
   const logs = new LogResourceService(resourceRepository, spool);
-  const deletionRepository: ConversationDeletionRepositoryPort = {
+  const deletionRepository = {
     conversation: vi.fn(async () => conversation),
-    deleteDatabaseResource: vi.fn(async (resource) => {
+    deleteDatabaseResource: vi.fn(async (resource: LogResourceRecord) => {
       order.push(`db:${resource.resourceType}`);
       if (resource.resourceType === 'execution-run') runExists = false;
       if (resource.resourceType === 'execution-run') resources = resources.filter((candidate) => candidate.resourceType !== 'execution-event' || candidate.parentKey !== resource.resourceKey);
     }),
     finalizeConversation: vi.fn(async () => { order.push('finalize'); tombstone = { ...tombstone!, state: 'completed', completedAt: now, updatedAt: now }; }),
-  };
-  const fileCleaner: LogResourceCleanerPort = {
-    remove: vi.fn(async (resource) => {
+  } as unknown as PrismaConversationDeletionRepository;
+  const fileCleaner = {
+    remove: vi.fn(async (resource: LogResourceRecord) => {
       order.push(`file:${resource.resourceType}`);
       if (failCleanup) { failCleanup = false; throw new Error('/private/path cleanup failed'); }
     }),
-  };
+  } as unknown as FsLogResourceCleaner;
   const journal = {
     transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => {
       let pending = tombstone;
@@ -89,7 +91,7 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
       ? { outcome: 'isolated', runId: 'run-public', reason: 'close-unconfirmed' }
       : { outcome: 'stopped', runId: 'run-public', state: 'CANCELLED' };
   }) };
-  const manifest: DeletionManifestPort = {
+  const manifest = {
     health: vi.fn(async () => {}),
     record: vi.fn(async () => {
       order.push('manifest');
@@ -97,7 +99,7 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     }),
     recordMany: vi.fn(async () => {}),
     entries: vi.fn(async () => []),
-  };
+  } as unknown as FsDeletionManifestStore;
   const service = new ConversationDeletionService(
     journal as unknown as OperationsJournalPort,
     resourceRepository,

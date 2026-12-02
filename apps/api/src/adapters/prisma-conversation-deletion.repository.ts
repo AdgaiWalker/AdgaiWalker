@@ -1,19 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { isRunTerminal, type RunState } from '@walker/shared';
-import { storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import type { ConversationDeletionRepositoryPort, DeletionConversation } from '../ports/conversation-deletion.repository';
-import type { LogResourceRecord } from '../ports/log-resource.repository';
+import { PrismaAdapter } from './prisma.adapter';
+import type { LogResourceRecord } from './prisma-log-resource.repository';
+
+export type DeletionConversation = {
+  id: string;
+  anonId: string;
+  placementKey: string;
+  scopeSlug: string;
+  runIds: string[];
+};
 
 @Injectable()
-export class PrismaConversationDeletionRepository implements ConversationDeletionRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+export class PrismaConversationDeletionRepository {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
-    const db = this.prisma.getClient();
-    if (!db) throw storageUnavailable();
-    return db;
+    return this.prisma.requireClient();
   }
 
   async conversation(id: string): Promise<DeletionConversation | null> {

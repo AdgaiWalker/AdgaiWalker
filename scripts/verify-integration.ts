@@ -6,35 +6,16 @@
  * 2. 管理台凭据门禁（未鉴权 401）与全量只读契约（含 GET /graph）；
  * 3. 从 apps/api/.env 内存读取管理口令做鉴权请求，绝不回显任何凭据。
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   ADMIN_API_ROUTES,
   PUBLIC_API_ROUTES,
   parseAssistantStreamEvent,
   parseIntakeStreamEvent,
 } from '../packages/shared/src/index';
+import { readApiEnv } from './lib/paths';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB_ORIGIN = process.env.WALKER_INTEGRATION_WEB_ORIGIN?.trim() || 'http://127.0.0.1:4175';
 const ADMIN_ORIGIN = process.env.WALKER_INTEGRATION_ADMIN_ORIGIN?.trim() || 'http://127.0.0.1:5174';
-
-function readApiEnv(): Record<string, string> {
-  const envFile = path.join(repoRoot, 'apps/api/.env');
-  const out: Record<string, string> = {};
-  if (!fs.existsSync(envFile)) return out;
-  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq <= 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-    out[key] = val;
-  }
-  return out;
-}
 
 type CheckResult = { name: string; ok: boolean; ms: number; detail: string };
 

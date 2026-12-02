@@ -1,18 +1,18 @@
 import { EventEmitter } from 'node:events';
 import type { Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
-import type { AdminRequestLogPort } from '../ports/admin-request-log.port';
+import type { PrismaAdapter } from '../adapters/prisma.adapter';
 import { ADMIN_BACKGROUND_POLL_HEADER } from './admin-background-request';
 import { AdminRequestLogMiddleware } from './admin-request-log.middleware';
 
-function createMockLog(): AdminRequestLogPort & {
-  begin: ReturnType<typeof vi.fn>;
-  finish: ReturnType<typeof vi.fn>;
-} {
+function createMockLog() {
+  const create = vi.fn().mockResolvedValue(undefined);
+  const update = vi.fn().mockResolvedValue(undefined);
+  const prisma = { requireClient: () => ({ adminRequestLog: { create, update } }) } as unknown as PrismaAdapter;
   return {
-    begin: vi.fn().mockResolvedValue(undefined),
-    finish: vi.fn().mockResolvedValue(undefined),
-    list: vi.fn().mockResolvedValue([]),
+    prisma,
+    begin: create,
+    finish: update,
   };
 }
 
@@ -57,7 +57,7 @@ function createMockRes(statusCode = 200): {
 describe('AdminRequestLogMiddleware', () => {
   it('正常完成请求只在 finish 落盘一次，后续 close 不重复写', async () => {
     const log = createMockLog();
-    const middleware = new AdminRequestLogMiddleware(log);
+    const middleware = new AdminRequestLogMiddleware(log.prisma);
     const req = createMockReq({
       method: 'POST',
       baseUrl: '/admin/content',
@@ -68,26 +68,30 @@ describe('AdminRequestLogMiddleware', () => {
 
     await middleware.use(req, res, next);
     expect(next).toHaveBeenCalledTimes(1);
-    expect(log.begin).toHaveBeenCalledWith(expect.objectContaining({
-      method: 'POST',
-      path: '[pending]',
-    }));
+    expect(log.begin).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        method: 'POST',
+        path: '[pending]',
+      }),
+    });
 
     res.emit('finish');
     res.emit('close');
 
     expect(log.finish).toHaveBeenCalledTimes(1);
-    expect(log.finish).toHaveBeenCalledWith(
-      expect.any(String),
-      '/admin/content/release/prepare',
-      201,
-      expect.any(Number),
-    );
+    expect(log.finish).toHaveBeenCalledWith({
+      where: { id: expect.any(String) },
+      data: {
+        path: '/admin/content/release/prepare',
+        statusCode: 201,
+        durationMs: expect.any(Number),
+      },
+    });
   });
 
   it('客户端在 finish 前中断连接（close）时记录 499 与 [aborted]，不遗留 [pending]', async () => {
     const log = createMockLog();
-    const middleware = new AdminRequestLogMiddleware(log);
+    const middleware = new AdminRequestLogMiddleware(log.prisma);
     const req = createMockReq({ method: 'GET', originalUrl: '/admin/ops/overview' });
     const { res } = createMockRes(200);
     const next = vi.fn();
@@ -96,17 +100,19 @@ describe('AdminRequestLogMiddleware', () => {
     res.emit('close');
 
     expect(log.finish).toHaveBeenCalledTimes(1);
-    expect(log.finish).toHaveBeenCalledWith(
-      expect.any(String),
-      '[aborted]',
-      499,
-      expect.any(Number),
-    );
+    expect(log.finish).toHaveBeenCalledWith({
+      where: { id: expect.any(String) },
+      data: {
+        path: '[aborted]',
+        statusCode: 499,
+        durationMs: expect.any(Number),
+      },
+    });
   });
 
   it('中断时若已解析出路由模板则保留模板，且状态码 >= 400 时保留原状态码', async () => {
     const log = createMockLog();
-    const middleware = new AdminRequestLogMiddleware(log);
+    const middleware = new AdminRequestLogMiddleware(log.prisma);
     const req = createMockReq({
       method: 'POST',
       baseUrl: '/admin',
@@ -119,17 +125,19 @@ describe('AdminRequestLogMiddleware', () => {
     res.emit('close');
 
     expect(log.finish).toHaveBeenCalledTimes(1);
-    expect(log.finish).toHaveBeenCalledWith(
-      expect.any(String),
-      '/admin/content/:slug',
-      502,
-      expect.any(Number),
-    );
+    expect(log.finish).toHaveBeenCalledWith({
+      where: { id: expect.any(String) },
+      data: {
+        path: '/admin/content/:slug',
+        statusCode: 502,
+        durationMs: expect.any(Number),
+      },
+    });
   });
 
   it('后台轮询 GET 请求跳过审计，且 begin 写入失败时 fail-closed 返回 503', async () => {
     const log = createMockLog();
-    const middleware = new AdminRequestLogMiddleware(log);
+    const middleware = new AdminRequestLogMiddleware(log.prisma);
 
     const pollReq = createMockReq({
       method: 'GET',

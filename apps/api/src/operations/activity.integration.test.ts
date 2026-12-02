@@ -2,12 +2,18 @@ import 'reflect-metadata';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import {
+  spawnSync } from 'node:child_process';
 import { Test } from '@nestjs/testing';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll,
+  beforeAll,
+  expect,
+  it,
+  vi } from 'vitest';
 import { AppModule } from '../app.module';
-import { PRISMA } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 let app: ReturnType<typeof createTestApp> extends Promise<infer T> ? T : never;
 let db: PrismaClient;
@@ -18,8 +24,8 @@ const headers = { 'x-admin-token': 'activity-test', 'content-type': 'application
 
 async function createTestApp() {
   const module = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(PRISMA)
-    .useValue({ getClient: () => db, isWritable: () => true, ping: async () => true })
+    .overrideProvider(PrismaAdapter)
+    .useValue(stubPrisma(db))
     .compile();
   const nest = module.createNestApplication({ logger: false });
   await nest.listen(0, '127.0.0.1');

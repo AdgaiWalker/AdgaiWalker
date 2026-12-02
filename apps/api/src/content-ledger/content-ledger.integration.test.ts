@@ -1,17 +1,23 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Test, type TestingModule } from '@nestjs/testing';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '../config/config.module';
 import { KernelModule } from '../kernel.module';
-import { ContentLedgerController } from './content-ledger.controller';
 import { ContentAdminController } from '../content-admin/content-admin.controller';
 import { ContentLedgerService } from './content-ledger.service';
 import type {
-  ContentLedgerRepositoryPort,
   ContentLedgerSourceEntry,
-} from '../ports/content-ledger.repository';
-import type { GitStatusPort } from '../ports/git-status.repository';
+  FsContentFileRepository,
+  } from '../adapters/fs-content-file.repository';
+import type { NodeGitStatusRepository,
+} from '../adapters/node-git-status.repository';
 import { resolveContentLogDir } from '../adapters/content-log-dir';
 
 /** 7 项必需字段齐全的公开 frontmatter */
@@ -36,13 +42,13 @@ function serviceWith(
   entries: ContentLedgerSourceEntry[],
   git: { available: boolean; dirtyFiles: string[] },
 ): ContentLedgerService {
-  const repo: ContentLedgerRepositoryPort = {
-    list: async () => entries,
-    get: async (slug) => entries.find((item) => item.slug === slug) ?? null,
-  };
-  const gitPort: GitStatusPort = {
+  const repo = {
+    listLedger: async () => entries,
+    getLedger: async (slug: string) => entries.find((item) => item.slug === slug) ?? null,
+  } as unknown as FsContentFileRepository;
+  const gitPort = {
     snapshot: async () => ({ ...git, headCommit: git.available ? 'deadbeef' : null }),
-  };
+  } as unknown as NodeGitStatusRepository;
   return new ContentLedgerService(repo, gitPort);
 }
 
@@ -50,8 +56,8 @@ describe('内容台账读模型（阶段口径 = shared 唯一实现）', () => 
   it('最新发布尝试 UNKNOWN 时仍保留最近一次已确证网页版本', async () => {
     const slug = 'live-one';
     const service = new ContentLedgerService(
-      { list: async () => [entry(slug, FULL_PUBLIC)], get: async () => null },
-      { snapshot: async () => ({ available: true, dirtyFiles: [], headCommit: 'deadbeef' }) },
+      { listLedger: async () => [entry(slug, FULL_PUBLIC)], getLedger: async () => null } as unknown as FsContentFileRepository,
+      { snapshot: async () => ({ available: true, dirtyFiles: [], headCommit: 'deadbeef' }) } as unknown as NodeGitStatusRepository,
       {
         listLatestPerTarget: async () => [{ target: { slug }, stage: 'UNKNOWN' }],
         listLatestPublishedPerTarget: async () => [{
@@ -198,15 +204,13 @@ describe('内容台账（真实 kernel 接线）', () => {
     expect(publicItem?.publication.currentPublicHash).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it('路由注册顺序：ContentLedgerController 必须排在 ContentAdminController 之前', () => {
-    // @Get(':slug') 已在册（content-admin.controller.ts:27-30）：
-    // 若 ledger controller 注册在后，'/admin/content/ledger' 会被通配吃掉（TECH-DESIGN §6.2）
-    const controllers: unknown[] =
-      Reflect.getMetadata('controllers', KernelModule) ?? [];
-    const ledgerIndex = controllers.indexOf(ContentLedgerController);
-    const adminIndex = controllers.indexOf(ContentAdminController);
+  it('路由注册顺序：ledger 处理器必须排在 @Get(:slug) 之前', () => {
+    // @Get(':slug') 已在册：若 ledger 声明在后，'/admin/content/ledger' 会被通配吃掉
+    const methods = Object.getOwnPropertyNames(ContentAdminController.prototype);
+    const ledgerIndex = methods.indexOf('ledger');
+    const getIndex = methods.indexOf('get');
     expect(ledgerIndex).toBeGreaterThanOrEqual(0);
-    expect(adminIndex).toBeGreaterThanOrEqual(0);
-    expect(ledgerIndex).toBeLessThan(adminIndex);
+    expect(getIndex).toBeGreaterThanOrEqual(0);
+    expect(ledgerIndex).toBeLessThan(getIndex);
   });
 });

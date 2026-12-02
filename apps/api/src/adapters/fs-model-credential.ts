@@ -9,7 +9,6 @@
  * 只读写 `KEY=value` 形态的行；注释（#）与无关行原样保留，不做整文件重写语义。
  */
 import { Injectable } from '@nestjs/common';
-import type { ModelCredentialPort } from '../ports/model-credential.port';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
 import {
   credentialsFilePath,
@@ -23,7 +22,7 @@ import {
 export { credentialsFilePath } from '../runtime/dsh-credentials-file';
 
 @Injectable()
-export class FsModelCredential implements ModelCredentialPort {
+export class FsModelCredential {
   private readonly root: string;
 
   constructor(homeDir: string = resolveModelHomeDir()) {

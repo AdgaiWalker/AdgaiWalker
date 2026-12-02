@@ -378,7 +378,7 @@ UI 可先只读展示现有资产，未过权限/终止门禁不开 Agent 写入
 
 - 产品与调研：[新 PRD](PRD-AGENT-OPERATIONS.md)、[固定源码快照调研](RESEARCH-AGENT-OPS-OPEN-SOURCE.md)、[资产清单](../evidence/ADMIN-REBUILD-INVENTORY.md)、根 PLAN/CLAUDE/旧 TECH-DESIGN、架构图面/API 契约。
 - 运行与配置：[Harness adapter](../../apps/api/src/adapters/harness-assistant.adapter.ts)、[dsh runner](../../apps/api/src/adapters/dsh-agent.runner.ts)、`apps/api/src/agents/agent-runner.service.ts`（已退役）、`apps/api/src/agents/agent-unit.service.ts`（已退役）、本机 SDK README.zh.md/types/package.json。
-- 内容链：[内容保存](../../apps/api/src/content-admin/content-admin.service.ts)、[文件 adapter](../../apps/api/src/adapters/fs-content-file.repository.ts)、[公开索引](../../apps/api/src/adapters/fs-site-content-index.ts)、[发布服务](../../apps/api/src/content-release/content-release.service.ts)、[发布脚本](../../scripts/content-publish.ts)、[线上核验端口](../../apps/api/src/ports/website-deployment-verifier.port.ts)、工作站 publication 用例。
+- 内容链：[内容保存](../../apps/api/src/content-admin/content-admin.service.ts)、[文件 adapter](../../apps/api/src/adapters/fs-content-file.repository.ts)、[公开索引](../../apps/api/src/adapters/fs-site-content-index.ts)、[发布服务](../../apps/api/src/content-release/content-release.service.ts)、[发布脚本](../../scripts/content-publish.ts)、`apps/api/src/ports/website-deployment-verifier.port.ts`（已内聚为具体适配器）、工作站 publication 用例。
 - 数据与接线：[Prisma schema](../../apps/api/prisma/schema.prisma)、[assistant 用例](../../apps/api/src/assistant/public-assistant.service.ts)、[trace 合同](../../packages/shared/src/trace.ts)、[公开路由](../../apps/api/src/app.module.ts)、[Caddy](../../ops/windows/Caddyfile)。搜索核对了 runRelease、llm.chat、content:gen、session、run/close、审批 hash 与发布调用点。
 
 未验证：Refine/assistant-ui 安装兼容、上游 Harness 新版、真实终止/内存、真实线上发布 manifest、迁移演练。本次是方案与静态证据核查，不是这些能力的实现或验收报告。

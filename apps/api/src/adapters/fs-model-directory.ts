@@ -20,7 +20,6 @@ import {
   type AgentHomeView,
   type ModelDirectorySnapshot,
 } from '@walker/shared';
-import type { ModelDirectoryPort } from '../ports/model-directory.port';
 import { readAllCredentials } from '../runtime/dsh-credentials-file';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
 
@@ -40,7 +39,7 @@ function readYaml(file: string): unknown {
 }
 
 @Injectable()
-export class FsModelDirectory implements ModelDirectoryPort {
+export class FsModelDirectory {
   private readonly home: string;
 
   constructor(homeDir: string = resolveModelHomeDir()) {

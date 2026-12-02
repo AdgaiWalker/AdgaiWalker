@@ -1,8 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeLogEntry, RuntimeLogPage, RuntimeMetrics, RuntimeRequestEntry, RuntimeRequestPage } from '@walker/shared';
+import { mockQuery, renderAdmin } from '../../test/fixtures';
 import { RuntimeMonitorPanel } from './RuntimeMonitorPanel';
 
 const { useRuntimeMetricsMock, useRuntimeRequestsMock, useRuntimeLogsMock } = vi.hoisted(() => ({
@@ -69,46 +68,16 @@ function mockQueries(input: {
   dataUpdatedAt?: number;
 } = {}) {
   const updatedAt = input.dataUpdatedAt ?? Date.now();
-  useRuntimeMetricsMock.mockReturnValue({
-    data: input.metricsError ? undefined : metrics(input.metrics),
-    dataUpdatedAt: updatedAt,
-    isPending: false,
-    isError: Boolean(input.metricsError),
-    error: input.metricsError ?? null,
-    refetch: vi.fn(),
-  });
-  useRuntimeRequestsMock.mockReturnValue({
-    data: { entries: input.requests ?? [] } satisfies RuntimeRequestPage,
-    dataUpdatedAt: updatedAt,
-    isPending: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  });
-  useRuntimeLogsMock.mockReturnValue({
-    data: {
-      entries: input.logs ?? [],
-      counts: input.logCounts ?? { task: 0, chat: 0, sys: 0 },
-      dropped: input.dropped ?? 0,
-    } satisfies RuntimeLogPage,
-    dataUpdatedAt: updatedAt,
-    isPending: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  });
+  useRuntimeMetricsMock.mockReturnValue(mockQuery(input.metricsError ? undefined : metrics(input.metrics), {
+    isError: Boolean(input.metricsError), error: input.metricsError ?? null, dataUpdatedAt: updatedAt,
+  }));
+  useRuntimeRequestsMock.mockReturnValue(mockQuery<RuntimeRequestPage>({ entries: input.requests ?? [] }, { dataUpdatedAt: updatedAt }));
+  useRuntimeLogsMock.mockReturnValue(mockQuery<RuntimeLogPage>({
+    entries: input.logs ?? [], counts: input.logCounts ?? { task: 0, chat: 0, sys: 0 }, dropped: input.dropped ?? 0,
+  }, { dataUpdatedAt: updatedAt }));
 }
 
-function renderPanel() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <RuntimeMonitorPanel />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
+const renderPanel = () => renderAdmin(<RuntimeMonitorPanel />);
 
 describe('RuntimeMonitorPanel（运行监控）', () => {
   beforeEach(() => {

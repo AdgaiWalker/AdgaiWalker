@@ -1,12 +1,39 @@
 /**
- * EntryList — 纸页条目行：标题 · 右侧等宽元信息 ·（可选）一行简述。
- * 全站列表（首页三章、文章目录、相连、上下篇）共用这一种形态。
+ * EntryList + BrowseLink — 纸页条目行与带来源滚动记忆的链接。
  */
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { isSubstantiallyRevised, resolveEffectivePostDay } from '@walker/shared';
-import type { BrowseReturnTarget } from '../../shared/browse-return';
 import { dualEntry } from '../../shared/dual-entry';
 import { parseIsoDate } from '../../shared/format';
-import { TransitionLink } from './TransitionLink';
+
+export type BrowseReturnTarget = { href: string; label: string };
+export type BrowseLocationState = {
+  fromBrowse?: BrowseReturnTarget & { scrollY?: number };
+  restoreScrollY?: number;
+};
+
+export function BrowseLink({
+  to,
+  className,
+  fromBrowse,
+  children,
+}: {
+  to: string;
+  className?: string;
+  fromBrowse?: BrowseReturnTarget;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      to={to}
+      className={className}
+      state={fromBrowse ? { fromBrowse: { ...fromBrowse, scrollY: typeof window !== 'undefined' ? window.scrollY : 0 } } : undefined}
+    >
+      {children}
+    </Link>
+  );
+}
 
 export type Entry = {
   slug: string;
@@ -18,12 +45,9 @@ export type Entry = {
 
 type Props<T extends Entry> = {
   items: readonly T[];
-  /** 是否显示一行简述 */
   withSummary?: boolean;
-  /** 右侧元信息；默认 MM.DD */
   meta?: (item: T) => string;
   label?: string;
-  /** 来源上下文（点击返回条时原路退回并还原滚动位置） */
   fromBrowse?: BrowseReturnTarget;
 };
 
@@ -46,12 +70,7 @@ export function EntryList<T extends Entry>({ items, withSummary = false, meta, l
         const revised = isSubstantiallyRevised(item);
         return (
           <li key={item.slug}>
-            <TransitionLink
-              to={postHref(item.slug)}
-              fromBrowse={fromBrowse}
-              titleSelector=".entry-title"
-              className="entry"
-            >
+            <BrowseLink to={postHref(item.slug)} fromBrowse={fromBrowse} className="entry">
               <span className="entry-title">{item.title}</span>
               <span className="entry-meta">
                 {meta ? (
@@ -71,7 +90,7 @@ export function EntryList<T extends Entry>({ items, withSummary = false, meta, l
                 )}
               </span>
               {withSummary && item.summary ? <span className="entry-dek">{item.summary}</span> : null}
-            </TransitionLink>
+            </BrowseLink>
           </li>
         );
       })}

@@ -21,18 +21,18 @@ import type {
 import { ApiError, validationError } from '../common/http-error';
 import { KeyedRetryScheduler } from '../common/retry-scheduler';
 import { AUTHORIZATION_REPOSITORY, type AuthorizationRepositoryPort } from '../ports/authorization.repository';
-import { ARTICLE_VERSION_STORE, type ArticleVersionStorePort } from '../ports/article-version-store.port';
+import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
 import { CONTENT_CHANGE_REPOSITORY, type ContentChangeRepositoryPort } from '../ports/content-change.repository';
-import { CONTENT_FILE_REPOSITORY, type ContentFileRepositoryPort } from '../ports/content-file.repository';
-import { CONTENT_LEDGER_REPOSITORY, type ContentLedgerRepositoryPort } from '../ports/content-ledger.repository';
-import { CONTENT_LOCK, type ContentLockPort, type ContentLockRecord } from '../ports/content-lock.port';
-import { CONTENT_RELEASE_RUNNER, type ContentReleaseRunnerPort } from '../ports/content-release-runner.port';
-import { CONTENT_RELEASE_REPOSITORY, type ContentReleaseRepositoryPort } from '../ports/content-release.repository';
-import { GIT_STATUS, type GitStatusPort } from '../ports/git-status.repository';
+import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
+
+import { FsContentLock, type ContentLockRecord } from '../adapters/fs-content-lock';
+import { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-content-release.runner';
+import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
+import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import { OPERATIONS_JOURNAL, type OperationsJournalPort } from '../ports/operations-journal.port';
-import { PUBLIC_SNAPSHOT_REPOSITORY, type PublicSnapshotRepositoryPort } from '../ports/public-snapshot.repository';
+import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import { TRACE_WRITER, type TraceAppendInput, type TraceWriterPort } from '../ports/trace.repository';
-import { WEBSITE_DEPLOYMENT_VERIFIER, type WebsiteDeploymentVerifierPort } from '../ports/website-deployment-verifier.port';
+import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 import { assertReleasePreflightPassed, readContentVersionSnapshot, runReleasePreflight } from './release-preflight';
 import { commitReleaseDispatch, prepareContentRelease, type PrepareReleaseInput } from './release-preparation';
 import { cancelContentRelease, reconcileContentRelease, type RunningReleaseHandle } from './release-reconcile';
@@ -67,37 +67,35 @@ export class ContentReleaseService implements OnModuleDestroy {
   }
 
   constructor(
-    @Inject(CONTENT_RELEASE_RUNNER)
-    private readonly runner: ContentReleaseRunnerPort,
+    @Inject(GitPlumbingContentReleaseRunner)
+    private readonly runner: GitPlumbingContentReleaseRunner,
     @Inject(TRACE_WRITER) private readonly trace: TraceWriterPort,
-    @Inject(CONTENT_LEDGER_REPOSITORY)
-    private readonly entries: ContentLedgerRepositoryPort,
-    @Optional() @Inject(GIT_STATUS)
-    private readonly git?: GitStatusPort,
-    @Optional() @Inject(CONTENT_FILE_REPOSITORY)
-    private readonly files?: ContentFileRepositoryPort,
-    @Optional() @Inject(CONTENT_LOCK)
-    private readonly contentLock?: ContentLockPort,
-    @Optional() @Inject(CONTENT_RELEASE_REPOSITORY)
-    private readonly releasesRepo?: ContentReleaseRepositoryPort,
-    @Optional() @Inject(WEBSITE_DEPLOYMENT_VERIFIER)
-    private readonly websiteVerifier?: WebsiteDeploymentVerifierPort,
-    @Optional() @Inject(PUBLIC_SNAPSHOT_REPOSITORY)
-    private readonly publicSnapshots?: PublicSnapshotRepositoryPort,
+    @Inject(FsContentFileRepository)
+    private readonly files: FsContentFileRepository,
+    @Optional() @Inject(NodeGitStatusRepository)
+    private readonly git?: NodeGitStatusRepository,
+    @Optional() @Inject(FsContentLock)
+    private readonly contentLock?: FsContentLock,
+    @Optional() @Inject(PrismaContentReleaseRepository)
+    private readonly releasesRepo?: PrismaContentReleaseRepository,
+    @Optional() @Inject(HttpWebsiteDeploymentVerifier)
+    private readonly websiteVerifier?: HttpWebsiteDeploymentVerifier,
+    @Optional() @Inject(FsPublicSnapshotRepository)
+    private readonly publicSnapshots?: FsPublicSnapshotRepository,
     @Optional() @Inject(CONTENT_CHANGE_REPOSITORY)
     private readonly changesRepo?: ContentChangeRepositoryPort,
     @Optional() @Inject(AUTHORIZATION_REPOSITORY)
     private readonly grants?: AuthorizationRepositoryPort,
     @Inject(OPERATIONS_JOURNAL)
     private readonly journal?: OperationsJournalPort,
-    @Optional() @Inject(ARTICLE_VERSION_STORE)
-    private readonly articleVersions?: ArticleVersionStorePort,
+    @Optional() @Inject(FsArticleVersionStore)
+    private readonly articleVersions?: FsArticleVersionStore,
   ) {}
 
   preflight(slug: string): Promise<ReleasePreflightResult> {
     return runReleasePreflight(
       {
-        entries: this.entries,
+        entries: this.files,
         files: this.files,
         git: this.git,
         releasesRepo: this.releasesRepo,
@@ -174,7 +172,7 @@ export class ContentReleaseService implements OnModuleDestroy {
     return readContentVersionSnapshot(
       {
         files: this.files,
-        entries: this.entries,
+        entries: this.files,
         releasesRepo: this.releasesRepo,
         publicSnapshots: this.publicSnapshots,
       },
@@ -185,7 +183,7 @@ export class ContentReleaseService implements OnModuleDestroy {
   prepareRelease(input: PrepareReleaseInput): Promise<ContentRelease> {
     return prepareContentRelease(
       {
-        entries: this.entries,
+        entries: this.files,
         files: this.files,
         git: this.git,
         releasesRepo: this.releasesRepo,

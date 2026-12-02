@@ -3,11 +3,11 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { CloudUpload, Plus, RefreshCw, Search } from "lucide-react";
 import { isValidContentSlug, sortSeriesMembers } from "@walker/shared";
 import {
-  downloadTextFile, exportAdminContent, useContent, useContentDraftBackup,
+  exportSeriesFile, useContent, useContentDraftBackup,
   useContentSyncPull, useContentSyncStatus, useGraphHealth, useSaveContent,
 } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
-import { autoSlug, buildContinuationDraft } from "../../shared/frontmatter";
+import { autoSlug, buildContinuationDraft } from "../../shared/frontmatter-workflows";
 import { timeLabel } from "../../shared/labels";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 
@@ -134,11 +134,8 @@ export function ContentListPage() {
 
   const handleExportSeries = async (format: "markdown" | "bundle") => {
     if (!seriesFilter) return;
-    try {
-      const res = await exportAdminContent({ series: seriesFilter, format });
-      if (format === "markdown" && "markdown" in res) { downloadTextFile(res.filename, res.markdown, "text/markdown;charset=utf-8"); setSyncNotice("已导出系列合集"); }
-      else if (format === "bundle" && "items" in res) { downloadTextFile(`${seriesFilter}.json`, JSON.stringify(res, null, 2), "application/json"); setSyncNotice("已导出系列包"); }
-    } catch (err) { setSyncNotice(err instanceof Error ? err.message : "导出失败"); }
+    try { setSyncNotice(await exportSeriesFile(seriesFilter, format)); }
+    catch (err) { setSyncNotice(err instanceof Error ? err.message : "导出失败"); }
   };
 
   return (

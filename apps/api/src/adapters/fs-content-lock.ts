@@ -8,7 +8,11 @@ import {
   parseContentLockPayload,
   type ContentLockPayload,
 } from '@walker/shared';
-import type { ContentLockPort, ContentLockRecord } from '../ports/content-lock.port';
+
+export interface ContentLockRecord {
+  payload: ContentLockPayload;
+  lockFile: string;
+}
 
 function resolveDefaultLockPath(): string {
   const fromEnv = process.env.WALKER_CONTENT_LOCK_PATH?.trim();
@@ -31,7 +35,7 @@ function processAlive(pid: number): boolean {
 }
 
 @Injectable()
-export class FsContentLock implements ContentLockPort {
+export class FsContentLock {
   private readonly lockFile: string;
 
   constructor(lockFilePath?: string) {

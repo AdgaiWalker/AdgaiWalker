@@ -3,7 +3,10 @@
  *
  * 读取时聚合，不落第二真相源：每条事件带 provenance 回指，删了源记录流里就没有。
  */
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Optional } from '@nestjs/common';
 import {
   beforeCursor,
   feedbackTitle,
@@ -15,10 +18,10 @@ import {
   type ActivityKind,
   type ActivityPage,
   type ActivitySeverity,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { ConversationQueryService } from '../log-resources/conversation-query.service';
 import { OperationsService } from './operations.service';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 
 const SOURCE_FETCH = 30;
 const FEEDBACK_ACTIONABLE_WINDOW_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -28,7 +31,7 @@ export class ActivityService {
   constructor(
     @Inject(ConversationQueryService) private readonly conversations: ConversationQueryService,
     @Inject(OperationsService) private readonly operations: OperationsService,
-    @Optional() @Inject(PRISMA) private readonly prisma?: PrismaPort,
+    @Optional() @Inject(PrismaAdapter) private readonly prisma?: PrismaAdapter,
   ) {}
 
   async page(input: {

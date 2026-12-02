@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/http";
 import { clearAdminUiEvents, getAdminUiEvents } from "../../api/telemetry";
+import { makeExportSeriesMock, makeLedgerEntry, mockMutation, mockQuery } from "../../test/fixtures";
 import { ContentDetailPage } from "./ContentDetailPage";
 
 const {
@@ -77,6 +78,7 @@ vi.mock("../../api/queries", () => ({
   fetchContentDetail: fetchContentDetailMock,
   exportAdminContent: exportAdminContentMock,
   downloadTextFile: downloadTextFileMock,
+  exportSeriesFile: makeExportSeriesMock(exportAdminContentMock, downloadTextFileMock),
   fetchContentVersionDetail: vi.fn(),
   fetchContentVersionDiff: vi.fn(),
 }));
@@ -97,60 +99,29 @@ function renderDetail(slug = "demo-post") {
 beforeEach(() => {
   vi.clearAllMocks();
   clearAdminUiEvents();
-  useContentMock.mockReturnValue({
-    isPending: false,
-    isError: false,
-    data: {
-      data: [
-        {
-          id: "demo-post", slug: "demo-post", title: "测试文章", type: "knowledge", group: "article",
-          stage: "live", visibility: "public", missing: [], dirty: false, series: "设计思考", seriesOrder: 2,
-          publication: { currentPublicHash: "hash-pub", publishedHash: "hash-pub", verifiedAt: null, indexedHash: "hash-pub", latestAttemptStage: null },
-          updatedAt: "2026-11-23T10:00:00.000Z",
-        },
-        {
-          id: "first-post", slug: "first-post", title: "首篇", type: "knowledge", group: "article",
-          stage: "live", visibility: "public", missing: [], dirty: false, series: "设计思考", seriesOrder: 1,
-          publication: { currentPublicHash: "hash-0", publishedHash: "hash-0", verifiedAt: null, indexedHash: "hash-0", latestAttemptStage: null },
-          updatedAt: "2026-11-20T10:00:00.000Z",
-        },
-      ],
-      total: 2, generatedAt: "2026-11-23T10:00:00.000Z", gitAvailable: true, publicationAvailable: true,
-    },
-    refetch: vi.fn(),
-  });
-  useContentDetailMock.mockReturnValue({
-    isPending: false,
-    isError: false,
-    data: {
-      data: { id: "demo-post", slug: "demo-post", title: "测试文章", type: "knowledge", raw: BASE_RAW, hash: "hash-1", updatedAt: "2026-11-23T10:00:00.000Z" },
-    },
-    refetch: vi.fn(),
-  });
-  useSaveContentMock.mockReturnValue({
-    isPending: false,
-    mutateAsync: vi.fn(async ({ raw }: { raw: string }) => ({ slug: "demo-post", raw, hash: "hash-2" })),
-  });
-  useDeleteContentMock.mockReturnValue({
-    isPending: false,
-    mutateAsync: vi.fn(async () => ({ ok: true, slug: "demo-post", scope: "local-draft", message: "已删除本地草稿" })),
-  });
-  useMutateSeriesMock.mockReturnValue({
-    isPending: false,
-    mutateAsync: vi.fn(async () => ({ ok: true, action: "reorder", series: "设计思考", affectedSlugs: [], publishedRemote: false, message: "ok" })),
-  });
+  useContentMock.mockReturnValue(mockQuery({
+    data: [
+      makeLedgerEntry({ slug: "demo-post", title: "测试文章", series: "设计思考", seriesOrder: 2, publication: { currentPublicHash: "hash-pub", publishedHash: "hash-pub", verifiedAt: null, indexedHash: "hash-pub", latestAttemptStage: null } }),
+      makeLedgerEntry({ slug: "first-post", title: "首篇", series: "设计思考", seriesOrder: 1, publication: { currentPublicHash: "hash-0", publishedHash: "hash-0", verifiedAt: null, indexedHash: "hash-0", latestAttemptStage: null }, updatedAt: "2026-11-20T10:00:00.000Z" }),
+    ],
+    total: 2, generatedAt: "2026-11-23T10:00:00.000Z", gitAvailable: true, publicationAvailable: true,
+  }));
+  useContentDetailMock.mockReturnValue(mockQuery({ data: { id: "demo-post", slug: "demo-post", title: "测试文章", type: "knowledge", raw: BASE_RAW, hash: "hash-1", updatedAt: "2026-11-23T10:00:00.000Z" } }));
+  useSaveContentMock.mockReturnValue(mockMutation(async ({ raw }: { raw: string }) => ({ slug: "demo-post", raw, hash: "hash-2" })));
+  useDeleteContentMock.mockReturnValue(mockMutation(async () => ({ ok: true, slug: "demo-post", scope: "local-draft", message: "已删除本地草稿" })));
+  useMutateSeriesMock.mockReturnValue(mockMutation(async () => ({ ok: true, action: "reorder", series: "设计思考", affectedSlugs: [], publishedRemote: false, message: "ok" })));
   exportAdminContentMock.mockResolvedValue({ slug: "demo-post", ext: ".md", sha256: "hash-1", raw: BASE_RAW, updatedAt: "2026-11-23T10:00:00.000Z" });
-  usePrepareContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ id: "rel-1", stage: "PREPARED" })) });
-  useTriggerContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ ok: true })) });
-  useVerifyContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn() });
-  useReconcileContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn() });
-  useCancelContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn() });
-  useDeleteContentVersionTagMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ ok: true, slug: "demo-post", versions: [] })) });
-  useRecordSocialShareMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ ok: true })) });
+  usePrepareContentReleaseMock.mockReturnValue(mockMutation(async () => ({ id: "rel-1", stage: "PREPARED" })));
+  useTriggerContentReleaseMock.mockReturnValue(mockMutation(async () => ({ ok: true })));
+  useVerifyContentReleaseMock.mockReturnValue(mockMutation());
+  useReconcileContentReleaseMock.mockReturnValue(mockMutation());
+  useCancelContentReleaseMock.mockReturnValue(mockMutation());
+  useDeleteContentVersionTagMock.mockReturnValue(mockMutation(async () => ({ ok: true, slug: "demo-post", versions: [] })));
+  useRecordSocialShareMock.mockReturnValue(mockMutation(async () => ({ ok: true })));
   useLatestContentReleaseMock.mockReturnValue({ data: null, refetch: vi.fn() });
   useContentVersionMock.mockReturnValue({ data: { workingHash: "hash-1", publishedHash: null, indexedHash: null }, refetch: vi.fn() });
-  useContentVersionHistoryMock.mockReturnValue({ isPending: false, isError: false, data: { slug: "demo-post", versions: [] }, refetch: vi.fn() });
-  useGraphHealthMock.mockReturnValue({ isPending: false, isError: false, data: { issues: [], hubs: [], totals: { notes: 2, linkEdges: 1, isolatedNotes: 0 } }, refetch: vi.fn() });
+  useContentVersionHistoryMock.mockReturnValue(mockQuery({ slug: "demo-post", versions: [] }));
+  useGraphHealthMock.mockReturnValue(mockQuery({ issues: [], hubs: [], totals: { notes: 2, linkEdges: 1, isolatedNotes: 0 } }));
   useKnowledgeGraphMock.mockReturnValue({
     isPending: false,
     isError: false,

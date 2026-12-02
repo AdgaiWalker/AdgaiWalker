@@ -1,7 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from './prisma.adapter';
 import type { ExecutionQuotaPort, ReserveResult } from '../ports/execution-quota.port';
 
 function oneRow(value: unknown): boolean {
@@ -18,7 +20,7 @@ function asDatabaseFailure(error: unknown): never {
 
 @Injectable()
 export class PrismaExecutionQuota implements ExecutionQuotaPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   async reserve(client: object, runId: string, grantId: string | null): Promise<ReserveResult> {
     if (!grantId) return 'uncharged';

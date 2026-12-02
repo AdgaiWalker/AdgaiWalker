@@ -1,4 +1,5 @@
-import { HttpStatus } from '@nestjs/common';
+import {
+  HttpStatus } from '@nestjs/common';
 import matter from 'gray-matter';
 import {
   isValidContentSlug,
@@ -6,9 +7,11 @@ import {
   planSeriesOrderNormalization,
   sortSeriesMembers,
   type SeriesMutationOp,
-} from '@walker/shared';
-import { ApiError, validationError } from '../common/http-error';
-import type { ContentFileDetail } from '../ports/content-file.repository';
+  } from '@walker/shared';
+import { ApiError,
+  validationError } from '../common/http-error';
+import type { ContentFileDetail,
+} from '../adapters/fs-content-file.repository';
 
 export interface SeriesDocMeta {
   slug: string;

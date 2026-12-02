@@ -1,15 +1,21 @@
-import { SITE_CONTENT_INDEX } from '../ports/site-content-index.port';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import 'reflect-metadata';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawnSync } from 'node:child_process';
+import {
+  spawnSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll,
+  beforeAll,
+  expect,
+  it,
+  vi } from 'vitest';
 import { AppModule } from '../app.module';
-import { PRISMA } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 import { READ_ONLY_PROFILE } from '@walker/shared';
 import { DEFAULT_AGENT_MODEL_ID } from './agent-config';
 
@@ -28,9 +34,9 @@ beforeAll(async () => {
   vi.stubEnv('WALKER_ADMIN_TOKEN', 'catalog-test');
   vi.stubEnv('AI_ENABLED', 'false');
   vi.stubEnv('WALKER_SKILLS_DIR', path.join(dir, 'skills'));
-  const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PRISMA)
-    .useValue({ getClient: () => db, isWritable: () => true, ping: async () => true })
-    .overrideProvider(SITE_CONTENT_INDEX).useValue({
+  const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PrismaAdapter)
+    .useValue(stubPrisma(db))
+    .overrideProvider(FsSiteContentIndex).useValue({
       loadCitable: async () => [{ slug: 'post-a' }, { slug: 'post-b' }],
       loadCitableFull: async () => [],
       loadCitableSnapshot: async () => ({ buildId: 'test-build', collectionHash: 'd'.repeat(64), entries: [] }),

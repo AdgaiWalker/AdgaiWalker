@@ -13,13 +13,6 @@ import type {
   WireProtocolInfo,
 } from './model-directory.js';
 
-export type HealthStatus = {
-  ok: boolean;
-  db: boolean;
-  aiEnabled: boolean;
-  version: string | null;
-};
-
 export interface IntakeResult {
   clueId: string;
   nextStep: string;

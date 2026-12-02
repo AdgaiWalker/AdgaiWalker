@@ -1,15 +1,27 @@
 import 'reflect-metadata';
-import { PrismaClient } from '@prisma/client';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  PrismaClient } from '@prisma/client';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import os from 'node:os';
-import { memoryHeadroomOk, MODEL_SLOT_LIMIT, PUBLIC_QUEUE_LIMIT, READ_ONLY_PROFILE, SLOT_OCCUPYING_STATES } from '@walker/shared';
+import { memoryHeadroomOk,
+  MODEL_SLOT_LIMIT,
+  PUBLIC_QUEUE_LIMIT,
+  READ_ONLY_PROFILE,
+  SLOT_OCCUPYING_STATES } from '@walker/shared';
 import { ConfigModule } from '../config/config.module';
 import { KernelModule } from '../kernel.module';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { PROCESS_REGISTRY, type ProcessRegistryPort } from '../ports/process-registry.port';
 import { RUNTIME_PORT, type RuntimePort } from '../ports/runtime.port';
-import { SITE_CONTENT_INDEX } from '../ports/site-content-index.port';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { AuthorizationService } from '../authorization/authorization.service';
 import { PublicReadinessService } from '../deployments/public-readiness.service';
 import { DeploymentService } from '../deployments/deployment.service';
@@ -101,13 +113,13 @@ describe('G03 目标机器资源和并发验收（单槽/排队/终止/恢复/�
     moduleRef = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] })
       .overrideProvider(RUNTIME_PORT).useValue(runtime)
       .overrideProvider(PROCESS_REGISTRY).useValue(registry)
-      .overrideProvider(SITE_CONTENT_INDEX).useValue({
+      .overrideProvider(FsSiteContentIndex).useValue({
         loadCitable: async () => [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false }],
         loadCitableFull: async () => [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false, body: '公开正文' }],
         loadCitableSnapshot: async () => ({ buildId: 'g03-build', collectionHash: 'a'.repeat(64), entries: [{ slug: 'post-a', title: '文章 A', summary: '', tags: [], actionable: false, body: '公开正文' }] }),
       })
       .compile();
-    db = moduleRef.get<PrismaPort>(PRISMA).getClient()!;
+    db = moduleRef.get<PrismaAdapter>(PrismaAdapter).getClient()!;
     service = moduleRef.get(AgentExecutionService);
     auth = moduleRef.get(AuthorizationService);
 

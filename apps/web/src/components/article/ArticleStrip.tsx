@@ -5,7 +5,7 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { useReadingProgress } from '../../hooks/useReadingProgress';
-import type { BrowseLocationState } from '../../shared/browse-return';
+import type { BrowseLocationState } from '../paper/EntryList';
 import { SeriesPartMenu } from '../ui/SeriesPartMenu';
 
 type Props = {

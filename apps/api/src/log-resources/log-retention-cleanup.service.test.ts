@@ -1,9 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import type { ConversationDeletionService } from './conversation-deletion.service';
-import type { LogResourceService, LogResourceView } from './log-resource.service';
-import type { LogResourceRepositoryPort } from '../ports/log-resource.repository';
-import type { LogResourceCleanerPort } from '../ports/log-resource-cleaner.port';
-import type { ConversationDeletionRepositoryPort } from '../ports/conversation-deletion.repository';
+import type { LogResourceService,
+  LogResourceView } from './log-resource.service';
+import type { PrismaLogResourceRepository,
+} from '../adapters/prisma-log-resource.repository';
+import type { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
+import type { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { LogRetentionCleanupService } from './log-retention-cleanup.service';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
@@ -27,13 +33,13 @@ describe('LogRetentionCleanupService', () => {
     const deletions = {
       requestDelete: vi.fn(async () => ({ state: 'completed' })),
     } as unknown as ConversationDeletionService;
-    const cleaner = { remove: vi.fn(async (resource) => { calls.push(`file:${resource.resourceKey}`); }) } as LogResourceCleanerPort;
+    const cleaner = { remove: vi.fn(async (resource: { resourceKey: string }) => { calls.push(`file:${resource.resourceKey}`); }) } as unknown as FsLogResourceCleaner;
     const repository = {
       deleteResourceRecord: vi.fn(async (id) => { calls.push(`index:${id}`); }),
-    } as unknown as LogResourceRepositoryPort;
+    } as unknown as PrismaLogResourceRepository;
     const deletionRepository = {
       deleteDatabaseResource: vi.fn(async (resource) => { calls.push(`db:${resource.resourceKey}`); }),
-    } as unknown as ConversationDeletionRepositoryPort;
+    } as unknown as PrismaConversationDeletionRepository;
     const service = new LogRetentionCleanupService(logs, deletions, cleaner, repository, deletionRepository);
 
     await expect(service.cleanupExpired(now)).resolves.toMatchObject({ conversations: 1, resources: 1 });
@@ -50,9 +56,9 @@ describe('LogRetentionCleanupService', () => {
     const service = new LogRetentionCleanupService(
       logs,
       deletions,
-      { remove: vi.fn(async () => {}) },
-      { deleteResourceRecord: vi.fn(async () => {}) } as unknown as LogResourceRepositoryPort,
-      { deleteDatabaseResource: vi.fn(async () => {}) } as unknown as ConversationDeletionRepositoryPort,
+      { remove: vi.fn(async () => {}) } as unknown as FsLogResourceCleaner,
+      { deleteResourceRecord: vi.fn(async () => {}) } as unknown as PrismaLogResourceRepository,
+      { deleteDatabaseResource: vi.fn(async () => {}) } as unknown as PrismaConversationDeletionRepository,
     );
 
     await expect(service.cleanupExpired(now)).rejects.toThrow('retention-cleanup-incomplete');

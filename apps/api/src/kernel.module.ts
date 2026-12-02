@@ -1,7 +1,5 @@
 import { Module } from '@nestjs/common';
-import { DATABASE } from './database/database.port';
-import { ADMIN_REQUEST_LOG } from './ports/admin-request-log.port';
-import { PRISMA } from './ports/prisma.port';
+import { PrismaAdapter } from './adapters/prisma.adapter';
 import { kernelCoreRegistry } from './kernel/kernel-core.registry';
 import { kernelContentRegistry } from './kernel/kernel-content.registry';
 import { kernelExecutionRegistry } from './kernel/kernel-execution.registry';
@@ -21,9 +19,7 @@ import { kernelAssistantRegistry } from './kernel/kernel-assistant.registry';
     ...kernelAssistantRegistry.providers,
   ],
   exports: [
-    ADMIN_REQUEST_LOG,
-    PRISMA,
-    DATABASE,
+    PrismaAdapter,
   ],
 })
 export class KernelModule {}

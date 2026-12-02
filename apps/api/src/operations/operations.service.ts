@@ -1,6 +1,8 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import type { OpsAgent, OpsCapabilities, OpsOverviewStats } from "@walker/shared";
 import {
+  type OpsAgent,
+  type OpsCapabilities,
+  type OpsOverviewStats,
   countAnswers,
   countAsks,
   isOpsStatsWindow,
@@ -11,13 +13,13 @@ import { ApiError, storageUnavailable } from "../common/http-error";
 import { ContentLedgerService } from "../content-ledger/content-ledger.service";
 import { AGENT_EXECUTION_REPOSITORY, type AgentExecutionRepositoryPort } from "../ports/agent-execution.repository";
 import { AGENT_REVISION_REPOSITORY, type AgentRevisionRepositoryPort } from "../ports/agent-revision.repository";
-import { CONTENT_FILE_REPOSITORY, type ContentFileRepositoryPort } from "../ports/content-file.repository";
+import { FsContentFileRepository } from "../adapters/fs-content-file.repository";
 import { CONTENT_MUTATION_SERVICE, type ContentMutationPort } from "../ports/content-mutation.port";
-import { CONTENT_RELEASE_REPOSITORY, type ContentReleaseRepositoryPort } from "../ports/content-release.repository";
-import { CONVERSATION_QUERY_REPOSITORY, type ConversationQueryRepositoryPort } from "../ports/conversation-query.repository";
+import { PrismaContentReleaseRepository } from "../adapters/prisma-content-release.repository";
+import { PrismaConversationQueryRepository } from "../adapters/prisma-conversation-query.repository";
 import { DEPLOYMENT_REPOSITORY, type DeploymentRepositoryPort } from "../ports/deployment.repository";
 import { OPERATIONS_READ, type OperationsReadPort } from "../ports/operations-read.repository";
-import { PRISMA, type PrismaPort } from "../ports/prisma.port";
+import { PrismaAdapter } from "../adapters/prisma.adapter";
 import {
   buildCapabilitiesItems,
   buildOverviewDrilldowns,
@@ -30,16 +32,16 @@ export class OperationsService {
   constructor(
     @Inject(AGENT_REVISION_REPOSITORY)
     private readonly agentsRepository: AgentRevisionRepositoryPort,
-    @Inject(CONTENT_FILE_REPOSITORY)
-    private readonly content: ContentFileRepositoryPort,
+    @Inject(FsContentFileRepository)
+    private readonly content: FsContentFileRepository,
     @Inject(OPERATIONS_READ) private readonly records: OperationsReadPort,
     @Inject(AGENT_EXECUTION_REPOSITORY) private readonly executions: AgentExecutionRepositoryPort,
     @Inject(DEPLOYMENT_REPOSITORY) private readonly deployments: DeploymentRepositoryPort,
-    @Inject(CONVERSATION_QUERY_REPOSITORY) private readonly conversations: ConversationQueryRepositoryPort,
-    @Inject(PRISMA) private readonly prisma: PrismaPort,
+    @Inject(PrismaConversationQueryRepository) private readonly conversations: PrismaConversationQueryRepository,
+    @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
     @Optional() @Inject(ContentLedgerService) private readonly ledger?: ContentLedgerService,
-    @Optional() @Inject(CONTENT_RELEASE_REPOSITORY)
-    private readonly releasesRepo?: ContentReleaseRepositoryPort,
+    @Optional() @Inject(PrismaContentReleaseRepository)
+    private readonly releasesRepo?: PrismaContentReleaseRepository,
     @Optional() @Inject(CONTENT_MUTATION_SERVICE)
     private readonly mutations?: ContentMutationPort,
   ) {}

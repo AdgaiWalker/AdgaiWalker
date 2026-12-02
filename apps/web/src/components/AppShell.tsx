@@ -1,15 +1,15 @@
 /**
  * AppShell — 纸页壳：页眉 + 正文 + 页脚，全站同一根 660px 阅读中轴。
- * 兜底：路由级 ErrorBoundary、版本漂移轻提示；原路返回还原滚动，其余切页回顶；按需懒加载 OmniBar。
  */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useSearchHotkey } from '../hooks/useSearchHotkey';
 import { applySiteTheme } from '../lib/theme';
-import { isMobileViewport, trackWebEvent } from '../lib/web-telemetry';
-import type { BrowseLocationState } from '../shared/browse-return';
+import { SITE_LINKS } from '../shared/constants';
+import { dualEntry } from '../shared/dual-entry';
+import { footerNavItems } from '../shared/nav';
 import { ErrorBoundary } from './ErrorBoundary';
-import { SiteFooter } from './shell/SiteFooter';
+import type { BrowseLocationState } from './paper/EntryList';
 import { SiteHeader } from './shell/SiteHeader';
 import { VersionDriftNotice } from './ui/VersionDriftNotice';
 
@@ -25,11 +25,10 @@ export function AppShell() {
   const [searchMounted, setSearchMounted] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);
 
-  const openSearch = useCallback((trigger?: 'button' | 'hotkey', el?: HTMLElement) => {
+  const openSearch = useCallback((el?: HTMLElement) => {
     triggerRef.current = el ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setSearchMounted(true);
     setSearchOpen(true);
-    trackWebEvent('web.omnibar_opened', { trigger: trigger ?? 'hotkey' });
   }, []);
 
   const closeSearch = useCallback(() => {
@@ -39,18 +38,11 @@ export function AppShell() {
     window.setTimeout(() => prev?.focus?.(), 0);
   }, []);
 
-  useSearchHotkey(() => openSearch('hotkey'), !searchOpen);
+  useSearchHotkey(() => openSearch(), !searchOpen);
 
   useEffect(() => {
     applySiteTheme();
   }, []);
-
-  useEffect(() => {
-    trackWebEvent('web.page_view', {
-      path: pathname,
-      viewport: isMobileViewport() ? 'mobile' : 'desktop',
-    });
-  }, [pathname]);
 
   useEffect(() => {
     if (hash) {
@@ -60,9 +52,7 @@ export function AppShell() {
         target.scrollIntoView?.();
         return;
       }
-      const raf = window.requestAnimationFrame(() => {
-        document.getElementById(id)?.scrollIntoView?.();
-      });
+      const raf = window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.());
       return () => window.cancelAnimationFrame(raf);
     }
     if (typeof restoreScrollY === 'number' && Number.isFinite(restoreScrollY)) {
@@ -74,16 +64,25 @@ export function AppShell() {
 
   return (
     <div className="site">
-      <a className="skip-link" href="#main">
-        跳到正文
-      </a>
-      <SiteHeader onOpenSearch={(el) => openSearch('button', el)} />
+      <a className="skip-link" href="#main">跳到正文</a>
+      <SiteHeader onOpenSearch={(el) => openSearch(el)} />
       <main id="main" className="site-main">
         <ErrorBoundary key={pathname}>
           <Outlet />
         </ErrorBoundary>
       </main>
-      <SiteFooter />
+      <footer className="site-footer">
+        <div className="wrap site-footer-row">
+          <nav className="site-footer-nav" aria-label="页脚">
+            {footerNavItems.map((item) => (
+              <Link key={item.label} to={item.href}>{item.label}</Link>
+            ))}
+            <a href={SITE_LINKS.rss}>RSS</a>
+            <a href={SITE_LINKS.llms}>llms.txt</a>
+          </nav>
+          <Link to={dualEntry.ask.path} className="header-pill">{dualEntry.ask.cta}</Link>
+        </div>
+      </footer>
       <VersionDriftNotice />
       {searchMounted ? (
         <Suspense fallback={null}>

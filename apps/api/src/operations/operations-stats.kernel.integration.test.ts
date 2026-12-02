@@ -2,12 +2,18 @@ import 'reflect-metadata';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  Test,
+  type TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { ConfigModule } from '../config/config.module';
 import { KernelModule } from '../kernel.module';
 import { OperationsService } from './operations.service';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { newId } from '../common/ids';
 import { rateOrNull, summarizeUsage } from '@walker/shared';
 
@@ -15,7 +21,7 @@ const TAG = 'o06-';
 let app: TestingModule;
 let stats: OperationsService;
 let contentDir: string;
-let db: NonNullable<ReturnType<PrismaPort['getClient']>>;
+let db: NonNullable<ReturnType<PrismaAdapter['getClient']>>;
 const conversationIds: string[] = [];
 
 /**
@@ -94,7 +100,7 @@ describe('O06 可追溯的运营统计', () => {
     app = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] }).compile();
     await app.init();
     stats = app.get(OperationsService);
-    db = app.get<PrismaPort>(PRISMA).getClient()!;
+    db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
 
     // 基础事实：1 会话 / 1 轮 / 1 访客消息 / 2 次尝试（1 次重生成）/ 2 条助手消息，其中 1 条 ack
     const base = await seedTurn({ visitorBody: '基础提问', attempts: 2, delivery: 'ack' });

@@ -10,6 +10,7 @@ import type {
 } from './lib/content-model';
 import { getBrowseItems } from './lib/content-model';
 import { contentJsonPath, webDistDir } from './lib/paths';
+import { escapeHtml as escapeXml, safeDate as isoDate } from './lib/prerender-html';
 import {
   absoluteUrl,
   AUTHOR,
@@ -19,21 +20,6 @@ import {
   SITE_NAME,
   SITE_ORIGIN,
 } from './lib/site';
-
-function escapeXml(value: string): string {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-function isoDate(value: string): string {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString();
-}
 
 function articlePath(item: GeneratedContentItem): string {
   return `/posts/${encodeURIComponent(item.slug)}`;

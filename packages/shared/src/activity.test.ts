@@ -4,7 +4,6 @@ import {
   ACTIVITY_KINDS,
   beforeCursor,
   feedbackTitle,
-  filterActivity,
   mergeActivity,
   parseActivityBefore,
   parseActivityKinds,
@@ -58,7 +57,6 @@ describe('activity 共享契约与纯函数', () => {
     const merged = mergeActivity([[e1], [e2, e1]], 10);
     expect(merged.map((x) => x.key)).toEqual(['feedback:2', 'visitor:1']);
     expect(merged[0]!.title).toBe('已过时 · dora-gear：链接已失效');
-    expect(filterActivity(merged, ['feedback']).map((x) => x.key)).toEqual(['feedback:2']);
     expect(beforeCursor(merged, '2026-11-28T02:00:00.000Z').map((x) => x.key)).toEqual(['visitor:1']);
   });
 

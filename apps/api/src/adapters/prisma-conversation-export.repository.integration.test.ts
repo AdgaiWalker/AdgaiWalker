@@ -1,8 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { PrismaConversationExportRepository } from './prisma-conversation-export.repository';
-import type { PrismaPort } from '../ports/prisma.port';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 const prefix = `v21-export-repo-${randomUUID().replaceAll('-', '')}`;
 const included = `${prefix}-included`;
@@ -14,7 +19,7 @@ let repository: PrismaConversationExportRepository;
 
 beforeAll(async () => {
   db = new PrismaClient();
-  repository = new PrismaConversationExportRepository({ getClient: () => db } as PrismaPort);
+  repository = new PrismaConversationExportRepository(stubPrisma(db));
   await db.conversation.createMany({ data: [
     { id: included, anonId: `${prefix}-owner`, placementKey: 'post-detail', scopeSlug: 'post-a' },
     { id: deleted, anonId: `${prefix}-deleted-owner`, placementKey: 'post-detail', scopeSlug: 'post-a' },

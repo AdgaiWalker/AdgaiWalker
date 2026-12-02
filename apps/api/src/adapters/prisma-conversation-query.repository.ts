@@ -10,9 +10,25 @@ import type {
   ConversationLogRun,
   ConversationLogTurn,
 } from '@walker/shared';
-import { storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import type { ConversationQueryFilter, ConversationQueryRepositoryPort } from '../ports/conversation-query.repository';
+import { PrismaAdapter } from './prisma.adapter';
+
+export type ConversationQueryCursor = { updatedAt: Date; id: string };
+
+export type ConversationQueryFilter = {
+  limit: 50 | 100;
+  retentionCutoff: Date;
+  snapshotAt?: Date;
+  cursor: ConversationQueryCursor | null;
+  from: Date | null;
+  toExclusive: Date | null;
+  contentSlug: string | null;
+  placementKey: string | null;
+  agentId: string | null;
+  runState: string | null;
+  keyword: string | null;
+};
+
+export type ConversationQuerySnapshotFilter = Omit<ConversationQueryFilter, 'cursor' | 'limit'>;
 
 type RawConversationRow = {
   conversationId: string;
@@ -29,13 +45,11 @@ type RawConversationRow = {
 type ParticipantRow = ConversationLogAgent & { conversationId: string };
 
 @Injectable()
-export class PrismaConversationQueryRepository implements ConversationQueryRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+export class PrismaConversationQueryRepository {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
-    const db = this.prisma.getClient();
-    if (!db) throw storageUnavailable();
-    return db;
+    return this.prisma.requireClient();
   }
 
   async health(): Promise<void> {

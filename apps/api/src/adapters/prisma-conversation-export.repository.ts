@@ -1,8 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { newId } from '../common/ids';
 import { storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from './prisma.adapter';
 import type {
   ConversationExportRepositoryPort,
   ConversationExportRecord,
@@ -15,7 +17,7 @@ const RESOURCE_TYPE = 'export';
 
 @Injectable()
 export class PrismaConversationExportRepository implements ConversationExportRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
     const db = this.prisma.getClient();

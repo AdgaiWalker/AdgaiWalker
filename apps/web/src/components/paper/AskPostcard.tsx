@@ -6,7 +6,6 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail } from 'lucide-react';
 import { isValidClueBody } from '@walker/shared';
-import { trackWebEvent } from '../../lib/web-telemetry';
 import { dualEntry } from '../../shared/dual-entry';
 
 export type AskNavigationState = { ask?: string };
@@ -20,7 +19,6 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
   const send = () => {
     if (!ok) return;
     const text = draft.trim();
-    trackWebEvent('web.postcard_sent', { queryLength: text.length });
     if (onSend) {
       onSend(text);
       return;

@@ -3,8 +3,9 @@
  */
 import { useCallback, useState } from 'react';
 import { formatApiError } from '../api/format-api-error';
-import { publicApi } from '../api/public-api';
-import type { ContentFeedbackSignal } from '../shared/content-feedback';
+import { publicApi, type ContentFeedbackSignal } from '../api/public-api';
+
+export type { ContentFeedbackSignal };
 
 export function useContentFeedback(contentId: string) {
   const [done, setDone] = useState(false);

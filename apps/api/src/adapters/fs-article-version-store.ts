@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Injectable } from '@nestjs/common';
 import {
   appendArticleVersion,
   isArticleVersionIndex,
@@ -26,12 +27,12 @@ import {
 import { sha256Hex } from '../common/crypto';
 import { atomicWriteFile, createKeyedLock } from '../common/fs-atomic';
 import { ApiError } from '../common/http-error';
-import type { ArticleVersionStorePort } from '../ports/article-version-store.port';
-import { resolveArticleVersionsDir } from './article-versions-dir';
+import { resolveArticleVersionsDir } from './content-log-dir';
 
 const withVersionLock = createKeyedLock();
 
-export class FsArticleVersionStore implements ArticleVersionStorePort {
+@Injectable()
+export class FsArticleVersionStore {
   async readIndex(slug: string): Promise<ArticleVersionIndex | null> {
     if (!isValidContentSlug(slug)) return null;
     const dir = await resolveArticleVersionsDir();

@@ -1,4 +1,6 @@
-/** 位置绑定（V04/V05）：公开位置的 Agent 部署视图与输入。成员钉住不可变修订。 */
+/**
+ * 位置绑定（V04/V05）与部署就绪门禁（公开位置 / 内存余量）。
+ */
 import { isRecord } from './guards.js';
 
 export type DeploymentMemberView = {
@@ -14,14 +16,12 @@ export type DeploymentView = {
   placementKey: string;
   scopeKind: string;
   scopeSlug: string;
-  /** 每次保存/启用变更递增；更新按它做 CAS */
   generation: number;
   enabled: boolean;
   members: DeploymentMemberView[];
   updatedAt: string;
 };
 
-/** 公开位置清单；不含 prompt、凭据或修订原始配置。 */
 export type PublicPlacementManifest = {
   placementKey: string;
   scopeSlug: string;
@@ -35,7 +35,6 @@ export type PublicPlacementManifest = {
 
 export type DeploymentMemberInput = { agentRevisionId: string; isDefault: boolean };
 
-/** 服务端登记的位置清单；未登记的位置一律拒绝。 */
 export const REGISTERED_PLACEMENTS = [
   { key: 'post-detail', scopeKind: 'post', label: '文章详情' },
   { key: 'site-search', scopeKind: 'site', label: '全站检索问答' },
@@ -46,12 +45,10 @@ export function findPlacement(key: string): RegisteredPlacement | null {
   return REGISTERED_PLACEMENTS.find((placement) => placement.key === key) ?? null;
 }
 
-/** 该公开位置在未显式配置 Deployment 时是否允许回落站内默认助手。 */
 export function supportsDefaultPublicRunner(placementKey: string): boolean {
   return placementKey === 'post-detail' || placementKey === 'site-search';
 }
 
-/** 文章位置只读该文已核验公开快照；全站检索问答要求公开快照非空。 */
 export function placementContentAvailable(
   placementKey: string,
   scopeSlug: string,
@@ -70,7 +67,6 @@ export type DeploymentSaveInput = {
   deploymentId: string | null;
 };
 
-/** 严格解析保存请求：未知字段拒绝，默认成员数量交给仓储复核。 */
 export function parseDeploymentSave(body: unknown): DeploymentSaveInput | null {
   if (!isRecord(body)) return null;
   const allowed = new Set(['placementKey', 'scopeSlug', 'members', 'expectedGeneration', 'deploymentId']);
@@ -95,8 +91,56 @@ export function parseDeploymentSave(body: unknown): DeploymentSaveInput | null {
   };
 }
 
-/** 解析启用/禁用/回退请求里的 generation CAS 字段。 */
 export function parseGeneration(body: unknown): number | null {
   if (!isRecord(body) || typeof body.expectedGeneration !== 'number' || !Number.isInteger(body.expectedGeneration)) return null;
   return body.expectedGeneration;
+}
+
+export const PUBLIC_READINESS_GATE_KEYS = [
+  'verifiedSnapshot',
+  'memberPermissions',
+  'runtimeIsolation',
+  'logRetention',
+  'deletionRecovery',
+  'publicRoutes',
+  'resourceHeadroom',
+] as const;
+
+export type PublicReadinessGateKey = (typeof PUBLIC_READINESS_GATE_KEYS)[number];
+
+export type PublicReadinessGate = {
+  key: PublicReadinessGateKey;
+  state: 'ready' | 'blocked';
+  reason: string;
+  details: string[];
+};
+
+export type PublicDeploymentReadiness = {
+  deploymentId: string;
+  placementKey: string;
+  scopeSlug: string;
+  enabled: boolean;
+  checkedAt: string;
+  canEnable: boolean;
+  gates: PublicReadinessGate[];
+};
+
+export const DEFAULT_MIN_FREE_MEMORY_MB = 512;
+
+export function resolveMinFreeMemoryMb(env?: Record<string, string | undefined>): number {
+  const source = env ?? (typeof process !== 'undefined' && process.env ? process.env : {});
+  const raw = source.WALKER_MEMORY_HEADROOM_MB;
+  if (raw === undefined || raw === '') return DEFAULT_MIN_FREE_MEMORY_MB;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_MIN_FREE_MEMORY_MB;
+}
+
+export function memoryHeadroomOk(
+  freeBytes: number,
+  minBytes: number = DEFAULT_MIN_FREE_MEMORY_MB * 1024 * 1024,
+): { ok: true; freeBytes: number; minBytes: number } | { ok: false; freeBytes: number; minBytes: number; reason: string } {
+  if (freeBytes >= minBytes) return { ok: true, freeBytes, minBytes };
+  const freeMb = Math.floor(freeBytes / (1024 * 1024));
+  const minMb = Math.floor(minBytes / (1024 * 1024));
+  return { ok: false, freeBytes, minBytes, reason: `可用内存余量 ${freeMb}MB 低于要求 ${minMb}MB，已阻止该能力上线` };
 }

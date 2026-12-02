@@ -89,42 +89,11 @@ export function parseModelDirectory(input: ParseModelDirectoryInput): ModelDirec
   };
 }
 
-/** 按 id 找提供方。 */
 export function findProvider(
   snapshot: ModelDirectorySnapshot,
   id: string,
 ): ModelDirectoryProvider | null {
   return snapshot.providers.find((provider) => provider.id === id) ?? null;
-}
-
-/** 选择用于真实调用的提供方：显式指定优先，否则默认提供方（须有凭据），再否则第一个有凭据的提供方。 */
-export function pickUsableProvider(
-  snapshot: ModelDirectorySnapshot,
-  preferred?: { provider?: string | null; model?: string | null },
-): { provider: ModelDirectoryProvider; model: string | null } | null {
-  const usable = (provider: ModelDirectoryProvider | null) =>
-    provider && provider.hasCredential ? provider : null;
-
-  if (preferred?.provider) {
-    const explicit = findProvider(snapshot, preferred.provider);
-    if (explicit && explicit.hasCredential) {
-      return { provider: explicit, model: preferred.model ?? null };
-    }
-    return null;
-  }
-
-  const byDefault = usable(
-    snapshot.defaultProvider ? findProvider(snapshot, snapshot.defaultProvider) : null,
-  );
-  if (byDefault) {
-    return { provider: byDefault, model: snapshot.defaultModel ?? preferred?.model ?? null };
-  }
-
-  const firstCredentialed = snapshot.providers.find((provider) => provider.hasCredential) ?? null;
-  if (firstCredentialed) {
-    return { provider: firstCredentialed, model: preferred?.model ?? null };
-  }
-  return null;
 }
 
 /** 管理端（Agent 编辑）用的提供方视图：直接来自 dsh 目录，不落自有数据库。 */

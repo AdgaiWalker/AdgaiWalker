@@ -3,42 +3,40 @@
  */
 
 export type WireProtocol =
-  | 'openai-completions'      // 事实标准：/chat/completions
-  | 'openai-responses'        // OpenAI 新的 /responses
-  | 'anthropic-messages'      // Claude 原生 /v1/messages
-  | 'google-generative-ai'    // Gemini 原生
-  | 'mistral-conversations'   // Mistral 原生
+  | 'openai-completions'
+  | 'openai-responses'
+  | 'anthropic-messages'
+  | 'google-generative-ai'
+  | 'mistral-conversations'
   | 'azure-openai-responses'
   | 'openai-codex-responses'
   | 'bedrock-converse-stream'
   | 'google-vertex';
 
-/** 协议元数据：给界面如实标注「这是哪家的协议」。 */
 export interface WireProtocolInfo {
   id: WireProtocol;
-  /** 界面上显示的协议名。 */
   label: string;
-  /** 归属家族，用于分组与排错。 */
   family: 'openai' | 'anthropic' | 'google' | 'mistral' | 'aws';
 }
 
-export const WIRE_PROTOCOLS: readonly WireProtocolInfo[] = [
-  { id: 'openai-completions', label: 'OpenAI Chat Completions', family: 'openai' },
-  { id: 'openai-responses', label: 'OpenAI Responses', family: 'openai' },
-  { id: 'anthropic-messages', label: 'Anthropic Messages（Claude）', family: 'anthropic' },
-  { id: 'google-generative-ai', label: 'Google Generative AI（Gemini）', family: 'google' },
-  { id: 'mistral-conversations', label: 'Mistral Conversations', family: 'mistral' },
-  { id: 'azure-openai-responses', label: 'Azure OpenAI Responses', family: 'openai' },
-  { id: 'openai-codex-responses', label: 'OpenAI Codex Responses', family: 'openai' },
-  { id: 'bedrock-converse-stream', label: 'AWS Bedrock Converse', family: 'aws' },
-  { id: 'google-vertex', label: 'Google Vertex AI', family: 'google' },
-] as const;
+export const WIRE_PROTOCOLS: readonly WireProtocolInfo[] = (
+  [
+    ['openai-completions', 'OpenAI Chat Completions', 'openai'],
+    ['openai-responses', 'OpenAI Responses', 'openai'],
+    ['anthropic-messages', 'Anthropic Messages（Claude）', 'anthropic'],
+    ['google-generative-ai', 'Google Generative AI（Gemini）', 'google'],
+    ['mistral-conversations', 'Mistral Conversations', 'mistral'],
+    ['azure-openai-responses', 'Azure OpenAI Responses', 'openai'],
+    ['openai-codex-responses', 'OpenAI Codex Responses', 'openai'],
+    ['bedrock-converse-stream', 'AWS Bedrock Converse', 'aws'],
+    ['google-vertex', 'Google Vertex AI', 'google'],
+  ] as const
+).map(([id, label, family]) => ({ id, label, family }));
 
 export function findWireProtocol(id: string): WireProtocolInfo | null {
   return WIRE_PROTOCOLS.find((item) => item.id === id) ?? null;
 }
 
-/** 已知提供方接口：路由 id → 设置段名 + 协议 + 默认 API 网址 + 默认凭据引用。 */
 export interface KnownProviderInterface {
   route: string;
   settingsSection: string;
@@ -48,88 +46,22 @@ export interface KnownProviderInterface {
   label: string;
 }
 
-export const KNOWN_PROVIDER_INTERFACES: readonly KnownProviderInterface[] = [
-  {
-    route: 'deepseek-official',
-    settingsSection: 'llm-deepseek',
-    protocol: 'openai-completions',
-    defaultBaseURL: 'https://api.deepseek.com',
-    defaultApiKeyRef: 'DEEPSEEK_API_KEY',
-    label: 'DeepSeek 官方（直连）',
-  },
-  {
-    route: 'anthropic',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'anthropic-messages',
-    defaultBaseURL: 'https://api.anthropic.com',
-    defaultApiKeyRef: 'ANTHROPIC_API_KEY',
-    label: 'Anthropic（Claude 原生协议）',
-  },
-  {
-    route: 'openai',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'openai-completions',
-    defaultBaseURL: 'https://api.openai.com/v1',
-    defaultApiKeyRef: 'OPENAI_API_KEY',
-    label: 'OpenAI',
-  },
-  {
-    route: 'google',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'google-generative-ai',
-    defaultBaseURL: 'https://generativelanguage.googleapis.com',
-    defaultApiKeyRef: 'GEMINI_API_KEY',
-    label: 'Google Gemini',
-  },
-  {
-    route: 'zai',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'openai-completions',
-    defaultBaseURL: 'https://open.bigmodel.cn/api/paas/v4',
-    defaultApiKeyRef: 'ZAI_API_KEY',
-    label: '智谱 GLM',
-  },
-  {
-    route: 'moonshotai',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'openai-completions',
-    defaultBaseURL: 'https://api.moonshot.cn/v1',
-    defaultApiKeyRef: 'MOONSHOT_API_KEY',
-    label: '月之暗面 Kimi',
-  },
-  {
-    route: 'xai',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'openai-responses',
-    defaultBaseURL: 'https://api.x.ai/v1',
-    defaultApiKeyRef: 'XAI_API_KEY',
-    label: 'xAI Grok',
-  },
-  {
-    route: 'minimax',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'anthropic-messages',
-    defaultBaseURL: 'https://api.minimax.io/anthropic',
-    defaultApiKeyRef: 'MINIMAX_API_KEY',
-    label: 'MiniMax（Anthropic 协议）',
-  },
-  {
-    route: 'mistral',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'mistral-conversations',
-    defaultBaseURL: 'https://api.mistral.ai/v1',
-    defaultApiKeyRef: 'MISTRAL_API_KEY',
-    label: 'Mistral',
-  },
-  {
-    route: 'openrouter',
-    settingsSection: 'llm-pi-ai',
-    protocol: 'openai-completions',
-    defaultBaseURL: 'https://openrouter.ai/api/v1',
-    defaultApiKeyRef: 'OPENROUTER_API_KEY',
-    label: 'OpenRouter（聚合网关）',
-  },
-] as const;
+export const KNOWN_PROVIDER_INTERFACES: readonly KnownProviderInterface[] = (
+  [
+    ['deepseek-official', 'llm-deepseek', 'openai-completions', 'https://api.deepseek.com', 'DEEPSEEK_API_KEY', 'DeepSeek 官方（直连）'],
+    ['anthropic', 'llm-pi-ai', 'anthropic-messages', 'https://api.anthropic.com', 'ANTHROPIC_API_KEY', 'Anthropic（Claude 原生协议）'],
+    ['openai', 'llm-pi-ai', 'openai-completions', 'https://api.openai.com/v1', 'OPENAI_API_KEY', 'OpenAI'],
+    ['google', 'llm-pi-ai', 'google-generative-ai', 'https://generativelanguage.googleapis.com', 'GEMINI_API_KEY', 'Google Gemini'],
+    ['zai', 'llm-pi-ai', 'openai-completions', 'https://open.bigmodel.cn/api/paas/v4', 'ZAI_API_KEY', '智谱 GLM'],
+    ['moonshotai', 'llm-pi-ai', 'openai-completions', 'https://api.moonshot.cn/v1', 'MOONSHOT_API_KEY', '月之暗面 Kimi'],
+    ['xai', 'llm-pi-ai', 'openai-responses', 'https://api.x.ai/v1', 'XAI_API_KEY', 'xAI Grok'],
+    ['minimax', 'llm-pi-ai', 'anthropic-messages', 'https://api.minimax.io/anthropic', 'MINIMAX_API_KEY', 'MiniMax（Anthropic 协议）'],
+    ['mistral', 'llm-pi-ai', 'mistral-conversations', 'https://api.mistral.ai/v1', 'MISTRAL_API_KEY', 'Mistral'],
+    ['openrouter', 'llm-pi-ai', 'openai-completions', 'https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY', 'OpenRouter（聚合网关）'],
+  ] as const
+).map(([route, settingsSection, protocol, defaultBaseURL, defaultApiKeyRef, label]) => ({
+  route, settingsSection, protocol, defaultBaseURL, defaultApiKeyRef, label,
+}));
 
 export interface ModelPreset {
   id: string;
@@ -139,61 +71,73 @@ export interface ModelPreset {
   note?: string;
 }
 
-/** 按提供方路由分组的预置模型（每厂商 3 个代表作）。 */
-export const MODEL_PRESETS_BY_PROVIDER: Readonly<Record<string, readonly ModelPreset[]>> = {
+type PresetTuple = readonly [id: string, name: string, protocol: WireProtocol, contextWindow?: number, note?: string];
+
+const preset = ([id, name, protocol, contextWindow, note]: PresetTuple): ModelPreset => ({
+  id,
+  name,
+  protocol,
+  ...(contextWindow !== undefined ? { contextWindow } : {}),
+  ...(note !== undefined ? { note } : {}),
+});
+
+const RAW_PRESETS: Record<string, readonly PresetTuple[]> = {
   'deepseek-official': [
-    { id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', protocol: 'openai-completions', contextWindow: 1_000_000, note: '最新，支持图像输入' },
-    { id: 'deepseek-v4-pro', name: 'DeepSeek-V4-Pro-0813', protocol: 'openai-completions', contextWindow: 1_000_000 },
-    { id: 'deepseek-v4-flash-vision-exp', name: 'DeepSeek-V4-Flash-Vision-Exp', protocol: 'openai-completions', contextWindow: 1_000_000, note: '已下线，请求由 V4.1-Flash 提供' },
+    ['deepseek-flash', 'DeepSeek-V4.1-Flash', 'openai-completions', 1_000_000, '最新，支持图像输入'],
+    ['deepseek-v4-pro', 'DeepSeek-V4-Pro-0813', 'openai-completions', 1_000_000],
+    ['deepseek-v4-flash-vision-exp', 'DeepSeek-V4-Flash-Vision-Exp', 'openai-completions', 1_000_000, '已下线，请求由 V4.1-Flash 提供'],
   ],
   anthropic: [
-    { id: 'claude-opus-5', name: 'Claude Opus 5', protocol: 'anthropic-messages', contextWindow: 1_000_000 },
-    { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', protocol: 'anthropic-messages', contextWindow: 1_000_000 },
-    { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5', protocol: 'anthropic-messages', contextWindow: 200_000 },
+    ['claude-opus-5', 'Claude Opus 5', 'anthropic-messages', 1_000_000],
+    ['claude-sonnet-5', 'Claude Sonnet 5', 'anthropic-messages', 1_000_000],
+    ['claude-haiku-4-5', 'Claude Haiku 4.5', 'anthropic-messages', 200_000],
   ],
   openai: [
-    { id: 'gpt-5.6-terra', name: 'GPT-5.6 Terra', protocol: 'openai-responses', contextWindow: 1_050_000 },
-    { id: 'gpt-5.6-sol', name: 'GPT-5.6 Sol', protocol: 'openai-responses', contextWindow: 1_050_000 },
-    { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', protocol: 'openai-responses', contextWindow: 1_050_000 },
+    ['gpt-5.6-terra', 'GPT-5.6 Terra', 'openai-responses', 1_050_000],
+    ['gpt-5.6-sol', 'GPT-5.6 Sol', 'openai-responses', 1_050_000],
+    ['gpt-5.6-luna', 'GPT-5.6 Luna', 'openai-responses', 1_050_000],
   ],
   google: [
-    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', protocol: 'google-generative-ai', contextWindow: 1_048_576 },
-    { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', protocol: 'google-generative-ai', contextWindow: 1_048_576 },
-    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', protocol: 'google-generative-ai', contextWindow: 1_048_576 },
+    ['gemini-3.8-flash', 'Gemini 3.8 Flash', 'google-generative-ai', 1_048_576],
+    ['gemini-3.5-flash', 'Gemini 3.5 Flash', 'google-generative-ai', 1_048_576],
+    ['gemini-2.5-pro', 'Gemini 2.5 Pro', 'google-generative-ai', 1_048_576],
   ],
   zai: [
-    { id: 'glm-5.3', name: 'GLM-5.3', protocol: 'openai-completions', contextWindow: 1_000_000 },
-    { id: 'glm-5.3-flash', name: 'GLM-5.3-Flash', protocol: 'openai-completions', contextWindow: 1_000_000, note: '支持图像输入' },
-    { id: 'glm-5.2', name: 'GLM-5.2', protocol: 'openai-completions', contextWindow: 1_000_000 },
+    ['glm-5.3', 'GLM-5.3', 'openai-completions', 1_000_000],
+    ['glm-5.3-flash', 'GLM-5.3-Flash', 'openai-completions', 1_000_000, '支持图像输入'],
+    ['glm-5.2', 'GLM-5.2', 'openai-completions', 1_000_000],
   ],
   moonshotai: [
-    { id: 'kimi-k3', name: 'Kimi K3', protocol: 'openai-completions', contextWindow: 1_048_576 },
-    { id: 'kimi-k2.7-code', name: 'Kimi K2.7 Code', protocol: 'openai-completions', contextWindow: 262_144 },
-    { id: 'kimi-k2.6', name: 'Kimi K2.6', protocol: 'openai-completions', contextWindow: 262_144 },
+    ['kimi-k3', 'Kimi K3', 'openai-completions', 1_048_576],
+    ['kimi-k2.7-code', 'Kimi K2.7 Code', 'openai-completions', 262_144],
+    ['kimi-k2.6', 'Kimi K2.6', 'openai-completions', 262_144],
   ],
   xai: [
-    { id: 'grok-4.6', name: 'Grok 4.6', protocol: 'openai-responses', contextWindow: 500_000 },
-    { id: 'grok-4.5', name: 'Grok 4.5', protocol: 'openai-responses', contextWindow: 500_000 },
-    { id: 'grok-4.3', name: 'Grok 4.3', protocol: 'openai-responses', contextWindow: 1_000_000 },
+    ['grok-4.6', 'Grok 4.6', 'openai-responses', 500_000],
+    ['grok-4.5', 'Grok 4.5', 'openai-responses', 500_000],
+    ['grok-4.3', 'Grok 4.3', 'openai-responses', 1_000_000],
   ],
   minimax: [
-    { id: 'MiniMax-M3', name: 'MiniMax M3', protocol: 'anthropic-messages', contextWindow: 1_048_576 },
-    { id: 'MiniMax-M2.7', name: 'MiniMax M2.7', protocol: 'anthropic-messages', contextWindow: 204_800 },
-    { id: 'MiniMax-M2.7-highspeed', name: 'MiniMax M2.7 HighSpeed', protocol: 'anthropic-messages', contextWindow: 204_800 },
+    ['MiniMax-M3', 'MiniMax M3', 'anthropic-messages', 1_048_576],
+    ['MiniMax-M2.7', 'MiniMax M2.7', 'anthropic-messages', 204_800],
+    ['MiniMax-M2.7-highspeed', 'MiniMax M2.7 HighSpeed', 'anthropic-messages', 204_800],
   ],
   mistral: [
-    { id: 'mistral-large-latest', name: 'Mistral Large', protocol: 'mistral-conversations', contextWindow: 262_144 },
-    { id: 'devstral-latest', name: 'Devstral', protocol: 'mistral-conversations', contextWindow: 262_144 },
-    { id: 'codestral-latest', name: 'Codestral', protocol: 'mistral-conversations', contextWindow: 256_000 },
+    ['mistral-large-latest', 'Mistral Large', 'mistral-conversations', 262_144],
+    ['devstral-latest', 'Devstral', 'mistral-conversations', 262_144],
+    ['codestral-latest', 'Codestral', 'mistral-conversations', 256_000],
   ],
   openrouter: [
-    { id: 'deepseek/deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash（经 OpenRouter）', protocol: 'openai-completions', contextWindow: 1_048_576 },
-    { id: 'anthropic/claude-sonnet-5', name: 'Claude Sonnet 5（经 OpenRouter）', protocol: 'anthropic-messages', contextWindow: 1_000_000 },
-    { id: 'openai/gpt-5.6-terra', name: 'GPT-5.6 Terra（经 OpenRouter）', protocol: 'openai-completions', contextWindow: 1_050_000 },
+    ['deepseek/deepseek-v4.1-flash', 'DeepSeek V4.1 Flash（经 OpenRouter）', 'openai-completions', 1_048_576],
+    ['anthropic/claude-sonnet-5', 'Claude Sonnet 5（经 OpenRouter）', 'anthropic-messages', 1_000_000],
+    ['openai/gpt-5.6-terra', 'GPT-5.6 Terra（经 OpenRouter）', 'openai-completions', 1_050_000],
   ],
 };
 
-/** 取某个提供方的预置模型；未登记则返回空数组（界面仍允许手填）。 */
+export const MODEL_PRESETS_BY_PROVIDER: Readonly<Record<string, readonly ModelPreset[]>> = Object.fromEntries(
+  Object.entries(RAW_PRESETS).map(([k, list]) => [k, list.map(preset)]),
+);
+
 export function modelPresetsFor(providerId: string): readonly ModelPreset[] {
   return MODEL_PRESETS_BY_PROVIDER[providerId] ?? [];
 }

@@ -1,17 +1,7 @@
 /**
- * 代码架构图谱模型 —— 纯函数，无 IO。
- *
- * 语义照抄 Obsidian Graph View：圆圈 = 文件（节点），线 = 文件之间的真实引用（边），
- * 被依赖越多节点越大。**只呈现代码自身的结构事实，不做任何人工推断**：
- * 这里的每一条边都来自一条真实存在的 import 语句。
- *
- * 与内容图谱（`graph.ts`）的关系：
- * - **不复用**模型：那里的输入是内容条目（slug/title/series…），这里是源文件路径与导入。
- * - **复用**节点 id 方案（`note:` / `ghost:` / `tag:` / `attachment:`）与四个 kind 名，
- *   好让 web 侧图谱引擎（配色、线型、设置面板、检索语法）零改动复用。
- *
- * 权威：docs/PRD-CODE-GRAPH.md
+ * 代码架构图谱数据类型、阈值与纯函数构建（无 IO）。
  */
+import type { ResolutionOutcome } from './code-resolve.js';
 import {
   GRAPH_DEFAULT_SEED,
   attachmentNodeId,
@@ -19,83 +9,132 @@ import {
   noteNodeId,
   tagNodeId,
 } from './graph-types.js';
-import type {
-  CodeEdgeKind,
-  CodeFileNode,
-  CodeGraph,
-  CodeGraphEdge,
-  CodeGraphInput,
-  CodeGraphNode,
-  CodeSourceFile,
-} from './code-graph-types.js';
 
-export * from './code-graph-types.js';
-export * from './code-graph-health.js';
+export type CodeNodeKind = 'note' | 'ghost' | 'tag' | 'attachment';
+export type CodeEdgeKind = 'link' | 'embed' | 'tag' | 'attachment';
+
+export type CodeImport = {
+  specifier: string;
+  form: 'static' | 'dynamic';
+  outcome: ResolutionOutcome;
+  target: string | null;
+};
+
+export type CodeSourceFile = {
+  path: string;
+  created?: string;
+  lines?: number;
+  imports?: readonly CodeImport[];
+};
+
+type CodeNodeBase = {
+  id: string;
+  kind: CodeNodeKind;
+  label: string;
+  totalDegree: number;
+  linkDegree: number;
+  inDegree: number;
+  outDegree: number;
+};
+
+export type CodeFileNode = CodeNodeBase & {
+  kind: 'note';
+  path: string;
+  app: string;
+  extension: string;
+  created: string;
+  lines: number;
+};
+
+export type CodeAttachmentNode = CodeNodeBase & {
+  kind: 'attachment';
+  path: string;
+  app: string;
+  extension: string;
+  created: string;
+  lines: number;
+};
+
+export type CodeTagNode = CodeNodeBase & { kind: 'tag'; tag: string };
+export type CodeGhostNode = CodeNodeBase & { kind: 'ghost'; specifier: string };
+export type CodeGraphNode = CodeFileNode | CodeAttachmentNode | CodeTagNode | CodeGhostNode;
+export type CodeGraphEdge = { source: string; target: string; kind: CodeEdgeKind };
+
+export type CodeGraph = {
+  generatedAt: string;
+  seed: number;
+  nodes: CodeGraphNode[];
+  edges: CodeGraphEdge[];
+};
+
+export type CodeGraphInput = {
+  files: readonly CodeSourceFile[];
+  now?: string;
+  seed?: number;
+};
+
+export type CodeGraphHealth = {
+  entries: string[];
+  cycles: string[][];
+  unresolved: Array<{ specifier: string; importers: string[] }>;
+  unreachable: string[];
+  reverseDependencies: Array<{ from: string; to: string }>;
+  hubs: Array<{ path: string; linkDegree: number }>;
+  largeFiles: Array<{ path: string; lines: number }>;
+  nominated: Array<{ path: string; nominatedBy: string[] }>;
+};
+
+export const LARGE_FILE_LINES = 500;
+
+export type CodeHealthOptions = {
+  entries: readonly string[];
+  hubLimit?: number;
+  largeFileLines?: number;
+  nominations?: ReadonlyMap<string, readonly string[]>;
+};
 
 const CODE_EXTENSIONS = /\.(ts|tsx|mts|cts)$/i;
 
-function basenameOf(path: string): string {
-  const parts = path.split('/');
-  return parts[parts.length - 1] ?? path;
-}
+const basenameOf = (filePath: string): string => filePath.slice(filePath.lastIndexOf('/') + 1);
 
-function extensionOf(path: string): string {
-  const base = basenameOf(path);
+function extensionOf(filePath: string): string {
+  const base = basenameOf(filePath);
   const cut = base.lastIndexOf('.');
-  // cut <= 0 覆盖「无扩展名」与「以点开头的隐藏文件」
   return cut <= 0 ? '' : base.slice(cut).toLowerCase();
 }
 
-function appOf(path: string): string {
-  const parts = path.split('/');
-  if ((parts[0] === 'apps' || parts[0] === 'packages') && parts.length >= 2) {
-    return `${parts[0]}/${parts[1]}`;
-  }
-  return parts[0] ?? '';
+export function codeAppOf(filePath: string): string {
+  const parts = filePath.split('/');
+  return (parts[0] === 'apps' || parts[0] === 'packages') && parts.length >= 2
+    ? `${parts[0]}/${parts[1]}`
+    : (parts[0] ?? '');
 }
 
 const zeroDegrees = () => ({ totalDegree: 0, linkDegree: 0, inDegree: 0, outDegree: 0 });
 
-/**
- * 由「源文件 + 已解析的导入」构建代码图谱。
- *
- * 不变式：节点 id 全局唯一 / 无自环 / 同 (source,target,kind) 去重 /
- * 每条边的两端都必然存在节点（代码是被编译器强制的，不留悬空边）。
- */
 export function buildCodeGraph(input: CodeGraphInput): CodeGraph {
-  // 路径去重：id 唯一是硬不变式，重复路径只保留首个
   const files: CodeSourceFile[] = [];
   const seenPath = new Set<string>();
-  for (const file of input.files) {
-    const path = file.path?.trim();
-    if (!path || seenPath.has(path)) continue;
-    seenPath.add(path);
-    files.push({ ...file, path });
-  }
-
-  // 标签消歧：同名文件用相对路径（照 Obsidian 的处理）
   const basenameCount = new Map<string, number>();
-  for (const file of files) {
-    const base = basenameOf(file.path);
-    basenameCount.set(base, (basenameCount.get(base) ?? 0) + 1);
-  }
   const createdByPath = new Map<string, string>();
   const linesByPath = new Map<string, number>();
-  for (const file of files) {
-    createdByPath.set(file.path, file.created ?? '');
-    linesByPath.set(file.path, Math.max(0, Math.floor(file.lines ?? 0)));
+
+  for (const file of input.files) {
+    const p = file.path?.trim();
+    if (!p || seenPath.has(p)) continue;
+    seenPath.add(p);
+    files.push({ ...file, path: p });
+    const base = basenameOf(p);
+    basenameCount.set(base, (basenameCount.get(base) ?? 0) + 1);
+    createdByPath.set(p, file.created ?? '');
+    linesByPath.set(p, Math.max(0, Math.floor(file.lines ?? 0)));
   }
 
-  /**
-   * 展示标签：代码文件去掉扩展名（`App.tsx` → `App`），附件保留扩展名
-   * （照 Obsidian：笔记显示 `note`、附件显示 `image.png`）。重名时用相对路径。
-   */
-  const labelFor = (path: string): string => {
-    const base = basenameOf(path);
-    const collide = (basenameCount.get(base) ?? 0) > 1;
-    const isCode = CODE_EXTENSIONS.test(path);
-    if (collide) return isCode ? path.replace(/\.[^./]*$/, '') : path;
-    return isCode ? base.replace(/\.[^./]*$/, '') : base;
+  const labelFor = (p: string): string => {
+    const base = basenameOf(p);
+    const isCode = CODE_EXTENSIONS.test(p);
+    const raw = (basenameCount.get(base) ?? 0) > 1 ? p : base;
+    return isCode ? raw.replace(/\.[^./]*$/, '') : raw;
   };
 
   const nodesById = new Map<string, CodeGraphNode>();
@@ -103,114 +142,190 @@ export function buildCodeGraph(input: CodeGraphInput): CodeGraph {
   const edges: CodeGraphEdge[] = [];
   const seenEdges = new Set<string>();
 
-  const put = (node: CodeGraphNode): void => {
-    if (!nodesById.has(node.id)) nodesById.set(node.id, node);
-  };
-
-  const pushEdge = (source: string, target: string, kind: CodeEdgeKind): void => {
-    if (source === target) return; // 无自环
+  const put = (node: CodeGraphNode) => { if (!nodesById.has(node.id)) nodesById.set(node.id, node); };
+  const pushEdge = (source: string, target: string, kind: CodeEdgeKind) => {
+    if (source === target) return;
     const key = `${source}\u0000${target}\u0000${kind}`;
-    if (seenEdges.has(key)) return;
-    seenEdges.add(key);
-    edges.push({ source, target, kind });
+    if (!seenEdges.has(key)) {
+      seenEdges.add(key);
+      edges.push({ source, target, kind });
+    }
   };
 
-  const ensureFileNode = (path: string): string => {
-    const existing = fileNodeId.get(path);
+  const ensureFileNode = (p: string): string => {
+    const existing = fileNodeId.get(p);
     if (existing) return existing;
-    const common = {
+    const isCode = CODE_EXTENSIONS.test(p);
+    const node: CodeGraphNode = {
       ...zeroDegrees(),
-      path,
-      label: labelFor(path),
-      app: appOf(path),
-      extension: extensionOf(path),
-      created: createdByPath.get(path) ?? '',
-      lines: linesByPath.get(path) ?? 0,
+      id: isCode ? noteNodeId(p) : attachmentNodeId(p),
+      kind: isCode ? 'note' : 'attachment',
+      path: p,
+      label: labelFor(p),
+      app: codeAppOf(p),
+      extension: extensionOf(p),
+      created: createdByPath.get(p) ?? '',
+      lines: linesByPath.get(p) ?? 0,
     };
-    const node: CodeGraphNode = CODE_EXTENSIONS.test(path)
-      ? { ...common, id: noteNodeId(path), kind: 'note' }
-      : { ...common, id: attachmentNodeId(path), kind: 'attachment' };
     put(node);
-    fileNodeId.set(path, node.id);
+    fileNodeId.set(p, node.id);
     return node.id;
   };
 
-  const ensureTagNode = (tag: string): string => {
-    const id = tagNodeId(tag);
-    put({ id, kind: 'tag', label: tag, tag, ...zeroDegrees() });
-    return id;
-  };
-
-  const ensureGhostNode = (specifier: string): string => {
-    const id = ghostNodeId(specifier);
-    put({ id, kind: 'ghost', label: specifier, specifier, ...zeroDegrees() });
-    return id;
-  };
-
-  // Pass 1：文件节点（代码文件 = note，非代码文件 = attachment）
   for (const file of files) ensureFileNode(file.path);
 
-  // Pass 2：依赖边。外部包跳过（外链不算边）；解析不到 → 幽灵；代码 → link/embed；非代码 → attachment
   for (const file of files) {
     const source = fileNodeId.get(file.path)!;
     for (const spec of file.imports ?? []) {
       if (spec.outcome === 'external') continue;
       if (spec.outcome === 'unresolved') {
-        pushEdge(source, ensureGhostNode(spec.specifier), spec.form === 'dynamic' ? 'embed' : 'link');
-        continue;
+        const id = ghostNodeId(spec.specifier);
+        put({ id, kind: 'ghost', label: spec.specifier, specifier: spec.specifier, ...zeroDegrees() });
+        pushEdge(source, id, spec.form === 'dynamic' ? 'embed' : 'link');
+      } else if (spec.target) {
+        const targetId = ensureFileNode(spec.target);
+        pushEdge(source, targetId, spec.outcome === 'attachment' ? 'attachment' : spec.form === 'dynamic' ? 'embed' : 'link');
       }
-      if (!spec.target) continue; // 防御：有解析结论却没有目标
-      const targetId = ensureFileNode(spec.target);
-      pushEdge(
-        source,
-        targetId,
-        spec.outcome === 'attachment'
-          ? 'attachment'
-          : spec.form === 'dynamic'
-            ? 'embed'
-            : 'link',
-      );
+    }
+    const ext = extensionOf(file.path);
+    if (ext) {
+      const id = tagNodeId(ext);
+      put({ id, kind: 'tag', label: ext, tag: ext, ...zeroDegrees() });
+      pushEdge(source, id, 'tag');
     }
   }
 
-  // Pass 3：文件类型标签边
-  for (const file of files) {
-    const extension = extensionOf(file.path);
-    if (!extension) continue;
-    pushEdge(fileNodeId.get(file.path)!, ensureTagNode(extension), 'tag');
-  }
-
-  // Pass 4：度数
   for (const edge of edges) {
-    const source = nodesById.get(edge.source);
-    const target = nodesById.get(edge.target);
-    if (source) {
-      source.outDegree += 1;
-      source.totalDegree += 1;
-    }
-    if (target) {
-      target.inDegree += 1;
-      target.totalDegree += 1;
-    }
+    const src = nodesById.get(edge.source);
+    const tgt = nodesById.get(edge.target);
+    if (src) { src.outDegree += 1; src.totalDegree += 1; }
+    if (tgt) { tgt.inDegree += 1; tgt.totalDegree += 1; }
     if (edge.kind !== 'tag') {
-      if (source) source.linkDegree += 1;
-      if (target) target.linkDegree += 1;
+      if (src) src.linkDegree += 1;
+      if (tgt) tgt.linkDegree += 1;
     }
   }
 
-  // 输出顺序：文件节点按路径、其余按 id —— 同输入必须同输出
   const all = [...nodesById.values()];
-  const notes = all
-    .filter((node): node is CodeFileNode => node.kind === 'note')
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const rest = all
-    .filter((node) => node.kind !== 'note')
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const notes = all.filter((n): n is CodeFileNode => n.kind === 'note').sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const rest = all.filter((n) => n.kind !== 'note').sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  return { generatedAt: input.now ?? new Date().toISOString(), seed: input.seed ?? GRAPH_DEFAULT_SEED, nodes: [...notes, ...rest], edges };
+}
+
+export function codeDependencyEdges(graph: CodeGraph): CodeGraphEdge[] {
+  const ids = new Set(graph.nodes.filter((n): n is CodeFileNode => n.kind === 'note').map((n) => n.id));
+  return graph.edges.filter((e) => (e.kind === 'link' || e.kind === 'embed') && ids.has(e.source) && ids.has(e.target));
+}
+
+function stronglyConnectedComponents(
+  vertices: readonly string[],
+  adjacency: ReadonlyMap<string, readonly string[]>,
+): string[][] {
+  let counter = 0;
+  const indices = new Map<string, number>();
+  const lowLink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const components: string[][] = [];
+
+  const visit = (vertex: string): void => {
+    indices.set(vertex, counter);
+    lowLink.set(vertex, counter);
+    counter += 1;
+    stack.push(vertex);
+    onStack.add(vertex);
+    for (const next of adjacency.get(vertex) ?? []) {
+      if (!indices.has(next)) {
+        visit(next);
+        lowLink.set(vertex, Math.min(lowLink.get(vertex)!, lowLink.get(next)!));
+      } else if (onStack.has(next)) {
+        lowLink.set(vertex, Math.min(lowLink.get(vertex)!, indices.get(next)!));
+      }
+    }
+    if (lowLink.get(vertex) === indices.get(vertex)) {
+      const component: string[] = [];
+      for (;;) {
+        const popped = stack.pop()!;
+        onStack.delete(popped);
+        component.push(popped);
+        if (popped === vertex) break;
+      }
+      components.push(component);
+    }
+  };
+
+  for (const vertex of vertices) if (!indices.has(vertex)) visit(vertex);
+  return components;
+}
+
+export function inspectCodeGraph(graph: CodeGraph, options: CodeHealthOptions): CodeGraphHealth {
+  const notes = graph.nodes.filter((n): n is CodeFileNode => n.kind === 'note');
+  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  const noteById = new Map(notes.map((n) => [n.id, n]));
+  const notePathSet = new Set(notes.map((n) => n.path));
+  const dependencyEdges = codeDependencyEdges(graph);
+
+  const adjacency = new Map<string, string[]>();
+  const seenReverse = new Set<string>();
+  const reverseDependencies: Array<{ from: string; to: string }> = [];
+
+  for (const edge of dependencyEdges) {
+    const from = noteById.get(edge.source)!.path;
+    const to = noteById.get(edge.target)!.path;
+    (adjacency.get(from) ?? adjacency.set(from, []).get(from)!).push(to);
+    if (from.startsWith('packages/') && to.startsWith('apps/')) {
+      const key = `${from}\u0000${to}`;
+      if (!seenReverse.has(key)) {
+        seenReverse.add(key);
+        reverseDependencies.push({ from, to });
+      }
+    }
+  }
+  const sortedPaths = notes.map((n) => n.path).sort();
+  for (const list of adjacency.values()) list.sort();
+
+  const cycles = stronglyConnectedComponents(sortedPaths, adjacency)
+    .filter((c) => c.length > 1)
+    .map((c) => [...c].sort())
+    .sort((a, b) => (a.join('\u0000') < b.join('\u0000') ? -1 : 1));
+
+  const importersByGhost = new Map<string, Set<string>>();
+  for (const edge of graph.edges) {
+    const target = nodeById.get(edge.target);
+    const importer = noteById.get(edge.source);
+    if (target?.kind === 'ghost' && importer) {
+      (importersByGhost.get(target.specifier) ?? importersByGhost.set(target.specifier, new Set()).get(target.specifier)!).add(importer.path);
+    }
+  }
+  const unresolved = [...importersByGhost.entries()]
+    .map(([specifier, importers]) => ({ specifier, importers: [...importers].sort() }))
+    .sort((a, b) => (a.specifier < b.specifier ? -1 : 1));
+
+  const entries = [...new Set(options.entries)].filter((e) => notePathSet.has(e)).sort();
+  const reachable = new Set<string>(entries);
+  for (const queue = [...entries]; queue.length > 0; ) {
+    const cur = queue.pop()!;
+    for (const next of adjacency.get(cur) ?? []) {
+      if (!reachable.has(next)) {
+        reachable.add(next);
+        queue.push(next);
+      }
+    }
+  }
+
+  reverseDependencies.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1));
+  const hubLimit = Math.max(0, options.hubLimit ?? 10);
+  const largeFileLines = Math.max(1, options.largeFileLines ?? LARGE_FILE_LINES);
 
   return {
-    generatedAt: input.now ?? new Date().toISOString(),
-    seed: input.seed ?? GRAPH_DEFAULT_SEED,
-    nodes: [...notes, ...rest],
-    edges,
+    entries,
+    cycles,
+    unresolved,
+    unreachable: sortedPaths.filter((p) => !reachable.has(p)),
+    reverseDependencies,
+    hubs: notes.filter((n) => n.linkDegree > 0).sort((a, b) => b.linkDegree - a.linkDegree || (a.path < b.path ? -1 : 1)).slice(0, hubLimit).map((n) => ({ path: n.path, linkDegree: n.linkDegree })),
+    largeFiles: notes.filter((n) => n.lines >= largeFileLines).sort((a, b) => b.lines - a.lines || (a.path < b.path ? -1 : 1)).map((n) => ({ path: n.path, lines: n.lines })),
+    nominated: [...(options.nominations ?? [])].filter(([p]) => !reachable.has(p)).map(([p, by]) => ({ path: p, nominatedBy: [...by].sort() })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
   };
 }

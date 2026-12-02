@@ -14,8 +14,9 @@ import { APP_CONFIG } from '../config/config.port';
 import { hashAnonId } from '../auth/anon-cookie';
 import { ReleaseTestService } from '../execution/release-test.service';
 import { RUNTIME_PORT, type RuntimePort } from '../ports/runtime.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { SITE_CONTENT_INDEX } from '../ports/site-content-index.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { stubPrisma } from '../test-support/kernel-test-harness';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { AgentExecutionService } from '../execution/agent-execution.service';
 import type { AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
 import { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
@@ -147,7 +148,7 @@ beforeAll(async () => {
       getWorkMaxUploadBytes: () => 1024,
     })
     .overrideProvider(RUNTIME_PORT).useValue(runtime)
-    .overrideProvider(SITE_CONTENT_INDEX)
+    .overrideProvider(FsSiteContentIndex)
     .useValue({
       loadCitable: async () => [{ slug: articleSlug, title: '隔离文章', summary: '测试快照', tags: [], actionable: false }],
       loadCitableFull: async () => [{ slug: articleSlug, title: '隔离文章', summary: '测试快照', tags: [], actionable: false, body: '只读的已核验公开正文。' }],
@@ -158,7 +159,7 @@ beforeAll(async () => {
     })
     .compile();
   app = moduleRef.createNestApplication({ logger: false });
-  db = app.get<PrismaPort>(PRISMA).getClient()!;
+  db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   await db.agentUnit.create({ data: { id: agentId, name: 'V24 测试角色', prompt: '只读' } });
   await db.agentRevision.createMany({ data: [
     { id: firstRevisionId, agentId, version: 1, prompt: '第一位成员', modelId: 'deepseek-chat', toolProfile: READ_ONLY_PROFILE, schemaVersion: 1, configHash: '1'.repeat(64) },
@@ -347,7 +348,7 @@ it('runs a two-member article conversation through history, export, deletion, an
   await copyFile(backupPath, restoredPath);
   const restoredDb = new PrismaClient({ datasources: { db: { url: `file:${restoredPath}` } } });
   try {
-    const restoredPrisma: PrismaPort = { getClient: () => restoredDb, isWritable: () => true, ping: async () => true };
+    const restoredPrisma = stubPrisma(restoredDb);
     const manifestStore = new FsDeletionManifestStore(manifestFile, manifestReplica);
     const replay = new DeletionManifestReplayService(restoredPrisma, manifestStore);
     expect(await restoredDb.conversationMessage.count({ where: { turn: { conversationId } } })).toBe(4);

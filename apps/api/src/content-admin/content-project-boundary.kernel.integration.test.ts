@@ -1,14 +1,20 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import { Test, type TestingModule } from '@nestjs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Test,
+  type TestingModule } from '@nestjs/testing';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { AppModule } from '../app.module';
 import { ContentAdminService } from './content-admin.service';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 
 const token = 'c22-proj-token';
 let app: INestApplication;
@@ -57,7 +63,7 @@ describe('C22 对齐项目与小店的内容边界（Kernel 集成测试）', ()
   });
 
   afterAll(async () => {
-    const db = app?.get<PrismaPort>(PRISMA).getClient();
+    const db = app?.get<PrismaAdapter>(PrismaAdapter).getClient();
     if (db) {
       await db.auditRecord.deleteMany({ where: { targetId: { startsWith: 'c22-' } } });
     }

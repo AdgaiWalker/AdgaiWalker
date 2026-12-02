@@ -52,14 +52,6 @@ export default defineConfig({
           ) {
             return 'vendor-react';
           }
-          if (id.includes('node_modules/@lezer/')) return 'vendor-lezer';
-          if (
-            id.includes('node_modules/@codemirror/state') ||
-            id.includes('node_modules/@codemirror/view')
-          ) {
-            return 'vendor-cm-core';
-          }
-          if (id.includes('node_modules/@codemirror/')) return 'vendor-cm-lang';
           if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
           return undefined;
         },

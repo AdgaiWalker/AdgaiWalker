@@ -1,4 +1,4 @@
-import type { ReleaseProcessResult } from '../ports/content-release-runner.port';
+import type { ReleaseProcessResult } from '../adapters/git-plumbing-content-release.runner';
 
 /** 输出尾部保留行数（PRD A10：失败回显原始输出尾部若干行） */
 export const RELEASE_TAIL_LINES = 12;

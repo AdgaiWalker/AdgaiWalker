@@ -1,15 +1,5 @@
-/**
- * 用户体系轻量类型定义（阶段四挂接插槽）
- */
+/** 用户体系轻量类型定义（阶段四挂接插槽） */
 export type UserRole = 'visitor' | 'member' | 'admin';
-
-export interface UserProfile {
-  id: string;
-  email: string;
-  name?: string | null;
-  role: UserRole;
-  createdAt: string;
-}
 
 export interface AuthTokenPayload {
   sub: string;
@@ -17,11 +7,6 @@ export interface AuthTokenPayload {
   role: UserRole;
   iat: number;
   exp: number;
-}
-
-export interface AuthResult {
-  token: string;
-  user: UserProfile;
 }
 
 export interface AuthContext {

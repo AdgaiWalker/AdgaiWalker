@@ -1,4 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
@@ -6,9 +12,9 @@ import { createHash } from 'node:crypto';
 import { hashAnonId } from '../auth/anon-cookie';
 import { AppModule } from '../app.module';
 import { APP_CONFIG } from '../config/config.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { ASSISTANT_RUNNER } from '../ports/assistant-runner.port';
-import { SITE_CONTENT_INDEX } from '../ports/site-content-index.port';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 
 describe('public assistant route uses the deployment-gated service', () => {
   let app: INestApplication;
@@ -34,7 +40,7 @@ describe('public assistant route uses the deployment-gated service', () => {
       })
       .overrideProvider(ASSISTANT_RUNNER)
       .useValue(legacyRunner)
-      .overrideProvider(SITE_CONTENT_INDEX)
+      .overrideProvider(FsSiteContentIndex)
       .useValue({
         loadCitable: async () => [{ slug: 'post-a', title: '文章 A', summary: '摘要', tags: [], actionable: false }],
         loadCitableFull: async () => [{ slug: 'post-a', title: '文章 A', summary: '摘要', tags: [], actionable: false, body: '已核验的公开正文。' }],
@@ -42,7 +48,7 @@ describe('public assistant route uses the deployment-gated service', () => {
       })
       .compile();
     app = module.createNestApplication({ logger: false });
-    db = module.get<PrismaPort>(PRISMA).getClient()!;
+    db = module.get<PrismaAdapter>(PrismaAdapter).getClient()!;
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
   }, 30_000);

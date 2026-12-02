@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowDown, ArrowRight, RefreshCw } from "lucide-react";
@@ -56,8 +57,20 @@ export function ActivityStreamPanel() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const searchParams = new URLSearchParams(location.search);
+  const tab = searchParams.get("tab");
   const kinds = searchParams.get("kind") ?? "";
   const before = searchParams.get("before");
+
+  useEffect(() => {
+    if (!tab) return;
+    const legacy = tab === "visitors" ? "visitor" : tab === "feedback" ? "feedback" : undefined;
+    const next = new URLSearchParams(legacy ? { kind: legacy } : {});
+    const existing = searchParams.get("kind");
+    if (existing && !legacy) next.set("kind", existing);
+    const s = next.toString();
+    navigate(s ? `?${s}` : location.pathname, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
   const go = (nextKinds: string, nextBefore: string | null) => {
     const url = new URLSearchParams(nextKinds ? { kind: nextKinds } : {});

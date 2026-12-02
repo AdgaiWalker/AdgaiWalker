@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { RateLimitPort } from '../ports/rate-limit.port';
 
 interface WindowState {
   count: number;
@@ -9,7 +8,7 @@ interface WindowState {
 
 /** 进程内滑动窗口限流：自带定额与过期主动清理，支撑万人并发防内存泄漏 */
 @Injectable()
-export class InMemoryRateLimiter implements RateLimitPort {
+export class InMemoryRateLimiter {
   private readonly windows = new Map<string, WindowState>();
   private opsSinceCleanup = 0;
   private readonly maxEntries = 20_000;

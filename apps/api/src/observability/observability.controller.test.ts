@@ -1,10 +1,15 @@
 /**
  * ObservabilityController 事件写入 — 协议层校验（先登记再埋点）。
  */
-import { describe, expect, it, vi } from 'vitest';
+import {
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { ObservabilityController } from './observability.controller';
 import type { ObservabilityService } from './observability.service';
-import type { AssistantEventRecorderPort } from '../ports/assistant-event-recorder.port';
+import type { AssistantEventRecorder,
+} from '../assistant/assistant-event-recorder.service';
 
 function controllerWith(
   spy = vi.fn(async () => ({ recorded: true as const })),
@@ -14,7 +19,7 @@ function controllerWith(
     record: vi.fn(async () => ({ recorded: true, duplicate: false, queued: false })),
     replayOnce: vi.fn(async () => ({ replayed: 0, pending: 0 })),
     health: vi.fn(async () => ({ status: 'healthy' as const, queuedCount: 0, queuedBytes: 0, oldestQueuedAt: null, droppedCount: 0 })),
-  } as unknown as AssistantEventRecorderPort;
+  } as unknown as AssistantEventRecorder;
   return { controller: new ObservabilityController(service, eventRecorder), spy, eventRecorder };
 }
 

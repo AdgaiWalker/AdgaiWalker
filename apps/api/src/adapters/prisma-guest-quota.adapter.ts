@@ -2,9 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import { GUEST_INTAKE_QUOTA } from '@walker/shared';
-import type { GuestQuotaPort } from '../ports/guest-quota.port';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { storageUnavailable } from '../common/http-error';
+import { PrismaAdapter } from './prisma.adapter';
 import { findApiEnvPath } from '../config/resolve-env-file';
 
 export function getGuestQuota(): number {
@@ -40,13 +38,11 @@ export function updateGuestQuota(
 const TTL_MS = 30 * 24 * 3600 * 1000;
 
 @Injectable()
-export class PrismaGuestQuotaAdapter implements GuestQuotaPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+export class PrismaGuestQuotaAdapter {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
-    const c = this.prisma.getClient();
-    if (!c) throw storageUnavailable();
-    return c;
+    return this.prisma.requireClient();
   }
 
   async isExhausted(anonId: string): Promise<boolean> {

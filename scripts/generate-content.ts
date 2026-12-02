@@ -7,7 +7,6 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
-import { inferContentHall } from '../apps/web/src/shared/content-halls';
 import { dualEntry } from '../apps/web/src/shared/dual-entry';
 import { resolveVisibility } from '../packages/shared/src/content';
 import { buildKnowledgeGraph } from '../packages/shared/src/graph';
@@ -32,6 +31,20 @@ import {
   repoRoot,
   webGeneratedDir,
 } from './lib/paths';
+
+const HALL_IDS = new Set(['condition', 'kit', 'lab', 'showcase', 'exchange']);
+
+function inferContentHall(input: { hall?: string; type?: string; form?: string; series?: string }): string {
+  const explicit = (input.hall ?? '').trim();
+  if (HALL_IDS.has(explicit)) return explicit;
+  const type = (input.type ?? '').trim();
+  const form = (input.form ?? '').trim();
+  if (type === 'idea' || type === 'project') return 'showcase';
+  if (type === 'learn' || type === 'tool') return 'kit';
+  if (form === 'tutorial') return 'condition';
+  if (form === 'resource') return 'kit';
+  return 'lab';
+}
 
 export type ContentItem = GeneratedContentItem;
 

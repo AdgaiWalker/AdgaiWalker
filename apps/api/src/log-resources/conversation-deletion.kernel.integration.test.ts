@@ -1,20 +1,26 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi } from 'vitest';
 import { AppModule } from '../app.module';
 import { APP_CONFIG } from '../config/config.port';
-import { CONVERSATION_REPOSITORY, type ConversationRepositoryPort } from '../ports/conversation.repository';
-import { ASSISTANT_REPOSITORY, type AssistantRepositoryPort } from '../ports/assistant.repository';
+import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
+import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
 import { AGENT_EXECUTION_REPOSITORY, type AgentExecutionRepositoryPort } from '../ports/agent-execution.repository';
-import { ASSISTANT_EVENT_SPOOL, type AssistantEventSpoolPort } from '../ports/assistant-event-spool.port';
+import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { TRACE_WRITER, type TraceWriterPort } from '../ports/trace.repository';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { ConversationDeletionService } from './conversation-deletion.service';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 
@@ -37,11 +43,11 @@ const adminToken = `${prefix}-admin-token`;
 let app: INestApplication;
 let baseUrl = '';
 let db: PrismaClient;
-let conversations: ConversationRepositoryPort;
-let assistant: AssistantRepositoryPort;
+let conversations: PrismaConversationRepository;
+let assistant: PrismaAssistantRepository;
 let executions: AgentExecutionRepositoryPort;
 let trace: TraceWriterPort;
-let spool: AssistantEventSpoolPort;
+let spool: FsAssistantEventSpool;
 let deletion: ConversationDeletionService;
 let modelHome = '';
 let runsDir = '';
@@ -65,16 +71,16 @@ beforeAll(async () => {
       getWorkRootDir: () => path.join(modelHome, 'works'),
       getWorkMaxUploadBytes: () => 1024,
     })
-    .overrideProvider(ASSISTANT_EVENT_SPOOL)
+    .overrideProvider(FsAssistantEventSpool)
     .useValue(new (await import('../adapters/fs-assistant-event-spool')).FsAssistantEventSpool(process.env.DATABASE_URL))
     .compile();
   app = testingModule.createNestApplication({ logger: false });
-  db = testingModule.get<PrismaPort>(PRISMA).getClient()!;
-  conversations = testingModule.get(CONVERSATION_REPOSITORY);
-  assistant = testingModule.get(ASSISTANT_REPOSITORY);
+  db = testingModule.get<PrismaAdapter>(PrismaAdapter).getClient()!;
+  conversations = testingModule.get(PrismaConversationRepository);
+  assistant = testingModule.get(PrismaAssistantRepository);
   executions = testingModule.get(AGENT_EXECUTION_REPOSITORY);
   trace = testingModule.get(TRACE_WRITER);
-  spool = testingModule.get(ASSISTANT_EVENT_SPOOL);
+  spool = testingModule.get(FsAssistantEventSpool);
   deletion = testingModule.get(ConversationDeletionService);
   await app.listen(0, '127.0.0.1');
   baseUrl = await app.getUrl();

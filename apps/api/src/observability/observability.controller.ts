@@ -3,15 +3,21 @@
  * 路径对齐数据页三标签：/admin/usage/stats · /admin/ai/stats · /admin/journey
  * 外加事件写入：POST /admin/events（判断代理 telemetry 回写，external agent 观测唯一入口）
  */
-import { Body, Controller, Get, Inject, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Post,
+  Query } from '@nestjs/common';
 import { isFeatureKey } from '@walker/shared';
 import { validationError } from '../common/http-error';
 import {
   OBSERVABILITY_DEFAULT_DAYS,
   ObservabilityService,
   type FeatureEventIngestInput,
-} from './observability.service';
-import { ASSISTANT_EVENT_RECORDER, type AssistantEventRecorderPort } from '../ports/assistant-event-recorder.port';
+  } from './observability.service';
+import { AssistantEventRecorder } from '../assistant/assistant-event-recorder.service';
 
 const EVENT_KINDS = ['expose', 'attempt', 'success', 'fail'] as const;
 const ACTOR_TYPES = ['guest', 'user', 'owner'] as const;
@@ -62,8 +68,8 @@ export class ObservabilityController {
   constructor(
     @Inject(ObservabilityService)
     private readonly observability: ObservabilityService,
-    @Inject(ASSISTANT_EVENT_RECORDER)
-    private readonly assistantEvents: AssistantEventRecorderPort,
+    @Inject(AssistantEventRecorder)
+    private readonly assistantEvents: AssistantEventRecorder,
   ) {}
 
   @Get('assistant-events/health')

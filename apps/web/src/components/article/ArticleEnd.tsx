@@ -3,18 +3,38 @@
  */
 import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Link2 } from 'lucide-react';
+import { Check, Heart, Link2 } from 'lucide-react';
 import type { BacklinkEntry, ContentItem } from '../../content';
 import { useContentFeedback } from '../../hooks/useContentFeedback';
 import { useCopyFeedback } from '../../hooks/useCopyFeedback';
 import { useLike } from '../../hooks/useLike';
-import { trackWebEvent } from '../../lib/web-telemetry';
 import type { SeriesNeighbors } from '../../shared/content-series';
 import { dualEntry } from '../../shared/dual-entry';
 import { ContentFeedback } from '../ui/ContentFeedback';
-import { LikeButton } from '../ui/LikeButton';
 import { AskPostcard } from '../paper/AskPostcard';
 import { EntryList, postHref, shortDate } from '../paper/EntryList';
+
+export function LikeButton({
+  count,
+  busy = false,
+  error = null,
+  onLike,
+}: {
+  count: number | null;
+  busy?: boolean;
+  error?: string | null;
+  onLike: () => void;
+}) {
+  return (
+    <div>
+      <button type="button" className="btn-ghost" disabled={busy} aria-busy={busy || undefined} onClick={onLike}>
+        <Heart size={15} />
+        赞 {count === null ? '…' : count}
+      </button>
+      {error ? <span className="meta"> · {error}</span> : null}
+    </div>
+  );
+}
 
 const ArticleAssistantPanel = lazy(() =>
   import('../ui/ArticleAssistantPanel').then((m) => ({ default: m.ArticleAssistantPanel })),
@@ -111,22 +131,14 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
           <ArticleAssistantPanel key={post.slug} slug={post.slug} title={post.title} initialAsk={pendingAsk.text} />
         </Suspense>
       ) : (
-        <AskPostcard
-          onSend={(text) => {
-            setPendingAsk({ slug: post.slug, text });
-            trackWebEvent('web.article_ask_opened', { slug: post.slug });
-          }}
-        />
+        <AskPostcard onSend={(text) => setPendingAsk({ slug: post.slug, text })} />
       )}
 
       {hasLocalGraph ? (
         <details
           className="article-local-graph"
           onToggle={(e) => {
-            if (e.currentTarget.open && !graphOpen) {
-              setGraphOpen(true);
-              trackWebEvent('web.article_graph_opened', { slug: post.slug });
-            }
+            if (e.currentTarget.open && !graphOpen) setGraphOpen(true);
           }}
         >
           <summary className="article-local-graph-summary">本文脉络</summary>

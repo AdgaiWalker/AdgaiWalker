@@ -1,6 +1,7 @@
 /**
  * 本地开发运行监控：请求指标与查询分页契约（日志分档与 UI 事件已拆入 runtime-log.ts）。
  */
+import { parseBoundedInt } from './guards.js';
 import { rateOrNull } from './ops-stats.js';
 
 export * from './runtime-log.js';
@@ -75,10 +76,6 @@ export function isRuntimeRequestInterrupted(entry: Pick<RuntimeRequestEntry, 'ou
   return entry.outcome === 'interrupted';
 }
 
-export function countsTowardSuccessRate(entry: Pick<RuntimeRequestEntry, 'outcome'>): boolean {
-  return !isRuntimeRequestInterrupted(entry);
-}
-
 /** 路由模板：Express 的 route 模式只含参数名，不含参数值；拿不到写 [unmatched]。 */
 export function routeTemplate(baseUrl: string | undefined, routePath: string | undefined): string {
   if (!routePath) return RUNTIME_UNMATCHED_ROUTE;
@@ -133,10 +130,7 @@ export function formatRuntimeDuration(value: number | null): string {
 
 /** 分页上限解析：null 表示参数非法（调用方按 400 拒绝）。 */
 export function parseRuntimePageLimit(raw: unknown, max: number): number | null {
-  if (raw === undefined || raw === null || raw === '') return max;
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1 || value > max) return null;
-  return value;
+  return parseBoundedInt(raw, 1, max, max);
 }
 
 /** 布尔查询参数只接受明确的真值，其他一律 false。 */

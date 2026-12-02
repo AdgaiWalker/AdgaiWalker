@@ -2,7 +2,9 @@
  * 需求信号中心 — 四源聚合（纯 SQL/内存组装），分析 Run 委托现有 harness 适配器基建。
  * 语言原则：零比喻。管理侧接口，token 防线内（不在公网白名单）。
  */
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import {
   countFrequency,
   findContentGaps,
@@ -12,11 +14,11 @@ import {
   type DemandSignal,
   type FrequencyItem,
   type InsightReportData,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { newId } from '../common/ids';
 import { validationError } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import { SITE_CONTENT_INDEX, type SiteContentIndexPort } from '../ports/site-content-index.port';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { buildHarnessRuntimeFactory } from '../runtime/harness-launch';
 
 const MAX_SIGNALS = 500;
@@ -32,9 +34,9 @@ export interface SignalsView {
 @Injectable()
 export class InsightsService {
   constructor(
-    @Inject(PRISMA) private readonly prisma: PrismaPort,
-    @Inject(SITE_CONTENT_INDEX)
-    private readonly index: SiteContentIndexPort,
+    @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
+    @Inject(FsSiteContentIndex)
+    private readonly index: FsSiteContentIndex,
   ) {}
 
   async signalsView(days = 30): Promise<SignalsView> {

@@ -1,3 +1,5 @@
+import { isOneOf } from './guards.js';
+
 export const RUNTIME_LOG_CHANNELS = ['task', 'chat', 'sys'] as const;
 export type RuntimeLogChannel = (typeof RUNTIME_LOG_CHANNELS)[number];
 
@@ -7,9 +9,7 @@ export const RUNTIME_LOG_CHANNEL_LABELS: Record<RuntimeLogChannel, string> = {
   sys: '系统',
 };
 
-export function isRuntimeLogChannel(value: unknown): value is RuntimeLogChannel {
-  return typeof value === 'string' && (RUNTIME_LOG_CHANNELS as readonly string[]).includes(value);
-}
+export const isRuntimeLogChannel = isOneOf(RUNTIME_LOG_CHANNELS);
 
 export const RUNTIME_LOG_LEVELS = ['info', 'warn', 'error'] as const;
 export type RuntimeLogLevel = (typeof RUNTIME_LOG_LEVELS)[number];

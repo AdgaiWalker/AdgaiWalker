@@ -23,10 +23,3 @@ export function getGraphBodies(): Record<string, string> {
   bodiesCache = bodies;
   return bodies;
 }
-
-export function getGraphNodeCounts(): Record<string, number> {
-  return graph.nodes.reduce<Record<string, number>>((acc, node) => {
-    acc[node.kind] = (acc[node.kind] ?? 0) + 1;
-    return acc;
-  }, {});
-}

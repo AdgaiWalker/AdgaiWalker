@@ -1,38 +1,99 @@
 /**
- * 图谱视图模型 —— 纯函数，无 DOM、无 IO。
- *
- * 把「图数据 + 四组设置」推导成「该画什么」：可见节点/可见边/分组配色/查询文档。
- * 设置类型、默认值、配色板与检索帮助定义于 `./graph-settings.ts`。
+ * 图谱视图模型与设置契约（纯函数，无 DOM、无 IO）。
  */
 import {
   evaluateGraphQuery,
   parseGraphQuery,
+  type GraphEdge,
   type GraphNode,
-  type GraphNodeKind,
-  type GraphNoteNode,
   type GraphQueryDoc,
+  type KnowledgeGraph,
 } from '@walker/shared';
-import type { GraphLocalSettings, GraphQueryHelp, GraphSettings } from './graph-settings';
 
-export {
-  GRAPH_DEFAULT_SETTINGS,
-  GRAPH_GROUP_PALETTE,
-  GRAPH_QUERY_HELP,
-  createDefaultGraphSettings,
-  nextGroupColor,
-  type GraphDisplay,
-  type GraphFilters,
-  type GraphForceSettings,
-  type GraphGroup,
-  type GraphLocalSettings,
-  type GraphQueryHelp,
-  type GraphSettings,
-} from './graph-settings';
+export type GraphFilters = {
+  search: string;
+  tags: boolean;
+  attachments: boolean;
+  existingFilesOnly: boolean;
+  orphans: boolean;
+};
 
-export function graphQueryDoc(
-  node: GraphNode,
-  body = '',
-): GraphQueryDoc {
+export type GraphLocalSettings = {
+  depth: number;
+  forelinks: boolean;
+  backlinks: boolean;
+  interlinks: boolean;
+};
+
+export type GraphSettings = {
+  filters: GraphFilters;
+  local: GraphLocalSettings;
+};
+
+export const GRAPH_DEFAULT_SETTINGS: GraphSettings = {
+  filters: {
+    search: '',
+    tags: false,
+    attachments: false,
+    existingFilesOnly: false,
+    orphans: true,
+  },
+  local: {
+    depth: 1,
+    forelinks: true,
+    backlinks: true,
+    interlinks: false,
+  },
+};
+
+export function createDefaultGraphSettings(): GraphSettings {
+  return {
+    filters: { ...GRAPH_DEFAULT_SETTINGS.filters },
+    local: { ...GRAPH_DEFAULT_SETTINGS.local },
+  };
+}
+
+export const GRAPH_QUERY_HELP = [
+  { syntax: 'a b', description: '同时包含' },
+  { syntax: '"a b"', description: '精确短语' },
+  { syntax: 'a OR b', description: '任一命中' },
+  { syntax: '-a', description: '排除' },
+  { syntax: '(a OR b) c', description: '括号控制优先级' },
+  { syntax: 'file:ferry', description: '标题或 slug' },
+  { syntax: 'path:content/log', description: '内容路径' },
+  { syntax: 'content:差距', description: '正文' },
+  { syntax: 'tag:#AI', description: '标签' },
+  { syntax: 'line:(a b)', description: '同一行内' },
+  { syntax: 'block:(a b)', description: '同一段落内' },
+  { syntax: 'section:(a b)', description: '同一标题区间内' },
+  { syntax: 'task: / task-todo: / task-done:', description: '任务行' },
+  { syntax: '[series:Ferry]', description: 'frontmatter 属性取值' },
+  { syntax: '[seriesOrder:<3]', description: '属性数值比较（< 与 >）' },
+  { syntax: '[updated:null]', description: '属性存在但为空' },
+  { syntax: '/正则/', description: 'JavaScript 风格正则' },
+  { syntax: 'match-case:x', description: '区分大小写（默认忽略）' },
+] as const;
+
+export function nodeLabel(node: GraphNode): string {
+  if (node.kind === 'note') return node.title;
+  if (node.kind === 'tag') return `#${node.tag}`;
+  if (node.kind === 'ghost') return node.slug;
+  return node.path.split('/').pop() ?? node.path;
+}
+
+export function nodeHref(node: GraphNode, browsePath: string): string | null {
+  return node.kind === 'note' || node.kind === 'ghost'
+    ? `${browsePath}/${encodeURIComponent(node.slug)}`
+    : null;
+}
+
+export function nodeQuery(node: GraphNode): string {
+  if (node.kind === 'tag') return `tag:#${node.tag}`;
+  if (node.kind === 'attachment') return node.path.split('/').pop() ?? node.path;
+  return node.slug;
+}
+
+export function graphQueryDoc(node: GraphNode, body = ''): GraphQueryDoc {
   const base = {
     id: node.id,
     kind: node.kind,
@@ -65,115 +126,21 @@ export function graphQueryDoc(
     };
   }
   if (node.kind === 'ghost') {
-    return {
-      ...base,
-      slug: node.slug,
-      title: node.slug,
-      path: `content/log/${node.slug}.md`,
-      tags: [],
-      tag: '',
-      props: { exists: null },
-    };
+    return { ...base, slug: node.slug, title: node.slug, path: `content/log/${node.slug}.md`, tags: [], tag: '', props: { exists: null } };
   }
   if (node.kind === 'tag') {
-    return {
-      ...base,
-      slug: '',
-      title: `#${node.tag}`,
-      path: '',
-      tags: [node.tag],
-      tag: node.tag,
-      props: { tag: node.tag },
-    };
+    return { ...base, slug: '', title: `#${node.tag}`, path: '', tags: [node.tag], tag: node.tag, props: { tag: node.tag } };
   }
-  return {
-    ...base,
-    slug: '',
-    title: node.path,
-    path: node.path,
-    tags: [],
-    tag: '',
-    props: { attachment: node.path },
-  };
+  return { ...base, slug: '', title: node.path, path: node.path, tags: [], tag: '', props: { attachment: node.path } };
 }
 
-// ---------------------------------------------------------------- 领域接缝
-
-/** 视图层与引擎只要求节点具备这些字段（内容图谱与代码图谱都满足） */
-export type GraphViewNode = {
-  id: string;
-  kind: GraphNodeKind;
-  inDegree: number;
-  outDegree: number;
-  totalDegree: number;
-  linkDegree: number;
-};
-
-export type GraphViewEdge = { source: string; target: string };
-
-export type GraphViewData<Node extends GraphViewNode> = {
-  nodes: readonly Node[];
-  edges: readonly GraphViewEdge[];
-  /** 布局随机种子：同数据必须同布局 */
-  seed: number;
-};
-
-/** 节点在界面上的呈现方式：叫它什么、点了去哪、复制什么 */
-export type GraphNodeView<Node extends GraphViewNode> = {
-  label(node: Node): string;
-  /** 可跳转地址；null = 菜单里不出现「在新标签打开」 */
-  href(node: Node): string | null;
-  /** 复制链接的文本；缺省用 `href ?? label` */
-  copyText?(node: Node): string;
-};
-
-export type GraphActivateOps = {
-  /** 把查询串写进筛选框（点标签 / 「以它为起点筛选」用） */
-  setSearch(query: string): void;
-};
-
-/**
- * 一个图谱领域要回答的全部差异。
- * 视图层只认这个接口，不认识「内容」或「代码」—— 这是引擎能零改动复用的原因。
- */
-export type GraphDomain<Node extends GraphViewNode> = GraphNodeView<Node> & {
-  /** 节点 → 检索文档（正文从哪来由领域自己决定） */
-  queryDoc(node: Node): GraphQueryDoc;
-  /** Animate 的出现顺序（按时间升序） */
-  order(nodes: readonly Node[]): Node[];
-  /** 点击节点 */
-  activate(node: Node, ops: GraphActivateOps): void;
-  /** 右键「以它为起点筛选」 */
-  filterFrom(node: Node, ops: GraphActivateOps): void;
-  queryHelp: GraphQueryHelp;
-};
-
-export type GraphViewState<Node extends GraphViewNode = GraphNode> = {
-  nodes: Node[];
-  edges: GraphViewEdge[];
-  /** 命中颜色组的节点 → 颜色；未命中者不在表内（由引擎取类型语义色） */
-  colors: Map<string, string>;
-  /** 查询语法错误（画布不崩，只在面板上如实提示） */
-  queryError: string | null;
-};
-
-/**
- * 由设置推导可见图。
- * Orphans 的判定落在**可见边集**上：与 Obsidian 一致——关掉标签后只靠标签连接的
- * 笔记就真的成了孤岛，应当被 Orphans 过滤掉。
- */
-export function applyGraphSettings<Node extends GraphViewNode>(
-  graph: GraphViewData<Node>,
+export function applyGraphSettings(
+  graph: Pick<KnowledgeGraph, 'nodes' | 'edges'>,
   settings: GraphSettings,
-  domain: GraphDomain<Node>,
-): GraphViewState<Node> {
+  bodies: Readonly<Record<string, string>> = {},
+): { nodes: GraphNode[]; edges: GraphEdge[]; queryError: string | null } {
   const { filters } = settings;
-
-  let parsed: ReturnType<typeof parseGraphQuery> | null = null;
-  if (filters.search.trim()) parsed = parseGraphQuery(filters.search);
-
-  const docs = new Map<string, GraphQueryDoc>();
-  for (const node of graph.nodes) docs.set(node.id, domain.queryDoc(node));
+  const parsed = filters.search.trim() ? parseGraphQuery(filters.search) : null;
 
   let visible = graph.nodes.filter((node) => {
     if (node.kind === 'tag') return filters.tags;
@@ -185,15 +152,13 @@ export function applyGraphSettings<Node extends GraphViewNode>(
   if (parsed?.ok) {
     const query = parsed.query;
     visible = visible.filter((node) => {
-      const doc = docs.get(node.id);
-      return doc ? evaluateGraphQuery(query, doc) : false;
+      const body = node.kind === 'note' ? (bodies[node.slug] ?? '') : '';
+      return evaluateGraphQuery(query, graphQueryDoc(node, body));
     });
   }
 
   const visibleIds = new Set(visible.map((node) => node.id));
-  let edges = graph.edges.filter(
-    (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
-  );
+  let edges = graph.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target));
 
   if (!filters.orphans) {
     const connected = new Set<string>();
@@ -203,96 +168,48 @@ export function applyGraphSettings<Node extends GraphViewNode>(
     }
     visible = visible.filter((node) => node.kind !== 'note' || connected.has(node.id));
     const stillVisible = new Set(visible.map((node) => node.id));
-    edges = edges.filter(
-      (edge) => stillVisible.has(edge.source) && stillVisible.has(edge.target),
-    );
+    edges = edges.filter((edge) => stillVisible.has(edge.source) && stillVisible.has(edge.target));
   }
 
-  // 颜色组：列表从上到下优先匹配；未命中者不预设颜色（由引擎取类型语义色）
-  const colors = new Map<string, string>();
-  const groupQueries = settings.groups.map((group) => ({
-    group,
-    parsed: group.query.trim() ? parseGraphQuery(group.query) : null,
-  }));
-  for (const node of visible) {
-    const doc = docs.get(node.id)!;
-    for (const { group, parsed: groupQuery } of groupQueries) {
-      if (!groupQuery?.ok) continue;
-      if (evaluateGraphQuery(groupQuery.query, doc)) {
-        colors.set(node.id, group.color);
-        break;
-      }
-    }
-  }
-
-  return {
-    nodes: visible,
-    edges,
-    colors,
-    queryError: parsed && !parsed.ok ? parsed.error : null,
-  };
+  return { nodes: visible, edges, queryError: parsed && !parsed.ok ? parsed.error : null };
 }
 
-function edgeKey(edge: GraphViewEdge): string {
-  return edge.source < edge.target
-    ? `${edge.source}\u0000${edge.target}`
-    : `${edge.target}\u0000${edge.source}`;
+function edgeKey(edge: GraphEdge): string {
+  return edge.source < edge.target ? `${edge.source}\u0000${edge.target}` : `${edge.target}\u0000${edge.source}`;
 }
 
-function appendAdjacencyEdge(
-  map: Map<string, GraphViewEdge[]>,
-  key: string,
-  edge: GraphViewEdge,
-): void {
-  const bucket = map.get(key);
-  if (bucket) bucket.push(edge);
-  else map.set(key, [edge]);
-}
-
-/**
- * 局部关系图邻域（应用：`localJumps` + 正向/反向链接 + 其他节点间的链接）。
- *
- * 先单遍构建出入边邻接表再按层 BFS，复杂度 O(|V| + |E|)；
- * `interlinks` 关闭时只保留逐层遍历用到的边。
- */
-export function localNeighborhood<Node extends GraphViewNode>(
-  graph: GraphViewData<Node>,
+export function localNeighborhood(
+  graph: Pick<KnowledgeGraph, 'nodes' | 'edges'>,
   centerId: string,
   local: GraphLocalSettings,
-): { nodes: Node[]; edges: GraphViewEdge[] } {
+): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const depth = Math.max(1, Math.min(5, Math.floor(local.depth)));
-  const hasCenter = graph.nodes.some((node) => node.id === centerId);
-  if (!hasCenter) return { nodes: [], edges: [] };
+  if (!graph.nodes.some((node) => node.id === centerId)) return { nodes: [], edges: [] };
 
-  const outEdges = new Map<string, GraphViewEdge[]>();
-  const inEdges = new Map<string, GraphViewEdge[]>();
+  const outEdges = new Map<string, GraphEdge[]>();
+  const inEdges = new Map<string, GraphEdge[]>();
   for (const edge of graph.edges) {
-    if (local.forelinks) appendAdjacencyEdge(outEdges, edge.source, edge);
-    if (local.backlinks) appendAdjacencyEdge(inEdges, edge.target, edge);
+    if (local.forelinks) (outEdges.get(edge.source) ?? outEdges.set(edge.source, []).get(edge.source)!).push(edge);
+    if (local.backlinks) (inEdges.get(edge.target) ?? inEdges.set(edge.target, []).get(edge.target)!).push(edge);
   }
 
   const visited = new Set<string>([centerId]);
   const traversed = new Set<string>();
-
-  const visitEdge = (edge: GraphViewEdge, neighbour: string, next: string[]) => {
+  const visit = (edge: GraphEdge, neighbour: string, next: string[]) => {
     traversed.add(edgeKey(edge));
-    if (visited.has(neighbour)) return;
-    visited.add(neighbour);
-    next.push(neighbour);
+    if (!visited.has(neighbour)) {
+      visited.add(neighbour);
+      next.push(neighbour);
+    }
   };
 
   let frontier = [centerId];
-  for (let level = 0; level < depth; level += 1) {
+  for (let level = 0; level < depth && frontier.length > 0; level += 1) {
     const next: string[] = [];
     for (const id of frontier) {
-      if (local.forelinks) {
-        for (const edge of outEdges.get(id) ?? []) visitEdge(edge, edge.target, next);
-      }
-      if (local.backlinks) {
-        for (const edge of inEdges.get(id) ?? []) visitEdge(edge, edge.source, next);
-      }
+      if (local.forelinks) for (const edge of outEdges.get(id) ?? []) visit(edge, edge.target, next);
+      if (local.backlinks) for (const edge of inEdges.get(id) ?? []) visit(edge, edge.source, next);
     }
-    if (next.length === 0) break;
     frontier = next;
   }
 
@@ -300,28 +217,7 @@ export function localNeighborhood<Node extends GraphViewNode>(
     nodes: graph.nodes.filter((node) => visited.has(node.id)),
     edges: graph.edges.filter((edge) => {
       if (!visited.has(edge.source) || !visited.has(edge.target)) return false;
-      if (local.interlinks) return true;
-      return traversed.has(edgeKey(edge));
+      return local.interlinks || traversed.has(edgeKey(edge));
     }),
   };
-}
-
-export function nodeLabel(node: GraphNode): string {
-  if (node.kind === 'note') return node.title;
-  if (node.kind === 'tag') return `#${node.tag}`;
-  if (node.kind === 'ghost') return node.slug;
-  return node.path.split('/').pop() ?? node.path;
-}
-
-/** Animate：按 created 升序给出笔记的出现顺序 */
-export function animateOrder(nodes: readonly GraphNode[]): GraphNoteNode[] {
-  return nodes
-    .filter((node): node is GraphNoteNode => node.kind === 'note')
-    .slice()
-    .sort((a, b) => {
-      const left = a.created || a.date;
-      const right = b.created || b.date;
-      if (left === right) return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
-      return left < right ? -1 : 1;
-    });
 }

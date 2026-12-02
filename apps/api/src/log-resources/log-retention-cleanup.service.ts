@@ -1,7 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { CONVERSATION_DELETION_REPOSITORY, type ConversationDeletionRepositoryPort } from '../ports/conversation-deletion.repository';
-import { LOG_RESOURCE_CLEANER, type LogResourceCleanerPort } from '../ports/log-resource-cleaner.port';
-import { LOG_RESOURCE_REPOSITORY, type LogResourceRepositoryPort } from '../ports/log-resource.repository';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
+import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
+import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
+import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 import { ConversationDeletionService, FILE_RESOURCE_TYPES } from './conversation-deletion.service';
 import { LogResourceService } from './log-resource.service';
 
@@ -13,9 +15,9 @@ export class LogRetentionCleanupService {
   constructor(
     @Inject(LogResourceService) private readonly logs: LogResourceService,
     @Inject(ConversationDeletionService) private readonly deletions: ConversationDeletionService,
-    @Inject(LOG_RESOURCE_CLEANER) private readonly cleaner: LogResourceCleanerPort,
-    @Inject(LOG_RESOURCE_REPOSITORY) private readonly resources: LogResourceRepositoryPort,
-    @Inject(CONVERSATION_DELETION_REPOSITORY) private readonly deletionRepository: ConversationDeletionRepositoryPort,
+    @Inject(FsLogResourceCleaner) private readonly cleaner: FsLogResourceCleaner,
+    @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
+    @Inject(PrismaConversationDeletionRepository) private readonly deletionRepository: PrismaConversationDeletionRepository,
   ) {}
 
   async cleanupExpired(now = new Date()): Promise<{ conversations: number; resources: number }> {

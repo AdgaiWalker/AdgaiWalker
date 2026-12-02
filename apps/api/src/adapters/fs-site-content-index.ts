@@ -2,16 +2,25 @@
  * 问答索引只读已核验公开快照。没有基线时失败，不拿工作区最新文件冒充公开版本。
  */
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type {
-  SiteContentSnapshot,
-  SiteContentFullEntry,
-  SiteContentIndexPort,
-} from '../ports/site-content-index.port';
-import {
-  PUBLIC_SNAPSHOT_REPOSITORY,
-  type PublicSnapshotRepositoryPort,
-} from '../ports/public-snapshot.repository';
 import { FsPublicSnapshotRepository } from './fs-public-snapshot.repository';
+
+export interface SiteContentIndexEntry {
+  slug: string;
+  title: string;
+  summary: string;
+  tags: string[];
+  actionable: boolean;
+}
+
+export interface SiteContentFullEntry extends SiteContentIndexEntry {
+  body: string;
+}
+
+export interface SiteContentSnapshot {
+  buildId: string;
+  collectionHash: string;
+  entries: SiteContentFullEntry[];
+}
 
 const MAX_ENTRIES = 40;
 const MAX_SUMMARY_CHARS = 80;
@@ -19,11 +28,11 @@ const MAX_SUMMARY_CHARS = 80;
 const MAX_FULL_PACK_CHARS = 60_000;
 
 @Injectable()
-export class FsSiteContentIndex implements SiteContentIndexPort {
+export class FsSiteContentIndex {
   constructor(
     @Optional()
-    @Inject(PUBLIC_SNAPSHOT_REPOSITORY)
-    private readonly snapshotRepo?: PublicSnapshotRepositoryPort,
+    @Inject(FsPublicSnapshotRepository)
+    private readonly snapshotRepo?: FsPublicSnapshotRepository,
   ) {}
 
   private async readSnapshot(): Promise<SiteContentSnapshot> {

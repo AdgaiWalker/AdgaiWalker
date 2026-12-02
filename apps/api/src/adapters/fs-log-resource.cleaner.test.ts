@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PrismaPort } from '../ports/prisma.port';
-import type { AssistantEventSpoolPort } from '../ports/assistant-event-spool.port';
+import { stubPrisma } from '../test-support/kernel-test-harness';
+import type { FsAssistantEventSpool } from './fs-assistant-event-spool';
 import type { TraceRepositoryPort } from '../ports/trace.repository';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 import { FsLogResourceCleaner } from './fs-log-resource.cleaner';
@@ -23,10 +23,8 @@ afterEach(async () => {
 });
 
 function makeCleaner() {
-  const prisma = {
-    getClient: () => ({ agentRevision: { findUnique: vi.fn(async () => ({ agentId: 'agent-1' })) } }),
-  } as unknown as PrismaPort;
-  const spool = { remove: vi.fn(async () => {}) } as unknown as AssistantEventSpoolPort;
+  const prisma = stubPrisma({ agentRevision: { findUnique: vi.fn(async () => ({ agentId: 'agent-1' })) } });
+  const spool = { remove: vi.fn(async () => {}) } as unknown as FsAssistantEventSpool;
   const trace = { deleteTraceFile: vi.fn(async () => {}) } as unknown as TraceRepositoryPort;
   const exports = { revokeAndRemove: vi.fn(async () => {}) };
   return { cleaner: new FsLogResourceCleaner(prisma, spool, trace, exports), spool, trace, exports };

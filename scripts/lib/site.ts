@@ -12,7 +12,6 @@ import {
   SITE_TITLE,
   siteAbsoluteUrl,
 } from '../../packages/shared/src/site-identity';
-import { LEGACY_REDIRECTS } from '../../apps/web/src/shared/routes';
 
 export { SITE_ORIGIN, SITE_NAME, SITE_TITLE, SITE_DESCRIPTION, SITE_LANGUAGE };
 
@@ -31,9 +30,6 @@ export const SPA_SHELL_ROUTES = SPA_SHELL_PATHS.map((pathname) => {
     description: meta.description,
   };
 });
-
-/** 旧兼容路径：生产必须 301，禁止先吐首页再靠客户端跳（SSOT 在 web routes，vercel.json 由 web 测试守护）。 */
-export { LEGACY_REDIRECTS };
 
 /** Walker 是站名；人是 Dora。 */
 export const AUTHOR = SITE_AUTHOR;

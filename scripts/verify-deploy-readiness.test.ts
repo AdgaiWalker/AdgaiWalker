@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { repoRoot as root } from './lib/paths';
 
 test('K6 completes a fresh SQLite migration and backup restore drill', () => {
   const result = spawnSync('pnpm', ['verify:deploy', '--drill'], {

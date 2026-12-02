@@ -1,8 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
-import type { PrismaPort } from '../ports/prisma.port';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 const runId = `v19-expired-admin-${randomUUID().replaceAll('-', '')}`;
 const runResourceId = `${runId}-run-resource`;
@@ -12,7 +17,7 @@ let repository: PrismaConversationDeletionRepository;
 
 beforeAll(async () => {
   db = new PrismaClient();
-  repository = new PrismaConversationDeletionRepository({ getClient: () => db } as PrismaPort);
+  repository = new PrismaConversationDeletionRepository(stubPrisma(db));
   await db.executionRun.create({
     data: {
       id: runId, kind: 'try', origin: 'admin', actor: 'owner', actorScope: 'admin:owner',

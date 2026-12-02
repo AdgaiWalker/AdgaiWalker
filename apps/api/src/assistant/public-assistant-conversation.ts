@@ -3,12 +3,14 @@ import {
   placementContentAvailable,
   type PublicAssistantStopStatus,
   type PublicConversationHistory,
-} from '@walker/shared';
+  } from '@walker/shared';
 import { hashAnonId } from '../auth/anon-cookie';
-import { ApiError, validationError } from '../common/http-error';
+import { ApiError,
+  validationError } from '../common/http-error';
 import type { StopResult } from '../execution/execution-lifecycle';
-import type { ConversationRepositoryPort } from '../ports/conversation.repository';
-import type { SiteContentIndexPort } from '../ports/site-content-index.port';
+import type { PrismaConversationRepository,
+} from '../adapters/prisma-conversation.repository';
+import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { MESSAGE_ID_RE, SCOPE_SLUG_RE, stableAssistantId } from './assistant-common';
 import type { PublicDeploymentHistoryAccess } from './public-assistant-default-runner';
 import type {
@@ -45,7 +47,7 @@ export function resolveLogicalConversationId(
 
 /** 确保当前提问绑定到有效会话并落入访客/助手占位消息。 */
 export async function ensureVisitorConversation(
-  conversations: Pick<ConversationRepositoryPort, 'detail' | 'create' | 'addVisitorMessage' | 'addAssistantMessage'>,
+  conversations: Pick<PrismaConversationRepository, 'detail' | 'create' | 'addVisitorMessage' | 'addAssistantMessage'>,
   input: Pick<PublicAssistantAskInput, 'placementKey' | 'scopeSlug' | 'conversationId'>,
   gate: Pick<PublicAssistantGate, 'anonHash' | 'requestKey' | 'redactedText' | 'messageId'>,
 ): Promise<ConversationContext | null> {
@@ -92,7 +94,7 @@ export async function ensureVisitorConversation(
 
 /** 为模型生成尝试创建 Attempt 并关联待输出助手消息。 */
 export async function attachConversationAttempt(
-  conversations: Pick<ConversationRepositoryPort, 'addAttempt' | 'setAssistantMessage'>,
+  conversations: Pick<PrismaConversationRepository, 'addAttempt' | 'setAssistantMessage'>,
   conversation: ConversationContext | null,
   gate: Pick<PublicAssistantGate, 'attemptId' | 'messageId'>,
   agentRevisionId: string,
@@ -107,19 +109,37 @@ export async function attachConversationAttempt(
   }
 }
 
+function assertValidPlacementScope(placementKey: string, scopeSlug: string): void {
+  if (!findPlacement(placementKey)) throw new ApiError('placement-not-found', 404, '找不到这个访客位置');
+  if (!SCOPE_SLUG_RE.test(scopeSlug)) throw validationError('assistant-scope-invalid');
+}
+
+async function loadOwnedConversation(
+  conversations: Pick<PrismaConversationRepository, 'isDeleted' | 'detail'>,
+  anonId: string,
+  placementKey: string,
+  scopeSlug: string,
+) {
+  const anonHash = hashAnonId(anonId);
+  const conversationId = stableAssistantId(anonHash, `${placementKey}\n${scopeSlug}`, 'conversation');
+  if (await conversations.isDeleted(conversationId)) return null;
+  const detail = await conversations.detail(conversationId);
+  if (!detail || !matchesConversationOwner(detail, anonHash, placementKey, scopeSlug)) return null;
+  return { anonHash, detail };
+}
+
 /** 读取访客在指定位置与内容下的可见会话历史，隐藏非当前公开成员的旧回答正文。 */
 export async function loadVisitorConversationHistory(
   deps: {
-    content: Pick<SiteContentIndexPort, 'loadCitableSnapshot'>;
-    conversations: Pick<ConversationRepositoryPort, 'isDeleted' | 'detail'>;
+    content: Pick<FsSiteContentIndex, 'loadCitableSnapshot'>;
+    conversations: Pick<PrismaConversationRepository, 'isDeleted' | 'detail'>;
     deployments: { publicHistoryMembers(placementKey: string, scopeSlug: string): Promise<PublicDeploymentHistoryAccess> };
   },
   anonId: string,
   placementKey: string,
   scopeSlug: string,
 ): Promise<PublicConversationHistory> {
-  if (!findPlacement(placementKey)) throw new ApiError('placement-not-found', 404, '找不到这个访客位置');
-  if (!SCOPE_SLUG_RE.test(scopeSlug)) throw validationError('assistant-scope-invalid');
+  assertValidPlacementScope(placementKey, scopeSlug);
   const empty: PublicConversationHistory = {
     conversationId: null,
     placementKey,
@@ -131,12 +151,9 @@ export async function loadVisitorConversationHistory(
   if (!snapshot || !placementContentAvailable(placementKey, scopeSlug, snapshot.entries.map((entry) => entry.slug))) {
     return empty;
   }
-
-  const anonHash = hashAnonId(anonId);
-  const conversationId = stableAssistantId(anonHash, `${placementKey}\n${scopeSlug}`, 'conversation');
-  if (await deps.conversations.isDeleted(conversationId)) return empty;
-  const detail = await deps.conversations.detail(conversationId);
-  if (!detail || !matchesConversationOwner(detail, anonHash, placementKey, scopeSlug)) return empty;
+  const owned = await loadOwnedConversation(deps.conversations, anonId, placementKey, scopeSlug);
+  if (!owned) return empty;
+  const { detail } = owned;
   const access = await deps.deployments.publicHistoryMembers(placementKey, scopeSlug);
   const messages: PublicConversationHistory['messages'] = [];
   for (const turn of detail.turns) {
@@ -204,7 +221,7 @@ export async function loadVisitorConversationHistory(
 /** 停止一条正在生成的访客助手消息，并同步收敛 Attempt 与消息投递状态。 */
 export async function stopVisitorMessage(
   deps: {
-    conversations: Pick<ConversationRepositoryPort, 'isDeleted' | 'detail' | 'setAssistantMessage' | 'setAttemptState'>;
+    conversations: Pick<PrismaConversationRepository, 'isDeleted' | 'detail' | 'setAssistantMessage' | 'setAttemptState'>;
     execution: { stopPublicRun(runId: string, principalId: string, placementKey: string, scopeSlug: string): Promise<StopResult> };
   },
   anonId: string,
@@ -212,18 +229,11 @@ export async function stopVisitorMessage(
   scopeSlug: string,
   messageId: string,
 ): Promise<PublicAssistantStopStatus> {
-  if (!findPlacement(placementKey)) throw new ApiError('placement-not-found', 404, '找不到这个访客位置');
-  if (!SCOPE_SLUG_RE.test(scopeSlug)) throw validationError('assistant-scope-invalid');
+  assertValidPlacementScope(placementKey, scopeSlug);
   if (!MESSAGE_ID_RE.test(messageId)) throw validationError('assistant-message-id-invalid');
-  const anonHash = hashAnonId(anonId);
-  const conversationId = stableAssistantId(anonHash, `${placementKey}\n${scopeSlug}`, 'conversation');
-  if (await deps.conversations.isDeleted(conversationId)) {
-    throw new ApiError('assistant-message-not-found', 404, '找不到这条助手消息');
-  }
-  const detail = await deps.conversations.detail(conversationId);
-  if (!detail || !matchesConversationOwner(detail, anonHash, placementKey, scopeSlug)) {
-    throw new ApiError('assistant-message-not-found', 404, '找不到这条助手消息');
-  }
+  const owned = await loadOwnedConversation(deps.conversations, anonId, placementKey, scopeSlug);
+  if (!owned) throw new ApiError('assistant-message-not-found', 404, '找不到这条助手消息');
+  const { anonHash, detail } = owned;
   const turn = detail.turns.find((item) => item.messages.some((message) => message.id === messageId && message.role === 'assistant'));
   const message = turn?.messages.find((item) => item.id === messageId && item.role === 'assistant');
   if (!turn || !message) throw new ApiError('assistant-message-not-found', 404, '找不到这条助手消息');

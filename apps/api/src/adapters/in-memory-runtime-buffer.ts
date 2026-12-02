@@ -13,13 +13,23 @@ import {
   type RuntimeLogPage,
   type RuntimeMetrics,
   type RuntimeRequestEntry,
+  type RuntimeRequestOutcome,
   type RuntimeRequestPage,
 } from '@walker/shared';
-import type {
-  RuntimeLogBufferPort,
-  RuntimeRequestBufferPort,
-  RuntimeRequestRecordInput,
-} from '../ports/runtime-monitor.port';
+
+export interface RuntimeRequestRecordInput {
+  ts: Date;
+  method: string;
+  /** 路由模板（不是原始 URL；query 永不进这里） */
+  route: string;
+  status: number;
+  durationMs: number;
+  requestId?: string | null;
+  /** 缺省按状态码推断；连接被主动掐断时由调用方显式传 interrupted */
+  outcome?: RuntimeRequestOutcome;
+  /** 后台自动请求（自动轮询 / 发布预检）；判据由调用方按 auth/admin-background-request 给出 */
+  background?: boolean;
+}
 
 /**
  * 定容环形缓冲。满了就覆盖最旧的一条并计数 dropped——
@@ -69,7 +79,7 @@ class RingBuffer<T> {
 }
 
 @Injectable()
-export class InMemoryRuntimeLogBuffer implements RuntimeLogBufferPort {
+export class InMemoryRuntimeLogBuffer {
   private readonly ring = new RingBuffer<RuntimeLogEntry>(RUNTIME_LOG_BUFFER_LIMIT);
 
   append(entry: RuntimeLogEntry): void {
@@ -98,7 +108,7 @@ export class InMemoryRuntimeLogBuffer implements RuntimeLogBufferPort {
 }
 
 @Injectable()
-export class InMemoryRuntimeMetricsBuffer implements RuntimeRequestBufferPort {
+export class InMemoryRuntimeMetricsBuffer {
   private readonly ring = new RingBuffer<RuntimeRequestEntry>(RUNTIME_REQUEST_BUFFER_LIMIT);
   private readonly startedAt = new Date().toISOString();
   private completed = 0;

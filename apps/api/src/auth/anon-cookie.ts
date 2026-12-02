@@ -10,7 +10,7 @@ const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
  * HTTP 层：解析或签发游客匿名 cookie（HttpOnly + SameSite=Lax + Secure）。
  * cookie 是 bearer token；服务端只存它的 sha256（见 hashAnonId），
  * 任意注入的 ID 不会命中他人记录——fail-closed 视为新访客。
- * 不含业务规则（配额在 GuestQuotaPort）。
+ * 不含业务规则（配额在 PrismaGuestQuotaAdapter）。
  */
 export function resolveOrSetAnonId(
   cookieHeader: string | undefined,

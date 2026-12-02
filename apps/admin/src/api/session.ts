@@ -1,6 +1,22 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import type { OpsCapabilities } from "@walker/shared";
 import { requestJson, setAdminToken } from "./http";
+
+export function useAdminMutation<TData, TVars = void>(
+  mutationFn: (vars: TVars) => Promise<TData>,
+  options: { invalidate?: (vars: TVars, data: TData) => QueryKey[]; onSuccess?: (data: TData, vars: TVars) => void } = {},
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (data, vars) => {
+      for (const key of options.invalidate?.(vars, data) ?? []) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
+      options.onSuccess?.(data, vars);
+    },
+  });
+}
 
 export const queryClient = new QueryClient({
   defaultOptions: {

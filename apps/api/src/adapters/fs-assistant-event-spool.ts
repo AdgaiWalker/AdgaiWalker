@@ -2,13 +2,22 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type {
-  AssistantEventRecordInput,
-  AssistantEventSpoolEntry,
-  AssistantEventSpoolHealth,
-  AssistantEventSpoolPort,
-  AssistantEventSpoolResult,
-} from '../ports/assistant-event-spool.port';
+import { Injectable } from '@nestjs/common';
+import type { PrismaConversationRepository } from './prisma-conversation.repository';
+
+export type AssistantEventRecordInput = Parameters<PrismaConversationRepository['recordEvent']>[0];
+export type AssistantEventSpoolEntry = { event: AssistantEventRecordInput; queuedAt: string };
+export type AssistantEventSpoolResource = { eventId: string; conversationId: string | null; queuedAt: string };
+export type AssistantEventSpoolResult = 'queued' | 'duplicate' | 'dropped';
+
+export type AssistantEventSpoolHealth = {
+  status: 'healthy' | 'backlog' | 'loss-unknown';
+  queuedCount: number | null;
+  queuedBytes: number | null;
+  oldestQueuedAt: string | null;
+  /** Exact dropped count is intentionally null when the disk state cannot prove it. */
+  droppedCount: number | null;
+};
 
 const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -27,7 +36,8 @@ export type FsAssistantEventSpoolOptions = {
  * 以 SQLite 文件所在目录为锚点的受控事件暂存区。
  * 正文不会进入 spool；只保存 FeatureEvent 的白名单字段。
  */
-export class FsAssistantEventSpool implements AssistantEventSpoolPort {
+@Injectable()
+export class FsAssistantEventSpool {
   private readonly directory: string | null;
   private readonly maxBytes: number;
   private readonly ttlMs: number;
@@ -88,48 +98,54 @@ export class FsAssistantEventSpool implements AssistantEventSpoolPort {
     });
   }
 
-  readBatch(limit: number): Promise<AssistantEventSpoolEntry[]> {
+  private withSpool<T>(
+    action: (directory: string) => Promise<T>,
+    onUnavailable: () => Promise<T> | T,
+    onError: () => Promise<T> | T,
+  ): Promise<T> {
     return this.exclusive(async () => {
       const directory = await this.ensureDirectory();
-      if (!directory || !Number.isFinite(limit) || limit <= 0) return [];
+      if (!directory) return onUnavailable();
       try {
         await this.loadFiles(directory);
+        return await action(directory);
+      } catch {
+        await this.markLossUnknown(directory);
+        return onError();
+      }
+    });
+  }
+
+  readBatch(limit: number): Promise<AssistantEventSpoolEntry[]> {
+    if (!Number.isFinite(limit) || limit <= 0) return Promise.resolve([]);
+    return this.withSpool(
+      async (directory) => {
         await this.pruneExpired(directory);
         return [...this.files.values()]
           .sort((left, right) => left.entry.queuedAt.localeCompare(right.entry.queuedAt))
           .slice(0, Math.floor(limit))
           .map((file) => file.entry);
-      } catch {
-        await this.markLossUnknown(directory);
-        return [];
-      }
-    });
+      },
+      () => [],
+      () => [],
+    );
   }
 
   listResources(): Promise<Array<{ eventId: string; conversationId: string | null; queuedAt: string }>> {
-    return this.exclusive(async () => {
-      const directory = await this.ensureDirectory();
-      if (!directory) throw new Error('assistant-event-spool-unavailable');
-      try {
-        await this.loadFiles(directory);
-        return [...this.files.values()].map(({ entry }) => ({
-          eventId: entry.event.eventId,
-          conversationId: entry.event.conversationId ?? null,
-          queuedAt: entry.queuedAt,
-        }));
-      } catch {
-        await this.markLossUnknown(directory);
-        throw new Error('assistant-event-spool-unavailable');
-      }
-    });
+    return this.withSpool(
+      async () => [...this.files.values()].map(({ entry }) => ({
+        eventId: entry.event.eventId,
+        conversationId: entry.event.conversationId ?? null,
+        queuedAt: entry.queuedAt,
+      })),
+      () => { throw new Error('assistant-event-spool-unavailable'); },
+      () => { throw new Error('assistant-event-spool-unavailable'); },
+    );
   }
 
   remove(eventIds: string[]): Promise<void> {
-    return this.exclusive(async () => {
-      const directory = await this.ensureDirectory();
-      if (!directory) return;
-      try {
-        await this.loadFiles(directory);
+    return this.withSpool(
+      async () => {
         for (const eventId of eventIds) {
           const fileName = this.fileName(eventId);
           const file = this.files.get(fileName);
@@ -138,23 +154,18 @@ export class FsAssistantEventSpool implements AssistantEventSpoolPort {
           this.files.delete(fileName);
           this.queuedBytes -= file.bytes;
         }
-      } catch {
-        await this.markLossUnknown(directory);
-      }
-    });
+      },
+      () => undefined,
+      () => undefined,
+    );
   }
 
   health(): Promise<AssistantEventSpoolHealth> {
-    return this.exclusive(async () => {
-      const directory = await this.ensureDirectory();
-      if (!directory) return unknownHealth();
-      try {
-        await this.loadFiles(directory);
+    return this.withSpool(
+      async (directory) => {
         await this.pruneExpired(directory);
         const queued = [...this.files.values()];
-        const oldestQueuedAt = queued
-          .map((file) => file.entry.queuedAt)
-          .sort()[0] ?? null;
+        const oldestQueuedAt = queued.map((file) => file.entry.queuedAt).sort()[0] ?? null;
         const hasLoss = this.lossUnknown || await this.hasLossMarker(directory);
         return {
           status: hasLoss ? 'loss-unknown' : queued.length > 0 ? 'backlog' : 'healthy',
@@ -163,11 +174,10 @@ export class FsAssistantEventSpool implements AssistantEventSpoolPort {
           oldestQueuedAt,
           droppedCount: hasLoss ? null : 0,
         };
-      } catch {
-        await this.markLossUnknown(directory);
-        return unknownHealth();
-      }
-    });
+      },
+      unknownHealth,
+      unknownHealth,
+    );
   }
 
   private async exclusive<T>(action: () => Promise<T>): Promise<T> {

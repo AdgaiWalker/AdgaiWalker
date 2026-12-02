@@ -8,7 +8,7 @@ import {
   stripFrontmatterBlock,
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
-import { sanitizeHtml } from './sanitize-html';
+import { sanitizeHtml } from '../components/ui/SafeMarkdown';
 
 export function safeDecodeSlug(raw: string): string {
   try {

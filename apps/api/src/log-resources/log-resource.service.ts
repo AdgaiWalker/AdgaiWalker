@@ -1,15 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  Inject,
+  Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { validationError } from '../common/http-error';
-import type { AssistantEventSpoolPort } from '../ports/assistant-event-spool.port';
-import { ASSISTANT_EVENT_SPOOL } from '../ports/assistant-event-spool.port';
-import type {
-  LogResourceInput,
-  LogResourceRecord,
-  LogResourceRepositoryPort,
-  LogRetentionPolicy,
-} from '../ports/log-resource.repository';
-import { LOG_RESOURCE_REPOSITORY } from '../ports/log-resource.repository';
+import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
+import {
+  type LogResourceInput,
+  type LogResourceRecord,
+  PrismaLogResourceRepository,
+  type LogRetentionPolicy,
+} from '../adapters/prisma-log-resource.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_DETAIL_RETENTION_DAYS = 90;
@@ -23,8 +23,8 @@ export type LogResourceView = LogResourceRecord & {
 @Injectable()
 export class LogResourceService {
   constructor(
-    @Inject(LOG_RESOURCE_REPOSITORY) private readonly resources: LogResourceRepositoryPort,
-    @Inject(ASSISTANT_EVENT_SPOOL) private readonly spool: AssistantEventSpoolPort,
+    @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
+    @Inject(FsAssistantEventSpool) private readonly spool: FsAssistantEventSpool,
   ) {}
 
   async register(input: LogResourceInput): Promise<boolean> {

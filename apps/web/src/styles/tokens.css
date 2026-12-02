@@ -1,105 +1,45 @@
-/* ========== 纸页设计令牌（SSOT）==========
- * 暖纸 + 墨 + 一点朱砂。全站只有一种强调色；尺寸只有两根轴：外框 --wrap 与阅读列 --measure。
- * 主题：默认跟随系统；html[data-theme] 由 lib/theme.ts 与 index.html 首帧脚本写入。
- */
+/* ========== 纸页设计令牌（SSOT）========== */
 :root {
   color-scheme: light dark;
-
-  --ground: #f7f5ef;
-  --sheet: #efece3;
-  --card: #f4f1e7;
-  --ink: #17160f;
-  --soft: #403e35;
-  --muted: #6a675c;
-  --rule: rgba(23, 22, 15, 0.13);
-  --rule-strong: rgba(23, 22, 15, 0.28);
-  --accent: #b32b19;
-  --on-accent: #ffffff;
-  --shadow-card: 0 1px 0 rgba(23, 22, 15, 0.06), 0 14px 32px -18px rgba(23, 22, 15, 0.35);
+  --ground: light-dark(#f7f5ef, #12110e);
+  --sheet: light-dark(#efece3, #1b1a16);
+  --card: light-dark(#f4f1e7, #1d1c18);
+  --ink: light-dark(#17160f, #ece8dd);
+  --soft: light-dark(#403e35, #cbc6b8);
+  --muted: light-dark(#6a675c, #9a968a);
+  --rule: light-dark(rgba(23, 22, 15, 0.13), rgba(236, 232, 221, 0.13));
+  --rule-strong: light-dark(rgba(23, 22, 15, 0.28), rgba(236, 232, 221, 0.3));
+  --accent: light-dark(#b32b19, #ff7a5c);
+  --on-accent: light-dark(#ffffff, #12110e);
+  --shadow-card: 0 1px 0 light-dark(rgba(23, 22, 15, 0.06), rgba(0, 0, 0, 0.4)), 0 18px 36px -20px light-dark(rgba(23, 22, 15, 0.35), rgba(0, 0, 0, 0.8));
 
   /* 脉络画布配色（GraphCanvas 读取） */
-  --graph-node: #6a675c;
-  --graph-node-focused: #b32b19;
-  --graph-node-tag: #4f6b3a;
-  --graph-node-attachment: #8a6d2c;
-  --graph-node-unresolved: #b5b1a4;
-  --graph-line: rgba(23, 22, 15, 0.16);
-  --graph-line-highlight: #b32b19;
-  --graph-fill-highlight: #b32b19;
-  --graph-arrow: #403e35;
-  --graph-text: #17160f;
-  --graph-circle: #b32b19;
+  --graph-node: light-dark(#6a675c, #9a968a);
+  --graph-node-focused: light-dark(#b32b19, #ff7a5c);
+  --graph-node-tag: light-dark(#4f6b3a, #9bbf7a);
+  --graph-node-attachment: light-dark(#8a6d2c, #d6b25e);
+  --graph-node-unresolved: light-dark(#b5b1a4, #57544b);
+  --graph-line: light-dark(rgba(23, 22, 15, 0.16), rgba(236, 232, 221, 0.16));
+  --graph-line-highlight: light-dark(#b32b19, #ff7a5c);
+  --graph-fill-highlight: light-dark(#b32b19, #ff7a5c);
+  --graph-arrow: light-dark(#403e35, #cbc6b8);
+  --graph-text: light-dark(#17160f, #ece8dd);
+  --graph-circle: light-dark(#b32b19, #ff7a5c);
 
   --serif: "Iowan Old Style", Charter, Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, serif;
   --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --hand: "Kaiti SC", STKaiti, KaiTi, "楷体", serif;
-
   --wrap: 73.75rem;
   --measure: 41.25rem;
   --gutter: 1rem;
   --row-pad: 0.8rem;
   --section-gap: clamp(2.5rem, 6vw, 3.75rem);
   --radius: 3px;
-
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --t-micro: 140ms;
   --t-panel: 220ms;
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --ground: #12110e;
-  --sheet: #1b1a16;
-  --card: #1d1c18;
-  --ink: #ece8dd;
-  --soft: #cbc6b8;
-  --muted: #9a968a;
-  --rule: rgba(236, 232, 221, 0.13);
-  --rule-strong: rgba(236, 232, 221, 0.3);
-  --accent: #ff7a5c;
-  --on-accent: #12110e;
-  --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.4), 0 18px 36px -20px rgba(0, 0, 0, 0.8);
-  --graph-node: #9a968a;
-  --graph-node-focused: #ff7a5c;
-  --graph-node-tag: #9bbf7a;
-  --graph-node-attachment: #d6b25e;
-  --graph-node-unresolved: #57544b;
-  --graph-line: rgba(236, 232, 221, 0.16);
-  --graph-line-highlight: #ff7a5c;
-  --graph-fill-highlight: #ff7a5c;
-  --graph-arrow: #cbc6b8;
-  --graph-text: #ece8dd;
-  --graph-circle: #ff7a5c;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --ground: #12110e;
-    --sheet: #1b1a16;
-    --card: #1d1c18;
-    --ink: #ece8dd;
-    --soft: #cbc6b8;
-    --muted: #9a968a;
-    --rule: rgba(236, 232, 221, 0.13);
-    --rule-strong: rgba(236, 232, 221, 0.3);
-    --accent: #ff7a5c;
-    --on-accent: #12110e;
-    --shadow-card: 0 1px 0 rgba(0, 0, 0, 0.4), 0 18px 36px -20px rgba(0, 0, 0, 0.8);
-    --graph-node: #9a968a;
-    --graph-node-focused: #ff7a5c;
-    --graph-node-tag: #9bbf7a;
-    --graph-node-attachment: #d6b25e;
-    --graph-node-unresolved: #57544b;
-    --graph-line: rgba(236, 232, 221, 0.16);
-    --graph-line-highlight: #ff7a5c;
-    --graph-fill-highlight: #ff7a5c;
-    --graph-arrow: #cbc6b8;
-    --graph-text: #ece8dd;
-    --graph-circle: #ff7a5c;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

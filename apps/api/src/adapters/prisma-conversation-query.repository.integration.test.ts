@@ -1,8 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import {
+  randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it } from 'vitest';
 import { PrismaConversationQueryRepository } from './prisma-conversation-query.repository';
-import type { PrismaPort } from '../ports/prisma.port';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 
 const prefix = `v20-query-${randomUUID().replaceAll('-', '')}`;
 const agentId = `${prefix}-agent`;
@@ -21,7 +26,7 @@ let repository: PrismaConversationQueryRepository;
 
 beforeAll(async () => {
   db = new PrismaClient();
-  repository = new PrismaConversationQueryRepository({ getClient: () => db } as PrismaPort);
+  repository = new PrismaConversationQueryRepository(stubPrisma(db));
   await db.agentUnit.create({ data: { id: agentId, name: '访客助理测试', prompt: 'unused' } });
   await db.agentRevision.create({
     data: { id: revisionId, agentId, version: 7, prompt: 'unused', modelId: 'test-model', toolProfile: {}, schemaVersion: 1, configHash: `${prefix}-config` },

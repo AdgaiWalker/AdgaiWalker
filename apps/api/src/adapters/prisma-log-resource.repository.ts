@@ -1,17 +1,50 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { storageUnavailable } from '../common/http-error';
-import { PRISMA, type PrismaPort } from '../ports/prisma.port';
-import type { DeletionTombstoneRecord, LogResourceInput, LogResourceRepositoryPort, LogResourceRecord, LogRetentionPolicy } from '../ports/log-resource.repository';
-import { registerLogResource } from './log-resource.writer';
+import { PrismaAdapter } from './prisma.adapter';
+import {
+  LOG_RESOURCE_TYPES,
+  registerLogResource,
+  type LogResourceInput,
+  type LogResourceType,
+} from './log-resource.writer';
+
+export { LOG_RESOURCE_TYPES, type LogResourceInput, type LogResourceType };
+
+export type LogResourceRecord = {
+  id: string;
+  conversationId: string | null;
+  resourceType: string;
+  resourceKey: string;
+  agentRevisionId: string | null;
+  parentKey: string | null;
+  resourceCreatedAt: Date;
+  registeredAt: Date;
+};
+
+export type LogRetentionPolicy = {
+  detailRetentionDays: number;
+  aggregateRetentionDays: number;
+  updatedAt: Date;
+};
+
+export type DeletionTombstoneState = 'pending' | 'stopping' | 'deleting' | 'blocked' | 'completed';
+
+export type DeletionTombstoneRecord = {
+  id: string;
+  conversationId: string;
+  state: string;
+  attempts: number;
+  lastErrorCode: string | null;
+  requestedAt: Date;
+  updatedAt: Date;
+  completedAt: Date | null;
+};
 
 @Injectable()
-export class PrismaLogResourceRepository implements LogResourceRepositoryPort {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaPort) {}
+export class PrismaLogResourceRepository {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
 
   private db() {
-    const db = this.prisma.getClient();
-    if (!db) throw storageUnavailable();
-    return db;
+    return this.prisma.requireClient();
   }
 
   async register(input: LogResourceInput): Promise<void> {
@@ -115,7 +148,13 @@ export class PrismaLogResourceRepository implements LogResourceRepositoryPort {
     return out;
   }
 
-  updateTombstone(input: Parameters<LogResourceRepositoryPort['updateTombstone']>[0]): Promise<DeletionTombstoneRecord> {
+  updateTombstone(input: {
+    id: string;
+    state: DeletionTombstoneState;
+    lastErrorCode?: string | null;
+    incrementAttempts?: boolean;
+    completedAt?: Date | null;
+  }): Promise<DeletionTombstoneRecord> {
     return this.db().deletionTombstone.update({
       where: { id: input.id },
       data: {

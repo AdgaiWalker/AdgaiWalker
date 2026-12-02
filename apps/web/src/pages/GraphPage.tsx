@@ -3,28 +3,21 @@
  * ?focus=<slug>：从文章页进来时只展开这一篇和它的邻居。
  */
 import { useMemo } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { noteNodeId } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { getGraphBodies, getKnowledgeGraph } from '../graph';
 import { KnowledgeGraph } from '../components/graph/KnowledgeGraph';
-import { createContentGraphDomain } from '../components/graph/domains';
 import { postHref } from '../components/paper/EntryList';
 import { buildGraphOutline } from '../shared/graph-outline';
-import { dualEntry } from '../shared/dual-entry';
 import { WEB_ROUTES } from '../shared/routes';
 
 export function GraphPage() {
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const focus = getPostBySlug(params.get('focus') ?? '');
   const graph = useMemo(() => getKnowledgeGraph(), []);
   const bodies = useMemo(() => getGraphBodies(), []);
   const outline = useMemo(() => buildGraphOutline(graph), [graph]);
-  const domain = useMemo(
-    () => createContentGraphDomain({ browsePath: dualEntry.browse.path, bodies, navigate }),
-    [bodies, navigate],
-  );
 
   return (
     <div className="graph-page">
@@ -48,7 +41,7 @@ export function GraphPage() {
         <KnowledgeGraph
           key={focus?.slug ?? 'all'}
           graph={graph}
-          domain={domain}
+          bodies={bodies}
           height={focus ? 520 : 640}
           compact
           {...(focus ? { local: { centerId: noteNodeId(focus.slug) } } : {})}
