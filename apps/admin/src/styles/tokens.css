@@ -298,8 +298,11 @@ th { font-weight: 500; color: var(--muted); font-size: 12px; }
   .workspace { padding: 16px 14px 76px; }
   .conflict-grid { grid-template-columns: 1fr; }
   input.editor-title-input { padding: 14px 16px 10px; font-size: 20px; }
-  .editor-meta-strip { padding: 8px 16px; }
-  .inline-popover-left { left: auto; right: 0; }
+  .editor-bar { position: relative; }
+  .editor-bar .popover-anchor, .editor-meta-strip .popover-anchor { position: static; }
+  .editor-meta-strip { padding: 8px 16px; position: relative; }
+  .inline-popover-right { left: 0; right: 0; width: auto; }
+  .inline-popover-left { left: 14px; right: 14px; width: auto; }
   textarea.editor-canvas, .cm-live-editor .cm-scroller { padding: 14px 16px; }
   .mobile-tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; height: 54px; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(8px); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, 1fr); }
   .mobile-tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--muted); }
