@@ -133,6 +133,15 @@ describe("frontmatter 剥离与无损回写", () => {
 
     const priv = "---\ntitle: 私密 \nsummary: \nvisibility: private\n---\n\n私密正文";
     expect(promoteDraftForPublish(priv, "priv-post", "2026-11-24").changed).toBe(false);
+
+    const pub = "---\ntitle: 已公开\nupdated: 2026-11-01\nsummary: 已有摘要\nvisibility: public\n---\n\n正文";
+    const silent = promoteDraftForPublish(pub, "pub-post", "2026-11-24");
+    expect(silent.changed).toBe(false);
+    expect(silent.raw).toContain("updated: 2026-11-01");
+
+    const bumped = promoteDraftForPublish(pub, "pub-post", "2026-11-24", undefined, { bumpUpdated: true });
+    expect(bumped.changed).toBe(true);
+    expect(bumped.raw).toContain("updated: 2026-11-24");
   });
 
   it("支持读写与清空 series / seriesOrder，且仅在编辑正文时清洗 \\u2028/\\u2029", () => {

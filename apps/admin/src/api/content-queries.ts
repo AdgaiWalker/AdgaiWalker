@@ -19,6 +19,9 @@ import type {
   ReleaseReconcileResult,
   ReleaseResult,
   ReleaseVerificationResult,
+  SeriesMarkdownExport,
+  SeriesMutationOp,
+  SeriesMutationResult,
   SocialShareRecord,
   TextDiffSummary,
 } from "@walker/shared";
@@ -103,11 +106,34 @@ export function useDeleteContent() {
   });
 }
 
-export function exportAdminContent(slug?: string) {
-  return requestJson<ContentBundle | { slug: string; ext: string; sha256: string; raw: string; updatedAt: string }>(
-    ADMIN_API_ROUTES.contentExport(slug),
+export type AdminContentExportArg = string | { slug?: string; series?: string; format?: "bundle" | "markdown" };
+export type AdminContentExportResult =
+  | ContentBundle
+  | SeriesMarkdownExport
+  | { slug: string; ext: string; sha256: string; raw: string; updatedAt: string };
+
+export function exportAdminContent(arg?: AdminContentExportArg) {
+  return requestJson<AdminContentExportResult>(
+    ADMIN_API_ROUTES.contentExport(arg),
     { timeoutMs: REQUEST_TIMEOUTS.write },
   );
+}
+
+export function useMutateSeries() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SeriesMutationOp) =>
+      requestJson<SeriesMutationResult>(ADMIN_API_ROUTES.contentSeries, {
+        method: "POST",
+        body,
+        timeoutMs: REQUEST_TIMEOUTS.write,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["content"] });
+      void qc.invalidateQueries({ queryKey: ["content-detail"] });
+      void qc.invalidateQueries({ queryKey: ["content-sync-status"] });
+    },
+  });
 }
 
 export function downloadTextFile(filename: string, text: string, mime = "text/plain;charset=utf-8") {

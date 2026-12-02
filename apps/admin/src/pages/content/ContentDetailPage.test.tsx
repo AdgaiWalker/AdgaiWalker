@@ -10,6 +10,7 @@ const {
   useContentDetailMock,
   useSaveContentMock,
   useDeleteContentMock,
+  useMutateSeriesMock,
   usePrepareContentReleaseMock,
   useTriggerContentReleaseMock,
   useVerifyContentReleaseMock,
@@ -31,6 +32,7 @@ const {
   useContentDetailMock: vi.fn(),
   useSaveContentMock: vi.fn(),
   useDeleteContentMock: vi.fn(),
+  useMutateSeriesMock: vi.fn(),
   usePrepareContentReleaseMock: vi.fn(),
   useTriggerContentReleaseMock: vi.fn(),
   useVerifyContentReleaseMock: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock("../../api/queries", () => ({
   useContentDetail: useContentDetailMock,
   useSaveContent: useSaveContentMock,
   useDeleteContent: useDeleteContentMock,
+  useMutateSeries: useMutateSeriesMock,
   usePrepareContentRelease: usePrepareContentReleaseMock,
   useTriggerContentRelease: useTriggerContentReleaseMock,
   useVerifyContentRelease: useVerifyContentReleaseMock,
@@ -132,6 +135,10 @@ beforeEach(() => {
     isPending: false,
     mutateAsync: vi.fn(async () => ({ ok: true, slug: "demo-post", scope: "local-draft", message: "已删除本地草稿" })),
   });
+  useMutateSeriesMock.mockReturnValue({
+    isPending: false,
+    mutateAsync: vi.fn(async () => ({ ok: true, action: "reorder", series: "设计思考", affectedSlugs: [], publishedRemote: false, message: "ok" })),
+  });
   exportAdminContentMock.mockResolvedValue({ slug: "demo-post", ext: ".md", sha256: "hash-1", raw: BASE_RAW, updatedAt: "2026-11-23T10:00:00.000Z" });
   usePrepareContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ id: "rel-1", stage: "PREPARED" })) });
   useTriggerContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: vi.fn(async () => ({ ok: true })) });
@@ -159,24 +166,31 @@ beforeEach(() => {
   });
 });
 
-describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程碑 Tag 模型）", () => {
-  it("彻底去掉编辑/预览双Tab与复杂选项表单，只留标题框与纯正文画布", async () => {
-    renderDetail();
-    const titleInput = screen.getByLabelText("文章标题") as HTMLInputElement;
-    const editor = screen.getByLabelText("文章正文") as HTMLTextAreaElement;
-    expect(titleInput.value).toBe("测试文章");
-    expect(editor.value).toContain("# 初始正文");
-    expect(editor.value).not.toContain("visibility:");
-    expect(screen.queryByRole("tab", { name: "预览" })).toBeNull();
-    expect(screen.queryByLabelText("公开摘要")).toBeNull();
+describe("ContentDetailPage（极简画布 + 统一更新弹窗 + 系列生命周期）", () => {
+  it("无次级标签与常驻摘要框；空白新草稿自动聚焦标题；··· 菜单严格仅 4 项", async () => {
+    useContentDetailMock.mockReturnValueOnce({
+      isPending: false,
+      isError: false,
+      data: {
+        data: { id: "new-draft", slug: "new-draft", title: "", type: "knowledge", raw: "---\ntitle: \"\"\nvisibility: draft\n---\n\n", hash: "h0", updatedAt: "2026-11-23T10:00:00.000Z" },
+      },
+      refetch: vi.fn(),
+    });
 
-    fireEvent.change(titleInput, { target: { value: "改后标题" } });
-    fireEvent.change(editor, { target: { value: "# 初始正文\n\n新段落 #效率" } });
+    const { container } = renderDetail("new-draft");
+    const titleInput = screen.getByLabelText("文章标题") as HTMLInputElement;
+    expect(document.activeElement).toBe(titleInput);
+    expect(screen.queryByLabelText("文章摘要")).toBeNull();
+    expect(screen.queryByText("选项")).toBeNull();
+    expect(container.querySelectorAll(".editor-menu-pop .editor-menu-item").length).toBe(4);
+
+    fireEvent.change(titleInput, { target: { value: "新标题" } });
+    fireEvent.change(screen.getByLabelText("文章正文"), { target: { value: "# 正文\n\n新段落 #效率" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(screen.getByText("已保存")).toBeTruthy());
   });
 
-  it("零弹窗一键上线：自动抽取摘要与正文 #标签、转正公开，再串行 save → prepare(无必填note) → release", async () => {
+  it("未发布草稿点击「发布」立即串行 save → prepare → release", async () => {
     const order: string[] = [];
     let savedPayload = "";
     useSaveContentMock.mockReturnValue({
@@ -193,18 +207,61 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     });
 
     renderDetail();
-    fireEvent.click(screen.getByRole("button", { name: "发布上线" }));
+    fireEvent.click(screen.getByRole("button", { name: "发布" }));
     await waitFor(() => expect(order).toEqual(["save", "prepare:inplace", "release:rel-99"]));
     expect(savedPayload).toContain("visibility: public");
     expect(savedPayload).toContain("这是自动提炼的首段，谈论 #极简 与 #AI");
-    expect(savedPayload).toContain('"极简"');
     expect(getAdminUiEvents().map((e) => e.event)).toContain("publish.flow_completed");
   });
 
-  it("选项菜单支持发新版本 Tag（显式封存）、私密 ↔ AI-1 单开关、历史版本查看与删除测试标签", async () => {
+  it("已上线文章点「更新」开内联气泡：留空静默更新不改 updated，填说明封存版本并改 updated", async () => {
+    const pubRaw = "---\ntitle: 测试文章\nupdated: 2026-11-01\nsummary: 已有摘要\nvisibility: public\n---\n\n正文\n";
+    useContentDetailMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { id: "demo-post", slug: "demo-post", title: "测试文章", type: "knowledge", raw: pubRaw, hash: "hash-1", updatedAt: "2026-11-23T10:00:00.000Z" } },
+      refetch: vi.fn(),
+    });
+    const savedPayloads: string[] = [];
+    useSaveContentMock.mockReturnValue({
+      isPending: false,
+      mutateAsync: vi.fn(async ({ raw }: { raw: string }) => { savedPayloads.push(raw); return { slug: "demo-post", raw, hash: "hash-2" }; }),
+    });
     const prepareMutate = vi.fn(async () => ({ id: "rel-tag", stage: "PREPARED" }));
     usePrepareContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: prepareMutate });
     useContentVersionMock.mockReturnValue({ data: { workingHash: "hash-1", currentPublicHash: "hash-pub", publishedHash: "hash-pub", indexedHash: "hash-pub" }, refetch: vi.fn() });
+    useContentVersionHistoryMock.mockReturnValue({
+      isPending: false, isError: false,
+      data: { slug: "demo-post", versions: [{ version: 1, contentHash: "c1", note: "首版", publishedAt: "2026-11-23T00:00:00Z", releaseId: "r1" }] },
+      refetch: vi.fn(),
+    });
+
+    renderDetail();
+    // 分享按钮仅在 isLive 时可见
+    expect(screen.getByRole("button", { name: "分享" })).toBeTruthy();
+
+    // 留空确定：静默修字，不改 updated、不传 versionNote
+    fireEvent.click(screen.getByRole("button", { name: "更新" }));
+    const noteInput = screen.getByPlaceholderText(/修订说明（留空静默修字/);
+    expect(document.activeElement).toBe(noteInput);
+    fireEvent.click(screen.getByRole("button", { name: "确定" }));
+    await waitFor(() => expect(prepareMutate).toHaveBeenCalledWith(expect.not.objectContaining({ createVersionTag: true })));
+    expect(savedPayloads).toHaveLength(0);
+
+    // 填写说明：封存版本并推 updated
+    fireEvent.click(screen.getByRole("button", { name: "更新" }));
+    fireEvent.change(screen.getByPlaceholderText(/修订说明（留空静默修字/), { target: { value: "补充实战案例" } });
+    fireEvent.click(screen.getByRole("button", { name: "确定" }));
+    await waitFor(() => expect(prepareMutate).toHaveBeenCalledWith(expect.objectContaining({ versionNote: "补充实战案例", createVersionTag: true })));
+    expect(savedPayloads[0]).not.toContain("updated: 2026-11-01");
+
+    // 设为私密后再点更新被拦截，必须先点「转为公开」
+    fireEvent.click(screen.getByRole("button", { name: "设为私密" }));
+    fireEvent.click(screen.getByRole("button", { name: "更新" }));
+    expect(await screen.findByText(/当前为私密文章/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "转为公开" }));
+
+    // 左侧 v1 徽章打开历史抽屉并可删标签
     const delTagMutate = vi.fn(async () => ({ ok: true, slug: "demo-post", versions: [] }));
     useDeleteContentVersionTagMock.mockReturnValue({ isPending: false, mutateAsync: delTagMutate });
     useContentVersionHistoryMock.mockReturnValue({
@@ -218,28 +275,67 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
       },
       refetch: vi.fn(),
     });
-
-    renderDetail();
-    // 主按钮显示「更新上线」
-    expect(screen.getByRole("button", { name: "更新上线" })).toBeTruthy();
-
-    // 封存版本弹窗
-    fireEvent.click(screen.getByRole("button", { name: /封存版本 v3/ }));
-    fireEvent.change(screen.getByPlaceholderText(/重构核心观点/), { target: { value: "补充实战案例" } });
-    fireEvent.click(screen.getByRole("button", { name: "封存 v3" }));
-    await waitFor(() => expect(prepareMutate).toHaveBeenCalledWith(expect.objectContaining({ versionNote: "补充实战案例", createVersionTag: true })));
-
-    // 设为私密后再一键上线被拦截，必须先点「转为公开草稿」
-    fireEvent.click(screen.getByRole("button", { name: "设为私密" }));
-    fireEvent.click(screen.getByRole("button", { name: "更新上线" }));
-    expect(await screen.findByText(/当前为私密文章/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "转为公开草稿" }));
-
-    // 历史版本抽屉可删除测试版本标签
-    fireEvent.click(screen.getByRole("button", { name: /历史版本/ }));
+    fireEvent.click(screen.getByRole("button", { name: "v1" }));
     fireEvent.click(screen.getAllByRole("button", { name: "删标签" })[0]!);
     fireEvent.click(screen.getByRole("button", { name: "确认删 v2" }));
     await waitFor(() => expect(delTagMutate).toHaveBeenCalledWith(2));
+  });
+
+  it("SeriesPopover 支持按确认提交、成员排序、续篇、改名、导出与二次确认解散", async () => {
+    const savedPayloads: Array<{ slug: string; raw: string }> = [];
+    useSaveContentMock.mockReturnValue({
+      isPending: false,
+      mutateAsync: vi.fn(async ({ slug, raw }: { slug: string; raw: string }) => { savedPayloads.push({ slug, raw }); return { slug, raw, hash: "hash-2" }; }),
+    });
+    const seriesMutate = vi.fn(async () => ({ ok: true, action: "reorder", series: "设计思考", affectedSlugs: [], publishedRemote: false, message: "ok" }));
+    useMutateSeriesMock.mockReturnValue({ isPending: false, mutateAsync: seriesMutate });
+
+    renderDetail();
+    // 切换栏目
+    fireEvent.change(screen.getByLabelText("公开栏目"), { target: { value: "make-idea" } });
+
+    // 打开 SeriesPopover：逐字输入不触发保存
+    fireEvent.click(screen.getByRole("button", { name: "+ 系列" }));
+    const seriesInput = screen.getByLabelText("系列名称");
+    fireEvent.change(seriesInput, { target: { value: "设计" } });
+    expect(screen.queryByRole("button", { name: "续篇" })).toBeNull();
+
+    // 回车提交系列名，触发计算 seriesOrder: 2 并显现成员列表与操作
+    fireEvent.change(seriesInput, { target: { value: "设计思考" } });
+    fireEvent.keyDown(seriesInput, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "设计思考 · #2/2" })).toBeTruthy();
+
+    // 排序上移
+    fireEvent.click(screen.getByRole("button", { name: "上移 测试文章" }));
+    await waitFor(() => expect(seriesMutate).toHaveBeenCalledWith({ action: "reorder", series: "设计思考", orderedSlugs: ["demo-post", "first-post"] }));
+
+    // 改名
+    fireEvent.click(screen.getByRole("button", { name: "改名" }));
+    fireEvent.change(screen.getByLabelText("新系列名称"), { target: { value: "极简设计" } });
+    fireEvent.click(screen.getByRole("button", { name: "确定" }));
+    await waitFor(() => expect(seriesMutate).toHaveBeenCalledWith({ action: "rename", from: "设计思考", to: "极简设计" }));
+
+    // 导出 .md 与 导出包
+    exportAdminContentMock.mockResolvedValueOnce({
+      format: "walker-series-markdown/v1", series: "极简设计", count: 2, exportedAt: "2026-11-24T00:00:00.000Z", sha256: "s", filename: "极简设计.md", markdown: "# 极简设计\n", slugs: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "导出 .md" }));
+    await waitFor(() => expect(exportAdminContentMock).toHaveBeenCalledWith({ series: "极简设计", format: "markdown" }));
+    expect(downloadTextFileMock).toHaveBeenCalledWith("极简设计.md", "# 极简设计\n", "text/markdown;charset=utf-8");
+
+    // 零弹窗创建续篇
+    fireEvent.click(screen.getByRole("button", { name: "续篇" }));
+    await waitFor(() =>
+      expect(savedPayloads.some((p) => p.slug === "demo-post-2" && p.raw.includes("[[demo-post|测试文章]]") && p.raw.includes("type: idea"))).toBe(true),
+    );
+    expect(navigateMock).toHaveBeenCalledWith("/content/demo-post-2");
+
+    // 二次确认解散
+    fireEvent.click(screen.getByRole("button", { name: /^极简设计 · #1\// }));
+    fireEvent.click(screen.getByRole("button", { name: "解散" }));
+    expect(seriesMutate).not.toHaveBeenCalledWith({ action: "dissolve", series: "极简设计" });
+    fireEvent.click(screen.getByRole("button", { name: "确认解散" }));
+    await waitFor(() => expect(seriesMutate).toHaveBeenCalledWith({ action: "dissolve", series: "极简设计" }));
   });
 
   it("保存撞 CAS 409 时按需弹出双栏冲突解决，支持采用远端版本", async () => {
@@ -264,13 +360,13 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     expect(screen.queryByText("LIST_PAGE")).toBeNull();
   });
 
-  it("超时旧 VERIFYING 绝不锁死按钮；正文 [[ 补全与页尾「脉络与双向链接」正常联动", async () => {
+  it("超时旧 VERIFYING 绝不锁死按钮；正文 [[ 补全与页尾「脉络」正常联动", async () => {
     const verifyMutate = vi.fn(async () => ({ verified: false, reason: "online-hash-not-confirmed" }));
     useVerifyContentReleaseMock.mockReturnValue({ isPending: false, mutateAsync: verifyMutate });
     useLatestContentReleaseMock.mockReturnValue({ data: { id: "rel-old", stage: "VERIFYING", updatedAt: "2026-11-20T00:00:00.000Z" }, refetch: vi.fn() });
 
     renderDetail();
-    expect(screen.getByText(/上次发布超时未确证/)).toBeTruthy();
+    expect(screen.getByText("上次发布超时未确证")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "立即核对" }));
     expect(await screen.findByText(/online-hash-not-confirmed/)).toBeTruthy();
 
@@ -287,9 +383,7 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     expect(navigateMock).toHaveBeenCalledWith("/content?new=missing-note");
   });
 
-  it("支持「续写下一篇」、导出 Markdown 与「放弃本地修改（恢复线上版）」", async () => {
-    const saveMutate = vi.fn(async ({ slug, raw }: { slug: string; raw: string }) => ({ slug, raw, hash: "hash-new" }));
-    useSaveContentMock.mockReturnValue({ isPending: false, mutateAsync: saveMutate });
+  it("支持 header「还原」与菜单「导出 Markdown」", async () => {
     const deleteMutate = vi.fn(async () => ({ ok: true, slug: "demo-post", scope: "discard-draft", message: "已放弃未上线修改，恢复为线上版本" }));
     useDeleteContentMock.mockReturnValue({ isPending: false, mutateAsync: deleteMutate });
     useContentVersionMock.mockReturnValue({ data: { workingHash: "local-saved", currentPublicHash: "pub-new", publishedHash: "pub-old", indexedHash: "pub-old" }, refetch: vi.fn() });
@@ -300,61 +394,12 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     await waitFor(() => expect(exportAdminContentMock).toHaveBeenCalledWith("demo-post"));
     expect(downloadTextFileMock).toHaveBeenCalledWith("demo-post.md", BASE_RAW, "text/markdown;charset=utf-8");
 
-    fireEvent.click(screen.getByRole("button", { name: "还原线上版" }));
+    fireEvent.click(screen.getByRole("button", { name: "还原" }));
     await waitFor(() => expect(deleteMutate).toHaveBeenCalledWith({ slug: "demo-post", mode: "discard-draft" }));
     await waitFor(() => expect((screen.getByLabelText("文章正文") as HTMLTextAreaElement).value).toContain("线上原版"));
-
-    fireEvent.click(screen.getByRole("button", { name: "续写下一篇" }));
-    expect((screen.getByLabelText("公开栏目", { selector: "dialog select" }) as HTMLSelectElement).value).toBe("see");
-    fireEvent.change(screen.getByLabelText("公开栏目", { selector: "dialog select" }), { target: { value: "use" } });
-    fireEvent.change(screen.getByPlaceholderText("输入续篇标题"), { target: { value: "Design Principles" } });
-    fireEvent.click(screen.getByRole("button", { name: "创建草稿并写作" }));
-    await waitFor(() =>
-      expect(saveMutate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          slug: "design-principles",
-          expectedHash: null,
-          raw: expect.stringMatching(/type: knowledge[\s\S]*hall: condition/),
-        }),
-      ),
-    );
-    expect(navigateMock).toHaveBeenCalledWith("/content/design-principles");
   });
 
-  it("轻量元信息条支持修改栏目、系列（自动计算与清空 seriesOrder）与摘要", async () => {
-    const savedPayloads: string[] = [];
-    useSaveContentMock.mockReturnValue({
-      isPending: false,
-      mutateAsync: vi.fn(async ({ raw }: { raw: string }) => { savedPayloads.push(raw); return { slug: "demo-post", raw, hash: "hash-2" }; }),
-    });
-
-    renderDetail();
-    const placementSelect = screen.getByLabelText("公开栏目") as HTMLSelectElement;
-    const seriesInput = screen.getByLabelText("所属系列") as HTMLInputElement;
-    const summaryInput = screen.getByLabelText("文章摘要") as HTMLInputElement;
-    expect(placementSelect.value).toBe("see");
-    expect(summaryInput.value).toBe("");
-
-    fireEvent.change(placementSelect, { target: { value: "make-idea" } });
-    fireEvent.change(seriesInput, { target: { value: "设计思考" } });
-    fireEvent.change(summaryInput, { target: { value: "人工精炼的一句话摘要" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-
-    await waitFor(() => expect(savedPayloads).toHaveLength(1));
-    expect(savedPayloads[0]).toContain("type: idea");
-    expect(savedPayloads[0]).toContain("hall: showcase");
-    expect(savedPayloads[0]).toContain('series: "设计思考"');
-    expect(savedPayloads[0]).toContain("seriesOrder: 2");
-    expect(savedPayloads[0]).toContain('summary: "人工精炼的一句话摘要"');
-
-    fireEvent.change(seriesInput, { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() => expect(savedPayloads).toHaveLength(2));
-    expect(savedPayloads[1]).not.toContain("series:");
-    expect(savedPayloads[1]).not.toContain("seriesOrder:");
-  });
-
-  it("新鲜 VERIFYING 锁定发布与 ⌘⇧P、显示分阶段进度，且 45 秒后才展示「立即核对」；复用在途发布单时不重复 trigger", async () => {
+  it("新鲜 VERIFYING 锁定发布与 ⌘⇧P，45 秒后才展示「立即核对」；复用在途单跳过 trigger", async () => {
     const recent10s = new Date(Date.now() - 10_000).toISOString();
     useLatestContentReleaseMock.mockReturnValue({ data: { id: "rel-fresh", stage: "VERIFYING", updatedAt: recent10s }, refetch: vi.fn() });
     const prepareMutate = vi.fn(async () => ({ id: "rel-fresh", stage: "VERIFYING" }));
@@ -365,14 +410,12 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     const { rerender } = renderDetail();
     const pubBtn = screen.getByRole("button", { name: "上线核验中…" }) as HTMLButtonElement;
     expect(pubBtn.disabled).toBe(true);
-    expect(screen.getByText(/② 已推送 GitHub，正在等待线上构建生效（已等 \d+s，通常 45–70 秒，可安全离开本页）/)).toBeTruthy();
+    expect(screen.getByText(/等待线上生效（\d+s）/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "立即核对" })).toBeNull();
 
-    // 快捷键 ⌘⇧P 在在途阶段被锁
     fireEvent.keyDown(window, { key: "p", metaKey: true, shiftKey: true });
     expect(prepareMutate).not.toHaveBeenCalled();
 
-    // 超过 45 秒后出现「立即核对」
     const recent50s = new Date(Date.now() - 50_000).toISOString();
     useLatestContentReleaseMock.mockReturnValue({ data: { id: "rel-fresh", stage: "VERIFYING", updatedAt: recent50s }, refetch: vi.fn() });
     rerender(
@@ -385,9 +428,8 @@ describe("ContentDetailPage（唯一实时画布 + 一键更新上线 + 里程�
     );
     expect(screen.getByRole("button", { name: "立即核对" })).toBeTruthy();
 
-    // 当存在脏改解锁发布且 prepare 返回非 PREPARED（如复用在途单）时，跳过 trigger
     fireEvent.change(screen.getByLabelText("文章正文"), { target: { value: "新内容" } });
-    const unlockedBtn = screen.getByRole("button", { name: "发布上线" }) as HTMLButtonElement;
+    const unlockedBtn = screen.getByRole("button", { name: "发布" }) as HTMLButtonElement;
     expect(unlockedBtn.disabled).toBe(false);
     fireEvent.click(unlockedBtn);
     await waitFor(() => expect(prepareMutate).toHaveBeenCalledTimes(1));

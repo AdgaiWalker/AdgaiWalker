@@ -75,19 +75,22 @@ export function togglePrivacyMode(raw: string): string {
     : updateDocFrontmatter(raw, { visibility: "private", aiLevel: "AI-1" });
 }
 
-/** 一键发布前自动转正：自动同步摘要与 `#标签`，将 draft 升级为 visibility: public 并补齐 updated。 */
+/** 一键发布前自动转正：自动同步摘要与 `#标签`，将 draft 升级为 visibility: public 并按需更新 updated。 */
 export function promoteDraftForPublish(
   raw: string,
   slug: string,
   today = new Date().toISOString().slice(0, 10),
   existingPublicSummaries?: ReadonlySet<string>,
+  options?: { bumpUpdated?: boolean },
 ): { raw: string; changed: boolean } {
   const preParsed = parseDocFrontmatter(raw);
   if (!preParsed.hasFrontmatter || preParsed.visibility === "private") return { raw, changed: false };
   const withSys = applySystemMetadata(raw, slug);
   const parsed = parseDocFrontmatter(withSys);
   const patch: FrontmatterPatch = {};
-  if (parsed.visibility === "draft" || parsed.published === false) { patch.visibility = "public"; patch.updated = today; }
+  const isPromotingDraft = parsed.visibility === "draft" || parsed.published === false;
+  if (isPromotingDraft) patch.visibility = "public";
+  if (isPromotingDraft || options?.bumpUpdated === true) patch.updated = today;
   if (parsed.aiLevel === "AI-1") patch.aiLevel = "AI-2";
   if (parsed.title !== parsed.title.trim()) patch.title = parsed.title.trim();
   if (parsed.series !== parsed.series.trim()) patch.series = parsed.series.trim();

@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { Network } from "lucide-react";
 import type { ContentPlacementId, OpsContentDetail } from "@walker/shared";
-import {
-  CONTENT_PLACEMENTS, PUBLIC_SUMMARY_PLACEHOLDER, buildSocialCopyText, extractSummaryFromRaw,
-  frontmatterForPlacement, isValidContentSlug, placementOf,
-} from "@walker/shared";
+import { CONTENT_PLACEMENTS, buildSocialCopyText, extractSummaryFromRaw, frontmatterForPlacement, placementOf } from "@walker/shared";
 import { ApiError } from "../../api/http";
 import {
   downloadTextFile, exportAdminContent, fetchContentDetail, useCancelContentRelease, useContent, useContentDetail,
@@ -15,16 +12,14 @@ import {
 import { trackAdminUiEvent } from "../../api/telemetry";
 import { SlideDrawer } from "../../components/SlideDrawer";
 import { ErrorState, LoadingState } from "../../components/States";
-import {
-  applySystemMetadata, buildContinuationDraft, computeNextSeriesOrder, parseDocFrontmatter,
-  promoteDraftForPublish, sanitizeMarkdownBody, togglePrivacyMode, updateDocFrontmatter,
-} from "../../shared/frontmatter";
+import { applySystemMetadata, parseDocFrontmatter, promoteDraftForPublish, sanitizeMarkdownBody, togglePrivacyMode, updateDocFrontmatter } from "../../shared/frontmatter";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 import { ContentDetailDialogs } from "./ContentDetailDialogs";
 import { ContentEditorHeader, resolveReleaseStripView } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
 import { LiveMarkdownEditor, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
+import { SeriesPopover } from "./SeriesPopover";
 import { WikiLinkSuggest } from "./WikiLinkSuggest";
 
 const RELEASE_POLL_INTERVAL_MS = 5_000;
@@ -56,26 +51,26 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const [rawYamlMode, setRawYamlMode] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [tagOpen, setTagOpen] = useState(false);
-  const [versionNote, setVersionNote] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [conflict, setConflict] = useState<{ remoteRaw: string; remoteHash: string } | null>(null);
   const [publishedReleaseId, setPublishedReleaseId] = useState<string | null>(null);
-  const [continueOpen, setContinueOpen] = useState(false);
-  const [continueError, setContinueError] = useState<string | null>(null);
   const [cursorState, setCursorState] = useState<{ cursor: number; coords: { top: number; left: number } | null }>({ cursor: 0, coords: null });
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<LiveMarkdownEditorHandle>(null);
   const suggestKeyHandlerRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const bindKeyHandler = useCallback((fn: (e: KeyboardEvent) => boolean) => { suggestKeyHandlerRef.current = fn; }, []);
 
-  const seriesListId = useId();
   const parsed = useMemo(() => parseDocFrontmatter(draft), [draft]);
   const displayTitle = parsed.title || item.title;
   const currentPlacement = placementOf({ type: parsed.type, hall: parsed.hall });
-  const displaySummary = parsed.summary === PUBLIC_SUMMARY_PLACEHOLDER || parsed.summary.trim().endsWith(` · ${item.slug}`) ? "" : parsed.summary;
+
+  useEffect(() => {
+    if (!parsed.title.trim()) titleInputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [pollActive, setPollActive] = useState(false);
   const contentQuery = useContent();
@@ -93,10 +88,15 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const trackingNewRelease = Boolean(publishedReleaseId && (release?.id !== publishedReleaseId || (stage !== "PUBLISHED" && stage !== "FAILED")));
 
   useEffect(() => { setPollActive(isGitBusy || verifyingFresh || trackingNewRelease); }, [isGitBusy, verifyingFresh, trackingNewRelease]);
+  const prevItemHashRef = useRef(item.hash);
+  useEffect(() => {
+    if (item.hash === prevItemHashRef.current) return;
+    prevItemHashRef.current = item.hash;
+    if (!isDirty && item.hash) { setDraft(item.raw); setSavedRaw(item.raw); setBaseHash(item.hash); }
+  }, [item.raw, item.hash, isDirty]);
 
   const releaseStartMs = useMemo(() => {
-    const rawTs = release?.updatedAt ?? release?.createdAt;
-    const ts = rawTs ? Date.parse(rawTs) : NaN;
+    const ts = Date.parse(release?.updatedAt ?? release?.createdAt ?? "");
     return Number.isFinite(ts) ? ts : Date.now();
   }, [release?.id, release?.updatedAt, release?.createdAt]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -118,8 +118,6 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     () => [...new Set(ledgerItems.map((i) => i.series?.trim() ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN")),
     [ledgerItems],
   );
-  const computeNextOrder = (seriesName: string, excludeCurrent = false) =>
-    computeNextSeriesOrder(ledgerItems, seriesName, { slug: item.slug, series: parsed.series, seriesOrder: parsed.seriesOrder }, excludeCurrent);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => isDirty && currentLocation.pathname !== nextLocation.pathname);
 
   useEffect(() => {
@@ -129,9 +127,11 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   }, [isDirty]);
 
   const patchDoc = (patch: Parameters<typeof updateDocFrontmatter>[1]) => {
-    setDraft((prev) => updateDocFrontmatter(prev, patch));
-    setStatusMessage(null);
-    setPublishedReleaseId(null);
+    setDraft((prev) => updateDocFrontmatter(prev, patch)); setStatusMessage(null); setPublishedReleaseId(null);
+  };
+  const handleSeriesMutated = (series: string, seriesOrder: number | null) => {
+    setDraft((prev) => updateDocFrontmatter(prev, { series, seriesOrder }));
+    if (!isDirty) setSavedRaw((prev) => updateDocFrontmatter(prev, { series, seriesOrder }));
   };
 
   const performSave = async (overrideHash?: string, rawOverride?: string): Promise<boolean> => {
@@ -152,31 +152,27 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 409) {
         trackAdminUiEvent("editor.save_completed", { durationMs: Date.now() - t0, conflict: true });
-        try {
-          const latest = await fetchContentDetail(item.slug);
-          setConflict({ remoteRaw: latest.raw, remoteHash: latest.hash || "" });
-        } catch { setErrorMessage("文件已被外部更新，请刷新后再试"); }
+        try { const latest = await fetchContentDetail(item.slug); setConflict({ remoteRaw: latest.raw, remoteHash: latest.hash || "" }); }
+        catch { setErrorMessage("文件已被外部更新，请刷新后再试"); }
         return false;
       }
-      setErrorMessage(err instanceof Error ? err.message : "保存失败");
-      return false;
+      setErrorMessage(err instanceof Error ? err.message : "保存失败"); return false;
     }
   };
 
   const dispatchPublish = async (milestoneNote?: string) => {
     trackAdminUiEvent("publish.flow_started", { slug: item.slug, dirty: isDirty });
     if (parsed.visibility === "private") {
-      setErrorMessage("当前为私密文章，请先在「选项」中转为公开草稿");
-      trackAdminUiEvent("publish.flow_abandoned", { slug: item.slug, reason: "error" });
-      return;
+      setErrorMessage("当前为私密文章，请先在更多操作中转为公开");
+      trackAdminUiEvent("publish.flow_abandoned", { slug: item.slug, reason: "error" }); return;
     }
     setPublishing(true); setErrorMessage(null);
     const t0 = Date.now();
     try {
-      const promoted = promoteDraftForPublish(draft, item.slug);
+      const promoted = promoteDraftForPublish(draft, item.slug, undefined, undefined, { bumpUpdated: Boolean(milestoneNote) });
       if (promoted.changed || isDirty) {
         const ok = await performSave(undefined, promoted.raw);
-        if (!ok) { setTagOpen(false); trackAdminUiEvent("publish.flow_abandoned", { slug: item.slug, reason: "error" }); return; }
+        if (!ok) { trackAdminUiEvent("publish.flow_abandoned", { slug: item.slug, reason: "error" }); return; }
       }
       const prepared = await prepareMutation.mutateAsync({
         slug: item.slug,
@@ -185,24 +181,15 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
       });
       if (prepared.stage === "PREPARED") {
         await triggerMutation.mutateAsync({ slug: item.slug, releaseId: prepared.id });
-        setStatusMessage("已推送到 GitHub，正在自动等待线上确证…");
-      } else {
-        setStatusMessage("发布单已在进行中，正在等待线上确证…");
-      }
-      setTagOpen(false); setVersionNote(""); setPublishedReleaseId(prepared.id);
+        setStatusMessage("已推送，等待线上确证…");
+      } else setStatusMessage("发布单进行中，等待线上确证…");
+      setPublishedReleaseId(prepared.id);
       trackAdminUiEvent("publish.flow_completed", { slug: item.slug, durationMs: Date.now() - t0 });
       void latestRelease.refetch(); void versionQuery.refetch(); void historyQuery.refetch();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "发布失败");
       trackAdminUiEvent("publish.flow_abandoned", { slug: item.slug, reason: "error" });
     } finally { setPublishing(false); }
-  };
-
-  const handleTagPublish = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const note = versionNote.trim();
-    if (!note) return setErrorMessage("请填写里程碑版本说明");
-    await dispatchPublish(note);
   };
 
   const shortcutRef = useRef({ save: () => {}, publish: () => {} });
@@ -242,7 +229,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     if (stage === "UNKNOWN") setStatusMessage((await reconcileMutation.mutateAsync(release.id)).details);
     else {
       const res = await verifyMutation.mutateAsync(release.id);
-      setStatusMessage(res.verified ? "线上版本已确证发布" : `线上暂未检测到该版本（${res.reason ?? "待部署或已被新提交覆盖"}），可直接重新上线`);
+      setStatusMessage(res.verified ? "线上版本已确证发布" : `线上暂未检测到该版本（${res.reason ?? "待部署或已被新提交覆盖"}）`);
     }
     void latestRelease.refetch(); void versionQuery.refetch(); void historyQuery.refetch();
   });
@@ -268,19 +255,6 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     finally { setDeleteOpen(false); }
   });
 
-  const handleCreateContinuation = async ({ title, slug, series, placement }: { title: string; slug: string; series: string; placement: ContentPlacementId }) => {
-    const cleanTitle = title.trim(), cleanSlug = slug.trim().toLowerCase();
-    if (!cleanTitle) return setContinueError("请填写标题");
-    if (!isValidContentSlug(cleanSlug)) return setContinueError("Slug 仅支持小写字母、数字和连字符");
-    if (existingSlugs.has(cleanSlug)) return setContinueError(`Slug「${cleanSlug}」已存在，请更换`);
-    setContinueError(null);
-    const cleanSeries = series.trim();
-    const { type, hall } = frontmatterForPlacement(placement, { type: parsed.type, hall: parsed.hall });
-    const raw = buildContinuationDraft({ title: cleanTitle, slug: cleanSlug, sourceSlug: item.slug, sourceTitle: displayTitle, type, hall, domain: parsed.domain, series: cleanSeries, seriesOrder: cleanSeries ? computeNextOrder(cleanSeries) : null });
-    try { await saveMutation.mutateAsync({ slug: cleanSlug, raw, expectedHash: null }); setContinueOpen(false); navigate(R.contentDetail(cleanSlug)); }
-    catch (err) { setContinueError(err instanceof Error ? err.message : "创建失败"); }
-  };
-
   const showPublishedConfirm = Boolean(publishedReleaseId && release?.id === publishedReleaseId && stage === "PUBLISHED") && !isDirty && !isGitBusy;
   const strip = resolveReleaseStripView({
     errorMessage, statusMessage, stage, errorCode: release?.errorCode, isDirty, isGitBusy, verifyingFresh, isStaleVerifying, showPublishedConfirm, elapsedSec,
@@ -296,11 +270,9 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         reconcileOrVerifyPending={reconcileMutation.isPending || verifyMutation.isPending} cancelPending={cancelMutation.isPending}
         copiedShare={copiedShare} rawYamlMode={rawYamlMode} showPublishedConfirm={showPublishedConfirm}
         stage={stage} hasRelease={Boolean(release)} strip={strip} conflict={conflict} draft={draft}
-        onSave={() => void performSave()} onPublish={() => void dispatchPublish()} onCopyShare={() => void handleCopyShare()}
+        onSave={() => void performSave()} onPublish={(note) => void dispatchPublish(note)} onCopyShare={() => void handleCopyShare()}
         onShareX={() => void recordShareMutation.mutateAsync({ channel: "x", angle: "overview" }).catch(() => undefined)}
-        onOpenTagPublish={() => { setErrorMessage(null); setTagOpen(true); }}
         onOpenHistory={() => { setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}
-        onOpenContinue={() => { setContinueError(null); setContinueOpen(true); }}
         onTogglePrivacy={() => { setDraft((p) => togglePrivacyMode(p)); setStatusMessage(null); setPublishedReleaseId(null); }}
         onToggleRawMode={() => setRawYamlMode((v) => !v)} onExportMarkdown={() => void handleExportMarkdown()}
         onDiscardDraft={() => void handleDiscardDraft()} onOpenDelete={() => setDeleteOpen(true)}
@@ -315,55 +287,23 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
       {rawYamlMode || !parsed.hasFrontmatter ? (
         <div className="editor-sheet">
-          {rawYamlMode ? (
-            <div className="editor-raw-banner">
-              <span className="muted">源码</span>
-              <button type="button" className="btn btn-ghost" onClick={() => setRawYamlMode(false)}>返回</button>
-            </div>
-          ) : null}
+          {rawYamlMode ? <div className="editor-raw-banner"><span className="muted">源码</span><button type="button" className="btn btn-ghost" onClick={() => setRawYamlMode(false)}>返回</button></div> : null}
           <textarea aria-label={rawYamlMode ? "原始 Markdown 源码" : "文章正文"} className="editor-canvas" value={draft} onChange={(e) => { setDraft(sanitizeMarkdownBody(e.target.value)); setStatusMessage(null); setPublishedReleaseId(null); }} />
         </div>
       ) : (
         <div style={{ position: "relative" }}>
           <div className="editor-sheet">
-            <input type="text" aria-label="文章标题" className="editor-title-input" placeholder="标题" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
+            <input ref={titleInputRef} type="text" aria-label="文章标题" className="editor-title-input" placeholder="标题" value={parsed.title} onChange={(e) => patchDoc({ title: e.target.value })} />
             <div className="editor-meta-strip">
-              <label className="meta-chip">
-                <span className="muted">栏目</span>
-                <select
-                  aria-label="公开栏目"
-                  value={currentPlacement}
-                  onChange={(e) => patchDoc(frontmatterForPlacement(e.target.value as ContentPlacementId, { type: parsed.type, hall: parsed.hall }))}
-                >
-                  {CONTENT_PLACEMENTS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                </select>
-              </label>
-              <label className="meta-chip">
-                <span className="muted">系列</span>
-                <input
-                  type="text"
-                  aria-label="所属系列"
-                  list={seriesListId}
-                  placeholder="无系列"
-                  value={parsed.series}
-                  onChange={(e) => {
-                    const nextSeries = e.target.value;
-                    const clean = nextSeries.trim();
-                    patchDoc({ series: nextSeries, seriesOrder: clean ? computeNextOrder(clean, true) : null });
-                  }}
-                />
-                <datalist id={seriesListId}>{existingSeries.map((s) => <option key={s} value={s} />)}</datalist>
-              </label>
-              <label className="meta-chip meta-chip-grow">
-                <span className="muted">摘要</span>
-                <input
-                  type="text"
-                  aria-label="文章摘要"
-                  placeholder="留空则自动提炼"
-                  value={displaySummary}
-                  onChange={(e) => patchDoc({ summary: e.target.value })}
-                />
-              </label>
+              <select className="meta-pill-select" aria-label="公开栏目" value={currentPlacement} onChange={(e) => patchDoc(frontmatterForPlacement(e.target.value as ContentPlacementId, { type: parsed.type, hall: parsed.hall }))}>
+                {CONTENT_PLACEMENTS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+              <SeriesPopover
+                currentSlug={item.slug} currentTitle={displayTitle} currentSeries={parsed.series} currentOrder={parsed.seriesOrder}
+                parsedType={parsed.type} parsedHall={parsed.hall} parsedDomain={parsed.domain}
+                ledgerItems={ledgerItems} existingSeries={existingSeries} existingSlugs={existingSlugs}
+                onCommitSeries={(series, seriesOrder) => patchDoc({ series, seriesOrder })} onSeriesMutated={handleSeriesMutated} onStatus={setStatusMessage}
+              />
             </div>
             <LiveMarkdownEditor
               ref={editorRef} value={parsed.body} onChange={(body) => patchDoc({ body })} placeholder="正文…"
@@ -380,27 +320,16 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
       <details className="editor-footer-graph">
         <summary><Network size={14} aria-hidden="true" /><span>脉络</span></summary>
-        <div className="editor-footer-graph-body">
-          <ContentGraphDrawer slug={item.slug} body={parsed.body} items={ledgerItems} onClose={() => {}} />
-        </div>
+        <div className="editor-footer-graph-body"><ContentGraphDrawer slug={item.slug} body={parsed.body} items={ledgerItems} onClose={() => {}} /></div>
       </details>
 
       <ContentDetailDialogs
-        slug={item.slug} sourceTitle={displayTitle} publishOpen={tagOpen}
-        onClosePublish={() => { setTagOpen(false); trackAdminUiEvent("publish.flow_abandoned", { slug: item.slug, reason: "cancel" }); }}
-        onSubmitPublish={handleTagPublish} visibility={parsed.visibility} published={parsed.published}
-        onPromotePublic={() => setDraft((p) => togglePrivacyMode(p))} versionNote={versionNote} onVersionNoteChange={setVersionNote}
-        publishing={publishing} errorMessage={errorMessage} versionCount={versionCount} unchangedPublished={isLive && !isDirty && versionCount > 0}
-        onOpenContinue={() => { setTagOpen(false); setContinueError(null); setContinueOpen(true); }}
-        continueOpen={continueOpen} onCloseContinue={() => setContinueOpen(false)} onSubmitContinue={handleCreateContinuation}
-        existingSeries={existingSeries} existingSlugs={existingSlugs} defaultSeries={parsed.series} defaultPlacement={currentPlacement}
-        computeNextOrder={computeNextOrder} continueSaving={saveMutation.isPending} continueError={continueError}
-        deleteOpen={deleteOpen} onCloseDelete={() => setDeleteOpen(false)} deletePending={deleteMutation.isPending}
-        onConfirmDelete={handleDelete} isTrackedOnSite={isTrackedOnSite} blocker={blocker}
+        slug={item.slug} deleteOpen={deleteOpen} onCloseDelete={() => setDeleteOpen(false)}
+        deletePending={deleteMutation.isPending} onConfirmDelete={handleDelete} isTrackedOnSite={isTrackedOnSite} blocker={blocker}
       />
 
       <SlideDrawer open={historyOpen} title="版本历史" onClose={() => setHistoryOpen(false)}>
-        <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setHistoryOpen(false); setStatusMessage(`已载入 v${v} 内容为草稿，保存后可点击「更新上线」同步`); }} />
+        <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setHistoryOpen(false); setStatusMessage(`已载入 v${v} 为草稿`); }} />
       </SlideDrawer>
     </>
   );

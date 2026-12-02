@@ -147,13 +147,23 @@ input:focus, textarea:focus, select:focus { border-color: var(--ink); }
 .editor-raw-banner { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; background: var(--subtle); border-bottom: 1px solid var(--line); font-size: 12px; }
 input.editor-title-input { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 20px 26px 14px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; background: transparent; }
 input.editor-title-input:focus { border-color: var(--line); }
-.editor-meta-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 26px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 12.5px; }
-.meta-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.meta-chip > span { white-space: nowrap; flex-shrink: 0; }
-.meta-chip-grow { flex: 1 1 220px; }
-.meta-chip select, .meta-chip input[type="text"], .meta-chip input { border: 1px solid transparent; background: transparent; padding: 3px 6px; border-radius: 5px; font-size: 12.5px; min-width: 0; max-width: 100%; }
-.meta-chip-grow input { flex: 1; min-width: 0; border-color: transparent; }
-.meta-chip select:hover, .meta-chip input:hover, .meta-chip select:focus, .meta-chip input:focus { border-color: var(--line-strong); background: var(--surface); }
+.editor-meta-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 26px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 12.5px; }
+.meta-pill-select { border: 1px solid var(--line); background: var(--bg); color: var(--muted); padding: 3px 8px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+.meta-pill-select:hover, .meta-pill-select:focus { border-color: var(--line-strong); color: var(--ink); background: var(--surface); }
+.popover-anchor { position: relative; display: inline-flex; align-items: center; }
+.inline-popover { position: absolute; top: calc(100% + 6px); z-index: 30; padding: 10px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12); animation: suggest-in var(--t-micro) var(--ease) both; }
+.inline-popover-right { right: 0; width: min(380px, calc(100vw - 28px)); }
+.inline-popover-left { left: 0; width: min(350px, calc(100vw - 28px)); }
+.inline-popover-form { display: flex; gap: 6px; align-items: center; }
+.inline-popover-form input { flex: 1; min-width: 0; }
+.series-pill { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap; transition: opacity var(--t-micro) var(--ease), transform var(--t-micro) var(--ease); }
+.series-pill:hover { color: var(--ink); border-color: var(--line-strong); }
+.series-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 13px; flex-wrap: wrap; }
+.series-member-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 200px; overflow-y: auto; }
+.series-member-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; }
+.series-member-row.is-current { background: var(--subtle); font-weight: 600; }
+.series-member-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series-actions-row { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 textarea.editor-canvas { width: 100%; min-height: calc(100dvh - 260px); padding: 18px 26px; border: 0; border-radius: 0; background: var(--surface); font-family: var(--mono); font-size: 14px; line-height: 1.75; resize: vertical; }
 textarea.editor-canvas-body { font-family: inherit; font-size: 15px; line-height: 1.8; }
 .cm-live-editor .cm-editor { min-height: calc(100dvh - 260px); outline: none; font-family: inherit; font-size: 15px; line-height: 1.8; color: var(--ink); }
