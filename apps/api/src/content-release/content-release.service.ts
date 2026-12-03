@@ -21,7 +21,6 @@ import type {
 import { ApiError, validationError } from '../common/http-error';
 import { KeyedRetryScheduler } from '../common/retry-scheduler';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
-import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 
 import { FsContentLock, type ContentLockRecord } from '../adapters/fs-content-lock';
@@ -81,8 +80,6 @@ export class ContentReleaseService implements OnModuleDestroy {
     private readonly websiteVerifier?: HttpWebsiteDeploymentVerifier,
     @Optional() @Inject(FsPublicSnapshotRepository)
     private readonly publicSnapshots?: FsPublicSnapshotRepository,
-    @Optional() @Inject(PrismaContentChangeRepository)
-    private readonly changesRepo?: PrismaContentChangeRepository,
     @Optional() @Inject(PrismaOperationsJournal)
     private readonly journal?: PrismaOperationsJournal,
     @Optional() @Inject(FsArticleVersionStore)
@@ -112,7 +109,7 @@ export class ContentReleaseService implements OnModuleDestroy {
     const slug = input.slug.trim();
     const releaseId = input.releaseId.trim();
     if (!slug || !releaseId) throw validationError('slug-and-releaseId-required');
-    if (!this.releasesRepo || !this.changesRepo || !this.files || !this.journal || !this.contentLock) {
+    if (!this.releasesRepo || !this.files || !this.journal || !this.contentLock) {
       throw validationError('content-release-dependencies-unavailable');
     }
 
@@ -135,7 +132,7 @@ export class ContentReleaseService implements OnModuleDestroy {
     let targetContext: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null };
     try {
       targetContext = await commitReleaseDispatch(
-        { files: this.files, changesRepo: this.changesRepo, journal: this.journal },
+        { files: this.files, journal: this.journal },
         { slug, releaseId, preflight },
       );
     } catch (err: unknown) {
@@ -158,7 +155,6 @@ export class ContentReleaseService implements OnModuleDestroy {
         websiteVerifier: this.websiteVerifier,
         articleVersions: this.articleVersions,
         files: this.files,
-        changesRepo: this.changesRepo,
         publicSnapshots: this.publicSnapshots,
         log: this.log,
       },
@@ -185,7 +181,6 @@ export class ContentReleaseService implements OnModuleDestroy {
         git: this.git,
         releasesRepo: this.releasesRepo,
         publicSnapshots: this.publicSnapshots,
-        changesRepo: this.changesRepo,
         journal: this.journal,
       },
       input,

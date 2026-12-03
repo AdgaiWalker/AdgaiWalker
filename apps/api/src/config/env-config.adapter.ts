@@ -1,4 +1,4 @@
-import type { AppConfigPort } from './config.port';
+import type { AppConfigPort, JevFastPathConfig } from './config.port';
 
 /** 从环境变量读取配置（可替换实现） */
 export class EnvConfigAdapter implements AppConfigPort {
@@ -11,6 +11,16 @@ export class EnvConfigAdapter implements AppConfigPort {
 
   isAiEnabled(): boolean {
     return process.env.AI_ENABLED === 'true';
+  }
+
+  getJevFastPathConfig(): JevFastPathConfig {
+    const parsedTimeout = Number(process.env.WALKER_JEV_TIMEOUT_MS);
+    return {
+      enabled: process.env.WALKER_JEV_FAST_PATH_ENABLED !== 'false',
+      apiKey: process.env.TYPESAFE_API_KEY?.trim() || '',
+      endpoint: process.env.WALKER_JEV_ENDPOINT?.trim() || 'https://api.typesafe.ai/v1/systemone',
+      timeoutMs: Number.isFinite(parsedTimeout) && parsedTimeout >= 100 ? parsedTimeout : 3500,
+    };
   }
 
   getHost(): string {

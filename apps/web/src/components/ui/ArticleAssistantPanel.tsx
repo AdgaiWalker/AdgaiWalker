@@ -16,22 +16,17 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; init
   const [manifest, setManifest] = useState<PublicPlacementManifest | null>(null);
   const [manifestLoading, setManifestLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [selectedMemberKey, setSelectedMemberKey] = useState<string | null>(null);
-  const [manifestNotice, setManifestNotice] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [draft, setDraft] = useState('');
-  const selectedMember = manifest?.members.find((member) => member.key === selectedMemberKey)
-    ?? manifest?.members.find((member) => member.key === manifest.defaultMemberKey)
-    ?? manifest?.members[0]
-    ?? null;
+  const defaultMember = manifest?.members[0] ?? null;
   const assistantContext = useMemo(() => ({
     placementKey: PLACEMENT_KEY,
     scopeSlug: slug,
-    memberKey: manifest?.available && manifest.aiEnabled ? selectedMember?.key ?? null : null,
+    memberKey: manifest?.available && manifest.aiEnabled ? defaultMember?.key ?? null : null,
     deploymentGeneration: manifest?.available && manifest.aiEnabled ? manifest.generation : null,
-    member: manifest?.aiEnabled && selectedMember ? { name: selectedMember.name, revision: selectedMember.revision } : null,
-  }), [slug, manifest, selectedMember]);
-  const { messages, loading, streaming, error, generationConflict, activeMessageId, stopPending, send, stop, reset, restoreHistory } = useAssistant(assistantContext);
+    member: manifest?.aiEnabled && defaultMember ? { name: defaultMember.name, revision: defaultMember.revision } : null,
+  }), [slug, manifest, defaultMember]);
+  const { messages, loading, streaming, error, activeMessageId, stopPending, send, stop, reset, restoreHistory } = useAssistant(assistantContext);
   const initialSentRef = useRef(false);
 
   useEffect(() => {
@@ -41,7 +36,6 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; init
   useEffect(() => {
     if (!initialAsk || initialSentRef.current || manifestLoading || historyLoading) return;
     initialSentRef.current = true;
-    setManifestNotice(null);
     void send(initialAsk);
   }, [initialAsk, manifestLoading, historyLoading, send]);
 
@@ -68,16 +62,12 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; init
     setManifest(null);
     setManifestLoading(true);
     setHistoryLoading(true);
-    setSelectedMemberKey(null);
     void Promise.allSettled([
       publicApi.assistantPlacement(PLACEMENT_KEY, slug),
       publicApi.assistantHistory(PLACEMENT_KEY, slug),
     ]).then(([manifestResult, historyResult]) => {
       if (!current) return;
-      if (manifestResult.status === 'fulfilled') {
-        setManifest(manifestResult.value);
-        setSelectedMemberKey(manifestResult.value.defaultMemberKey ?? manifestResult.value.members[0]?.key ?? null);
-      }
+      if (manifestResult.status === 'fulfilled') setManifest(manifestResult.value);
       if (historyResult.status === 'fulfilled') restoreHistory(historyResult.value);
       setManifestLoading(false);
       setHistoryLoading(false);
@@ -85,40 +75,24 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; init
     return () => { current = false; };
   }, [slug, restoreHistory, trackInteraction]);
 
-  useEffect(() => {
-    if (!generationConflict) return;
-    setManifestNotice('公开助手配置已更新，已刷新成员列表。请确认当前成员后重新发送。');
-    let current = true;
-    void publicApi.assistantPlacement(PLACEMENT_KEY, slug).then((value) => {
-      if (!current) return;
-      setManifest(value);
-      setSelectedMemberKey(value.defaultMemberKey ?? value.members[0]?.key ?? null);
-    }).catch(() => {
-      if (current) setManifestNotice('无法读取最新助手配置，请刷新本页后再试。');
-    });
-    return () => { current = false; };
-  }, [generationConflict, slug]);
-
   const togglePanel = () => {
     const nextOpen = !panelOpen;
     setPanelOpen(nextOpen);
     trackInteraction(
       nextOpen ? 'open' : 'close',
-      manifest?.available && manifest.aiEnabled && selectedMember ? { memberKey: selectedMember.key } : {},
+      manifest?.available && manifest.aiEnabled && defaultMember ? { memberKey: defaultMember.key } : {},
     );
   };
 
   const submit = () => {
     const text = draft;
     if (!text.trim() || loading || manifestLoading || historyLoading) return;
-    setManifestNotice(null);
     setDraft('');
     void send(text);
   };
 
   const askExample = (example: string) => {
     if (loading || manifestLoading || historyLoading) return;
-    setManifestNotice(null);
     setDraft('');
     void send(example);
   };
@@ -149,34 +123,10 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; init
       </header>
 
       {panelOpen ? <div id={`article-assistant-body-${slug}`}>
-      {manifest?.available && manifest.aiEnabled && manifest.members.length > 1 ? (
-        <label className="article-assistant-member-picker">
-          <span>选择回答成员</span>
-          <select
-            aria-label="选择回答成员"
-            value={selectedMember?.key ?? ''}
-            disabled={loading}
-            onChange={(event) => {
-              setSelectedMemberKey(event.target.value || null);
-              setManifestNotice(null);
-              if (event.target.value) trackInteraction('member-switch', { memberKey: event.target.value });
-            }}
-          >
-            {manifest.members.map((member) => (
-              <option key={member.key} value={member.key}>
-                {member.name} · v{member.revision}{member.isDefault ? ' · 默认' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-
-      {manifestNotice ? <p className="article-assistant-update" role="status">{manifestNotice}</p> : null}
-
       <AssistantThread
         idPrefix={`article-assistant-${slug}`}
         compact
-        assistantName={manifest?.aiEnabled ? selectedMember?.name ?? '规则助手' : '规则助手'}
+        assistantName={manifest?.aiEnabled ? defaultMember?.name ?? '规则助手' : '规则助手'}
         disabled={manifestLoading || historyLoading}
         draft={draft}
         draftOk={isValidAssistantBody(draft)}

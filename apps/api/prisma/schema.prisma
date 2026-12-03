@@ -8,12 +8,8 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model SchemaMeta {
-  id        String   @id @default(cuid())
-  key       String   @unique
-  value     String
-  updatedAt DateTime @updatedAt
-}
+
+// ========== ACTIVE PRODUCTION MODELS（21 张活跃模型；其中 ContentChange 由 PrismaContentReleaseRepository 私有封装以兼容既有外键） ==========
 
 model Clue {
   id         String   @id
@@ -28,180 +24,6 @@ model Clue {
 
   @@index([poolStatus])
   @@index([createdAt])
-}
-
-model Seed {
-  id            String   @id
-  title         String
-  severity      String?
-  selfInterest  String?
-  primaryClueId String?
-  workflowStatus String  @default("INBOX")
-  whyNow         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  links      SeedClueLink[]
-  executions Execution[]
-}
-
-model SeedClueLink {
-  id     String @id
-  seedId String
-  clueId String
-  role   String
-
-  seed Seed @relation(fields: [seedId], references: [id], onDelete: Cascade)
-  clue Clue @relation(fields: [clueId], references: [id], onDelete: Cascade)
-
-  @@unique([seedId, clueId])
-  @@index([clueId])
-}
-
-model Execution {
-  id            String   @id
-  seedId        String
-  status        String   @default("doing")
-  deliveryUrl   String?
-  deliveryForm  String?
-  deliveryNote  String?
-  outcome       String?
-  evidence      String?
-  contentBrief  Json?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  seed Seed @relation(fields: [seedId], references: [id], onDelete: Cascade)
-  submission Submission?
-
-  @@index([seedId])
-}
-
-model Submission {
-  id                   String   @id
-  executionId          String   @unique
-  idempotencyKey       String   @unique
-  title                String
-  status               String   @default("DRAFT_READY")
-  manifestPath         String
-  coreViewpoint        String
-  protectedClaims      Json
-  approvedArtifactHash String?
-  currentStage         String?
-  stageStartedAt       DateTime?
-  lastOutputAt         DateTime?
-  waitingReason        String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
-
-  execution Execution @relation(fields: [executionId], references: [id], onDelete: Cascade)
-  publications Publication[]
-
-  @@index([status])
-  @@index([createdAt])
-}
-
-model Action {
-  id          String   @id
-  title       String
-  note        String?
-  kind        String   @default("TASK")
-  entityType  String?
-  entityId    String?
-  status      String   @default("OPEN")
-  plannedDate String?
-  /// 到期 UTC 瞬时；由 plannedDate + timezone 推导，未排期为 null（旧行不反推）
-  dueAt       DateTime?
-  /// 生成 dueAt 时使用的 IANA 时区，保证 "日期 → UTC → 日期" 可还原
-  timezone    String?
-  completedAt DateTime?
-  source      String   @default("HUMAN")
-  /// O05：访客问题转事项时保存的**证据软引用** { conversationId, messageIds, capturedAt }。
-  /// 刻意不加外键：会话删除后事项必须保留并如实显示「证据已不可用」。
-  evidenceRef Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  occurrences ReminderOccurrence[]
-  reviews     ReviewEntry[]
-
-  @@index([status])
-  @@index([plannedDate])
-  @@index([dueAt, status])
-  @@index([entityType, entityId])
-}
-
-/// 提醒发生记录：同一事项、同一到期瞬时只允许一条（唯一键去重，重复扫描不重复产生）。
-model ReminderOccurrence {
-  id         String   @id
-  actionId   String
-  /// 去重键 = actionId@dueAt@timezone，唯一约束即幂等保证
-  dedupeKey  String   @unique
-  dueAt      DateTime
-  timezone   String
-  /// 站主如何处置这次到期：PENDING 待处理 / DONE 完成 / SNOOZED 延后 / IGNORED 忽略
-  outcome    String   @default("PENDING")
-  /// 忽略或延后的原因（自由文本，可空）
-  reason     String?
-  notifiedAt DateTime @default(now())
-  resolvedAt DateTime?
-  createdAt  DateTime @default(now())
-
-  action Action @relation(fields: [actionId], references: [id], onDelete: Cascade)
-
-  @@index([actionId, createdAt])
-  @@index([outcome, createdAt])
-}
-
-/// 一次内容更新复盘：关联 Action 与已核验发布版本，记录行为、观察窗口与下一次尝试。
-model ReviewEntry {
-  id              String   @id
-  /// 关联的事项；复盘必须挂在一次具体动作上
-  actionId        String
-  /// 关联的已核验发布版本（可空：人工编辑类复盘未必有发布）
-  releaseId       String?
-  /// 本次做了什么（自由文本，不强制固定方法论）
-  didWhat         String
-  /// 观察到的结果（自由文本，可空）
-  observed        String?
-  /// 观察窗口（站点本地日期，含首尾）
-  windowStart     String?
-  windowEnd       String?
-  /// 下一次尝试（自由文本；必须显式转为 Action，不在此自动执行）
-  nextAttempt     String?
-  /// 证据充分度：SUFFICIENT 足够 / INSUFFICIENT 不足 / UNKNOWN 未知（样本不足时如实写未知）
-  evidenceState   String   @default("UNKNOWN")
-  /// 采集缺口的说明（哪个指标没有分母/覆盖不全）
-  evidenceNote    String?
-  /// 由谁创建：站主或明确授权的后台操作
-  createdBy       String   @default("owner")
-  /// 幂等键：同一次复盘重复提交返回同一记录
-  requestKey      String   @unique
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  action Action @relation(fields: [actionId], references: [id], onDelete: Cascade)
-
-  @@index([actionId, createdAt])
-  @@index([createdAt])
-}
-
-model Publication {
-  id            String   @id
-  submissionId  String
-  channel       String
-  artifactHash  String
-  status        String   @default("PENDING")
-  url           String?
-  lastError     String?
-  publishedAt   DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
-
-  @@unique([submissionId, channel])
-  @@index([status])
 }
 
 /// 新内容候选：保存审批绑定与文件版本事实，不表示网页或问答索引已发布。
@@ -348,20 +170,6 @@ model LogRetentionPolicy {
   updatedAt             DateTime @updatedAt
 }
 
-/// 访客对话导出任务。筛选与截止时间在创建时冻结；实际文件由本机受控目录存放。
-model ConversationExportJob {
-  id              String   @id
-  format          String
-  status          String   @default("QUEUED")
-  filters         Json
-  snapshotAt      DateTime
-  retentionCutoff DateTime
-  rowCount        Int      @default(0)
-  errorCode       String?
-
-  @@index([status, snapshotAt])
-}
-
 /// 业务会话 ↔ 模型 session 关联：切换 Agent 成员时同一会话建另一行，模型上下文独立。
 model ConversationSdkSession {
   id              String   @id
@@ -502,6 +310,245 @@ model AssistantBudget {
   updatedAt DateTime @updatedAt
 }
 
+model AuditRecord {
+  id         String   @id
+  actor      String
+  action     String
+  targetType String
+  targetId   String
+  beforeHash String?
+  afterHash  String?
+  outcome    String
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId, createdAt])
+  @@index([createdAt])
+  @@unique([action, targetType, requestId])
+}
+
+/// 管理 HTTP 请求时间线。只记录路由元数据；业务事实继续由 AuditRecord 持有。
+model AdminRequestLog {
+  id         String    @id
+  actor      String
+  method     String
+  path       String
+  statusCode Int?
+  durationMs Int?
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt, id])
+  @@index([method, createdAt])
+}
+
+// ========== RETIRED LEGACY MODELS（24 张零生产写入退役模型 · 保留以兼容 27 条既有 SQLite 迁移 · 禁止在生产代码中新增引用） ==========
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model SchemaMeta {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model Seed {
+  id            String   @id
+  title         String
+  severity      String?
+  selfInterest  String?
+  primaryClueId String?
+  workflowStatus String  @default("INBOX")
+  whyNow         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  links      SeedClueLink[]
+  executions Execution[]
+}
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model SeedClueLink {
+  id     String @id
+  seedId String
+  clueId String
+  role   String
+
+  seed Seed @relation(fields: [seedId], references: [id], onDelete: Cascade)
+  clue Clue @relation(fields: [clueId], references: [id], onDelete: Cascade)
+
+  @@unique([seedId, clueId])
+  @@index([clueId])
+}
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model Execution {
+  id            String   @id
+  seedId        String
+  status        String   @default("doing")
+  deliveryUrl   String?
+  deliveryForm  String?
+  deliveryNote  String?
+  outcome       String?
+  evidence      String?
+  contentBrief  Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  seed Seed @relation(fields: [seedId], references: [id], onDelete: Cascade)
+  submission Submission?
+
+  @@index([seedId])
+}
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model Submission {
+  id                   String   @id
+  executionId          String   @unique
+  idempotencyKey       String   @unique
+  title                String
+  status               String   @default("DRAFT_READY")
+  manifestPath         String
+  coreViewpoint        String
+  protectedClaims      Json
+  approvedArtifactHash String?
+  currentStage         String?
+  stageStartedAt       DateTime?
+  lastOutputAt         DateTime?
+  waitingReason        String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  execution Execution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  publications Publication[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model Action {
+  id          String   @id
+  title       String
+  note        String?
+  kind        String   @default("TASK")
+  entityType  String?
+  entityId    String?
+  status      String   @default("OPEN")
+  plannedDate String?
+  /// 到期 UTC 瞬时；由 plannedDate + timezone 推导，未排期为 null（旧行不反推）
+  dueAt       DateTime?
+  /// 生成 dueAt 时使用的 IANA 时区，保证 "日期 → UTC → 日期" 可还原
+  timezone    String?
+  completedAt DateTime?
+  source      String   @default("HUMAN")
+  /// O05：访客问题转事项时保存的**证据软引用** { conversationId, messageIds, capturedAt }。
+  /// 刻意不加外键：会话删除后事项必须保留并如实显示「证据已不可用」。
+  evidenceRef Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  occurrences ReminderOccurrence[]
+  reviews     ReviewEntry[]
+
+  @@index([status])
+  @@index([plannedDate])
+  @@index([dueAt, status])
+  @@index([entityType, entityId])
+}
+
+/// 提醒发生记录：同一事项、同一到期瞬时只允许一条（唯一键去重，重复扫描不重复产生）。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model ReminderOccurrence {
+  id         String   @id
+  actionId   String
+  /// 去重键 = actionId@dueAt@timezone，唯一约束即幂等保证
+  dedupeKey  String   @unique
+  dueAt      DateTime
+  timezone   String
+  /// 站主如何处置这次到期：PENDING 待处理 / DONE 完成 / SNOOZED 延后 / IGNORED 忽略
+  outcome    String   @default("PENDING")
+  /// 忽略或延后的原因（自由文本，可空）
+  reason     String?
+  notifiedAt DateTime @default(now())
+  resolvedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  action Action @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@index([actionId, createdAt])
+  @@index([outcome, createdAt])
+}
+
+/// 一次内容更新复盘：关联 Action 与已核验发布版本，记录行为、观察窗口与下一次尝试。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model ReviewEntry {
+  id              String   @id
+  /// 关联的事项；复盘必须挂在一次具体动作上
+  actionId        String
+  /// 关联的已核验发布版本（可空：人工编辑类复盘未必有发布）
+  releaseId       String?
+  /// 本次做了什么（自由文本，不强制固定方法论）
+  didWhat         String
+  /// 观察到的结果（自由文本，可空）
+  observed        String?
+  /// 观察窗口（站点本地日期，含首尾）
+  windowStart     String?
+  windowEnd       String?
+  /// 下一次尝试（自由文本；必须显式转为 Action，不在此自动执行）
+  nextAttempt     String?
+  /// 证据充分度：SUFFICIENT 足够 / INSUFFICIENT 不足 / UNKNOWN 未知（样本不足时如实写未知）
+  evidenceState   String   @default("UNKNOWN")
+  /// 采集缺口的说明（哪个指标没有分母/覆盖不全）
+  evidenceNote    String?
+  /// 由谁创建：站主或明确授权的后台操作
+  createdBy       String   @default("owner")
+  /// 幂等键：同一次复盘重复提交返回同一记录
+  requestKey      String   @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  action Action @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@index([actionId, createdAt])
+  @@index([createdAt])
+}
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model Publication {
+  id            String   @id
+  submissionId  String
+  channel       String
+  artifactHash  String
+  status        String   @default("PENDING")
+  url           String?
+  lastError     String?
+  publishedAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, channel])
+  @@index([status])
+}
+
+/// 访客对话导出任务。筛选与截止时间在创建时冻结；实际文件由本机受控目录存放。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
+model ConversationExportJob {
+  id              String   @id
+  format          String
+  status          String   @default("QUEUED")
+  filters         Json
+  snapshotAt      DateTime
+  retentionCutoff DateTime
+  rowCount        Int      @default(0)
+  errorCode       String?
+
+  @@index([status, snapshotAt])
+}
+
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model InsightReport {
   id            String   @id
   weekOf        String
@@ -513,10 +560,8 @@ model InsightReport {
   @@index([createdAt])
 }
 
-/// 提供方与凭据以 dsh 原生管理为唯一真相源（R25c，2026-09-23）：
-/// 旧的 ModelProvider / Credential 表已删除，不再有本地提供方注册表。
-
 /// 智能体单位 (以 Agent 为核心的人设与模型挂载)
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model AgentUnit {
   id          String         @id // 'xiaoying' 或 c_xxxx (自定义)
   name        String         // 智能体名称
@@ -536,6 +581,7 @@ model AgentUnit {
 }
 
 /// 配置快照不可变；具体修订行为由 R06 接入。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model AgentRevision {
   id            String   @id
   agentId       String
@@ -557,6 +603,7 @@ model AgentRevision {
 }
 
 /// 位置绑定：公开位置的 Agent 部署。成员钉住不可变修订，草稿变化不覆盖已部署版本。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model AgentDeployment {
   id           String   @id
   placementKey String
@@ -574,6 +621,7 @@ model AgentDeployment {
 }
 
 /// 部署成员：引用不可变 AgentRevision；每个部署恰有一个默认成员（应用层事务保证）。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model DeploymentMember {
   id              String   @id
   deploymentId    String
@@ -590,6 +638,7 @@ model DeploymentMember {
 }
 
 /// 新执行生命周期权威；历史 AgentRun/SkillRun 仍单独保留。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model ExecutionRun {
   id                   String    @id
   kind                 String
@@ -644,6 +693,7 @@ model ExecutionRun {
 }
 
 /// runner 私有进程记录。PID 可被系统复用，必须连同启动时间核对。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model ProcessRecord {
   runId     String   @id
   bootId    String
@@ -657,6 +707,7 @@ model ProcessRecord {
 }
 
 /// 一次运行的实际观察。只记录 runtime 发出的文本和用量。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model ExecutionEvent {
   id        String   @id
   runId     String
@@ -674,6 +725,7 @@ model ExecutionEvent {
 }
 
 /// 事项授权按动作、对象和期限收窄；R08 再开放创建/撤销入口。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model AuthorizationGrant {
   id            String    @id
   principalType String
@@ -700,6 +752,7 @@ model AuthorizationGrant {
 }
 
 /// 一次运行最多一条额度占用。reserved 还没扣费，charged 才是已结算。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model ExecutionQuotaHold {
   runId     String   @id
   grantId   String
@@ -711,42 +764,13 @@ model ExecutionQuotaHold {
 }
 
 /// 全局单槽的公平计数。只有这一行。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model ExecutionSchedule {
   id                      String @id
   consecutivePublicClaims Int    @default(0)
 }
 
-model AuditRecord {
-  id         String   @id
-  actor      String
-  action     String
-  targetType String
-  targetId   String
-  beforeHash String?
-  afterHash  String?
-  outcome    String
-  requestId  String?
-  createdAt  DateTime @default(now())
-
-  @@index([targetType, targetId, createdAt])
-  @@index([createdAt])
-  @@unique([action, targetType, requestId])
-}
-
-/// 管理 HTTP 请求时间线。只记录路由元数据；业务事实继续由 AuditRecord 持有。
-model AdminRequestLog {
-  id         String    @id
-  actor      String
-  method     String
-  path       String
-  statusCode Int?
-  durationMs Int?
-  createdAt  DateTime  @default(now())
-
-  @@index([createdAt, id])
-  @@index([method, createdAt])
-}
-
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model Outbox {
   id            String    @id
   eventKey      String    @unique
@@ -767,6 +791,7 @@ model Outbox {
 /// 智能体运行履历索引 (B-trace 轨迹轻量索引)
 /// 技能运行记录 —— 「堆起来的数据」。
 /// skillId 不设外键：技能真身在 `skills/<id>/`（文件），删了文件历史数据仍应保留。
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model SkillRun {
   id               String   @id @default(cuid())
   skillId          String
@@ -787,6 +812,7 @@ model SkillRun {
   @@index([createdAt])
 }
 
+/// @deprecated retired-in-2026-12: zero production writes; kept for SQLite 27-migration compatibility.
 model AgentRun {
   id               String      @id @default(cuid())
   agentId          String

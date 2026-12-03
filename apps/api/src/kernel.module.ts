@@ -1,22 +1,12 @@
 import { Module } from '@nestjs/common';
-import { PrismaAdapter } from './adapters/prisma.adapter';
-import { kernelCoreRegistry } from './kernel/kernel-core.registry';
-import { kernelContentRegistry } from './kernel/kernel-content.registry';
-import { kernelAssistantRegistry } from './kernel/kernel-assistant.registry';
+import { AssistantModule } from './modules/assistant.module';
+import { ContentModule } from './modules/content.module';
+import { CoreInfraModule } from './modules/core-infra.module';
+import { OpsModule } from './modules/ops.module';
 
+/** 全站业务领域根组合模块：严格单向 DAG（CoreInfraModule ← ContentModule/AssistantModule ← OpsModule） */
 @Module({
-  controllers: [
-    ...kernelAssistantRegistry.controllers,
-    ...kernelContentRegistry.controllers,
-    ...kernelCoreRegistry.controllers,
-  ],
-  providers: [
-    ...kernelCoreRegistry.providers,
-    ...kernelContentRegistry.providers,
-    ...kernelAssistantRegistry.providers,
-  ],
-  exports: [
-    PrismaAdapter,
-  ],
+  imports: [CoreInfraModule, ContentModule, AssistantModule, OpsModule],
+  exports: [CoreInfraModule, ContentModule, AssistantModule, OpsModule],
 })
 export class KernelModule {}

@@ -29,7 +29,7 @@ function createSourceDoc(slug: string, bodyText: string): PublicSnapshotSource {
 
 async function makeReleaseAtVerifying(targetSlug: string, sourceHash: string, baseHash: string): Promise<string> {
   const release = await seedPreparedRelease(
-    { db: ctx.db(), changesRepo: ctx.changesRepo, releasesRepo: ctx.releasesRepo },
+    { releasesRepo: ctx.releasesRepo },
     { slug: targetSlug, baseHash, sourceHash, prefix: 'c17' },
   );
   await ctx.releasesRepo.updateStage({ id: release.id, stage: 'COMMITTING' });

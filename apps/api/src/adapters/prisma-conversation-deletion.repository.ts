@@ -1,9 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
 import { PrismaAdapter } from './prisma.adapter';
 import type { LogResourceRecord } from './prisma-log-resource.repository';
-
-const TERMINAL_RUN_STATES = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED']);
 
 export type DeletionConversation = {
   id: string;
@@ -59,14 +56,7 @@ export class PrismaConversationDeletionRepository {
             where: { id: resource.resourceKey, ...(owner ? { anonIdHash: owner.anonId } : {}) },
           });
           break;
-        case 'execution-event':
-          await tx.executionEvent.deleteMany({ where: { id: resource.resourceKey } });
-          break;
-        case 'execution-run':
-          await this.deleteTerminalRun(tx, resource.resourceKey, owner?.anonId ?? null);
-          break;
         case 'native-session':
-        case 'native-fork':
           await tx.conversationSdkSession.deleteMany({
             where: { conversationId: registered.conversationId ?? undefined, sdkSessionId: resource.resourceKey },
           });
@@ -74,18 +64,18 @@ export class PrismaConversationDeletionRepository {
             where: { sessionId: resource.resourceKey, ...(owner ? { anonId: owner.anonId } : {}) },
           });
           break;
-        case 'trace':
         case 'assistant-event-spool':
-        case 'export':
         case 'daily-aggregate':
+        case 'native-fork':
+        case 'execution-event':
+        case 'execution-run':
+        case 'trace':
+        case 'export':
           break;
         default:
           throw new Error('log-resource-type-unsupported');
       }
 
-      if (resource.resourceType === 'execution-run') {
-        await tx.conversationLogResource.deleteMany({ where: { resourceType: 'execution-event', parentKey: resource.resourceKey } });
-      }
       await tx.conversationLogResource.deleteMany({ where: { id: resource.id } });
     });
   }
@@ -98,11 +88,9 @@ export class PrismaConversationDeletionRepository {
 
       const conversation = await tx.conversation.findUnique({
         where: { id: conversationId },
-        select: { id: true, anonId: true, turns: { select: { id: true, requestKey: true, attempts: { select: { runId: true } } } } },
+        select: { id: true, anonId: true, turns: { select: { requestKey: true } } },
       });
       if (conversation) {
-        const runIds = [...new Set(conversation.turns.flatMap((turn) => turn.attempts.map((attempt) => attempt.runId).filter((value): value is string => value !== null)))];
-        for (const runId of runIds) await this.deleteTerminalRun(tx, runId, conversation.anonId);
         const sdkSessions = await tx.conversationSdkSession.count({ where: { conversationId } });
         if (sdkSessions > 0) throw new Error('native-session-resource-remains');
         await tx.featureEvent.deleteMany({ where: { conversationId } });
@@ -119,20 +107,5 @@ export class PrismaConversationDeletionRepository {
         data: { state: 'completed', lastErrorCode: null, completedAt: new Date() },
       });
     });
-  }
-
-  private async deleteTerminalRun(tx: Prisma.TransactionClient, runId: string, ownerAnonId: string | null): Promise<void> {
-    const run = await tx.executionRun.findUnique({ where: { id: runId }, select: { id: true, state: true, origin: true, actor: true } });
-    if (!run) return;
-    if (!TERMINAL_RUN_STATES.has(run.state)) throw new Error('conversation-run-not-stopped');
-    if (ownerAnonId && (run.origin !== 'public' || run.actor !== ownerAnonId)) throw new Error('conversation-run-owner-conflict');
-    await tx.executionEvent.deleteMany({ where: { runId } });
-    await tx.processRecord.deleteMany({ where: { runId } });
-    await tx.executionQuotaHold.deleteMany({ where: { runId } });
-    await tx.conversationLogResource.deleteMany({ where: { OR: [
-      { resourceType: 'execution-run', resourceKey: runId },
-      { resourceType: 'execution-event', parentKey: runId },
-    ] } });
-    await tx.executionRun.delete({ where: { id: runId } });
   }
 }

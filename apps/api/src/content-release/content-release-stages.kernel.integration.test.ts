@@ -54,7 +54,7 @@ describe('C14 发布阶段与幂等脚本调用', () => {
   async function createFixtureRelease(slug: string) {
     const sourceHash = (await ctx.service.preflight(slug)).publicHash!;
     const release = await seedPreparedRelease(
-      { db: ctx.db(), changesRepo: ctx.changesRepo, releasesRepo: ctx.releasesRepo },
+      { releasesRepo: ctx.releasesRepo },
       { slug, baseHash: 'a'.repeat(64), sourceHash, appliedFileHash: sha256(VALID_POST), prefix: 'c14' },
     );
     return { release };

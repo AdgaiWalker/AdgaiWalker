@@ -27,14 +27,51 @@ import { PrismaAdapter } from '../adapters/prisma.adapter';
 const SOURCE_FETCH = 30;
 const FEEDBACK_ACTIONABLE_WINDOW_MS = 30 * 24 * 60 * 60 * 1_000;
 const COUNTS_WINDOW_MS = 7 * 24 * 60 * 60 * 1_000;
+const LEDGER_AHEAD_CACHE_TTL_MS = 15_000;
 
 @Injectable()
 export class ActivityService {
+  private ledgerAheadCache: { value: number | null; expiresAt: number } | null = null;
+  private ledgerInFlight: Promise<number | null> | null = null;
+
   constructor(
     @Inject(ConversationQueryService) private readonly conversations: ConversationQueryService,
     @Optional() @Inject(ContentLedgerService) private readonly ledger?: ContentLedgerService,
     @Optional() @Inject(PrismaAdapter) private readonly prisma?: PrismaAdapter,
   ) {}
+
+  invalidateLedgerCache(): void {
+    this.ledgerAheadCache = null;
+  }
+
+  private async readReleaseWorkingAhead(): Promise<number | null> {
+    if (!this.ledger) return null;
+    const now = Date.now();
+    if (this.ledgerAheadCache && this.ledgerAheadCache.expiresAt > now) {
+      return this.ledgerAheadCache.value;
+    }
+    if (this.ledgerInFlight) {
+      return this.ledgerInFlight;
+    }
+    this.ledgerInFlight = this.ledger
+      .ledger()
+      .then((ledger) => {
+        const value = ledger.publicationAvailable
+          ? ledger.items.filter(
+              (i) =>
+                i.publication.publishedHash &&
+                i.publication.currentPublicHash &&
+                i.publication.currentPublicHash !== i.publication.publishedHash,
+            ).length
+          : null;
+        this.ledgerAheadCache = { value, expiresAt: Date.now() + LEDGER_AHEAD_CACHE_TTL_MS };
+        return value;
+      })
+      .finally(() => {
+        this.ledgerInFlight = null;
+      });
+    return this.ledgerInFlight;
+  }
 
   async page(input: {
     kinds: ActivityKind[];
@@ -66,7 +103,7 @@ export class ActivityService {
     const now = Date.now();
     const since7d = new Date(now - COUNTS_WINDOW_MS);
     const feedbackSince = new Date(now - FEEDBACK_ACTIONABLE_WINDOW_MS);
-    const [answersDegraded, runsFailed, feedbackActionable, ledger] = await Promise.all([
+    const [answersDegraded, runsFailed, feedbackActionable, releaseWorkingAhead] = await Promise.all([
       db.assistantRun
         .count({
           where: {
@@ -86,13 +123,8 @@ export class ActivityService {
       db.contentFeedback
         .count({ where: { signal: { in: ['needs-more', 'outdated'] }, createdAt: { gte: feedbackSince } } })
         .catch(() => 0),
-      this.ledger ? this.ledger.ledger() : Promise.resolve(null),
+      this.readReleaseWorkingAhead().catch(() => null),
     ]);
-    const releaseWorkingAhead = ledger?.publicationAvailable
-      ? ledger.items.filter(
-          (i) => i.publication.publishedHash && i.publication.currentPublicHash && i.publication.currentPublicHash !== i.publication.publishedHash,
-        ).length
-      : null;
     return {
       feedbackActionable,
       answersDegraded,

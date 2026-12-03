@@ -55,7 +55,7 @@ function makeService(overrides?: {
   };
   const prisma = stubPrisma(db);
   const service = new ActivityService(conversations, ledger, prisma);
-  return { service, db, convList };
+  return { service, db, convList, ledger };
 }
 
 describe('ActivityService（访客信号流与搜空词投影）', () => {
@@ -138,5 +138,20 @@ describe('ActivityService（访客信号流与搜空词投影）', () => {
       runsFailed: 2,
       releaseWorkingAhead: 3,
     });
+  });
+
+  it('counts 15 秒内复用 ledger 缓存并支持单飞合并，invalidateLedgerCache 后重新读取', async () => {
+    const { service, ledger } = makeService({ workingAheadCount: 2 });
+    const [a, b] = await Promise.all([service.counts(), service.counts()]);
+    expect(a.releaseWorkingAhead).toBe(2);
+    expect(b.releaseWorkingAhead).toBe(2);
+    expect(ledger.ledger).toHaveBeenCalledTimes(1);
+
+    await service.counts();
+    expect(ledger.ledger).toHaveBeenCalledTimes(1);
+
+    service.invalidateLedgerCache();
+    await service.counts();
+    expect(ledger.ledger).toHaveBeenCalledTimes(2);
   });
 });

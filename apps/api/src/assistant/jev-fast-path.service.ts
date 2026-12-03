@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { APP_CONFIG, type AppConfigPort, type JevFastPathConfig } from '../config/config.port';
 import {
   buildActionStuckDecision,
   buildDoraSiteDecision,
@@ -27,22 +28,33 @@ interface CacheEntry {
 const CACHE_MAX_SIZE = 300;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 小时
 const L3_AUTH_COOLDOWN_MS = 30 * 60 * 1000; // L3 鉴权失败后熔断 30 分钟
+const DEFAULT_JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
+const DEFAULT_JEV_TIMEOUT_MS = 3500;
 
 @Injectable()
 export class JevFastPathService {
   private readonly logger = new Logger(JevFastPathService.name);
-  private readonly endpoint = 'https://api.typesafe.ai/v1/systemone';
-  private readonly apiKey = process.env.TYPESAFE_API_KEY?.trim() || '';
-  private readonly timeoutMs = (() => {
-    const parsed = Number(process.env.WALKER_JEV_TIMEOUT_MS);
-    return Number.isFinite(parsed) && parsed >= 100 ? parsed : 3500;
-  })();
   private readonly dynamicCache = new Map<string, CacheEntry>();
   private l3BlockedUntil = 0;
 
+  constructor(@Optional() @Inject(APP_CONFIG) private readonly config?: AppConfigPort) {}
+
+  private resolveConfig(): JevFastPathConfig {
+    const provided = this.config?.getJevFastPathConfig?.();
+    if (provided) return provided;
+    const parsedTimeout = Number(process.env.WALKER_JEV_TIMEOUT_MS);
+    return {
+      enabled: process.env.WALKER_JEV_FAST_PATH_ENABLED !== 'false',
+      apiKey: process.env.TYPESAFE_API_KEY?.trim() || '',
+      endpoint: process.env.WALKER_JEV_ENDPOINT?.trim() || DEFAULT_JEV_ENDPOINT,
+      timeoutMs: Number.isFinite(parsedTimeout) && parsedTimeout >= 100 ? parsedTimeout : DEFAULT_JEV_TIMEOUT_MS,
+    };
+  }
+
   isEnabled(): boolean {
-    if (process.env.WALKER_JEV_FAST_PATH_ENABLED === 'false') return false;
-    return Boolean(this.apiKey);
+    if (this.config && !this.config.isAiEnabled()) return false;
+    const cfg = this.resolveConfig();
+    return cfg.enabled && Boolean(cfg.apiKey);
   }
 
   async check(userQuery: string): Promise<JevFastPathDecision | null> {
@@ -50,6 +62,7 @@ export class JevFastPathService {
     const cleanText = userQuery?.trim();
     if (!cleanText || cleanText.length < 2) return null;
 
+    const cfg = this.resolveConfig();
     const startedAt = Date.now();
     const normalized = normalizeQuery(cleanText);
     const fastSessionId = `jev-fast-path-${Date.now().toString(36)}`;
@@ -84,14 +97,14 @@ export class JevFastPathService {
     if (Date.now() < this.l3BlockedUntil) return null;
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      const timer = setTimeout(() => controller.abort(), cfg.timeoutMs);
       timer.unref?.();
       let res: Response;
       try {
-        res = await fetch(this.endpoint, {
+        res = await fetch(cfg.endpoint, {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${this.apiKey}`,
+            'Authorization': `Bearer ${cfg.apiKey}`,
             'Content-Type': 'application/json',
             'User-Agent': 'AdgaiWalker-JevFastPath/1.0',
           },

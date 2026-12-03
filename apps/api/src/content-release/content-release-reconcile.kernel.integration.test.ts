@@ -34,7 +34,7 @@ let ctx: Awaited<ReturnType<typeof setupContentReleaseHarness>>;
 
 async function makeFixtureRelease(stage: 'COMMITTING' | 'PUSHED' | 'VERIFYING' | 'UNKNOWN', gitCommit?: string | null): Promise<string> {
   const release = await seedPreparedRelease(
-    { db: ctx.db(), changesRepo: ctx.changesRepo, releasesRepo: ctx.releasesRepo },
+    { releasesRepo: ctx.releasesRepo },
     { slug: SLUG, baseHash: BASE_HASH, sourceHash: SOURCE_HASH, prefix: 'c18' },
   );
   await ctx.db().contentRelease.update({

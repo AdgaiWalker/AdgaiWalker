@@ -84,7 +84,6 @@ export function useAssistant(context?: AssistantContext) {
   const [loading, setLoading] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [generationConflict, setGenerationConflict] = useState(false);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [stopPending, setStopPending] = useState(false);
   const messagesLengthRef = useRef(0);
@@ -124,7 +123,6 @@ export function useAssistant(context?: AssistantContext) {
     setLoading(true);
     setStreaming(true);
     setError(null);
-    setGenerationConflict(false);
     setActiveMessageId(null);
     setStopPending(false);
     const member = context?.member ?? null;
@@ -180,9 +178,7 @@ export function useAssistant(context?: AssistantContext) {
       } else if (ac.signal.aborted) {
         patchLastAssistant((m) => ({ ...m, stopped: true, aiUsedFlag: m.text.length > 0 }));
       } else {
-        const conflict = code === 'placement-generation-conflict' || code === 'placement-member-unavailable';
-        setGenerationConflict(conflict);
-        setError(conflict ? '这个页面的公开助手已更新，请确认最新成员后再试。' : formatApiError(e));
+        setError(formatApiError(e));
         setMessages((prev) => {
           const last = prev[prev.length - 1];
           return last?.role === 'assistant' && !last.text ? prev.slice(0, -1) : prev;
@@ -254,7 +250,6 @@ export function useAssistant(context?: AssistantContext) {
           restored: true,
         }));
     setError(null);
-    setGenerationConflict(false);
   }, []);
 
   const reset = useCallback(() => {
@@ -272,5 +267,5 @@ export function useAssistant(context?: AssistantContext) {
     setError(null);
   }, []);
 
-  return { messages, loading, streaming, error, generationConflict, activeMessageId, stopPending, send, stop, reset, restoreHistory };
+  return { messages, loading, streaming, error, activeMessageId, stopPending, send, stop, reset, restoreHistory };
 }

@@ -5,7 +5,6 @@ import type { INestApplication } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import { AppModule } from '../app.module';
-import { contentApprovalHash } from '../adapters/content-approval.persistence';
 import {
   GitPlumbingContentReleaseRunner,
   type ReleaseProcessResult,
@@ -19,7 +18,6 @@ import {
 import { NodeGitStatusRepository, type ContentLogGitStatus } from '../adapters/node-git-status.repository';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import { applyEnvOverrides, bootKernelTestContext, createTempDir, removeTempDirs } from '../test-support/kernel-test-harness';
 import { ContentReleaseService } from './content-release.service';
 
@@ -117,7 +115,7 @@ export function createStubGitStatus(opts: {
 }
 
 export async function seedPreparedRelease(
-  deps: { db: PrismaClient; changesRepo: PrismaContentChangeRepository; releasesRepo: PrismaContentReleaseRepository },
+  deps: { db?: PrismaClient; releasesRepo: PrismaContentReleaseRepository },
   input: {
     slug: string;
     baseHash: string;
@@ -128,36 +126,14 @@ export async function seedPreparedRelease(
   },
 ) {
   const tag = `${input.prefix ?? 'rel'}-${randomUUID().slice(0, 8)}`;
-  const grantId = `${tag}-grant`;
-  const change = await deps.changesRepo.ensureApplied({
+  return deps.releasesRepo.createOwnerRelease({
+    id: `${tag}-rel`,
     slug: input.slug,
     baseHash: input.baseHash,
-    targetHash: input.appliedFileHash ?? input.sourceHash,
-    grantId,
-    actor: 'owner',
-  });
-  const binding = {
-    action: 'publish-website' as const,
-    target: { kind: 'content' as const, slug: input.slug },
-    baseHash: input.baseHash,
-    candidateHash: input.sourceHash,
-    grantId: 'grant-publish-owner',
-    grantRevision: 1,
-  };
-  return deps.releasesRepo.createOnce({
-    id: `${tag}-rel`,
-    changeId: change.id,
-    target: { kind: 'content', slug: input.slug },
-    baseHash: input.baseHash,
     sourceHash: input.sourceHash,
+    targetFileHash: input.appliedFileHash ?? input.sourceHash,
+    actor: 'owner',
     versionNote: input.versionNote ?? null,
-    publishApproval: {
-      id: `${tag}-appr`,
-      binding,
-      bindingHash: contentApprovalHash(binding),
-      approvedBy: 'owner',
-      approvedAt: new Date().toISOString(),
-    },
     requestKey: `${tag}-req`,
   });
 }
@@ -180,7 +156,6 @@ export async function setupContentReleaseHarness(options: {
   baseUrl: string;
   service: ContentReleaseService;
   releasesRepo: PrismaContentReleaseRepository;
-  changesRepo: PrismaContentChangeRepository;
   contentDir: string;
   runsDir: string;
   lockFile: string;
@@ -224,7 +199,6 @@ export async function setupContentReleaseHarness(options: {
     baseUrl: ctx.baseUrl,
     service: ctx.moduleRef.get(ContentReleaseService),
     releasesRepo: ctx.moduleRef.get(PrismaContentReleaseRepository),
-    changesRepo: ctx.moduleRef.get(PrismaContentChangeRepository),
     contentDir,
     runsDir,
     lockFile,

@@ -7,9 +7,9 @@ import type {
   ConversationLogListItem,
   ConversationLogMessage,
   ConversationLogPage,
-  ConversationLogRun,
   ConversationLogTurn,
 } from '@walker/shared';
+import { DEFAULT_WIKI_ASSISTANT } from '../assistant/public-assistant-completion';
 import { PrismaAdapter } from './prisma.adapter';
 
 export type ConversationQueryCursor = { updatedAt: Date; id: string };
@@ -36,10 +36,54 @@ type RawConversationRow = {
   turnCount: number | bigint;
   latestQuestion: string | null;
   latestDelivery: string | null;
-  latestRunState: string | null;
+  latestAttemptState: string | null;
 };
 
-type ParticipantRow = ConversationLogAgent & { conversationId: string };
+type ParticipantRow = { conversationId: string; agentRevisionId: string };
+
+function mapAttemptStateToRunState(state: string | null): string | null {
+  switch (state) {
+    case 'generated':
+    case 'fallback':
+      return 'SUCCEEDED';
+    case 'failed':
+      return 'FAILED';
+    case 'cancelled':
+      return 'CANCELLED';
+    case 'pending':
+      return 'RUNNING';
+    default:
+      return null;
+  }
+}
+
+function mapRunStateFilterToAttemptStates(runState: string): string[] {
+  switch (runState) {
+    case 'SUCCEEDED':
+      return ['generated', 'fallback'];
+    case 'FAILED':
+      return ['failed'];
+    case 'CANCELLED':
+      return ['cancelled'];
+    case 'RUNNING':
+    case 'QUEUED':
+    case 'CLAIMED':
+      return ['pending'];
+    default:
+      return [runState.toLowerCase()];
+  }
+}
+
+function resolveParticipant(agentRevisionId: string): ConversationLogAgent | null {
+  if (agentRevisionId === DEFAULT_WIKI_ASSISTANT.agentRevisionId) {
+    return {
+      agentId: DEFAULT_WIKI_ASSISTANT.agentRevisionId,
+      agentName: DEFAULT_WIKI_ASSISTANT.name,
+      revision: DEFAULT_WIKI_ASSISTANT.revision,
+    };
+  }
+  return null;
+}
 
 @Injectable()
 export class PrismaConversationQueryRepository {
@@ -78,12 +122,11 @@ export class PrismaConversationQueryRepository {
             WHERE latest."conversationId" = c."id" ORDER BY latest."seq" DESC LIMIT 1
           ) AND m."role" = 'assistant'
           ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestDelivery",
-        (SELECT r."state" FROM "ConversationAttempt" a
+        (SELECT a."state" FROM "ConversationAttempt" a
           JOIN "ConversationTurn" t ON t."id" = a."turnId"
-          JOIN "ExecutionRun" r ON r."id" = a."runId"
           WHERE t."conversationId" = c."id" AND t."seq" = (
             SELECT MAX(latest."seq") FROM "ConversationTurn" latest WHERE latest."conversationId" = c."id"
-          ) ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1) AS "latestRunState"
+          ) ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1) AS "latestAttemptState"
       FROM "Conversation" c
       WHERE NOT EXISTS (SELECT 1 FROM "DeletionTombstone" d WHERE d."conversationId" = c."id")
         AND c."createdAt" >= ${retentionCutoff}
@@ -99,7 +142,7 @@ export class PrismaConversationQueryRepository {
       turnCount: Number(row.turnCount),
       latestQuestion: row.latestQuestion,
       latestDelivery: row.latestDelivery as ConversationLogListItem['latestDelivery'],
-      latestRunState: row.latestRunState,
+      latestRunState: mapAttemptStateToRunState(row.latestAttemptState),
     }));
   }
 
@@ -124,12 +167,11 @@ export class PrismaConversationQueryRepository {
             WHERE latest."conversationId" = c."id" ORDER BY latest."seq" DESC LIMIT 1
           ) AND m."role" = 'assistant'
           ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestDelivery",
-        (SELECT r."state" FROM "ConversationAttempt" a
+        (SELECT a."state" FROM "ConversationAttempt" a
           JOIN "ConversationTurn" t ON t."id" = a."turnId"
-          JOIN "ExecutionRun" r ON r."id" = a."runId"
           WHERE t."conversationId" = c."id" AND t."seq" = (
             SELECT MAX(latest."seq") FROM "ConversationTurn" latest WHERE latest."conversationId" = c."id"
-          ) ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1) AS "latestRunState"
+          ) ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1) AS "latestAttemptState"
       FROM "Conversation" c
       WHERE ${Prisma.join(where, ' AND ')}
       ORDER BY c."updatedAt" DESC, c."id" DESC
@@ -148,7 +190,7 @@ export class PrismaConversationQueryRepository {
       turnCount: Number(row.turnCount),
       latestQuestion: row.latestQuestion,
       latestDelivery: row.latestDelivery as ConversationLogListItem['latestDelivery'],
-      latestRunState: row.latestRunState,
+      latestRunState: mapAttemptStateToRunState(row.latestAttemptState),
       participants: participants.get(row.conversationId) ?? [],
     }));
     const last = visible.at(-1);
@@ -179,90 +221,75 @@ export class PrismaConversationQueryRepository {
       if (conversation.createdAt < retentionCutoff) return null;
 
       const turnRequestKeys = conversation.turns.map((turn) => turn.requestKey);
-      const attempts = conversation.turns.flatMap((turn) => turn.attempts);
-      const revisionIds = [...new Set(attempts.map((attempt) => attempt.agentRevisionId))];
-      const attemptRunIds = attempts.flatMap((attempt) => attempt.runId ? [attempt.runId] : []);
       const resources = await tx.conversationLogResource.findMany({
-        where: { conversationId, resourceType: { in: ['assistant-run', 'execution-run'] } },
-        select: { resourceType: true, resourceKey: true },
+        where: { conversationId, resourceType: 'assistant-run' },
+        select: { resourceKey: true },
       });
-      const assistantRunIds = resources.filter((item) => item.resourceType === 'assistant-run').map((item) => item.resourceKey);
-      const executionResourceIds = resources.filter((item) => item.resourceType === 'execution-run').map((item) => item.resourceKey);
-      const runIds = [...new Set([...attemptRunIds, ...executionResourceIds])];
+      const assistantRunIds = resources.map((item) => item.resourceKey);
       const assistantRunOr: Prisma.AssistantRunWhereInput[] = [];
       if (assistantRunIds.length > 0) assistantRunOr.push({ id: { in: assistantRunIds }, anonIdHash: conversation.anonId });
       if (turnRequestKeys.length > 0) assistantRunOr.push({ anonIdHash: conversation.anonId, requestKey: { in: turnRequestKeys } });
 
-      const [revisionRows, runRows, assistantRunRows, events] = await Promise.all([
-        revisionIds.length > 0 ? tx.agentRevision.findMany({
-          where: { id: { in: revisionIds } }, include: { agent: { select: { id: true, name: true } } },
-        }) : Promise.resolve([]),
-        runIds.length > 0 ? tx.executionRun.findMany({
-          where: { id: { in: runIds }, origin: 'public', actor: conversation.anonId, placementKey: conversation.placementKey },
-          include: { events: { orderBy: [{ seq: 'asc' }, { id: 'asc' }] } },
-        }) : Promise.resolve([]),
-        assistantRunOr.length > 0 ? tx.assistantRun.findMany({
-          where: { OR: assistantRunOr },
-        }) : Promise.resolve([]),
+      const [assistantRunRows, events] = await Promise.all([
+        assistantRunOr.length > 0
+          ? tx.assistantRun.findMany({ where: { OR: assistantRunOr } })
+          : Promise.resolve([]),
         tx.featureEvent.findMany({ where: { conversationId }, orderBy: [{ at: 'asc' }, { id: 'asc' }] }),
       ]);
 
-      const revisions = new Map(revisionRows.map((revision) => [revision.id, revision]));
-      const runs = new Map(runRows.map((run) => [run.id, run]));
       const assistantRuns = new Map(assistantRunRows.map((run) => [run.requestKey ?? '', run]));
-      const detailTurns: ConversationLogTurn[] = conversation.turns.map((turn) => ({
-        id: turn.id,
-        seq: turn.seq,
-        createdAt: turn.createdAt.toISOString(),
-        messages: turn.messages.flatMap((message): ConversationLogMessage[] => {
-          if (message.role !== 'visitor' && message.role !== 'assistant') return [];
-          const assistantRun = message.role === 'assistant' ? assistantRuns.get(turn.requestKey) : undefined;
-          return [{
-            id: message.id,
-            role: message.role,
-            body: message.body,
-            delivery: message.delivery as ConversationLogMessage['delivery'],
-            createdAt: message.createdAt.toISOString(),
-            citations: assistantRun ? parseCitations(assistantRun.citations) : null,
-            aiUsedFlag: assistantRun?.aiUsedFlag ?? null,
-            degradeReason: assistantRun?.degradeReason ?? null,
-          }];
-        }),
-        attempts: turn.attempts.map((attempt): ConversationLogAttempt => {
-          const revision = revisions.get(attempt.agentRevisionId);
-          const run = attempt.runId ? runs.get(attempt.runId) : undefined;
-          return {
-            id: attempt.id,
-            state: attempt.state,
-            createdAt: attempt.createdAt.toISOString(),
-            agent: revision ? {
-              agentId: revision.agentId,
-              agentName: revision.agent.name,
-              revision: revision.version,
-              revisionId: revision.id,
-              modelId: revision.modelId,
-            } : null,
-            run: run ? {
-              id: run.id,
-              state: run.state,
-              kind: run.kind,
-              createdAt: run.createdAt.toISOString(),
-              stopReason: run.stopReason,
-              tokensIn: run.tokensIn,
-              tokensOut: run.tokensOut,
-              elapsedMs: run.elapsedMs,
-              events: run.events.map((event) => ({
-                seq: event.seq,
-                kind: event.kind,
-                text: event.text,
-                tokensIn: event.tokensIn,
-                tokensOut: event.tokensOut,
-                createdAt: event.createdAt.toISOString(),
-              })),
-            } : null,
-          };
-        }),
-      }));
+      const detailTurns: ConversationLogTurn[] = conversation.turns.map((turn) => {
+        const assistantRun = assistantRuns.get(turn.requestKey);
+        return {
+          id: turn.id,
+          seq: turn.seq,
+          createdAt: turn.createdAt.toISOString(),
+          messages: turn.messages.flatMap((message): ConversationLogMessage[] => {
+            if (message.role !== 'visitor' && message.role !== 'assistant') return [];
+            const msgRun = message.role === 'assistant' ? assistantRun : undefined;
+            return [{
+              id: message.id,
+              role: message.role,
+              body: message.body,
+              delivery: message.delivery as ConversationLogMessage['delivery'],
+              createdAt: message.createdAt.toISOString(),
+              citations: msgRun ? parseCitations(msgRun.citations) : null,
+              aiUsedFlag: msgRun?.aiUsedFlag ?? null,
+              degradeReason: msgRun?.degradeReason ?? null,
+            }];
+          }),
+          attempts: turn.attempts.map((attempt): ConversationLogAttempt => {
+            const isDefault = attempt.agentRevisionId === DEFAULT_WIKI_ASSISTANT.agentRevisionId;
+            return {
+              id: attempt.id,
+              state: attempt.state,
+              createdAt: attempt.createdAt.toISOString(),
+              agent: isDefault
+                ? {
+                    agentId: DEFAULT_WIKI_ASSISTANT.agentRevisionId,
+                    agentName: DEFAULT_WIKI_ASSISTANT.name,
+                    revision: DEFAULT_WIKI_ASSISTANT.revision,
+                    revisionId: DEFAULT_WIKI_ASSISTANT.agentRevisionId,
+                    modelId: 'default',
+                  }
+                : null,
+              run: assistantRun
+                ? {
+                    id: assistantRun.id,
+                    state: mapAttemptStateToRunState(attempt.state) ?? 'SUCCEEDED',
+                    kind: 'chat',
+                    createdAt: assistantRun.createdAt.toISOString(),
+                    stopReason: assistantRun.degradeReason,
+                    tokensIn: assistantRun.tokensIn,
+                    tokensOut: assistantRun.tokensOut,
+                    elapsedMs: assistantRun.elapsedMs,
+                    events: [],
+                  }
+                : null,
+            };
+          }),
+        };
+      });
 
       const result: ConversationLogDetail = {
         conversationId: conversation.id,
@@ -298,26 +325,26 @@ export class PrismaConversationQueryRepository {
       EXISTS (
         SELECT 1 FROM "ConversationTurn" t
         JOIN "ConversationAttempt" a ON a."turnId" = t."id"
-        JOIN "AgentRevision" rev ON rev."id" = a."agentRevisionId"
-        WHERE t."conversationId" = c."id" AND rev."agentId" = ${input.agentId}
+        WHERE t."conversationId" = c."id" AND a."agentRevisionId" = ${input.agentId}
       )
     `);
     if (input.runState === 'NONE') where.push(Prisma.sql`
       NOT EXISTS (
         SELECT 1 FROM "ConversationTurn" t
         JOIN "ConversationAttempt" a ON a."turnId" = t."id"
-        JOIN "ExecutionRun" r ON r."id" = a."runId"
         WHERE t."conversationId" = c."id"
       )
     `);
-    else if (input.runState) where.push(Prisma.sql`
-      EXISTS (
-        SELECT 1 FROM "ConversationTurn" t
-        JOIN "ConversationAttempt" a ON a."turnId" = t."id"
-        JOIN "ExecutionRun" r ON r."id" = a."runId"
-        WHERE t."conversationId" = c."id" AND r."state" = ${input.runState}
-      )
-    `);
+    else if (input.runState) {
+      const attemptStates = mapRunStateFilterToAttemptStates(input.runState);
+      where.push(Prisma.sql`
+        EXISTS (
+          SELECT 1 FROM "ConversationTurn" t
+          JOIN "ConversationAttempt" a ON a."turnId" = t."id"
+          WHERE t."conversationId" = c."id" AND a."state" IN (${Prisma.join(attemptStates)})
+        )
+      `);
+    }
     if (input.keyword) {
       const pattern = `%${input.keyword.replace(/[\\%_]/g, '\\$&')}%`;
       where.push(Prisma.sql`
@@ -339,18 +366,19 @@ export class PrismaConversationQueryRepository {
     const result = new Map<string, ConversationLogAgent[]>();
     if (conversationIds.length === 0) return result;
     const rows = await this.db().$queryRaw<ParticipantRow[]>(Prisma.sql`
-      SELECT DISTINCT t."conversationId" AS "conversationId", a."id" AS "agentId",
-        a."name" AS "agentName", rev."version" AS "revision"
+      SELECT DISTINCT t."conversationId" AS "conversationId", attempt."agentRevisionId" AS "agentRevisionId"
       FROM "ConversationAttempt" attempt
       JOIN "ConversationTurn" t ON t."id" = attempt."turnId"
-      JOIN "AgentRevision" rev ON rev."id" = attempt."agentRevisionId"
-      JOIN "AgentUnit" a ON a."id" = rev."agentId"
       WHERE t."conversationId" IN (${Prisma.join(conversationIds)})
-      ORDER BY a."name" ASC, rev."version" DESC
+      ORDER BY attempt."agentRevisionId" ASC
     `);
     for (const row of rows) {
+      const participant = resolveParticipant(row.agentRevisionId);
+      if (!participant) continue;
       const current = result.get(row.conversationId) ?? [];
-      current.push({ agentId: row.agentId, agentName: row.agentName, revision: Number(row.revision) });
+      if (!current.some((item) => item.agentId === participant.agentId && item.revision === participant.revision)) {
+        current.push(participant);
+      }
       result.set(row.conversationId, current);
     }
     return result;

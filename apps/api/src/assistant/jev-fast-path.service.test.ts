@@ -171,4 +171,23 @@ describe('JevFastPathService (小影 JEV 极速意图前置分流门控)', () =>
     await secondInstance.check(query); // 另一实例不复用 firstInstance 的内存缓存
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('注入 APP_CONFIG 且 AI_ENABLED=false 时，isEnabled() 与 check() 均强制关闭', async () => {
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock as any;
+    const service = new JevFastPathService({
+      getDatabaseUrl: () => undefined,
+      isAiEnabled: () => false,
+      getJevFastPathConfig: () => ({
+        enabled: true,
+        apiKey: 'secret-key',
+        endpoint: 'https://api.typesafe.ai/v1/systemone',
+        timeoutMs: 3500,
+      }),
+    });
+
+    expect(service.isEnabled()).toBe(false);
+    expect(await service.check('你好')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

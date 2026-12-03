@@ -24,6 +24,7 @@ import {
   NEXT_STEP_STRATEGY,
   type NextStepStrategyPort,
 } from '../ports/nextstep.port';
+import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
 import {
@@ -46,6 +47,7 @@ export interface IntakeInput {
 @Injectable()
 export class IntakeService {
   private readonly fastPath: JevFastPathService;
+  private readonly config?: AppConfigPort;
 
   constructor(
     @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
@@ -55,8 +57,10 @@ export class IntakeService {
     @Inject(PrismaGuestQuotaAdapter) private readonly guestQuota: PrismaGuestQuotaAdapter,
     @Inject(PrismaFeatureEventAdapter) private readonly events: PrismaFeatureEventAdapter,
     @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
+    @Optional() @Inject(APP_CONFIG) config?: AppConfigPort,
   ) {
-    this.fastPath = jevFastPath ?? new JevFastPathService();
+    this.config = config;
+    this.fastPath = jevFastPath ?? new JevFastPathService(config);
   }
 
   async intake(input: IntakeInput) {
@@ -74,7 +78,7 @@ export class IntakeService {
 
     // JEV Fast-Path 轻量意图前置分流与额度豁免 (Quota Exemption)
     // 礼貌问候、站点/站主/模型说明、提示词防御直接极速直出，不扣减 15 次额度，不污染线索池
-    if (this.fastPath.isEnabled()) {
+    if ((!this.config || this.config.isAiEnabled()) && this.fastPath.isEnabled()) {
       const hit = await this.fastPath.check(input.body);
       if (hit && hit.fastPathReason !== 'action_stuck') {
         recordQuotaExempt();

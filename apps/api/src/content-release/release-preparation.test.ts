@@ -4,11 +4,10 @@ import { computePublicItemHashSafe, stripFrontmatterBlock } from '@walker/shared
 import { describe, expect, it, vi } from 'vitest';
 import { contentApprovalHash } from '../adapters/content-approval.persistence';
 import { sha256Hex } from '../common/crypto';
-import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
-import { OWNER_PUBLISH_GRANT_ID, prepareContentRelease } from './release-preparation';
+import { prepareContentRelease } from './release-preparation';
 
 const SLUG = 'reentry-guard-post';
 const FRONTMATTER: Record<string, unknown> = {
@@ -50,7 +49,7 @@ function makeExistingRelease(overrides: Partial<ContentRelease> = {}): ContentRe
     target: { kind: 'content' as const, slug: SLUG },
     baseHash,
     candidateHash: SOURCE_HASH,
-    grantId: OWNER_PUBLISH_GRANT_ID,
+    grantId: 'grant-publish-owner',
     grantRevision: 1,
   };
   return {
@@ -88,7 +87,7 @@ function buildDeps(latest: ContentRelease | null) {
   const createReleaseMock = vi.fn(async (input) =>
     makeExistingRelease({
       id: input.id,
-      changeId: input.changeId,
+      changeId: 'chg_owner',
       stage: 'PREPARED',
       sourceHash: input.sourceHash,
       versionNote: input.versionNote ?? null,
@@ -119,7 +118,8 @@ function buildDeps(latest: ContentRelease | null) {
     snapshot: vi.fn().mockResolvedValue({ available: true, dirtyFiles: [], headCommit: 'head-1' }),
   } as unknown as NodeGitStatusRepository;
   const releasesRepo = {
-    createOnce: createReleaseMock,
+    createOwnerRelease: createReleaseMock,
+    findAppliedFileHash: vi.fn().mockResolvedValue(TARGET_HASH),
     findById: vi.fn(),
     findByRequestKey: vi.fn().mockResolvedValue(null),
     updateStage: vi.fn(),
@@ -129,18 +129,9 @@ function buildDeps(latest: ContentRelease | null) {
     listLatestPerTarget: vi.fn().mockResolvedValue([]),
     listLatestPublishedPerTarget: vi.fn().mockResolvedValue([]),
   } as unknown as PrismaContentReleaseRepository;
-  const changesRepo = {
-    ensureApplied: vi.fn().mockResolvedValue({
-      id: 'chg_applied',
-      state: 'APPLIED',
-      appliedHash: TARGET_HASH,
-      baseHash: 'a'.repeat(64),
-    }),
-    findById: vi.fn(),
-  } as unknown as PrismaContentChangeRepository;
 
   return {
-    deps: { files, git, releasesRepo, changesRepo },
+    deps: { files, git, releasesRepo },
     createReleaseMock,
   };
 }

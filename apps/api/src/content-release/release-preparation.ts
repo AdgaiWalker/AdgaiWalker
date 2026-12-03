@@ -2,15 +2,11 @@ import { HttpStatus } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   requireVersionNote,
-  type ContentApproval,
-  type ContentChange,
   type ContentRelease,
   type ReleasePreflightResult,
 } from '@walker/shared';
-import { contentApprovalHash } from '../adapters/content-approval.persistence';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
-import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
@@ -20,57 +16,21 @@ import {
   type ReleasePreflightDeps,
 } from './release-preflight';
 
-export const OWNER_PUBLISH_GRANT_ID = 'grant-publish-owner';
-
 export interface ReleasePreparationDeps extends ReleasePreflightDeps {
   releasesRepo?: PrismaContentReleaseRepository;
-  changesRepo?: PrismaContentChangeRepository;
   files: FsContentFileRepository;
   journal?: PrismaOperationsJournal;
 }
 
 export interface PrepareReleaseInput {
   slug: string;
-  grantId?: string;
   actor?: string;
-  changeId?: string;
   requestKey?: string;
   versionNote?: string | null;
 }
 
-/** 确保存在对应当前正本 targetHash 的已应用 ContentChange（优先复用已有 APPLIED，否则为人工保存补建受控记录） */
-async function ensureAppliedChange(
-  changesRepo: PrismaContentChangeRepository,
-  input: {
-    slug: string;
-    changeId?: string;
-    targetHash: string;
-    publishedHash: string | null;
-    grantId?: string;
-    actor?: string;
-  },
-): Promise<ContentChange> {
-  if (input.changeId) {
-    const found = await changesRepo.findById(input.changeId);
-    if (!found) throw new ApiError('content-change-not-found', HttpStatus.NOT_FOUND, '找不到内容候选');
-    if (found.state !== 'APPLIED' || found.appliedHash !== input.targetHash) {
-      throw new ApiError('content-release-conflict', HttpStatus.CONFLICT, '指定的候选尚未应用或与当前文件版本不一致');
-    }
-    return found;
-  }
-
-  return changesRepo.ensureApplied({
-    slug: input.slug,
-    baseHash: input.publishedHash ?? sha256Hex(`${input.targetHash}:prev`),
-    targetHash: input.targetHash,
-    grantId: input.grantId,
-    actor: input.actor,
-  });
-}
-
 /**
- * 独立发布批准与发布准备（PRD A8/A9、TECH-DESIGN §6.2/C20）：
- * 校验 preflight 门禁、构造不可变 ContentApproval<'publish-website'>，创建 PREPARED 状态记录。
+ * 站主发布准备：校验 preflight 门禁与 10 分钟内重入守卫，创建 PREPARED 发布单。
  */
 export async function prepareContentRelease(
   deps: ReleasePreparationDeps,
@@ -108,52 +68,24 @@ export async function prepareContentRelease(
   const latestPublished = await deps.releasesRepo.findLatestPublishedForTarget(slug);
   const publishedHash = latestPublished?.stage === 'PUBLISHED' ? latestPublished.verifiedHash : null;
 
-  if (!deps.changesRepo) throw validationError('content-change-repository-unavailable');
-  const change = await ensureAppliedChange(deps.changesRepo, {
-    slug,
-    changeId: input.changeId,
-    targetHash,
-    publishedHash,
-    grantId: input.grantId,
-    actor: input.actor,
-  });
-
-  const publishBinding = {
-    action: 'publish-website' as const,
-    target: { kind: 'content' as const, slug },
-    baseHash: publishedHash || change.baseHash,
-    candidateHash: sourceHash,
-    grantId: OWNER_PUBLISH_GRANT_ID,
-    grantRevision: 1,
-  };
-
-  const publishApproval: ContentApproval<'publish-website'> = {
-    id: randomUUID(),
-    binding: publishBinding,
-    bindingHash: contentApprovalHash(publishBinding),
-    approvedBy: input.actor || 'owner',
-    approvedAt: new Date().toISOString(),
-  };
-
-  return deps.releasesRepo.createOnce({
+  return deps.releasesRepo.createOwnerRelease({
     id: `rel_${randomUUID().slice(0, 12)}`,
-    changeId: change.id,
-    target: { kind: 'content', slug },
-    baseHash: publishBinding.baseHash,
+    slug,
+    baseHash: publishedHash ?? sha256Hex(`${targetHash}:prev`),
     sourceHash,
-    publishApproval,
+    targetFileHash: targetHash,
+    actor: input.actor || 'owner',
     versionNote,
     requestKey,
   });
 }
 
 /**
- * 派发前事务复核：校验正本、已批准版本、线上基线与 L2 授权，原子推进 PREPARED → COMMITTING 并落审计。
+ * 派发前事务复核：校验磁盘正本、发布单版本、线上基线与批准人，原子推进 PREPARED → COMMITTING 并落审计。
  */
 export async function commitReleaseDispatch(
   deps: {
     files: FsContentFileRepository;
-    changesRepo: PrismaContentChangeRepository;
     journal: PrismaOperationsJournal;
   },
   input: { slug: string; releaseId: string; preflight: ReleasePreflightResult },
@@ -181,16 +113,15 @@ export async function commitReleaseDispatch(
       rawContent: currentDoc.raw,
       versionNote: release.versionNote?.trim() ? release.versionNote.trim() : null,
     };
-    const change = await tx.changes.findById(release.changeId);
-    if (!change || change.target.slug !== slug || change.state !== 'APPLIED' || change.appliedHash !== currentDoc.hash) {
+    const appliedFileHash = await tx.releases.findAppliedFileHash(releaseId);
+    if (appliedFileHash !== currentDoc.hash) {
       throw new ApiError('content-release-conflict', HttpStatus.CONFLICT, '已批准文件版本与当前正本不匹配');
     }
     const published = await tx.releases.findLatestPublishedForTarget(slug);
     if (published && release.baseHash !== published.verifiedHash) {
       throw new ApiError('content-release-conflict', HttpStatus.CONFLICT, '线上基线已改变，需重新批准');
     }
-    const binding = release.publishApproval.binding;
-    if (binding.grantId !== OWNER_PUBLISH_GRANT_ID || !['owner', 'workstation'].includes(release.publishApproval.approvedBy)) {
+    if (!['owner', 'workstation'].includes(release.publishApproval.approvedBy)) {
       throw new ApiError('content-approval-invalid', HttpStatus.CONFLICT, '站主批准身份或授权无效');
     }
     await tx.releases.updateStage({ id: releaseId, stage: 'COMMITTING' });

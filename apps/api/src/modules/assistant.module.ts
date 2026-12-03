@@ -1,56 +1,61 @@
-import type { ModuleMetadata } from '@nestjs/common';
-import { PrismaClueRepository } from '../adapters/prisma-clue.repository';
+import { Module } from '@nestjs/common';
 import { AiNextStepAdapter } from '../adapters/ai-nextstep.adapter';
 import { DshAgentRunner } from '../adapters/dsh-agent.runner';
-import { FsModelDirectory } from '../adapters/fs-model-directory';
-import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
-import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
-import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
-import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
-import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
-import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
-import { RuleAssistantAdapter } from '../adapters/rule-assistant.adapter';
-import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
-import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
-import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
-import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
+import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
+import { FsModelDirectory } from '../adapters/fs-model-directory';
+import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
+import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
+import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
+import { PrismaClueRepository } from '../adapters/prisma-clue.repository';
+import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { PrismaConversationQueryRepository } from '../adapters/prisma-conversation-query.repository';
-import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
-import { NEXT_STEP_STRATEGY } from '../ports/nextstep.port';
-import { ASSISTANT_RUNNER, RULE_ASSISTANT } from '../ports/assistant-runner.port';
+import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
+import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
+import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
+import { RuleAssistantAdapter } from '../adapters/rule-assistant.adapter';
 import { AssistantEventRecorder } from '../assistant/assistant-event-recorder.service';
 import { AssistantController } from '../assistant/assistant.controller';
-import { PublicAssistantService } from '../assistant/public-assistant.service';
 import { JevFastPathService } from '../assistant/jev-fast-path.service';
-import { IntakeController } from '../intake/intake.controller';
-import { IntakeService } from '../intake/intake.service';
+import { PublicAssistantService } from '../assistant/public-assistant.service';
+import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { EngagementController } from '../engagement/engagement.controller';
 import { EngagementService } from '../engagement/engagement.service';
-import { LogResourceService } from '../log-resources/log-resource.service';
+import { IntakeController } from '../intake/intake.controller';
+import { IntakeService } from '../intake/intake.service';
 import { ConversationDeletionController } from '../log-resources/conversation-deletion.controller';
 import { ConversationDeletionService } from '../log-resources/conversation-deletion.service';
-import { DeletionManifestReplayService } from '../log-resources/deletion-manifest-replay.service';
-import { LogRetentionCleanupService } from '../log-resources/log-retention-cleanup.service';
 import { ConversationQueryController } from '../log-resources/conversation-query.controller';
 import { ConversationQueryService } from '../log-resources/conversation-query.service';
+import { DeletionManifestReplayService } from '../log-resources/deletion-manifest-replay.service';
+import { LogResourceService } from '../log-resources/log-resource.service';
+import { LogRetentionCleanupService } from '../log-resources/log-retention-cleanup.service';
+import { ASSISTANT_RUNNER, RULE_ASSISTANT } from '../ports/assistant-runner.port';
+import { NEXT_STEP_STRATEGY } from '../ports/nextstep.port';
+import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
 
-/** 访客问答、提问卡口、对话归档/删除、日志资源治理与读者反馈 */
-export const kernelAssistantRegistry = {
+/** 访客问答、提问卡口、唯一常驻 dsh、对话留存/删除与读者反馈 */
+@Module({
   controllers: [
     IntakeController,
     AssistantController,
     ConversationDeletionController,
     ConversationQueryController,
     EngagementController,
-  ] satisfies NonNullable<ModuleMetadata['controllers']>,
+  ],
   providers: [
     PrismaClueRepository,
     {
+      provide: ResidentDshBroker,
+      inject: [FsModelDirectory],
+      useFactory: (directory: FsModelDirectory) => new ResidentDshBroker(null, directory),
+    },
+    {
       provide: DshAgentRunner,
-      inject: [APP_CONFIG, FsModelDirectory],
-      useFactory: (config: AppConfigPort, directory: FsModelDirectory) => new DshAgentRunner(config, null, directory),
+      inject: [APP_CONFIG, ResidentDshBroker, FsModelDirectory],
+      useFactory: (config: AppConfigPort, broker: ResidentDshBroker, directory: FsModelDirectory) =>
+        new DshAgentRunner(config, broker, directory),
     },
     {
       provide: NEXT_STEP_STRATEGY,
@@ -75,7 +80,6 @@ export const kernelAssistantRegistry = {
     LogRetentionCleanupService,
     PrismaConversationQueryRepository,
     ConversationQueryService,
-    InMemoryRateLimiter,
     PrismaGuestQuotaAdapter,
     FsSiteContentIndex,
     PrismaAssistantRepository,
@@ -83,18 +87,35 @@ export const kernelAssistantRegistry = {
     { provide: RULE_ASSISTANT, useExisting: RuleAssistantAdapter },
     {
       provide: ASSISTANT_RUNNER,
-      inject: [APP_CONFIG, FsSiteContentIndex, RuleAssistantAdapter, FsModelDirectory],
+      inject: [APP_CONFIG, FsSiteContentIndex, RuleAssistantAdapter, ResidentDshBroker, FsModelDirectory],
       useFactory: (
         config: AppConfigPort,
         index: FsSiteContentIndex,
         rule: RuleAssistantAdapter,
+        broker: ResidentDshBroker,
         directory: FsModelDirectory,
-      ) => new HarnessAssistantAdapter(config, index, rule, null, undefined, directory),
+      ) => new HarnessAssistantAdapter(config, index, rule, broker, undefined, directory),
     },
     PublicAssistantService,
     JevFastPathService,
-    PrismaFeatureEventAdapter,
     IntakeService,
     EngagementService,
-  ] satisfies NonNullable<ModuleMetadata['providers']>,
-};
+  ],
+  exports: [
+    ConversationQueryService,
+    ConversationDeletionService,
+    LogResourceService,
+    DeletionManifestReplayService,
+    LogRetentionCleanupService,
+    PublicAssistantService,
+    IntakeService,
+    EngagementService,
+    PrismaConversationRepository,
+    PrismaConversationQueryRepository,
+    PrismaAssistantRepository,
+    FsAssistantEventSpool,
+    FsSiteContentIndex,
+    ResidentDshBroker,
+  ],
+})
+export class AssistantModule {}

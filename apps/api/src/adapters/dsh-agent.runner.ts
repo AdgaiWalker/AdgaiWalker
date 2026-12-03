@@ -1,17 +1,17 @@
 /**
  * DshAgentRunner — DshAgentRunner 的 dsh 实现（卡口 nextStep 常驻短调用）。
- * 复用常驻实例把冷启动成本摊到进程生命周期，并发请求经轻量锁串行。
+ * 复用全站唯一的 ResidentDshBroker，并发请求经唯一全局串行队列有序执行。
  */
 import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { extractJsonObject } from '@walker/shared';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
-import { createSerialQueue, raceRuntimeCall } from '../runtime/harness-execution';
-import { buildHarnessRuntimeFactory } from '../runtime/harness-launch';
-import { FsModelDirectory } from './fs-model-directory';
+import { raceRuntimeCall } from '../runtime/harness-execution';
 import {
+  ResidentDshBroker,
   type HarnessRuntimeFactory,
   type HarnessRuntimeLike,
-} from './harness-assistant.adapter';
+} from '../runtime/resident-dsh-broker';
+import { FsModelDirectory } from './fs-model-directory';
 import { textDelta } from './harness-protocol';
 
 export interface AgentRunInput {
@@ -35,56 +35,38 @@ type RunOutcome = { sessionId: string; finalResponse: unknown };
 
 @Injectable()
 export class DshAgentRunner implements OnModuleDestroy {
-  private resident: HarnessRuntimeLike | null = null;
-  private cachedFactory: HarnessRuntimeFactory | null;
-  private readonly serialQueue = createSerialQueue();
+  private readonly broker: ResidentDshBroker;
+  private readonly ownsBroker: boolean;
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfigPort,
-    /** 测试注入假工厂用；生产经 kernel useFactory 构造，不参与 DI 解析 */
-    runtimeFactory: HarnessRuntimeFactory | null = null,
-    @Optional() @Inject(FsModelDirectory) private readonly modelDirectory?: FsModelDirectory | null,
+    /** 支持注入共享 ResidentDshBroker（生产），或注入假工厂函数（单测）。 */
+    runtimeFactoryOrBroker: HarnessRuntimeFactory | ResidentDshBroker | null = null,
+    @Optional() @Inject(FsModelDirectory) modelDirectory?: FsModelDirectory | null,
   ) {
-    this.cachedFactory = runtimeFactory;
+    if (runtimeFactoryOrBroker instanceof ResidentDshBroker) {
+      this.broker = runtimeFactoryOrBroker;
+      this.ownsBroker = false;
+    } else {
+      this.broker = new ResidentDshBroker(runtimeFactoryOrBroker, modelDirectory);
+      this.ownsBroker = true;
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
-    const dead = this.resident;
-    this.resident = null;
-    await dead?.close().catch(() => {});
-  }
-
-  private getFactory(): HarnessRuntimeFactory {
-    if (!this.cachedFactory) {
-      this.cachedFactory = buildHarnessRuntimeFactory({
-        audience: 'public',
-        modelDirectory: this.modelDirectory ?? undefined,
-      });
+    if (this.ownsBroker) {
+      await this.broker.drop();
     }
-    return this.cachedFactory;
   }
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
     if (!this.config.isAiEnabled()) throw new Error('ai-disabled');
-    return this.runResident(this.getFactory(), input);
-  }
-
-  /** 常驻实例 + 轻量锁串行（同一 JSON-RPC 连接不并发） */
-  private runResident(
-    factory: HarnessRuntimeFactory,
-    input: AgentRunInput,
-  ): Promise<AgentRunResult> {
-    return this.serialQueue.run(async () => {
+    return this.broker.run(async (runtime) => {
       try {
-        if (!this.resident) {
-          this.resident = factory();
-        }
-        return await this.execute(this.resident, input);
+        return await this.execute(runtime, input);
       } catch (error) {
         // 超时和取消也不能复用仍在活动的 SDK 调用。先摘下常驻实例，确认关闭后再允许下一次。
-        const dead = this.resident;
-        this.resident = null;
-        await dead?.close().catch(() => {});
+        await this.broker.drop();
         throw error;
       }
     });

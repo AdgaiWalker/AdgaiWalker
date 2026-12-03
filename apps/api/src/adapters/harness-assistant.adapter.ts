@@ -1,12 +1,10 @@
 /**
- * Harness 助手适配器 — 经 @deepseek-ai/dsh-sdk-client 驱动 dsh runtime（stdio JSON-RPC）。
+ * Harness 助手适配器 — 经 ResidentDshBroker 驱动全站唯一的公用常驻 dsh runtime（stdio JSON-RPC）。
  * 红线执行：
  * - AI_ENABLED≠true 直接走规则兜底（AI 可关，回答仍非空）
- * - 单飞并发（lock 1）：runtime 实例串行服务
- * - 15s 超时：弃结果走兜底，并关闭僵死 runtime，下一问自动重拉
+ * - 单飞并发（全局唯一队列）：与 /intake 共享常驻 runtime 实例，绝不并发拉起第二套 dsh
+ * - 15s 超时：弃结果走兜底，连续两次超时才关闭僵死 runtime，下一问自动重拉
  * - 输出必须过 parseAssistantOutput（citations ⊆ citable，fail-closed）
- *
- * 启动配方在 runtime/harness-launch.ts：访客会话目录、显式环境白名单、只读工具 patch。
  */
 import { Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
 import {
@@ -23,20 +21,20 @@ import type {
 import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
 import {
   createIncrementalFieldEmitter,
-  createSerialQueue,
   raceRuntimeCall,
   SerialQueueFullError,
 } from '../runtime/harness-execution';
-import { buildHarnessRuntimeFactory } from '../runtime/harness-launch';
+import {
+  ResidentDshBroker,
+  type HarnessRuntimeFactory,
+  type HarnessRuntimeLike,
+} from '../runtime/resident-dsh-broker';
 import { readNotificationUsage, textDelta } from './harness-protocol';
 import { FsModelDirectory } from './fs-model-directory';
 import { buildFirstTurnPrompt } from './assistant-prompt';
 export { buildFirstTurnPrompt } from './assistant-prompt';
+export type { HarnessRuntimeFactory, HarnessRuntimeLike };
 
-/** 站内助手对应的系统 Agent id（与 AgentUnit 的内置小影一致）。 */
-const ASSISTANT_SYSTEM_AGENT_ID = 'xiaoying';
-
-/** 访客同步等待预算；超时降级规则兜底（从入队起算，排队时间也计入） */
 /**
  * 访客同步等待预算（默认 15s，保访客体验）。
  * harness 冷启动（spawn + 初始化 + 首 token）可能超此值 —— 站主自用场景
@@ -50,39 +48,33 @@ export const ASSISTANT_ASK_TIMEOUT_MS = (() => {
 /** 排队容量：单飞锁下等待的后来者超过此数直接规则兜底，不让访客无限排队 */
 export const ASSISTANT_MAX_QUEUE_WAITERS = 3;
 
-/** 与 SDK RunResult 对齐的最小面（测试可注入假件）；onNotification 为流式钩子 */
-export interface HarnessRuntimeLike {
-  run(
-    input: string,
-    opts?: {
-      sessionId?: string;
-      onNotification?: (n: unknown) => void;
-    },
-  ): Promise<{ sessionId: string; finalResponse: unknown }>;
-  close(): Promise<void>;
-}
-
-export type HarnessRuntimeFactory = () => HarnessRuntimeLike;
-
 @Injectable()
 export class HarnessAssistantAdapter
   implements AssistantRunnerPort, OnModuleDestroy
 {
-  private runtime: HarnessRuntimeLike | null = null;
-  private factory: HarnessRuntimeFactory | null;
+  private readonly broker: ResidentDshBroker;
+  private readonly ownsBroker: boolean;
   /** 连续 timeout 次数：≥2 才认定实例僵死并重建（第一次可能是冷启动慢） */
   private timeoutStreak = 0;
-  private readonly queue = createSerialQueue(ASSISTANT_MAX_QUEUE_WAITERS);
 
   constructor(
     private readonly config: AppConfigPort,
     private readonly index: FsSiteContentIndex,
     private readonly fallback: AssistantRunnerPort,
-    runtimeFactory: HarnessRuntimeFactory | null = null,
+    runtimeFactoryOrBroker: HarnessRuntimeFactory | ResidentDshBroker | null = null,
     private readonly timeoutMs: number = ASSISTANT_ASK_TIMEOUT_MS,
-    @Optional() private readonly modelDirectory?: FsModelDirectory | null,
+    @Optional() modelDirectory?: FsModelDirectory | null,
   ) {
-    this.factory = runtimeFactory;
+    if (runtimeFactoryOrBroker instanceof ResidentDshBroker) {
+      this.broker = runtimeFactoryOrBroker;
+      this.ownsBroker = false;
+    } else {
+      this.broker = new ResidentDshBroker(
+        runtimeFactoryOrBroker,
+        modelDirectory ?? new FsModelDirectory(),
+      );
+      this.ownsBroker = true;
+    }
   }
 
   async ask(input: AssistantAskInput): Promise<AssistantRunResult> {
@@ -105,17 +97,9 @@ export class HarnessAssistantAdapter
     onText?: (delta: string) => void,
   ): Promise<AssistantRunResult> {
     if (!this.config.isAiEnabled()) return this.fallbackWith(input, 'ai-disabled');
-    if (!this.factory) {
-      this.factory = buildHarnessRuntimeFactory({
-        audience: 'public',
-        agentId: ASSISTANT_SYSTEM_AGENT_ID,
-        modelDirectory: this.modelDirectory ?? new FsModelDirectory(),
-      }) as HarnessRuntimeFactory;
-    }
-    if (!this.factory) return this.fallbackWith(input, 'runtime-error');
 
     try {
-      return await this.queue.run(async ({ enqueuedAt, lockedAt, waitMs }) => {
+      return await this.broker.run(async (runtime, { enqueuedAt, lockedAt, waitMs }) => {
         const remainingMs = this.timeoutMs - waitMs;
         if (remainingMs <= 0) return this.fallbackWith(input, 'queue-deadline');
         if (input.signal?.aborted) return this.fallbackWith(input, 'client-abort');
@@ -126,7 +110,6 @@ export class HarnessAssistantAdapter
         let firstChunkMs: number | undefined;
 
         try {
-          if (!this.runtime) this.runtime = this.factory!();
           let entries: readonly SiteContentFullEntry[] = input.citableEntries ?? [];
           if (!input.citableEntries) {
             try {
@@ -157,7 +140,7 @@ export class HarnessAssistantAdapter
             }
           };
 
-          const runPromise = this.runtime.run(prompt, {
+          const runPromise = runtime.run(prompt, {
             sessionId: input.sessionId ?? undefined,
             onNotification,
           });
@@ -204,7 +187,7 @@ export class HarnessAssistantAdapter
           this.dropRuntime();
           return this.fallbackWith(input, 'runtime-error');
         }
-      });
+      }, { maxWaiters: ASSISTANT_MAX_QUEUE_WAITERS });
     } catch (error) {
       if (error instanceof SerialQueueFullError) {
         return this.fallbackWith(input, 'queue-full');
@@ -223,12 +206,12 @@ export class HarnessAssistantAdapter
   }
 
   private dropRuntime() {
-    const dead = this.runtime;
-    this.runtime = null;
-    void dead?.close().catch(() => {});
+    void this.broker.drop();
   }
 
   async onModuleDestroy() {
-    this.dropRuntime();
+    if (this.ownsBroker) {
+      await this.broker.drop();
+    }
   }
 }

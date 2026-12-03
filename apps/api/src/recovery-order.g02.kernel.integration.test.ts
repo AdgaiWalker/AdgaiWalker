@@ -91,7 +91,6 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
       await db.conversationTurn.deleteMany({ where: { conversationId: { startsWith: TAG } } });
       await db.conversation.deleteMany({ where: { id: { startsWith: TAG } } });
       await db.conversationLogResource.deleteMany({ where: { conversationId: { startsWith: TAG } } });
-      await db.executionRun.deleteMany({ where: { actorScope: { startsWith: TAG } } });
       await db.contentRelease.deleteMany({ where: { targetSlug: { startsWith: TAG } } });
       await db.contentChange.deleteMany({ where: { targetSlug: { startsWith: TAG } } });
       await db.auditRecord.deleteMany({ where: { targetId: { startsWith: TAG } } });

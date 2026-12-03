@@ -14,19 +14,14 @@ import { LogResourceService } from './log-resource.service';
 import { PublicAssistantService } from '../assistant/public-assistant.service';
 
 const RESUME_INTERVAL_MS = 30_000;
-const FILE_RESOURCE_TYPES = new Set(['native-session', 'native-fork', 'trace', 'assistant-event-spool', 'export']);
+const FILE_RESOURCE_TYPES = new Set(['native-session', 'assistant-event-spool']);
 const RESOURCE_ORDER: Record<string, number> = {
-  export: -1,
-  'native-fork': 0,
   'native-session': 1,
-  trace: 2,
-  'assistant-event-spool': 3,
-  event: 4,
-  message: 5,
-  'assistant-run': 6,
-  'execution-event': 7,
-  'execution-run': 8,
-  'daily-aggregate': 9,
+  'assistant-event-spool': 2,
+  event: 3,
+  message: 4,
+  'assistant-run': 5,
+  'daily-aggregate': 6,
 };
 
 export type DeletionTaskView = Pick<DeletionTombstoneRecord,

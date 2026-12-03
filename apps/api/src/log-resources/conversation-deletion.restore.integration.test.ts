@@ -88,7 +88,7 @@ describe('V19 restore reconciliation', () => {
       resourceRepository,
       new PrismaConversationDeletionRepository(prisma),
       logs,
-      new FsLogResourceCleaner(prisma, spool),
+      new FsLogResourceCleaner(spool),
       manifest,
     );
     const task = await cleanup.requestDelete(conversationId, 'restore');

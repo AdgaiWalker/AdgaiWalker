@@ -35,8 +35,6 @@ export class ContentReleaseController {
   @Post('prepare')
   prepareRelease(@Body() body: {
     slug?: unknown;
-    changeId?: unknown;
-    grantId?: unknown;
     requestKey?: unknown;
     versionNote?: unknown;
     createVersionTag?: unknown;
@@ -46,8 +44,6 @@ export class ContentReleaseController {
     if (body?.createVersionTag === true && !versionNote) throw validationError('version-note-required');
     return this.releases.prepareRelease({
       slug,
-      changeId: optionalTrimmed(body?.changeId),
-      grantId: optionalTrimmed(body?.grantId),
       requestKey: optionalTrimmed(body?.requestKey),
       versionNote: versionNote ?? null,
     });

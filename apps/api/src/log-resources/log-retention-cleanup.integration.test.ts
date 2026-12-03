@@ -1,56 +1,54 @@
-import {
-  randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { stubPrisma } from '../test-support/kernel-test-harness';
 
-const runId = `v19-expired-admin-${randomUUID().replaceAll('-', '')}`;
+const runId = `v19-expired-run-${randomUUID().replaceAll('-', '')}`;
 const runResourceId = `${runId}-run-resource`;
-const eventResourceId = `${runId}-event-resource`;
 let db: PrismaClient;
 let repository: PrismaConversationDeletionRepository;
 
 beforeAll(async () => {
   db = new PrismaClient();
   repository = new PrismaConversationDeletionRepository(stubPrisma(db));
-  await db.executionRun.create({
+  await db.assistantRun.create({
     data: {
-      id: runId, kind: 'try', origin: 'admin', actor: 'owner', actorScope: 'admin:owner',
-      requestKey: `${runId}-key`, inputHash: 'a'.repeat(64), state: 'SUCCEEDED',
+      id: runId,
+      sessionId: `${runId}-session`,
+      question: 'expired question',
+      answer: 'expired private output',
+      citations: '[]',
+      aiUsedFlag: true,
+      elapsedMs: 12,
+      source: 'assistant-panel',
     },
   });
-  await db.executionEvent.create({
-    data: { id: `${runId}-event`, runId, seq: 1, kind: 'text', text: 'expired private output' },
-  });
   await db.conversationLogResource.create({
-    data: { id: runResourceId, conversationId: null, resourceType: 'execution-run', resourceKey: runId },
-  });
-  await db.conversationLogResource.create({
-    data: { id: eventResourceId, conversationId: null, resourceType: 'execution-event', resourceKey: `${runId}-event`, parentKey: runId },
+    data: { id: runResourceId, conversationId: null, resourceType: 'assistant-run', resourceKey: runId },
   });
 }, 30_000);
 
 afterAll(async () => {
-  await db?.conversationLogResource.deleteMany({ where: { resourceKey: { in: [runId, `${runId}-event`] } } });
-  await db?.executionEvent.deleteMany({ where: { runId } });
-  await db?.executionRun.deleteMany({ where: { id: runId } });
+  await db?.conversationLogResource.deleteMany({ where: { id: runResourceId } });
+  await db?.assistantRun.deleteMany({ where: { id: runId } });
   await db?.$disconnect();
 });
 
 describe('PrismaConversationDeletionRepository global expiry cleanup', () => {
-  it('removes a registered expired ownerless admin run and its event rows', async () => {
+  it('removes a registered expired ownerless assistant-run row and its log resource record', async () => {
     await repository.deleteDatabaseResource({
-      id: runResourceId, conversationId: null, resourceType: 'execution-run', resourceKey: runId,
-      agentRevisionId: null, parentKey: null, resourceCreatedAt: new Date(0), registeredAt: new Date(0),
+      id: runResourceId,
+      conversationId: null,
+      resourceType: 'assistant-run',
+      resourceKey: runId,
+      agentRevisionId: null,
+      parentKey: null,
+      resourceCreatedAt: new Date(0),
+      registeredAt: new Date(0),
     });
 
-    expect(await db.executionRun.findUnique({ where: { id: runId } })).toBeNull();
-    expect(await db.executionEvent.findMany({ where: { runId } })).toEqual([]);
-    expect(await db.conversationLogResource.count({ where: { OR: [{ id: runResourceId }, { id: eventResourceId }] } })).toBe(0);
+    expect(await db.assistantRun.findUnique({ where: { id: runId } })).toBeNull();
+    expect(await db.conversationLogResource.count({ where: { id: runResourceId } })).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { Prisma, type ContentRelease as ContentReleaseRow } from '@prisma/client';
 import {
   isContentApprovalBinding,
@@ -14,9 +15,26 @@ import {
   type ContentReleaseStage,
   type ContentTarget,
 } from '@walker/shared';
+import { sha256Hex } from '../common/crypto';
 import { ApiError, storageUnavailable, validationError } from '../common/http-error';
 import { PrismaAdapter } from './prisma.adapter';
-import { isPersistableContentApproval, samePersistedContentApproval } from './content-approval.persistence';
+import { contentApprovalHash, isPersistableContentApproval, samePersistedContentApproval } from './content-approval.persistence';
+
+const OWNER_PUBLISH_GRANT_ID = 'grant-publish-owner';
+const OWNER_CHANGE_GRANT_ID = 'grant-manual-owner';
+
+export type CreateOwnerReleaseInput = {
+  id: string;
+  slug: string;
+  baseHash: string;
+  /** 公开版本身份：线上 content-hash 与 public-manifest 条目 hash 的同一口径。 */
+  sourceHash: string;
+  /** 磁盘源文件正文 sha256（写入兼容 ContentChange.appliedHash，用于核验时防草稿漂移）。 */
+  targetFileHash: string;
+  actor?: string;
+  versionNote?: string | null;
+  requestKey: string;
+};
 
 export type NewContentRelease = {
   id: string;
@@ -160,6 +178,117 @@ export class PrismaContentReleaseRepository {
     const db = this.prisma.getClient();
     if (!db) throw storageUnavailable();
     return db;
+  }
+
+  async createOwnerRelease(input: CreateOwnerReleaseInput): Promise<ContentRelease> {
+    const actor = input.actor?.trim() || 'owner';
+    if (!isContentTarget({ kind: 'content', slug: input.slug }) ||
+        !isContentSha256(input.baseHash) || !isContentSha256(input.sourceHash) ||
+        !isContentSha256(input.targetFileHash) || input.baseHash === input.sourceHash ||
+        !isContentOpaqueId(input.id) || !isContentOpaqueId(input.requestKey)) {
+      throw validationError('网页发布目标或版本 hash 无效');
+    }
+
+    type ReleaseTx = Pick<Prisma.TransactionClient, 'contentRelease' | 'contentChange'>;
+    const run = async (tx: ReleaseTx): Promise<ContentRelease> => {
+      const existingByKey = await tx.contentRelease.findUnique({ where: { requestKey: input.requestKey } });
+      if (existingByKey) {
+        const current = view(existingByKey);
+        if (current.target.slug !== input.slug || current.baseHash !== input.baseHash || current.sourceHash !== input.sourceHash) {
+          throw new ApiError('idempotency-conflict', 409, '这个请求键已用于其他网页发布内容');
+        }
+        return current;
+      }
+
+      // SQLite 外键兼容层：ContentRelease.changeId 为非空外键，单人发布在此处私有复用或落一条 APPLIED 兼容行
+      let change = await tx.contentChange.findFirst({
+        where: { targetSlug: input.slug, state: 'APPLIED', appliedHash: input.targetFileHash },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!change) {
+        const changeBaseHash = input.baseHash === input.targetFileHash
+          ? sha256Hex(`${input.targetFileHash}:prev`)
+          : input.baseHash;
+        const changeBinding = {
+          action: 'apply-candidate' as const,
+          target: { kind: 'content' as const, slug: input.slug },
+          baseHash: changeBaseHash,
+          candidateHash: input.targetFileHash,
+          grantId: OWNER_CHANGE_GRANT_ID,
+          grantRevision: 1,
+        };
+        change = await tx.contentChange.create({
+          data: {
+            id: `chg_man_${randomUUID().slice(0, 12)}`,
+            targetSlug: input.slug,
+            baseHash: changeBaseHash,
+            candidateHash: input.targetFileHash,
+            candidateRef: `manual_${input.slug}`.slice(0, 100),
+            sourceRunId: null,
+            state: 'APPLIED',
+            applyApprovalId: randomUUID(),
+            applyApprovalHash: contentApprovalHash(changeBinding),
+            applyGrantId: OWNER_CHANGE_GRANT_ID,
+            applyGrantRevision: 1,
+            applyApprovedBy: actor,
+            applyApprovedAt: new Date(),
+            appliedHash: input.targetFileHash,
+            requestKey: `man_chg_${input.slug}_${input.targetFileHash.slice(0, 16)}_${Date.now()}_${randomUUID().slice(0, 6)}`,
+          },
+        });
+      }
+
+      const publishBinding = {
+        action: 'publish-website' as const,
+        target: { kind: 'content' as const, slug: input.slug },
+        baseHash: input.baseHash,
+        candidateHash: input.sourceHash,
+        grantId: OWNER_PUBLISH_GRANT_ID,
+        grantRevision: 1,
+      };
+      try {
+        const row = await tx.contentRelease.create({
+          data: {
+            id: input.id,
+            changeId: change.id,
+            targetSlug: input.slug,
+            baseHash: input.baseHash,
+            sourceHash: input.sourceHash,
+            publishApprovalId: randomUUID(),
+            publishApprovalHash: contentApprovalHash(publishBinding),
+            publishGrantId: OWNER_PUBLISH_GRANT_ID,
+            publishGrantRevision: 1,
+            publishApprovedBy: actor,
+            publishApprovedAt: new Date(),
+            versionNote: input.versionNote ?? null,
+            requestKey: input.requestKey,
+          },
+        });
+        return view(row);
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+        const raced = await tx.contentRelease.findUnique({ where: { requestKey: input.requestKey } });
+        if (!raced) throw error;
+        const current = view(raced);
+        if (current.target.slug !== input.slug || current.baseHash !== input.baseHash || current.sourceHash !== input.sourceHash) {
+          throw new ApiError('idempotency-conflict', 409, '这个请求键已用于其他网页发布内容');
+        }
+        return current;
+      }
+    };
+
+    const client = this.db() as ReleaseTx & {
+      $transaction?: <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
+    };
+    return typeof client.$transaction === 'function' ? client.$transaction(run) : run(client);
+  }
+
+  async findAppliedFileHash(releaseId: string): Promise<string | null> {
+    const row = await this.db().contentRelease.findUnique({
+      where: { id: releaseId },
+      select: { change: { select: { appliedHash: true } } },
+    });
+    return row?.change.appliedHash ?? null;
   }
 
   async createOnce(input: NewContentRelease): Promise<ContentRelease> {

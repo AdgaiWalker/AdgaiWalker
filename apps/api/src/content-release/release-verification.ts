@@ -12,7 +12,6 @@ import { ApiError,
   validationError } from '../common/http-error';
 import type { FsArticleVersionStore,
 } from '../adapters/fs-article-version-store';
-import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { FsPublicSnapshotRepository, VerifiedPublicSnapshot } from '../adapters/fs-public-snapshot.repository';
@@ -23,7 +22,6 @@ export interface ReleaseVerificationDeps {
   websiteVerifier?: HttpWebsiteDeploymentVerifier;
   articleVersions?: FsArticleVersionStore;
   files?: FsContentFileRepository;
-  changesRepo?: PrismaContentChangeRepository;
   publicSnapshots?: FsPublicSnapshotRepository;
   log: Logger;
 }
@@ -41,8 +39,7 @@ async function archivePublishedVersion(
   try {
     const doc = await deps.files?.get(release.target.slug);
     const trimmedNote = release.versionNote?.trim() ?? '';
-    const change = deps.changesRepo ? await deps.changesRepo.findById(release.changeId) : null;
-    const appliedHash = change?.appliedHash ?? null;
+    const appliedHash = deps.releasesRepo ? await deps.releasesRepo.findAppliedFileHash(release.id) : null;
     if (!doc) throw new Error('version-source-file-missing');
     if (appliedHash !== null && appliedHash !== doc.hash) {
       throw new Error(

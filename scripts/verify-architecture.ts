@@ -17,6 +17,7 @@
  * 对账口径（谁和谁是同一条债务）在 shared 的 `diffCodeDebt`，与 admin 内部视图共用一份。
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   acceptedDebtFromHealth,
   CODE_GRAPH_SCHEMA_VERSION,
@@ -28,7 +29,7 @@ import {
   type CodeDebtCategory,
 } from '@walker/shared/code-analysis';
 import { extractCodeGraph } from './lib/code-extract';
-import { architectureBaselinePath } from './lib/paths';
+import { architectureBaselinePath, repoRoot } from './lib/paths';
 
 const CATEGORY_LABELS: Record<CodeDebtCategory, string> = {
   cycles: '环依赖',
@@ -178,3 +179,54 @@ if (diff.added.length > 0) {
 console.log(
   `\n✓ 通过：没有新增结构硬伤（已知债务 ${total(baselineDebt)} 条，见 scripts/architecture-baseline.json）\n`,
 );
+
+/**
+ * 退役 SQLite 模型的生产防倒流检查：
+ * 这 24 张表仅因零迁移兼容性留在 apps/api/prisma/schema.prisma 底部，
+ * 任何非测试生产代码禁止再通过 Prisma delegate 读写它们。
+ */
+function verifyNoRetiredPrismaModels(): void {
+  const retiredDelegates = [
+    'schemaMeta', 'seed', 'seedClueLink', 'execution', 'submission', 'action',
+    'reminderOccurrence', 'reviewEntry', 'publication', 'conversationExportJob',
+    'insightReport', 'agentUnit', 'agentRevision', 'agentDeployment', 'deploymentMember',
+    'executionRun', 'processRecord', 'executionEvent', 'authorizationGrant',
+    'executionQuotaHold', 'executionSchedule', 'outbox', 'skillRun', 'agentRun',
+  ];
+  const pattern = new RegExp(
+    `\\.(${retiredDelegates.join('|')})\\.(find|create|update|upsert|delete|count|aggregate|groupBy)\\b`,
+    'g',
+  );
+  const apiSrc = path.join(repoRoot, 'apps/api/src');
+  const hits: Array<{ file: string; line: number; call: string }> = [];
+
+  function walk(dir: string): void {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === 'test-support') continue;
+        walk(full);
+        continue;
+      }
+      if (!entry.isFile() || !entry.name.endsWith('.ts') || entry.name.endsWith('.test.ts')) continue;
+      const lines = fs.readFileSync(full, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        for (const match of lines[i].matchAll(pattern)) {
+          hits.push({ file: path.relative(repoRoot, full), line: i + 1, call: match[0] });
+        }
+      }
+    }
+  }
+
+  walk(apiSrc);
+  if (hits.length > 0) {
+    console.error(`\n✗ 检测到 ${hits.length} 处对已退役 Prisma 模型的生产代码引用（禁止回流）：`);
+    for (const hit of hits) {
+      console.error(`  ${hit.file}:${hit.line} -> ${hit.call}`);
+    }
+    process.exit(1);
+  }
+  console.log('✓ 通过：生产代码中无任何已退役 Prisma 模型调用（24 张冻结表 0 引用）\n');
+}
+
+verifyNoRetiredPrismaModels();

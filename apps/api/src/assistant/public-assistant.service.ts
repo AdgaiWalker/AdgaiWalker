@@ -96,7 +96,7 @@ export class PublicAssistantService {
     @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
     @Optional() @Inject(ASSISTANT_RUNNER) private readonly defaultRunner?: AssistantRunnerPort,
   ) {
-    this.jevFastPath = jevFastPath ?? new JevFastPathService();
+    this.jevFastPath = jevFastPath ?? new JevFastPathService(this.config);
     this.budget = new DailyBudgetTracker(resolveAssistantDailyLimit());
   }
 
@@ -302,11 +302,6 @@ export class PublicAssistantService {
     const delivery = createAnswerDelivery({ conversations: this.conversations }, gate, stream, conversation);
     const fallbackResult = (reason: DegradeReason) => this.fallbackAnswer({ input, gate, delivery, reason });
 
-    if (this.jevFastPath.isEnabled()) {
-      const fastPath = await this.jevFastPath.check(gate.redactedText);
-      if (fastPath) return this.deliverSyncResult({ input, gate, delivery, result: fastPath.result });
-    }
-
     if (!aiEnabled) return fallbackResult('ai-disabled');
     if (!placementKey || !scopeSlug || !canUseDefaultRunner) {
       return fallbackResult('deployment-disabled');
@@ -321,6 +316,17 @@ export class PublicAssistantService {
     const citableSlugs = new Set(snapshot.entries.map((item) => item.slug));
     if (!placementContentAvailable(placementKey, scopeSlug, [...citableSlugs])) {
       return fallbackResult('content-not-citable');
+    }
+
+    if (this.jevFastPath.isEnabled()) {
+      const fastPath = await this.jevFastPath.check(gate.redactedText);
+      if (fastPath) {
+        const filteredResult = {
+          ...fastPath.result,
+          citations: fastPath.result.citations.filter((c) => citableSlugs.has(c.slug)),
+        };
+        return this.deliverSyncResult({ input, gate, delivery, result: filteredResult });
+      }
     }
     const agentRevisionId = DEFAULT_WIKI_ASSISTANT.agentRevisionId;
     delivery.state.conversation = await attachConversationAttempt(this.conversations, delivery.state.conversation, gate, agentRevisionId);

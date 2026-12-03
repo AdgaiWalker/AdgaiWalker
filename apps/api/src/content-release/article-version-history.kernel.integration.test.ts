@@ -25,7 +25,7 @@ let versionStore: FsArticleVersionStore;
 
 async function makeReleaseAtVerifying(sourceHash: string, note: string, appliedFileHash?: string): Promise<string> {
   const release = await seedPreparedRelease(
-    { db: ctx.db(), changesRepo: ctx.changesRepo, releasesRepo: ctx.releasesRepo },
+    { releasesRepo: ctx.releasesRepo },
     { slug: SLUG, baseHash: BASE_HASH, sourceHash, appliedFileHash, versionNote: note, prefix: 'avh' },
   );
   await ctx.releasesRepo.updateStage({ id: release.id, stage: 'COMMITTING' });
@@ -100,7 +100,7 @@ describe('文章版本历史（公开演进史）端到端', () => {
     await fs.writeFile(path.join(ctx.contentDir, `${driftSlug}.md`), '---\ntitle: 漂移\n---\n批准后又改的新草稿（未上线）\n', 'utf8');
     const appliedHash = 'd'.repeat(64);
     const release = await seedPreparedRelease(
-      { db: ctx.db(), changesRepo: ctx.changesRepo, releasesRepo: ctx.releasesRepo },
+      { releasesRepo: ctx.releasesRepo },
       { slug: driftSlug, baseHash: BASE_HASH, sourceHash: appliedHash, appliedFileHash: appliedHash, versionNote: '漂移测试', prefix: 'avh' },
     );
     await ctx.releasesRepo.updateStage({ id: release.id, stage: 'COMMITTING' });

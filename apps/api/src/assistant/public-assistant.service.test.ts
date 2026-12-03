@@ -436,13 +436,13 @@ describe('PublicAssistantService', () => {
     expect(JSON.stringify(history)).not.toContain('default-wiki-assistant');
   });
 
-  it('JEV 极速意图前置分流：当 JEV 判定命中时直接秒级交付，不触碰后端 runner', async () => {
+  it('JEV 极速意图前置分流：在门禁与可引用校验通过后命中直接交付并过滤不可引用 slug，不触碰后端 runner', async () => {
     const mockJev = {
       isEnabled: () => true,
       check: vi.fn().mockResolvedValue({
         result: {
-          answer: 'Dora 在 /tools 页面为你准备了系统化的行动卡点清单：',
-          citations: [{ slug: 'tools' }],
+          answer: '围绕本文可直接参考 post-a 里的动作清单：',
+          citations: [{ slug: 'post-a' }, { slug: 'private-post' }],
           sessionId: 'jev-fast-path-123',
           aiUsedFlag: true,
           elapsedMs: 80,
@@ -451,21 +451,62 @@ describe('PublicAssistantService', () => {
         latencyMs: 80,
       }),
     };
-    const h = makeService();
+    const defaultRunner: AssistantRunnerPort = {
+      ask: vi.fn(),
+      askStream: vi.fn(),
+    };
+    const h = makeService({ defaultRunner });
     (h.service as any).jevFastPath = mockJev;
 
     const result = await h.service.ask({
       body: '我想做个网站但是卡住了',
       anonId: 'anon-test-1',
       ipKey: '127.0.0.1',
-      placementKey: 'site-home',
-      scopeSlug: 'home',
+      placementKey: 'post-detail',
+      scopeSlug: 'post-a',
     });
 
-    expect(result.answer).toContain('/tools');
-    expect(result.citations).toEqual([{ slug: 'tools' }]);
-    expect(h.defaultRunner!.askStream).not.toHaveBeenCalled();
+    expect(result.answer).toContain('post-a');
+    expect(result.citations).toEqual([{ slug: 'post-a' }]);
+    expect(defaultRunner.askStream).not.toHaveBeenCalled();
     expect(h.fallback.ask).not.toHaveBeenCalled();
+  });
+
+  it('AI_ENABLED=false 时绝不调用 jevFastPath，直接诚实降级为 ai-disabled', async () => {
+    const mockJev = { isEnabled: () => true, check: vi.fn() };
+    const h = makeService({ aiEnabled: false });
+    (h.service as any).jevFastPath = mockJev;
+
+    const result = await h.service.ask({
+      body: '你好',
+      anonId: 'anon-ai-off',
+      ipKey: '127.0.0.1',
+      placementKey: 'post-detail',
+      scopeSlug: 'post-a',
+    });
+
+    expect(result.aiUsedFlag).toBe(false);
+    expect(mockJev.check).not.toHaveBeenCalled();
+    expect(h.fallback.ask).toHaveBeenCalled();
+  });
+
+  it('目标文章不可引用（content-not-citable）时绝不调用 jevFastPath，直接走规则降级', async () => {
+    const mockJev = { isEnabled: () => true, check: vi.fn() };
+    const defaultRunner: AssistantRunnerPort = { ask: vi.fn(), askStream: vi.fn() };
+    const h = makeService({ defaultRunner });
+    (h.service as any).jevFastPath = mockJev;
+
+    const result = await h.service.ask({
+      body: '你好',
+      anonId: 'anon-not-citable',
+      ipKey: '127.0.0.1',
+      placementKey: 'post-detail',
+      scopeSlug: 'private-post',
+    });
+
+    expect(result.aiUsedFlag).toBe(false);
+    expect(mockJev.check).not.toHaveBeenCalled();
+    expect(h.fallback.ask).toHaveBeenCalled();
   });
 
   it('无 Deployment 文章走 defaultRunner 成功流式问答、过滤引用并恢复默认助手历史', async () => {

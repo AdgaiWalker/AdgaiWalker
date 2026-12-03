@@ -157,6 +157,32 @@ function verifySingleActiveTodo(): TodoError[] {
   return errors;
 }
 
+// 检查 docs/ARCHITECTURE.md 不包含已退役架构术语，防止权威文档再次漂移
+function verifyNoStaleArchitectureTerms(): TodoError[] {
+  const archPath = path.join(repoRoot, 'docs/ARCHITECTURE.md');
+  if (!existsSync(archPath)) return [];
+  const text = readFileSync(archPath, 'utf8');
+  const staleTerms = [
+    'Refine authProvider',
+    'AgentUnitRepository',
+    'OperationsReadPort',
+    'AgentExecutionService',
+    'XiaoyingHome',
+    'ConversationActionCommitPort',
+    'output/archify',
+  ];
+  const errors: TodoError[] = [];
+  for (const term of staleTerms) {
+    if (text.includes(term)) {
+      errors.push({
+        file: 'docs/ARCHITECTURE.md',
+        message: `发现已退役架构术语 "${term}"，请保持架构 SSOT 与当前实现一致。`,
+      });
+    }
+  }
+  return errors;
+}
+
 async function main() {
   console.log('🔍 开始执行全仓现行文档链接与待办状态一致性校验...\n');
 
@@ -170,7 +196,7 @@ async function main() {
     }
   }
 
-  const todoErrors = verifySingleActiveTodo();
+  const todoErrors = [...verifySingleActiveTodo(), ...verifyNoStaleArchitectureTerms()];
 
   // 报告汇总
   console.log(`已扫描活跃 Markdown 文档: ${files.length} 个`);

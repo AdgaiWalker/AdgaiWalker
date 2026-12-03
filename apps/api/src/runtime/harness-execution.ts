@@ -15,7 +15,7 @@ export interface SerialQueueTiming {
 }
 
 export interface SerialQueue {
-  run<T>(fn: (timing: SerialQueueTiming) => Promise<T>): Promise<T>;
+  run<T>(fn: (timing: SerialQueueTiming) => Promise<T>, options?: { maxWaiters?: number }): Promise<T>;
 }
 
 /**
@@ -26,8 +26,9 @@ export function createSerialQueue(maxWaiters?: number): SerialQueue {
   let tail: Promise<unknown> = Promise.resolve();
   let waiters = 0;
   return {
-    async run<T>(fn: (timing: SerialQueueTiming) => Promise<T>): Promise<T> {
-      if (maxWaiters !== undefined && waiters >= maxWaiters) {
+    async run<T>(fn: (timing: SerialQueueTiming) => Promise<T>, options?: { maxWaiters?: number }): Promise<T> {
+      const limit = options?.maxWaiters ?? maxWaiters;
+      if (limit !== undefined && waiters >= limit) {
         throw new SerialQueueFullError();
       }
       const enqueuedAt = Date.now();

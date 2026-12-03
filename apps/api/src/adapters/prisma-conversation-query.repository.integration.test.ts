@@ -1,24 +1,17 @@
-import {
-  randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll,
-  beforeAll,
-  describe,
-  expect,
-  it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEFAULT_WIKI_ASSISTANT } from '../assistant/public-assistant-completion';
 import { PrismaConversationQueryRepository } from './prisma-conversation-query.repository';
 import { stubPrisma } from '../test-support/kernel-test-harness';
 
 const prefix = `v20-query-${randomUUID().replaceAll('-', '')}`;
-const agentId = `${prefix}-agent`;
-const revisionId = `${prefix}-revision`;
+const agentId = DEFAULT_WIKI_ASSISTANT.agentRevisionId;
+const revisionId = DEFAULT_WIKI_ASSISTANT.agentRevisionId;
 const visibleConversation = `${prefix}-visible`;
-const asOfConversation = `${prefix}-asof`;
 const deletedConversation = `${prefix}-deleted`;
 const expiredConversation = `${prefix}-expired`;
 const ownerHash = `${prefix}-owner`;
-const runZero = `run_${prefix}-zero`;
-const runUnknown = `run_${prefix}-unknown`;
 const pageConversations = Array.from({ length: 51 }, (_, index) => `${prefix}-page-${String(index).padStart(2, '0')}`);
 const retentionCutoff = new Date('2026-06-27T00:00:00.000Z');
 let db: PrismaClient;
@@ -27,42 +20,41 @@ let repository: PrismaConversationQueryRepository;
 beforeAll(async () => {
   db = new PrismaClient();
   repository = new PrismaConversationQueryRepository(stubPrisma(db));
-  await db.agentUnit.create({ data: { id: agentId, name: '访客助理测试', prompt: 'unused' } });
-  await db.agentRevision.create({
-    data: { id: revisionId, agentId, version: 7, prompt: 'unused', modelId: 'test-model', toolProfile: {}, schemaVersion: 1, configHash: `${prefix}-config` },
-  });
-  // 固定时间戳：该会话会被 2026-09-25 的日期窗口过滤，用默认 now() 会在跨天后掉出窗口
   await db.conversation.create({
     data: {
-      id: visibleConversation, anonId: ownerHash, placementKey: 'post-detail', scopeSlug: 'post-a',
-      createdAt: new Date('2026-09-25T00:00:00.000Z'), updatedAt: new Date('2026-09-25T00:00:00.000Z'),
+      id: visibleConversation,
+      anonId: ownerHash,
+      placementKey: 'post-detail',
+      scopeSlug: 'post-a',
+      createdAt: new Date('2026-09-25T00:00:00.000Z'),
+      updatedAt: new Date('2026-09-25T00:00:00.000Z'),
     },
   });
   const firstTurn = await db.conversationTurn.create({
     data: { id: `${prefix}-turn-zero`, conversationId: visibleConversation, seq: 1, requestKey: `${prefix}-request-zero` },
   });
-  await db.conversationMessage.createMany({ data: [
-    { id: `${prefix}-visitor-zero`, turnId: firstTurn.id, role: 'visitor', body: '退款到账需要多久？', delivery: 'ack' },
-    { id: `${prefix}-assistant-zero`, turnId: firstTurn.id, role: 'assistant', body: '一般需要三个工作日。', delivery: 'ack' },
-  ] });
+  await db.conversationMessage.createMany({
+    data: [
+      { id: `${prefix}-visitor-zero`, turnId: firstTurn.id, role: 'visitor', body: '退款到账需要多久？', delivery: 'ack' },
+      { id: `${prefix}-assistant-zero`, turnId: firstTurn.id, role: 'assistant', body: '一般需要三个工作日。', delivery: 'ack' },
+    ],
+  });
   await db.conversationAttempt.create({
-    data: { id: `${prefix}-attempt-zero`, turnId: firstTurn.id, agentRevisionId: revisionId, runId: runZero, state: 'generated' },
-  });
-  await db.executionRun.create({
-    data: {
-      id: runZero, kind: 'chat', origin: 'public', actor: ownerHash, actorScope: `public:${ownerHash}`,
-      agentRevisionId: revisionId, placementKey: 'post-detail', requestKey: `${prefix}-execution-zero`, inputHash: 'a'.repeat(64),
-      state: 'FAILED', tokensIn: 0, tokensOut: 0,
-    },
-  });
-  await db.executionEvent.create({
-    data: { id: `${prefix}-event-zero`, runId: runZero, seq: 1, kind: 'text', text: '一般需要三个工作日。' },
+    data: { id: `${prefix}-attempt-zero`, turnId: firstTurn.id, agentRevisionId: revisionId, runId: null, state: 'generated' },
   });
   await db.assistantRun.create({
     data: {
-      id: `${prefix}-assistant-run-zero`, sessionId: `${prefix}-session`, question: '退款到账需要多久？', answer: '一般需要三个工作日。',
-      citations: JSON.stringify([{ slug: 'post-a' }]), aiUsedFlag: true, elapsedMs: 123, anonIdHash: ownerHash,
+      id: `${prefix}-assistant-run-zero`,
+      sessionId: `${prefix}-session`,
+      question: '退款到账需要多久？',
+      answer: '一般需要三个工作日。',
+      citations: JSON.stringify([{ slug: 'post-a' }]),
+      aiUsedFlag: true,
+      elapsedMs: 123,
+      anonIdHash: ownerHash,
       requestKey: firstTurn.requestKey,
+      tokensIn: 0,
+      tokensOut: 12,
     },
   });
 
@@ -76,13 +68,7 @@ beforeAll(async () => {
     data: { id: `${prefix}-assistant-unknown`, turnId: secondTurn.id, role: 'assistant', body: '第二轮最新回答正文', delivery: 'ack' },
   });
   await db.conversationAttempt.create({
-    data: { id: `${prefix}-attempt-unknown`, turnId: secondTurn.id, agentRevisionId: revisionId, runId: runUnknown, state: 'failed' },
-  });
-  await db.executionRun.create({
-    data: {
-      id: runUnknown, kind: 'chat', origin: 'public', actor: ownerHash, actorScope: `public:${ownerHash}`,
-      agentRevisionId: revisionId, placementKey: 'post-detail', requestKey: `${prefix}-execution-unknown`, inputHash: 'b'.repeat(64), state: 'FAILED',
-    },
+    data: { id: `${prefix}-attempt-unknown`, turnId: secondTurn.id, agentRevisionId: revisionId, runId: null, state: 'failed' },
   });
 
   await db.conversation.create({
@@ -97,8 +83,12 @@ beforeAll(async () => {
   await db.deletionTombstone.create({ data: { conversationId: deletedConversation, state: 'pending' } });
   await db.conversation.create({
     data: {
-      id: expiredConversation, anonId: `${ownerHash}-expired`, placementKey: 'post-detail', scopeSlug: 'expired-post',
-      createdAt: new Date('2026-06-01T00:00:00.000Z'), updatedAt: new Date('2026-09-25T00:00:00.000Z'),
+      id: expiredConversation,
+      anonId: `${ownerHash}-expired`,
+      placementKey: 'post-detail',
+      scopeSlug: 'expired-post',
+      createdAt: new Date('2026-06-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-09-25T00:00:00.000Z'),
     },
   });
   const expiredTurn = await db.conversationTurn.create({
@@ -109,24 +99,23 @@ beforeAll(async () => {
   });
   await db.conversation.createMany({
     data: pageConversations.map((id, index) => ({
-      id, anonId: `${ownerHash}-${index}`, placementKey: 'post-detail', scopeSlug: 'pagination',
-      createdAt: new Date(Date.UTC(2026, 8, 25, 0, 0, index)), updatedAt: new Date(Date.UTC(2026, 8, 25, 0, 0, index)),
+      id,
+      anonId: `${ownerHash}-${index}`,
+      placementKey: 'post-detail',
+      scopeSlug: 'pagination',
+      createdAt: new Date(Date.UTC(2026, 8, 25, 0, 0, index)),
+      updatedAt: new Date(Date.UTC(2026, 8, 25, 0, 0, index)),
     })),
   });
 }, 30_000);
 
 afterAll(async () => {
-  const conversationIds = [visibleConversation, asOfConversation, deletedConversation, expiredConversation, ...pageConversations];
-  const runIds = [runZero, runUnknown];
+  const conversationIds = [visibleConversation, deletedConversation, expiredConversation, ...pageConversations];
   await db?.featureEvent.deleteMany({ where: { conversationId: { in: conversationIds } } });
   await db?.assistantRun.deleteMany({ where: { id: `${prefix}-assistant-run-zero` } });
-  await db?.executionEvent.deleteMany({ where: { runId: { in: runIds } } });
   await db?.conversationLogResource.deleteMany({ where: { conversationId: { in: conversationIds } } });
   await db?.deletionTombstone.deleteMany({ where: { conversationId: deletedConversation } });
   await db?.conversation.deleteMany({ where: { id: { in: conversationIds } } });
-  await db?.executionRun.deleteMany({ where: { id: { in: runIds } } });
-  await db?.agentRevision.deleteMany({ where: { id: revisionId } });
-  await db?.agentUnit.deleteMany({ where: { id: agentId } });
   await db?.$disconnect();
 });
 
@@ -160,26 +149,39 @@ describe('PrismaConversationQueryRepository', () => {
 
   it('filters by content, placement, Agent, date, run state, and keyword while excluding tombstones', async () => {
     const page = await repository.list({
-      limit: 50, cursor: null,
-      retentionCutoff, from: new Date('2026-09-25T00:00:00.000Z'), toExclusive: new Date('2026-09-26T00:00:00.000Z'),
-      contentSlug: 'post-a', placementKey: 'post-detail', agentId, runState: 'FAILED', keyword: '退款到账',
+      limit: 50,
+      cursor: null,
+      retentionCutoff,
+      from: new Date('2026-09-25T00:00:00.000Z'),
+      toExclusive: new Date('2026-09-26T00:00:00.000Z'),
+      contentSlug: 'post-a',
+      placementKey: 'post-detail',
+      agentId,
+      runState: 'FAILED',
+      keyword: '退款到账',
     });
 
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
-      conversationId: visibleConversation, contentSlug: 'post-a', placementKey: 'post-detail', turnCount: 2,
-      latestQuestion: '那退款失败怎么办？', latestRunState: 'FAILED',
-      participants: [{ agentId, agentName: '访客助理测试', revision: 7 }],
+      conversationId: visibleConversation,
+      contentSlug: 'post-a',
+      placementKey: 'post-detail',
+      turnCount: 2,
+      latestQuestion: '那退款失败怎么办？',
+      latestRunState: 'FAILED',
+      participants: [{ agentId, agentName: DEFAULT_WIKI_ASSISTANT.name, revision: DEFAULT_WIKI_ASSISTANT.revision }],
     });
     expect(JSON.stringify(page)).not.toContain('第二轮最新回答正文');
     expect(JSON.stringify(page)).not.toContain('此正文已申请删除');
   });
 
-  it('returns detail without collapsing unknown token usage into zero', async () => {
+  it('returns detail reading citations and usage from AssistantRun without querying retired ExecutionRun tables', async () => {
     const detail = await repository.detail(visibleConversation, retentionCutoff);
-    expect(detail?.turns.flatMap((turn) => turn.attempts).map((attempt) => attempt.run?.tokensIn)).toEqual([0, null]);
+    expect(detail?.turns.flatMap((turn) => turn.attempts).map((attempt) => attempt.run?.tokensIn ?? null)).toEqual([0, null]);
     expect(detail?.turns[0]?.messages.find((message) => message.role === 'assistant')).toMatchObject({
-      role: 'assistant', citations: ['post-a'], aiUsedFlag: true,
+      role: 'assistant',
+      citations: ['post-a'],
+      aiUsedFlag: true,
     });
   });
 

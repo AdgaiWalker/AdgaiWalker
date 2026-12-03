@@ -85,89 +85,29 @@ describe('ArticleAssistantPanel', () => {
     await waitFor(() => expect(fetcher.mock.calls.some(([input]) => String(input).endsWith(`/assistant/messages/${messageId}/ack`))).toBe(true));
   });
 
-  it('切换只在已发布成员中进行，并在刷新后恢复同一消息时间线', async () => {
-    const messageId = 'message-2234567890abcdef12345678';
+  it('在刷新后恢复同一消息时间线并隐藏已退场的历史消息', async () => {
     const historyMessages: unknown[] = [
       { id: 'visitor-1', role: 'visitor', text: '之前的问题', delivery: 'ack', createdAt: '2026-09-24T00:00:00.000Z', member: null },
       { id: 'answer-1', role: 'assistant', text: '小影先前的回答', delivery: 'ack', createdAt: '2026-09-24T00:00:01.000Z', member: { name: '小影', revision: 2 } },
       { id: 'answer-hidden', role: 'assistant', text: '', delivery: 'unavailable', createdAt: '2026-09-24T00:00:02.000Z', member: null, hidden: true },
     ];
-    const postedBodies: Record<string, unknown>[] = [];
-    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/assistant/placements/')) return manifestResponse(true);
       if (url.includes('/assistant/conversations/')) return historyResponse(historyMessages, 'conversation-post-a');
-      if (url.endsWith('/assistant/stream')) {
-        const posted = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        postedBodies.push(posted);
-        historyMessages.push(
-          { id: 'visitor-2', role: 'visitor', text: '换一个角度', delivery: 'ack', createdAt: '2026-09-24T00:00:02.000Z', member: null },
-          { id: messageId, role: 'assistant', text: '观察者的回答。', delivery: 'sent', createdAt: '2026-09-24T00:00:03.000Z', member: { name: '观察者', revision: 1 } },
-        );
-        return makeAssistantStreamSse(['观察者的回答。'], {
-          requestId: String(posted.requestKey), messageId, attemptId: 'attempt-2234567890abcdef12345678',
-          runId: 'run-public', answer: '观察者的回答。', citations: [], conversationId: 'conversation-post-a',
-        });
-      }
-      if (url.endsWith(`/assistant/messages/${messageId}/ack`)) return new Response('{}', { status: 201 });
       throw new Error(`unexpected fetch: ${url}`);
     });
     vi.stubGlobal('fetch', fetcher);
-    const user = userEvent.setup();
     const panel = () => <MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>;
     const first = render(panel());
 
     expect(await screen.findByText('小影先前的回答')).toBeInTheDocument();
     expect(screen.getByText('这条历史回答对应的成员已不在当前公开位置，内容已隐藏。')).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: '选择回答成员' }), 'public-member-b');
-    await user.type(screen.getByRole('textbox', { name: '问观察者' }), '换一个角度');
-    await user.click(screen.getByRole('button', { name: '发送' }));
-
-    expect(await screen.findByText('观察者的回答。')).toBeInTheDocument();
-    expect(screen.getByText('观察者 · v1', { selector: 'p' })).toBeInTheDocument();
-    expect(postedBodies[0]).toMatchObject({ memberKey: 'public-member-b', deploymentGeneration: 3, conversationId: 'conversation-post-a' });
+    expect(screen.queryByRole('combobox', { name: '选择回答成员' })).not.toBeInTheDocument();
 
     first.unmount();
     render(panel());
     expect(await screen.findByText('小影先前的回答')).toBeInTheDocument();
-    expect(await screen.findByText('观察者的回答。')).toBeInTheDocument();
-  });
-
-  it('页面使用过期部署代次时刷新成员并提示访客重新确认', async () => {
-    let manifestCalls = 0;
-    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/assistant/placements/')) {
-        manifestCalls += 1;
-        const generation = manifestCalls === 1 ? 3 : 4;
-        const members = generation === 3
-          ? [{ key: 'public-member-a', name: '小影', revision: 2, isDefault: true }, { key: 'public-member-b', name: '观察者', revision: 1, isDefault: false }]
-          : [{ key: 'public-member-c', name: '小影', revision: 3, isDefault: true }, { key: 'public-member-d', name: '观察者', revision: 2, isDefault: false }];
-        return new Response(JSON.stringify({
-          placementKey: 'post-detail', scopeSlug: 'post-a', label: '文章详情', available: true,
-          aiEnabled: true, generation, members, defaultMemberKey: members[0]?.key ?? null,
-        }), { status: 200 });
-      }
-      if (url.includes('/assistant/conversations/')) return historyResponse();
-      if (url.endsWith('/assistant/stream')) {
-        const requestId = String((JSON.parse(String(init?.body)) as Record<string, unknown>).requestKey);
-        const event = {
-          version: 2, type: 'error', eventId: assistantStreamEventId(requestId, 0), requestId,
-          messageId: requestId, attemptId: requestId, runId: null, sequence: 0,
-          code: 'placement-generation-conflict', message: '公开成员列表已更新，请刷新后重试。',
-        };
-        return new Response(encodeSseFrames([{ id: event.eventId, event: 'error', data: event }]), { status: 200 });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    });
-    vi.stubGlobal('fetch', fetcher);
-    const user = userEvent.setup();
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
-
-    await user.click(await screen.findByRole('button', { name: 'Dora 是谁？' }));
-    expect(await screen.findByText(/公开助手配置已更新，已刷新成员列表/)).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: '选择回答成员' })).toHaveValue('public-member-c');
-    expect(await screen.findByText(/请确认最新成员后再试/)).toBeInTheDocument();
   });
 
   it('AI 关闭时说明规则答复且不把公开成员当作模型调用目标', async () => {
@@ -280,17 +220,15 @@ describe('ArticleAssistantPanel', () => {
 
     await user.click(await screen.findByRole('button', { name: '收起助手' }));
     await user.click(screen.getByRole('button', { name: '展开助手' }));
-    await user.selectOptions(await screen.findByRole('combobox', { name: '选择回答成员' }), 'public-member-b');
     await user.click(screen.getByRole('button', { name: 'Dora 是谁？' }));
     expect(await screen.findByText('按这篇文章来理解。')).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: '《post-a》' }));
     await user.click(screen.getByRole('button', { name: '回答有帮助' }));
 
     await waitFor(() => expect(recorded.map((event) => event.event)).toEqual(expect.arrayContaining([
-      'expose', 'close', 'open', 'member-switch', 'send', 'citation-click', 'feedback',
+      'expose', 'close', 'open', 'send', 'citation-click', 'feedback',
     ])));
     expect(recorded.find((event) => event.event === 'citation-click')).toMatchObject({ targetSlug: 'post-a', messageId });
-    expect(recorded.find((event) => event.event === 'member-switch')).toMatchObject({ memberKey: 'public-member-b' });
     expect(recorded.every((event) => !('url' in event) && !('conversationId' in event))).toBe(true);
   });
 

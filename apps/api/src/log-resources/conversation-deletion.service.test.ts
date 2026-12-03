@@ -13,8 +13,8 @@ const now = new Date('2026-09-25T00:00:00.000Z');
 const conversation = { id: 'conversation-1', anonId: 'anon-hash', placementKey: 'post-detail', scopeSlug: 'post-a' };
 const initialResources: LogResourceRecord[] = [
   { id: 'message-resource', conversationId: conversation.id, resourceType: 'message', resourceKey: 'message-1', agentRevisionId: null, parentKey: 'turn-1', resourceCreatedAt: now, registeredAt: now },
-  { id: 'run-resource', conversationId: conversation.id, resourceType: 'execution-run', resourceKey: 'run-public', agentRevisionId: null, parentKey: null, resourceCreatedAt: now, registeredAt: now },
-  { id: 'trace-resource', conversationId: conversation.id, resourceType: 'trace', resourceKey: 'run-public', agentRevisionId: null, parentKey: null, resourceCreatedAt: now, registeredAt: now },
+  { id: 'spool-resource', conversationId: conversation.id, resourceType: 'assistant-event-spool', resourceKey: 'spool-1', agentRevisionId: null, parentKey: null, resourceCreatedAt: now, registeredAt: now },
+  { id: 'native-resource', conversationId: conversation.id, resourceType: 'native-session', resourceKey: 'sdk-session-1', agentRevisionId: 'default-wiki-assistant', parentKey: null, resourceCreatedAt: now, registeredAt: now },
 ];
 
 function createService(options: { failFirstCleanup?: boolean; auditFailure?: boolean; initialState?: string; manifestFailure?: boolean } = {}) {
@@ -109,7 +109,7 @@ describe('ConversationDeletionService', () => {
     expect(h.order[0]).toBe('tombstone');
     expect(h.order[1]).toBe('audit');
     expect(h.order.indexOf('manifest')).toBeLessThan(h.order.indexOf('stop'));
-    expect(h.order.indexOf('stop')).toBeLessThan(h.order.indexOf('file:trace'));
+    expect(h.order.indexOf('stop')).toBeLessThan(h.order.indexOf('file:native-session'));
     expect(h.publicAssistant.abortConversation).toHaveBeenCalledWith(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
     expect(task.state).toBe('completed');
     expect(h.deletionRepository.deleteDatabaseResource).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'message' }));
