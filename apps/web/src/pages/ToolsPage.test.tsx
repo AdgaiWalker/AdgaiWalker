@@ -80,23 +80,51 @@ describe('问（/tools）页面', () => {
     expect(document.querySelectorAll('.assistant-msg-user')).toHaveLength(1);
   });
 
-  it('输入法组合确认 Enter 与刚结束组合 50ms 内不误发，常规 Enter 可发送', async () => {
-    intake.mockResolvedValue(OK_RESULT);
+  it('空内容点击发送不禁用按钮：聚焦输入框并显示内联提示，不调用 intake', async () => {
     const user = userEvent.setup();
     renderChat();
 
     const textarea = screen.getByLabelText('描述你的卡点');
-    await user.type(textarea, BODY);
-    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 });
-    expect(intake).not.toHaveBeenCalled();
+    const sendBtn = screen.getByRole('button', { name: '发送' });
+    expect(sendBtn).not.toBeDisabled();
 
-    fireEvent.compositionStart(textarea);
-    fireEvent.compositionEnd(textarea);
-    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13 });
+    await user.click(sendBtn);
     expect(intake).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
 
-    fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13 });
-    await waitFor(() => expect(intake).toHaveBeenCalledTimes(1));
+    await typeBody(user);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('输入法组合确认 Enter 与刚结束组合 500ms 内不误发，超过 500ms 后常规 Enter 可发送', async () => {
+    let now = 2000;
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      intake.mockResolvedValue(OK_RESULT);
+      const user = userEvent.setup();
+      renderChat();
+
+      const textarea = screen.getByLabelText('描述你的卡点');
+      await user.type(textarea, BODY);
+      fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 });
+      expect(intake).not.toHaveBeenCalled();
+
+      fireEvent.compositionStart(textarea);
+      fireEvent.compositionEnd(textarea);
+
+      now = 2499;
+      fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13 });
+      expect(intake).not.toHaveBeenCalled();
+
+      now = 2500;
+      fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13 });
+      await waitFor(() => expect(intake).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText(OK_RESULT.nextStep)).toBeInTheDocument();
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('首页回邮卡带来的原话：进入后只自动发送一次', async () => {

@@ -2,7 +2,8 @@
  * IntakeComposer — 问（/tools）书写卡：随字数贴合生长，Enter 发送（输入法防误发），Esc / 停止可随时收回。
  */
 import { ArrowUp, Square } from 'lucide-react';
-import { useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useImeEnterGuard } from '../../../hooks/useUxGuard';
 
 export type IntakeComposerProps = {
   draft: string;
@@ -15,26 +16,44 @@ export type IntakeComposerProps = {
   onStop?: () => void;
 };
 
-const SAFARI_IME_WINDOW_MS = 50;
-
 export function IntakeComposer({
   draft,
   draftOk,
   loading,
   hasTurns = false,
-  inputRef,
+  inputRef: externalInputRef,
   onDraftChange,
   onSend,
   onStop,
 }: IntakeComposerProps) {
-  const lastCompositionEndAtRef = useRef<number | null>(null);
+  const localInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const textareaRef = externalInputRef ?? localInputRef;
+  const hintId = useId();
+  const [hint, setHint] = useState<string | null>(null);
+  const { compositionProps, isImeEnter } = useImeEnterGuard<HTMLTextAreaElement>();
+
+  useEffect(() => {
+    if (draftOk && hint) setHint(null);
+  }, [draftOk, hint]);
+
+  const trySend = () => {
+    if (loading) return;
+    if (!draftOk) {
+      setHint('请先写下你的问题');
+      textareaRef.current?.focus();
+      return;
+    }
+    setHint(null);
+    onSend();
+  };
 
   return (
     <form
+      noValidate
       className="ask-composer"
       onSubmit={(event) => {
         event.preventDefault();
-        if (draftOk && !loading) onSend();
+        trySend();
       }}
     >
       <label htmlFor="need" className="sr-only">
@@ -42,11 +61,13 @@ export function IntakeComposer({
       </label>
       <textarea
         id="need"
-        ref={inputRef}
+        ref={textareaRef}
         rows={hasTurns ? 2 : 3}
         value={draft}
         readOnly={loading}
         aria-busy={loading || undefined}
+        aria-invalid={hint ? 'true' : undefined}
+        aria-describedby={hint ? hintId : undefined}
         placeholder={
           loading
             ? '正在拆解下一步…'
@@ -54,15 +75,11 @@ export function IntakeComposer({
               ? '接着追问，或换个卡点…'
               : '把具体场景或卡住的那一步写下来…'
         }
-        onCompositionStart={() => {
-          lastCompositionEndAtRef.current = null;
-        }}
-        onCompositionEnd={(event) => {
-          // 用事件自身 timeStamp 兜底 Safari compositionend 早于确认 Enter keydown 的时序差异
-          lastCompositionEndAtRef.current = event.timeStamp;
-        }}
+        {...compositionProps}
         onChange={(event) => {
-          if (!loading) onDraftChange(event.target.value);
+          if (loading) return;
+          if (hint) setHint(null);
+          onDraftChange(event.target.value);
         }}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && loading) {
@@ -70,24 +87,18 @@ export function IntakeComposer({
             onStop?.();
             return;
           }
-          if (event.key === 'Enter' && !event.shiftKey) {
+          if (event.key === 'Enter' && !event.shiftKey && !isImeEnter(event)) {
             event.preventDefault();
-            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
-              return;
-            }
-            if (
-              lastCompositionEndAtRef.current !== null &&
-              Math.abs(event.timeStamp - lastCompositionEndAtRef.current) <
-                SAFARI_IME_WINDOW_MS
-            ) {
-              lastCompositionEndAtRef.current = null;
-              return;
-            }
-            if (draftOk && !loading) onSend();
+            trySend();
           }
         }}
       />
       <div className="ask-composer-foot">
+        {hint ? (
+          <p id={hintId} className="field-hint" role="alert">
+            {hint}
+          </p>
+        ) : null}
         {loading ? (
           <button
             type="button"
@@ -101,7 +112,6 @@ export function IntakeComposer({
           <button
             type="submit"
             className="btn-primary ask-send-btn"
-            disabled={!draftOk}
           >
             <ArrowUp size={15} aria-hidden />
             <span>发送</span>

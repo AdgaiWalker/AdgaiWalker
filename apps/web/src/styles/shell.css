@@ -32,6 +32,8 @@
 .page-dek { margin: 0.65rem 0 0; font: 400 clamp(1.0625rem, 1.8vw, 1.2rem) / 1.55 var(--serif); color: var(--soft); }
 
 .btn-primary, .btn-ghost, .quiet-btn { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: var(--radius); font: 400 0.85rem/1.5 var(--mono); text-decoration: none; transition: color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
+.btn-primary, .btn-ghost, .postcard-send, .ask-send-btn { transition: transform 200ms var(--ux-ease-swift), color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease), opacity var(--t-micro) var(--ease); }
+.btn-primary:active:not(:disabled), .btn-ghost:active:not(:disabled), .postcard-send:active:not(:disabled), .ask-send-btn:active:not(:disabled) { transform: scale(0.97); transition-duration: 60ms; transition-timing-function: ease-out; }
 .btn-primary { padding: 0.45rem 1rem; border: 0; background: var(--accent); color: var(--on-accent); font-family: var(--sans); font-weight: 700; letter-spacing: 0.06em; }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--on-accent); }
 .btn-ghost { padding: 0.3rem 0.7rem; border: 1px solid var(--rule); background: transparent; color: var(--ink); }
@@ -62,9 +64,12 @@
 .omnibar-list { margin: 0; padding: 0; list-style: none; max-height: 18rem; overflow-y: auto; }
 .omnibar-hit { display: block; padding: 0.45rem 0.5rem; border-radius: var(--radius); text-decoration: none; font: 400 0.96rem/1.45 var(--serif); color: var(--ink); }
 .omnibar-list li.is-selected .omnibar-hit, .omnibar-hit:hover { background: var(--sheet); }
-.omnibar-ask-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.5rem 0.65rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); color: var(--ink); font: 400 0.88rem/1.4 var(--sans); text-align: left; }
-.omnibar-ask-btn:hover { border-color: var(--accent); }
+.omnibar-ask-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.5rem 0.65rem; border: 0; border-radius: var(--radius); background: var(--sheet); color: var(--ink); font: 400 0.88rem/1.4 var(--sans); text-align: left; }
+.omnibar-ask-btn:hover { color: var(--accent); }
 .omnibar-enter { margin-left: auto; color: var(--muted); }
 .omnibar-empty { margin: 0.25rem 0; }
 .omnibar-degrade { border-top: 1px solid var(--rule); padding-top: 0.5rem; }
 .omnibar-fallback-link { display: inline-block; margin-top: 0.5rem; font: 400 0.85rem/1.4 var(--mono); color: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary, .btn-ghost, .quiet-btn, .postcard-send, .ask-send-btn, .omnibar-dialog[open] { transition: none; animation: none; }
+}

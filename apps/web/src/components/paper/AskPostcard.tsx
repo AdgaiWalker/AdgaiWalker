@@ -2,10 +2,11 @@
  * AskPostcard — 回邮卡：不写解释文案，只靠「纸卡 + 齿孔邮票 + 信纸横线 + 寄出」让场景自明。
  * 传 onSend 时在当前页（例如文末原地展开问答）；未传时带着原话进 /tools 直接发送。
  */
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail } from 'lucide-react';
 import { isValidClueBody } from '@walker/shared';
+import { useImeEnterGuard } from '../../hooks/useUxGuard';
 import { dualEntry } from '../../shared/dual-entry';
 
 export type AskNavigationState = { ask?: string };
@@ -13,11 +14,20 @@ export type AskNavigationState = { ask?: string };
 export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}) {
   const navigate = useNavigate();
   const fieldId = useId();
+  const hintId = useId();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
+  const { compositionProps, isImeEnter } = useImeEnterGuard<HTMLTextAreaElement>();
   const ok = isValidClueBody(draft.trim());
 
   const send = () => {
-    if (!ok) return;
+    if (!ok) {
+      setHint('请先写下你的问题');
+      inputRef.current?.focus();
+      return;
+    }
+    setHint(null);
     const text = draft.trim();
     if (onSend) {
       onSend(text);
@@ -30,6 +40,7 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
   return (
     <section className="postcard" aria-label="提问回邮卡">
       <form
+        noValidate
         className="postcard-face"
         onSubmit={(event) => {
           event.preventDefault();
@@ -43,21 +54,33 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
           写下你卡在哪
         </label>
         <textarea
+          ref={inputRef}
           id={fieldId}
           className="postcard-input"
           rows={2}
           value={draft}
           placeholder="写下你卡在哪…"
-          onChange={(event) => setDraft(event.target.value)}
+          aria-invalid={hint ? 'true' : undefined}
+          aria-describedby={hint ? hintId : undefined}
+          {...compositionProps}
+          onChange={(event) => {
+            if (hint) setHint(null);
+            setDraft(event.target.value);
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (event.key === 'Enter' && !event.shiftKey && !isImeEnter(event)) {
               event.preventDefault();
               send();
             }
           }}
         />
         <div className="postcard-foot">
-          <button type="submit" className="postcard-send" disabled={!ok}>
+          {hint ? (
+            <p id={hintId} className="field-hint" role="alert">
+              {hint}
+            </p>
+          ) : null}
+          <button type="submit" className="postcard-send">
             寄出
           </button>
         </div>

@@ -4,7 +4,7 @@
 .article-strip-back { flex: none; font: 400 0.8rem/1.4 var(--mono); letter-spacing: 0.04em; color: var(--accent); text-decoration: none; }
 .article-strip-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.88rem; color: var(--ink); opacity: 0; transform: translateY(4px); transition: opacity var(--t-panel) var(--ease), transform var(--t-panel) var(--ease); }
 .article-strip.is-past .article-strip-title { opacity: 1; transform: none; }
-.article-strip-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); transform-origin: left center; transform: scaleX(var(--progress, 0)); }
+.article-strip-progress { --progress: 0; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); transform-origin: left center; transform: scaleX(var(--progress, 0)); }
 @supports (animation-timeline: scroll()) {
   .article-strip-progress { transform: scaleX(0); animation: strip-progress linear both; animation-timeline: scroll(root); }
   @keyframes strip-progress { to { transform: scaleX(1); } }

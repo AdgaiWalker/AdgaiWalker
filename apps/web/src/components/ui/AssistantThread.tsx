@@ -2,9 +2,10 @@
  * AssistantThread — 消息流 + 空态示例 + 输入条（纯展示，两壳共用：/ask 整页 / 搜索面板）。
  * 数据 in / 事件 out，无 API；单条消息渲染见 AssistantMessageItem。
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { AssistantInteractionFeedback } from '@walker/shared';
 import type { AssistantMessage } from '../../hooks/useAssistant';
+import { useAutoScrollPin, useImeEnterGuard } from '../../hooks/useUxGuard';
 import {
   AssistantMessageItem,
   HIDDEN_HISTORY_ANSWER,
@@ -67,11 +68,14 @@ export function AssistantThread({
   const internalInputRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = externalInputRef ?? internalInputRef;
   const logRef = useRef<HTMLDivElement>(null);
+  const hintId = useId();
+  const [hint, setHint] = useState<string | null>(null);
+  const { compositionProps, isImeEnter } = useImeEnterGuard<HTMLTextAreaElement>();
+  const { onScroll } = useAutoScrollPin(logRef, messages);
 
   useEffect(() => {
-    // jsdom 等环境无 Element.scrollTo，可选调用兜底
-    logRef.current?.scrollTo?.({ top: logRef.current.scrollHeight });
-  }, [messages, loading]);
+    if (draftOk && hint) setHint(null);
+  }, [draftOk, hint]);
 
   useEffect(() => {
     const el = inputRef.current;
@@ -84,14 +88,22 @@ export function AssistantThread({
   const inputId = `${idPrefix}-input`;
   const inputDisabled = loading || disabled;
 
+  const trySubmit = () => {
+    if (inputDisabled) return;
+    if (!draftOk) {
+      setHint('请先写下你的问题（至少 2 个字）');
+      inputRef.current?.focus();
+      return;
+    }
+    setHint(null);
+    onSubmit();
+  };
+
   return (
     <>
-      <div className="assistant-log" ref={logRef}>
+      <div className="assistant-log" ref={logRef} onScroll={onScroll}>
         {messages.length === 0 ? (
           <div className="assistant-empty">
-            <p className="meta" style={{ marginBottom: 14 }}>
-              关于 Dora、站内内容或学习路径，直接问；答不上会老实说不知道。
-            </p>
             <div className="assistant-examples">
               {ASSISTANT_EXAMPLES.map((ex) => (
                 <button
@@ -153,21 +165,23 @@ export function AssistantThread({
           id={inputId}
           ref={inputRef}
           value={draft}
-          onChange={(e) => onDraftChange(e.target.value)}
+          aria-invalid={hint ? 'true' : undefined}
+          aria-describedby={hint ? hintId : undefined}
+          {...compositionProps}
+          onChange={(e) => {
+            if (hint) setHint(null);
+            onDraftChange(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape' && loading && onStop) {
               e.preventDefault();
               onStop();
               return;
             }
-            // Enter 发送、Shift+Enter 换行；输入法组词中不触发
-            if (
-              e.key === 'Enter' &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
+            // Enter 发送、Shift+Enter 换行；输入法组词中及防误发窗口内不触发
+            if (e.key === 'Enter' && !e.shiftKey && !isImeEnter(e)) {
               e.preventDefault();
-              if (draftOk && !inputDisabled) onSubmit();
+              trySubmit();
             }
           }}
           placeholder={
@@ -178,6 +192,11 @@ export function AssistantThread({
           disabled={inputDisabled}
           rows={2}
         />
+        {hint ? (
+          <p id={hintId} className="field-hint" role="alert">
+            {hint}
+          </p>
+        ) : null}
         {loading && onStop ? (
           <button
             type="button"
@@ -192,8 +211,8 @@ export function AssistantThread({
           <button
             type="button"
             className="btn-primary assistant-send"
-            disabled={inputDisabled || !draftOk}
-            onClick={onSubmit}
+            disabled={inputDisabled}
+            onClick={trySubmit}
           >
             发送
           </button>

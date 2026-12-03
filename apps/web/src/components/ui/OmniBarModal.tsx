@@ -14,6 +14,7 @@ import { isValidAssistantBody } from '@walker/shared';
 import { getBrowseItems } from '../../content';
 import { useAssistant } from '../../hooks/useAssistant';
 import { useContentSearch } from '../../hooks/useContentSearch';
+import { useImeEnterGuard } from '../../hooks/useUxGuard';
 import { WEB_ROUTES } from '../../shared/routes';
 import { searchContentItems } from '../../shared/search-content';
 
@@ -32,7 +33,9 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const inputRef = useRef<HTMLInputElement>(null);
   const assistantInputRef = useRef<HTMLTextAreaElement>(null);
   const focusTimerRef = useRef<number | null>(null);
-  const [composing, setComposing] = useState(false);
+  const { composing, compositionProps, isImeEnter } = useImeEnterGuard<HTMLInputElement>({
+    onCompositionEnd: (e) => onQueryChange(e.currentTarget.value),
+  });
   const { query, hits, searched, onQueryChange } = useContentSearch(open, composing);
   const [mode, setMode] = useState<'search' | 'assistant'>('search');
   const [draft, setDraft] = useState('');
@@ -121,7 +124,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (composing || e.nativeEvent.isComposing) return;
+    if (composing || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     if (e.key === 'ArrowDown' && hits.length > 0) {
       e.preventDefault();
       setSelectedIndex((i) => (i + 1) % hits.length);
@@ -129,6 +132,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
       e.preventDefault();
       setSelectedIndex((i) => (i <= 0 ? hits.length - 1 : i - 1));
     } else if (e.key === 'Enter') {
+      if (isImeEnter(e)) return;
       e.preventDefault();
       const target = selectedIndex >= 0 ? hits[selectedIndex] : hits.length === 1 ? hits[0] : null;
       if (target) openHit(target.url);
@@ -205,8 +209,8 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
             <div className="omnibar-head">
               <input
                 ref={inputRef} type="search" className="omnibar-input" placeholder="搜索…" aria-label="站内搜索"
-                value={query} onCompositionStart={() => setComposing(true)}
-                onCompositionEnd={(e) => { setComposing(false); onQueryChange(e.currentTarget.value); }}
+                value={query}
+                {...compositionProps}
                 onChange={(e) => { setSelectedIndex(-1); onQueryChange(e.target.value); }}
                 onKeyDown={handleKeyDown}
               />

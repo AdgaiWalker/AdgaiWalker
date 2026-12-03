@@ -13,8 +13,9 @@
 .postcard-input { width: 100%; min-height: 4.2rem; padding: 0 3rem 0 0; border: 0; border-radius: 0; background-color: transparent; background-image: repeating-linear-gradient(to bottom, transparent 0 calc(2.1rem - 1px), var(--rule-strong) calc(2.1rem - 1px) 2.1rem); background-attachment: local; font: 400 1.25rem/2.1rem var(--hand); color: var(--ink); resize: none; }
 .postcard-input::placeholder { color: var(--muted); opacity: 0.75; }
 .postcard-input:focus { outline: none; background-image: repeating-linear-gradient(to bottom, transparent 0 calc(2.1rem - 1px), color-mix(in srgb, var(--accent) 45%, var(--rule-strong)) calc(2.1rem - 1px) 2.1rem); }
-.postcard-foot { display: flex; justify-content: flex-end; }
-.postcard-send { padding: 0.4rem 1.15rem; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font: 700 0.88rem/1.4 var(--sans); letter-spacing: 0.16em; }
+.postcard-foot { display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem; }
+.postcard-send { padding: 0.4rem 1.15rem; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font: 700 0.88rem/1.4 var(--sans); letter-spacing: 0.16em; transition: transform 200ms var(--ux-ease-swift), opacity var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
+.postcard-send:active:not(:disabled) { transform: scale(0.97); transition-duration: 60ms; transition-timing-function: ease-out; }
 @media (max-width: 40rem) { .postcard-face { transform: none; padding: 1.2rem 1.15rem 1rem; } }
 
 .home-section { margin-top: var(--section-gap); scroll-margin-top: 1.5rem; }
