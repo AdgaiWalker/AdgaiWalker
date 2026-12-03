@@ -1,9 +1,10 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useMemo } from "react";
+import { stripFrontmatterBlock } from "@walker/shared";
 /** 原始 HTML、事件属性、脚本协议与主动嵌入均不得进入预览。 */
 export function previewHtml(raw: string): string {
-  const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+  const body = stripFrontmatterBlock(raw);
   return DOMPurify.sanitize(marked.parse(body, { async: false }), {
     USE_PROFILES: { html: true },
     FORBID_TAGS: [

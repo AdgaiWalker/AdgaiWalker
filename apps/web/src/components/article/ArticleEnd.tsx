@@ -128,7 +128,7 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
 
       {pendingAsk?.slug === post.slug ? (
         <Suspense fallback={<p className="meta">正在打开…</p>}>
-          <ArticleAssistantPanel key={post.slug} slug={post.slug} title={post.title} initialAsk={pendingAsk.text} />
+          <ArticleAssistantPanel key={post.slug} slug={post.slug} initialAsk={pendingAsk.text} />
         </Suspense>
       ) : (
         <AskPostcard onSend={(text) => setPendingAsk({ slug: post.slug, text })} />

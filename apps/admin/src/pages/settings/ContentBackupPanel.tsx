@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import type { ContentBundle, ContentImportConflictPolicy, ContentImportRequest, ContentImportResult } from "@walker/shared";
 import { downloadTextFile, exportAdminContent, useImportContent } from "../../api/queries";
@@ -10,6 +10,7 @@ export function ContentBackupPanel() {
   const [preview, setPreview] = useState<ContentImportResult | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const previewSeqRef = useRef(0);
 
   const exportBundle = async () => {
     setErr(null); setMsg(null);
@@ -31,8 +32,10 @@ export function ContentBackupPanel() {
         const items = await Promise.all(files.map(async (f) => ({ slug: f.name.replace(/\.(md|mdx)$/i, "").toLowerCase(), raw: await f.text() })));
         next = { items };
       }
+      const seq = ++previewSeqRef.current;
       setPayload(next);
-      setPreview(await importMut.mutateAsync({ ...next, conflictPolicy: policy, dryRun: true }));
+      const nextPreview = await importMut.mutateAsync({ ...next, conflictPolicy: policy, dryRun: true });
+      if (previewSeqRef.current === seq) setPreview(nextPreview);
     } catch (e) { setErr(e instanceof Error ? e.message : "读取或预检失败"); }
   };
 
@@ -46,11 +49,22 @@ export function ContentBackupPanel() {
     } catch (e) { setErr(e instanceof Error ? e.message : "导入失败"); }
   };
 
+  const handlePolicyChange = (nextPolicy: ContentImportConflictPolicy) => {
+    setPolicy(nextPolicy);
+    if (!payload) return;
+    setErr(null);
+    const seq = ++previewSeqRef.current;
+    void importMut
+      .mutateAsync({ ...payload, conflictPolicy: nextPolicy, dryRun: true })
+      .then((res) => { if (previewSeqRef.current === seq) setPreview(res); })
+      .catch((e) => { if (previewSeqRef.current === seq) setErr(e instanceof Error ? e.message : "预检失败"); });
+  };
+
   return (
     <div className="stack">
       <div className="action-row">
         <button type="button" className="btn" onClick={() => void exportBundle()}><Download size={14} /> 导出全站文章包 (.json)</button>
-        <select aria-label="同 slug 冲突策略" value={policy} onChange={(e) => { const p = e.target.value as ContentImportConflictPolicy; setPolicy(p); if (payload) void importMut.mutateAsync({ ...payload, conflictPolicy: p, dryRun: true }).then(setPreview).catch(() => undefined); }}>
+        <select aria-label="同 slug 冲突策略" value={policy} onChange={(e) => handlePolicyChange(e.target.value as ContentImportConflictPolicy)}>
           <option value="skip">同名跳过 (skip)</option>
           <option value="overwrite">同名覆盖 (overwrite)</option>
         </select>

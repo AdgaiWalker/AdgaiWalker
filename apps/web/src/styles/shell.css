@@ -31,15 +31,13 @@
 .page-title { margin: 0; font: 700 clamp(1.875rem, 4.2vw, 2.875rem) / 1.14 var(--serif); letter-spacing: -0.012em; }
 .page-dek { margin: 0.65rem 0 0; font: 400 clamp(1.0625rem, 1.8vw, 1.2rem) / 1.55 var(--serif); color: var(--soft); }
 
-.btn-primary, .btn-ghost, .btn-secondary, .quiet-btn { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: var(--radius); font: 400 0.85rem/1.5 var(--mono); text-decoration: none; transition: color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
+.btn-primary, .btn-ghost, .quiet-btn { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: var(--radius); font: 400 0.85rem/1.5 var(--mono); text-decoration: none; transition: color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
 .btn-primary { padding: 0.45rem 1rem; border: 0; background: var(--accent); color: var(--on-accent); font-family: var(--sans); font-weight: 700; letter-spacing: 0.06em; }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--on-accent); }
-.btn-ghost, .btn-secondary { padding: 0.3rem 0.7rem; border: 1px solid var(--rule); background: transparent; color: var(--ink); }
-.btn-ghost:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
+.btn-ghost { padding: 0.3rem 0.7rem; border: 1px solid var(--rule); background: transparent; color: var(--ink); }
+.btn-ghost:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
 .quiet-btn { padding: 0.3rem 0; border: 0; background: none; color: var(--muted); }
 .quiet-btn:hover { color: var(--ink); }
-.text-chip { padding: 0 0.1rem; margin-right: 0.9rem; border: 0; border-bottom: 1px dashed var(--rule-strong); background: none; color: var(--soft); font-size: 0.9rem; }
-.text-chip:hover:not(:disabled) { color: var(--accent); border-bottom-color: var(--accent); }
 .alert-fail { margin: 0.5rem 0; padding-left: 0.75rem; border-left: 2px solid var(--accent); color: var(--accent); font-size: 0.9rem; }
 .success-meta { font-size: 0.9rem; color: var(--soft); }
 

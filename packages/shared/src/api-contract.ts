@@ -184,6 +184,13 @@ export const ADMIN_API_ROUTES = {
   graphHealth: '/graph/health',
   contentLedger: '/admin/content/ledger',
   contentDetail: (slug: string) => `/admin/content/${encodeURIComponent(slug)}`,
+  contentReleasePrepare: '/admin/content/release/prepare',
+  contentRelease: '/admin/content/release',
+  contentReleaseVersion: (slug: string) => `/admin/content/release/${encodeURIComponent(slug)}/version`,
+  contentReleaseLatest: (slug: string) => `/admin/content/release/target/${encodeURIComponent(slug)}/latest`,
+  contentReleaseVerify: (id: string) => `/admin/content/release/${encodeURIComponent(id)}/verify`,
+  contentReleaseReconcile: (id: string) => `/admin/content/release/${encodeURIComponent(id)}/reconcile`,
+  contentReleaseCancel: (id: string) => `/admin/content/release/${encodeURIComponent(id)}/cancel`,
   contentExport: (
     arg?: string | { slug?: string; series?: string; format?: 'bundle' | 'markdown' },
   ) => {
@@ -210,6 +217,8 @@ export const ADMIN_API_ROUTES = {
   runtimeLogs: '/ops/runtime/logs',
   runtimeUiEvents: '/ops/runtime/ui-events',
   adminLog: '/ops/admin-log',
+  conversationDetail: (id: string) => `/ops/conversations/${encodeURIComponent(id)}`,
+  logResourceConversation: (id: string) => `/admin/log-resources/conversations/${encodeURIComponent(id)}`,
 } as const;
 
 export type OpsCapabilityState = 'available' | 'unavailable' | 'not-connected';

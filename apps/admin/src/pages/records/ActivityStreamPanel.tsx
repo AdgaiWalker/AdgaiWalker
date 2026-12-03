@@ -83,7 +83,9 @@ export function ActivityStreamPanel() {
   const query = useActivity({ kinds, before });
   const data = query.data;
   const events = data?.events ?? [];
-  const selected = kinds ? (kinds.split(",") as ActivityKind[]) : [];
+  const selected = kinds
+    ? kinds.split(",").filter((k): k is ActivityKind => (ACTIVITY_KINDS as readonly string[]).includes(k))
+    : [];
 
   const toggleKind = (kind: ActivityKind) => {
     const next = selected.includes(kind) ? selected.filter((k) => k !== kind) : [...selected, kind];
@@ -93,8 +95,6 @@ export function ActivityStreamPanel() {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["activity"] });
     void queryClient.invalidateQueries({ queryKey: ["activity-counts"] });
-    void query.refetch();
-    void counts.refetch();
   };
 
   return (

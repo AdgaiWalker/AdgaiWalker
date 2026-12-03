@@ -55,12 +55,12 @@ export function stepViewportZoom(
   const from = vp.scale;
   const to = vp.targetScale;
   const ratio = from > to ? from / to : to / from;
-  if (ratio - 1 >= 0.01) {
+  if (ratio - 1 >= 0.001) {
     const ax = usesViewportCenter ? canvasWidth / 2 : zoomAnchor.x;
     const ay = usesViewportCenter ? canvasHeight / 2 : zoomAnchor.y;
     const wx = (ax - vp.panX) / from;
     const wy = (ay - vp.panY) / from;
-    vp.scale = from * (1 - ZOOM_LERP) + to * ZOOM_LERP;
+    vp.scale = ratio - 1 < 0.01 ? to : from * (1 - ZOOM_LERP) + to * ZOOM_LERP;
     vp.panX = ax - wx * vp.scale;
     vp.panY = ay - wy * vp.scale;
   }

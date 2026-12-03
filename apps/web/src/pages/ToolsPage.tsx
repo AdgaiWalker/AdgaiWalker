@@ -26,6 +26,23 @@ export function ToolsPage() {
   const { turns, loading, onDraftChange, send, stop, reset } = chat;
   const consumedAskRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const focusRafRef = useRef<number | null>(null);
+
+  const scheduleFocus = useCallback((fn: (el: HTMLTextAreaElement) => void = (el) => el.focus()) => {
+    if (focusRafRef.current !== null) window.cancelAnimationFrame(focusRafRef.current);
+    focusRafRef.current = window.requestAnimationFrame(() => {
+      focusRafRef.current = null;
+      const el = inputRef.current;
+      if (el) fn(el);
+    });
+  }, []);
+
+  useEffect(() => () => {
+    if (focusRafRef.current !== null) {
+      window.cancelAnimationFrame(focusRafRef.current);
+      focusRafRef.current = null;
+    }
+  }, []);
 
   const q = params.get('q');
   useEffect(() => {
@@ -56,12 +73,12 @@ export function ToolsPage() {
       if (event.key === 'Escape') {
         event.preventDefault();
         stop();
-        window.requestAnimationFrame(() => inputRef.current?.focus());
+        scheduleFocus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [loading, stop]);
+  }, [loading, stop, scheduleFocus]);
 
   const handleSend = useCallback(() => {
     void send();
@@ -69,8 +86,8 @@ export function ToolsPage() {
 
   const handleStop = useCallback(() => {
     stop();
-    window.requestAnimationFrame(() => inputRef.current?.focus());
-  }, [stop]);
+    scheduleFocus();
+  }, [stop, scheduleFocus]);
 
   const handleQuickReply = useCallback(
     (replyText: string) => {
@@ -83,20 +100,18 @@ export function ToolsPage() {
     (example: string) => {
       onDraftChange(example);
       inputRef.current?.focus();
-      window.requestAnimationFrame(() => {
-        const el = inputRef.current;
-        if (!el) return;
+      scheduleFocus((el) => {
         el.focus();
         el.setSelectionRange(example.length, example.length);
       });
     },
-    [onDraftChange],
+    [onDraftChange, scheduleFocus],
   );
 
   const handleReset = useCallback(() => {
     reset();
-    window.requestAnimationFrame(() => inputRef.current?.focus());
-  }, [reset]);
+    scheduleFocus();
+  }, [reset, scheduleFocus]);
 
   const hasTurns = turns.length > 0;
 

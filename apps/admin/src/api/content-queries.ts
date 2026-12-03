@@ -115,28 +115,28 @@ export const useContentVersion = (slug: string, options?: { enabled?: boolean; r
   queryKey: ["content-version", slug],
   enabled: options?.enabled !== false && Boolean(slug),
   refetchInterval: options?.refetchInterval,
-  queryFn: ({ signal }) => requestJson<ContentVersionSnapshot>(`/admin/content/release/${enc(slug)}/version`, { signal, backgroundPoll: Boolean(options?.refetchInterval) }),
+  queryFn: ({ signal }) => requestJson<ContentVersionSnapshot>(ADMIN_API_ROUTES.contentReleaseVersion(slug), { signal, backgroundPoll: Boolean(options?.refetchInterval) }),
 });
 
 export const useLatestContentRelease = (slug: string, options?: { enabled?: boolean; refetchInterval?: number | false }) => useQuery({
   queryKey: ["content-release-latest", slug],
   enabled: options?.enabled !== false && Boolean(slug),
   refetchInterval: options?.refetchInterval,
-  queryFn: ({ signal }) => requestJson<ContentRelease | null>(`/admin/content/release/target/${enc(slug)}/latest`, { signal, backgroundPoll: Boolean(options?.refetchInterval) }),
+  queryFn: ({ signal }) => requestJson<ContentRelease | null>(ADMIN_API_ROUTES.contentReleaseLatest(slug), { signal, backgroundPoll: Boolean(options?.refetchInterval) }),
 });
 
 export const usePrepareContentRelease = () => useAdminMutation(
   (input: { slug: string; requestKey?: string; versionNote?: string; createVersionTag?: boolean }) =>
-    requestJson<ContentRelease>("/admin/content/release/prepare", { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
+    requestJson<ContentRelease>(ADMIN_API_ROUTES.contentReleasePrepare, { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
 );
 
 export const useTriggerContentRelease = () => useAdminMutation(
-  (input: { slug: string; releaseId: string }) => requestJson<ReleaseResult>("/admin/content/release", { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
+  (input: { slug: string; releaseId: string }) => requestJson<ReleaseResult>(ADMIN_API_ROUTES.contentRelease, { method: "POST", body: input, timeoutMs: REQUEST_TIMEOUTS.write }),
 );
 
-export const useVerifyContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseVerificationResult>(`/admin/content/release/${enc(id)}/verify`, { method: "POST", timeoutMs: 30_000 }));
-export const useReconcileContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseReconcileResult>(`/admin/content/release/${enc(id)}/reconcile`, { method: "POST", timeoutMs: 30_000 }));
-export const useCancelContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseCancelResult>(`/admin/content/release/${enc(id)}/cancel`, { method: "POST", timeoutMs: 30_000 }));
+export const useVerifyContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseVerificationResult>(ADMIN_API_ROUTES.contentReleaseVerify(id), { method: "POST", timeoutMs: REQUEST_TIMEOUTS.write }));
+export const useReconcileContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseReconcileResult>(ADMIN_API_ROUTES.contentReleaseReconcile(id), { method: "POST", timeoutMs: REQUEST_TIMEOUTS.write }));
+export const useCancelContentRelease = () => useAdminMutation((id: string) => requestJson<ReleaseCancelResult>(ADMIN_API_ROUTES.contentReleaseCancel(id), { method: "POST", timeoutMs: REQUEST_TIMEOUTS.write }));
 
 export const useContentVersionHistory = (slug: string, options?: { enabled?: boolean }) => useQuery({
   queryKey: ["content-version-history", slug],
@@ -169,5 +169,5 @@ export const useContentSyncStatus = () => useQuery({
   refetchInterval: 30_000,
 });
 
-export const useContentSyncPull = () => useAdminMutation(() => requestJson<ContentSyncPullResult>(ADMIN_API_ROUTES.contentSyncPull, { method: "POST", timeoutMs: 60_000 }));
-export const useContentDraftBackup = () => useAdminMutation(() => requestJson<ContentDraftBackupResult>(ADMIN_API_ROUTES.contentBackupDrafts, { method: "POST", timeoutMs: 60_000 }));
+export const useContentSyncPull = () => useAdminMutation(() => requestJson<ContentSyncPullResult>(ADMIN_API_ROUTES.contentSyncPull, { method: "POST", timeoutMs: REQUEST_TIMEOUTS.sync }));
+export const useContentDraftBackup = () => useAdminMutation(() => requestJson<ContentDraftBackupResult>(ADMIN_API_ROUTES.contentBackupDrafts, { method: "POST", timeoutMs: REQUEST_TIMEOUTS.sync }));

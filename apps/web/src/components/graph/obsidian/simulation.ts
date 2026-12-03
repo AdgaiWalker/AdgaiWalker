@@ -48,16 +48,19 @@ export class ForceSimulation {
   alphaDecay = ALPHA_DECAY;
   alphaTarget = ALPHA_TARGET;
   velocityDecay = VELOCITY_DECAY;
-  private readonly random: () => number;
+  private readonly seed: number;
+  private random: () => number;
 
   constructor(nodes: SimNode[], rawLinks: ReadonlyArray<[SimNode, SimNode]> = [], seed = 1) {
     this.nodes = nodes;
+    this.seed = seed;
     this.random = createRandom(seed);
     this.setData(nodes, rawLinks);
   }
 
   setData(nodes: SimNode[], rawLinks: ReadonlyArray<[SimNode, SimNode]>): void {
     this.nodes = nodes;
+    this.random = createRandom(this.seed);
     const degree = new Array<number>(nodes.length).fill(0);
     for (let i = 0; i < nodes.length; i += 1) nodes[i]!.index = i;
     for (const [source, target] of rawLinks) {

@@ -39,6 +39,8 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [lastAsked, setLastAsked] = useState('');
   const { messages, loading, streaming, error, send, stop, reset } = useAssistant(OMNIBAR_ASSISTANT_CONTEXT);
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
 
   const scheduleInputFocus = useCallback(() => {
     if (focusTimerRef.current !== null) {
@@ -78,12 +80,12 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
     }
     setMode('search');
     setSelectedIndex(-1);
-    stop();
+    void stopRef.current();
     if (dialog.open) {
       if (typeof dialog.close === 'function') dialog.close();
       else dialog.removeAttribute('open');
     }
-  }, [open, stop, scheduleInputFocus]);
+  }, [open, scheduleInputFocus]);
 
   useEffect(() => {
     if (!open || 'closedBy' in HTMLDialogElement.prototype) return;

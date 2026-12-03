@@ -1,8 +1,8 @@
 /**
  * EntryList + BrowseLink — 纸页条目行与带来源滚动记忆的链接。
  */
-import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import type { MouseEvent, ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { isSubstantiallyRevised, resolveEffectivePostDay } from '@walker/shared';
 import { dualEntry } from '../../shared/dual-entry';
 import { parseIsoDate } from '../../shared/format';
@@ -24,11 +24,21 @@ export function BrowseLink({
   fromBrowse?: BrowseReturnTarget;
   children: ReactNode;
 }) {
+  const navigate = useNavigate();
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!fromBrowse || event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) {
+      return;
+    }
+    event.preventDefault();
+    const scrollY = typeof window !== 'undefined' ? window.scrollY : 0;
+    navigate(to, { state: { fromBrowse: { ...fromBrowse, scrollY } } });
+  };
+
   return (
     <Link
       to={to}
       className={className}
-      state={fromBrowse ? { fromBrowse: { ...fromBrowse, scrollY: typeof window !== 'undefined' ? window.scrollY : 0 } } : undefined}
+      onClick={handleClick}
     >
       {children}
     </Link>

@@ -62,6 +62,8 @@ export interface BacklinkEntry {
 
 const raw = data as { items?: ContentItem[] };
 const items: ContentItem[] = raw.items ?? [];
+const browseItems: ContentItem[] = items.filter((d) => isBrowsePostType(d.type));
+const itemsBySlug = new Map<string, ContentItem>(items.map((d) => [d.slug, d]));
 
 function toExcludeSet(
   excludeSlugs?: ReadonlyArray<string | null | undefined>,
@@ -76,11 +78,11 @@ export function getAllItems(): ContentItem[] {
 
 /** 逛列表唯一数据门面（判定逻辑单一收口于 @walker/shared isBrowsePostType）。 */
 export function getBrowseItems(): ContentItem[] {
-  return items.filter((d) => isBrowsePostType(d.type));
+  return browseItems;
 }
 
 export function getPostBySlug(slug: string): ContentItem | undefined {
-  return items.find((d) => d.slug === slug);
+  return itemsBySlug.get(slug);
 }
 
 export function getPostsBySeries(series: string): ContentItem[] {

@@ -33,8 +33,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .field-col { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .skip-link { position: absolute; left: -9999px; }
 .skip-link:focus { position: fixed; left: 12px; top: 12px; z-index: 100; background: var(--accent); color: var(--accent-ink); padding: 6px 10px; border-radius: 6px; }
-.spin { animation: spin 0.9s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
 /* Buttons, inputs & toolbars */

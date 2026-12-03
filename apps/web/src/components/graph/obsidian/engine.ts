@@ -62,6 +62,7 @@ export class GraphEngine {
   private adjacency: number[][] = [];
 
   private viewport: Viewport = { scale: 1, targetScale: 1, panX: 0, panY: 0 };
+  private hasViewport = false;
   private zoomAnchor = { x: 0, y: 0 };
   private usesViewportCenter = false;
   private selected = -1;
@@ -141,8 +142,13 @@ export class GraphEngine {
     else this.sim.setData(scene.simNodes, scene.simLinks);
     if (this.sim.alpha < DRAG_ALPHA) this.sim.alpha = DRAG_ALPHA;
 
-    const fitted = computeFitViewport(this.renderNodes, this.nodeSizes, this.canvas.width, this.canvas.height);
-    if (fitted) this.viewport = { scale: fitted.scale, targetScale: fitted.scale, panX: fitted.panX, panY: fitted.panY };
+    const fitted = this.canvas.width > 1 && this.canvas.height > 1
+      ? computeFitViewport(this.renderNodes, this.nodeSizes, this.canvas.width, this.canvas.height)
+      : null;
+    if (fitted) {
+      this.viewport = { scale: fitted.scale, targetScale: fitted.scale, panX: fitted.panX, panY: fitted.panY };
+      this.hasViewport = true;
+    }
     this.pointer.reset();
     this.updateRelated(this.pointer.activeIndex());
     this.requestRender();
@@ -184,11 +190,19 @@ export class GraphEngine {
     this.canvas.style.width = `${rect.width}px`;
     this.canvas.style.height = `${rect.height}px`;
 
-    if (!this.viewport.panX && !this.viewport.panY) {
-      this.viewport.panX = width / 2;
-      this.viewport.panY = height / 2;
-      this.viewport.scale = clamp(0.25 * dpr, 0.25, 1);
-      this.viewport.targetScale = this.viewport.scale;
+    if (!this.hasViewport) {
+      const fitted = width > 1 && height > 1
+        ? computeFitViewport(this.renderNodes, this.nodeSizes, width, height)
+        : null;
+      if (fitted) {
+        this.viewport = { scale: fitted.scale, targetScale: fitted.scale, panX: fitted.panX, panY: fitted.panY };
+        this.hasViewport = true;
+      } else {
+        this.viewport.panX = width / 2;
+        this.viewport.panY = height / 2;
+        this.viewport.scale = clamp(0.25 * dpr, 0.25, 1);
+        this.viewport.targetScale = this.viewport.scale;
+      }
     } else {
       this.viewport.panX += (width - prevW) / 2;
       this.viewport.panY += (height - prevH) / 2;

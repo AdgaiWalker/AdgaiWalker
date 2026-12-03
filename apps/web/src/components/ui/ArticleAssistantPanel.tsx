@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
 import { publicApi } from '../../api/public-api';
-import type { AssistantInteractionEvent, AssistantInteractionFeedback, PublicPlacementManifest } from '@walker/shared';
+import {
+  isValidAssistantBody,
+  type AssistantInteractionEvent,
+  type AssistantInteractionFeedback,
+  type PublicPlacementManifest,
+} from '@walker/shared';
 import { useAssistant } from '../../hooks/useAssistant';
 import { AssistantThread } from './AssistantThread';
 
 const PLACEMENT_KEY = 'post-detail';
 
-export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; title?: string; initialAsk?: string }) {
+export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; initialAsk?: string }) {
   const [manifest, setManifest] = useState<PublicPlacementManifest | null>(null);
   const [manifestLoading, setManifestLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -28,6 +33,10 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
   }), [slug, manifest, selectedMember]);
   const { messages, loading, streaming, error, generationConflict, activeMessageId, stopPending, send, stop, reset, restoreHistory } = useAssistant(assistantContext);
   const initialSentRef = useRef(false);
+
+  useEffect(() => {
+    initialSentRef.current = false;
+  }, [slug]);
 
   useEffect(() => {
     if (!initialAsk || initialSentRef.current || manifestLoading || historyLoading) return;
@@ -110,7 +119,7 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
   const askExample = (example: string) => {
     if (loading || manifestLoading || historyLoading) return;
     setManifestNotice(null);
-    setDraft(example);
+    setDraft('');
     void send(example);
   };
 
@@ -170,7 +179,7 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; titl
         assistantName={manifest?.aiEnabled ? selectedMember?.name ?? '规则助手' : '规则助手'}
         disabled={manifestLoading || historyLoading}
         draft={draft}
-        draftOk={draft.trim().length >= 2}
+        draftOk={isValidAssistantBody(draft)}
         loading={loading}
         stopPending={stopPending}
         stopAvailable={Boolean(manifest?.aiEnabled && activeMessageId)}

@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
 export interface LiveMarkdownEditorHandle {
   focus: () => void;
@@ -19,17 +19,27 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownEditorHandle, LiveMarkd
   ref,
 ) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+  }, []);
 
   useImperativeHandle(ref, () => ({
     focus: () => textareaRef.current?.focus(),
     replaceRange: (from, to, insert, nextCursor) => {
-      onChange(value.slice(0, from) + insert + value.slice(to));
-      requestAnimationFrame(() => {
+      const current = valueRef.current;
+      onChange(current.slice(0, from) + insert + current.slice(to));
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
         textareaRef.current?.focus();
         textareaRef.current?.setSelectionRange(nextCursor, nextCursor);
       });
     },
-  }), [value, onChange]);
+  }), [onChange]);
 
   return (
     <textarea

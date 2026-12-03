@@ -1,9 +1,4 @@
 import type {
-  AdminArticleVersionEntry,
-  AdminAuditLogItem,
-  GraphHealthView,
-  GuestQuotaView,
-  ModelConfigView,
   ModelEntryView,
   ModelPresetView,
   ModelProviderView,
@@ -12,11 +7,6 @@ import type {
 } from "@walker/shared";
 
 export type {
-  AdminArticleVersionEntry,
-  AdminAuditLogItem,
-  GraphHealthView,
-  GuestQuotaView,
-  ModelConfigView,
   ModelEntryView,
   ModelPresetView,
   ModelProviderView,

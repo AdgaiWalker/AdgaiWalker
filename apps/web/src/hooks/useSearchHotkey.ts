@@ -1,7 +1,7 @@
 /**
  * useSearchHotkey — ⌘K / Ctrl+K 或非输入焦点下按 `/` 打开全局检索。
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -10,20 +10,23 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function useSearchHotkey(onOpen: () => void, enabled = true): void {
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        onOpen();
+        onOpenRef.current();
         return;
       }
       if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing && !isEditableTarget(e.target)) {
         e.preventDefault();
-        onOpen();
+        onOpenRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onOpen, enabled]);
+  }, [enabled]);
 }

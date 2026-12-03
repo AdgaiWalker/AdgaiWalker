@@ -41,7 +41,7 @@ describe('ArticleAssistantPanel', () => {
       String(input).includes('/assistant/conversations/') ? historyResponse() : manifestResponse(false));
     vi.stubGlobal('fetch', fetcher);
 
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
+    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/assistant/placements/post-detail/post-a'))).toBe(true);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/assistant/events'))).toBe(true);
@@ -73,7 +73,7 @@ describe('ArticleAssistantPanel', () => {
     vi.stubGlobal('fetch', fetcher);
     await expect(publicApi.assistantPlacement('post-detail', 'post-a')).resolves.toMatchObject({ available: true });
     const user = userEvent.setup();
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
+    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dora 是谁？' })).toBeEnabled());
 
     await user.click(screen.getByRole('button', { name: 'Dora 是谁？' }));
@@ -114,7 +114,7 @@ describe('ArticleAssistantPanel', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     const user = userEvent.setup();
-    const panel = () => <MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>;
+    const panel = () => <MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>;
     const first = render(panel());
 
     expect(await screen.findByText('小影先前的回答')).toBeInTheDocument();
@@ -162,7 +162,7 @@ describe('ArticleAssistantPanel', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     const user = userEvent.setup();
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
+    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: 'Dora 是谁？' }));
     expect(await screen.findByText(/公开助手配置已更新，已刷新成员列表/)).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe('ArticleAssistantPanel', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     const user = userEvent.setup();
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
+    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dora 是谁？' })).toBeEnabled());
     expect(screen.queryByRole('combobox', { name: '选择回答成员' })).not.toBeInTheDocument();
@@ -240,7 +240,7 @@ describe('ArticleAssistantPanel', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     const user = userEvent.setup();
-    const view = render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
+    const view = render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
     await user.click(await screen.findByRole('button', { name: 'Dora 是谁？' }));
     expect(await screen.findByText('已经生成的一部分')).toBeInTheDocument();
 
@@ -249,7 +249,7 @@ describe('ArticleAssistantPanel', () => {
     expect(await screen.findByText(/已停止/)).toBeInTheDocument();
     expect(stopSpy).toHaveBeenCalledTimes(2);
     view.unmount();
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
+    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
     expect(await screen.findByText('已经生成的一部分')).toBeInTheDocument();
   });
 
@@ -276,7 +276,7 @@ describe('ArticleAssistantPanel', () => {
     });
     vi.stubGlobal('fetch', fetcher);
     const user = userEvent.setup();
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="文章 A" /></MemoryRouter>);
+    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" /></MemoryRouter>);
 
     await user.click(await screen.findByRole('button', { name: '收起助手' }));
     await user.click(screen.getByRole('button', { name: '展开助手' }));
@@ -317,7 +317,7 @@ describe('ArticleAssistantPanel', () => {
     });
     vi.stubGlobal('fetch', fetcher);
 
-    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" title="A" initialAsk="这篇第二步怎么做" /></MemoryRouter>);
+    render(<MemoryRouter><ArticleAssistantPanel slug="post-a" initialAsk="这篇第二步怎么做" /></MemoryRouter>);
 
     await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/assistant/stream'))).toHaveLength(1));
     expect(JSON.stringify(postedBodies[0])).toContain('这篇第二步怎么做');

@@ -23,3 +23,8 @@ export function timeLabel(value?: string) {
       })
     : "未知";
 }
+
+export function clockLabel(ts: string): string {
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? "--:--:--" : d.toLocaleTimeString("zh-CN", { hour12: false });
+}

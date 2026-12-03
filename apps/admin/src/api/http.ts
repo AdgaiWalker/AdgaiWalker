@@ -24,7 +24,7 @@ export function setAdminToken(value?: string, user?: string) {
   requests.clear();
 }
 
-export const REQUEST_TIMEOUTS = { read: 10_000, write: 30_000, longTask: 180_000 } as const;
+export const REQUEST_TIMEOUTS = { read: 10_000, write: 30_000, sync: 60_000, longTask: 180_000 } as const;
 
 function assertValidPath(path: string) {
   if (!path.startsWith("/") || path.startsWith("//")) throw new ApiError("invalid-path", "接口地址不正确");

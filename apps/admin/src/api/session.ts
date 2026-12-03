@@ -1,5 +1,5 @@
 import { QueryClient, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import type { OpsCapabilities } from "@walker/shared";
+import { ADMIN_API_ROUTES, type OpsCapabilities } from "@walker/shared";
 import { requestJson, setAdminToken } from "./http";
 
 export function useAdminMutation<TData, TVars = void>(
@@ -33,7 +33,7 @@ export const adminSession = {
   async login({ username, token }: { username?: string; token?: string }) {
     setAdminToken(token, username);
     try {
-      await requestJson<OpsCapabilities>("/ops/capabilities");
+      await requestJson<OpsCapabilities>(ADMIN_API_ROUTES.capabilities);
       return { success: true as const };
     } catch (error) {
       clearPrivateSession();
@@ -46,7 +46,7 @@ export const adminSession = {
   },
   async check() {
     try {
-      await requestJson<OpsCapabilities>("/ops/capabilities");
+      await requestJson<OpsCapabilities>(ADMIN_API_ROUTES.capabilities);
       return { authenticated: true as const };
     } catch (error) {
       return { authenticated: false as const, error: error as Error };

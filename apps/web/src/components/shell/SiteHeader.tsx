@@ -4,6 +4,7 @@
 import { Moon, Search, Sun, SunMoon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { SITE_NAME } from '@walker/shared';
 import { cycleThemePreference, getThemePreference, type ThemePreference } from '../../lib/theme';
 import { dualEntry } from '../../shared/dual-entry';
 import { primaryNavItems } from '../../shared/nav';
@@ -29,7 +30,7 @@ export function SiteHeader({ onOpenSearch }: { onOpenSearch?: (trigger: HTMLElem
     <header className="site-header">
       <div className="wrap site-header-row">
         <Link to={WEB_ROUTES.home} className="brand">
-          Walker
+          {SITE_NAME}
         </Link>
         <nav className="site-nav" aria-label="站点">
           {primaryNavItems.map((item) => (

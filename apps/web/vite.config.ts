@@ -131,6 +131,7 @@ export default defineConfig({
             return 'vendor-markdown';
           }
           if (id.includes('/src/generated/content.json')) return 'data-content';
+          if (id.includes('/src/generated/article-versions.json')) return 'data-versions';
           return undefined;
         },
       },

@@ -19,7 +19,6 @@ import {
   getSeriesNeighborsForSlug,
   type ContentItem,
 } from '../content';
-import { getArticleVersions } from '../article-versions';
 import { ArticleEnd } from '../components/article/ArticleEnd';
 import { ArticleStrip } from '../components/article/ArticleStrip';
 import type { BrowseLocationState } from '../components/paper/EntryList';
@@ -71,7 +70,7 @@ function PostDetailBody({ post }: { post: ContentItem }) {
   const seriesName = post.series?.trim() ?? '';
   const seriesItems = seriesName ? getPostsBySeries(seriesName) : [];
   const seriesIndex = seriesItems.findIndex((item) => item.slug === post.slug);
-  const historyLabel = articleHistoryLabel(getArticleVersions(post.slug).length);
+  const historyLabel = articleHistoryLabel(post.versionCount ?? 0);
   const statusLabel = post.status ? (STATUS_LABELS[post.status] ?? '') : '';
 
   const { html, toc } = useMemo(

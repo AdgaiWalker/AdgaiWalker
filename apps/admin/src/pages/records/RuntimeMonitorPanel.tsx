@@ -7,6 +7,7 @@ import {
 } from "@walker/shared";
 import { useRuntimeMetrics, useRuntimeRequests } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
+import { clockLabel } from "../../shared/labels";
 import { RUNTIME_POLL_INTERVAL_MS, RUNTIME_STALE_THRESHOLD_MS, RuntimeLogStreamPanel } from "./RuntimeLogStreamPanel";
 
 const REQUEST_LIMIT = 200;
@@ -18,11 +19,6 @@ function uptimeLabel(ms: number): string {
   return m < 60 ? `${m} 分 ${s % 60} 秒` : `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
 }
 
-function timeOf(ts: string): string {
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? "--:--:--" : d.toLocaleTimeString("zh-CN", { hour12: false });
-}
-
 function emptyRequestCopy(errorsOnly: boolean, humanOnly: boolean): { title: string; hint: string } {
   if (!errorsOnly && !humanOnly) return { title: "暂无请求记录", hint: "有请求打到 API 就会出现在这里（含 4xx / 5xx 与自动轮询）。" };
   const filters = [errorsOnly ? "只看报错" : null, humanOnly ? "只看人工操作" : null].filter(Boolean).join(" + ");
@@ -30,7 +26,7 @@ function emptyRequestCopy(errorsOnly: boolean, humanOnly: boolean): { title: str
 }
 
 const requestLine = (e: RuntimeRequestEntry) =>
-  [timeOf(e.ts), `${e.method} ${e.route}`, `${e.status} ${RUNTIME_REQUEST_OUTCOME_LABELS[e.outcome]}`, formatRuntimeDuration(e.durationMs), e.requestId ?? "—"].join("  |  ");
+  [clockLabel(e.ts), `${e.method} ${e.route}`, `${e.status} ${RUNTIME_REQUEST_OUTCOME_LABELS[e.outcome]}`, formatRuntimeDuration(e.durationMs), e.requestId ?? "—"].join("  |  ");
 
 export function RuntimeMonitorPanel() {
   const [errorsOnly, setErrorsOnly] = useState(false);
@@ -104,7 +100,7 @@ export function RuntimeMonitorPanel() {
         )}
       </section>
 
-      <RuntimeLogStreamPanel errorsOnly={errorsOnly} />
+      <RuntimeLogStreamPanel errorsOnly={errorsOnly} pollingEnabled={isVisible} />
     </>
   );
 }

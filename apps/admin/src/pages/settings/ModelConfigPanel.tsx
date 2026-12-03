@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { ErrorState } from "../../components/States";
 import {
   useModelConfig,
   useSaveModelConfig,
@@ -10,6 +11,8 @@ import {
   type ProtocolInfoView,
 } from "../../api/queries";
 
+type EditableModelRow = ModelEntryView & { rowKey: string };
+
 function ProviderForm({ provider, presets, protocols, onSaved }: {
   provider: ModelProviderView;
   presets: readonly ModelPresetView[];
@@ -18,10 +21,14 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
 }) {
   const saveMutation = useSaveModelConfig();
   const testMutation = useTestModelConfig();
+  const nextRowIdRef = useRef(0);
+  const allocKey = () => `model-row-${++nextRowIdRef.current}`;
   const [baseURL, setBaseURL] = useState(provider.baseURL);
   const [protocol, setProtocol] = useState(provider.protocol);
   const [apiKey, setApiKey] = useState("");
-  const [models, setModels] = useState<ModelEntryView[]>(provider.models);
+  const [models, setModels] = useState<EditableModelRow[]>(() =>
+    provider.models.map((m, idx) => ({ ...m, rowKey: `${m.id || "row"}-${idx}` })),
+  );
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [test, setTest] = useState<ModelTestResult | null>(null);
@@ -37,7 +44,7 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
         baseURL,
         protocol,
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-        models,
+        models: models.map(({ id, name }) => ({ id, name })),
       });
       setNotice("已保存。" + (apiKey.trim() ? " Key 已更新。" : ""));
       setApiKey("");
@@ -73,16 +80,16 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
         <label>API Key<input type="password" autoComplete="off" placeholder={provider.hasCredential ? "已配置；留空不修改" : "尚未配置，请填入"} value={apiKey} onChange={(e) => { setApiKey(e.target.value); dirty(); }} /></label>
         <label>模型列表
           {models.map((m, i) => (
-            <span key={i} className="button-row" style={{ marginTop: 4 }}>
+            <span key={m.rowKey} className="button-row" style={{ marginTop: 4 }}>
               <input aria-label={`模型 ${i + 1} id`} placeholder="模型 id" value={m.id} onChange={(e) => { const next = [...models]; next[i] = { ...m, id: e.target.value }; setModels(next); dirty(); }} />
               <input aria-label={`模型 ${i + 1} 名称`} placeholder="显示名" value={m.name} onChange={(e) => { const next = [...models]; next[i] = { ...m, name: e.target.value }; setModels(next); dirty(); }} />
-              <button type="button" onClick={() => { setModels(models.filter((_, idx) => idx !== i)); dirty(); }}>删除</button>
+              <button type="button" onClick={() => { setModels(models.filter((row) => row.rowKey !== m.rowKey)); dirty(); }}>删除</button>
             </span>
           ))}
           <span className="button-row" style={{ marginTop: 6 }}>
-            <button type="button" onClick={() => { setModels([...models, { id: "", name: "" }]); dirty(); }}>添加模型</button>
+            <button type="button" onClick={() => { setModels([...models, { id: "", name: "", rowKey: allocKey() }]); dirty(); }}>添加模型</button>
             {presets.filter((p) => !models.some((m) => m.id === p.id)).map((p) => (
-              <button key={p.id} type="button" title={p.note} onClick={() => { setModels([...models, { id: p.id, name: p.name }]); dirty(); }}>+ {p.name}</button>
+              <button key={p.id} type="button" title={p.note} onClick={() => { setModels([...models, { id: p.id, name: p.name, rowKey: allocKey() }]); dirty(); }}>+ {p.name}</button>
             ))}
           </span>
         </label>
@@ -103,7 +110,7 @@ export function ModelConfigPanel() {
   const query = useModelConfig();
   const [selected, setSelected] = useState("");
   if (query.isPending) return <p className="muted">正在读取模型连接配置…</p>;
-  if (query.isError) return <p role="alert">模型连接配置读取失败：{query.error instanceof Error ? query.error.message : "未知错误"}</p>;
+  if (query.isError) return <ErrorState error={query.error} retry={query.refetch} />;
   const config = query.data;
   if (!config) return null;
   const current = config.providers.find((p) => p.id === selected) ?? config.providers[0];

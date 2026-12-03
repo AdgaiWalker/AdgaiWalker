@@ -31,11 +31,11 @@ export const useDeployedAdminVersion = () => useQuery({
 export const useConversationLogDetail = (id: string) => useQuery({
   queryKey: ["conversation-log", id],
   enabled: Boolean(id),
-  queryFn: ({ signal }) => requestJson<ConversationLogDetail>(`/ops/conversations/${enc(id)}`, { signal }),
+  queryFn: ({ signal }) => requestJson<ConversationLogDetail>(ADMIN_API_ROUTES.conversationDetail(id), { signal }),
 });
 
 export const useDeleteConversationLog = () => useAdminMutation(
-  (id: string) => requestJson<{ id: string; state: string; lastErrorCode?: string | null }>(`/admin/log-resources/conversations/${enc(id)}`, { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write }),
+  (id: string) => requestJson<{ id: string; state: string; lastErrorCode?: string | null }>(ADMIN_API_ROUTES.logResourceConversation(id), { method: "DELETE", timeoutMs: REQUEST_TIMEOUTS.write }),
   { invalidate: () => [["activity"], ["activity-counts"]] },
 );
 

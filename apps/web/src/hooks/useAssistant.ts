@@ -8,7 +8,7 @@ import {
   type NextStepAction,
   type PublicConversationHistory,
 } from '@walker/shared';
-import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatApiError } from '../api/format-api-error';
 import { publicApi, type AssistantRequestContext, type AssistantResult } from '../api/public-api';
 
@@ -92,6 +92,19 @@ export function useAssistant(context?: AssistantContext) {
   const sessionIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+  const sendingRef = useRef(false);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sendingRef.current = false;
+      requestSeqRef.current += 1;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const patchLastAssistant = (patch: (m: AssistantTurnMessage) => AssistantTurnMessage) =>
     setMessages((prev) => updateLastAssistant(prev, patch));
@@ -103,7 +116,10 @@ export function useAssistant(context?: AssistantContext) {
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim();
-    if (!isValidAssistantBody(text) || loading) return;
+    if (!isValidAssistantBody(text) || sendingRef.current) return;
+    sendingRef.current = true;
+    const seq = ++requestSeqRef.current;
+    const isCurrent = () => mountedRef.current && requestSeqRef.current === seq;
     const hadMessages = messagesLengthRef.current > 0;
     setLoading(true);
     setStreaming(true);
@@ -121,13 +137,15 @@ export function useAssistant(context?: AssistantContext) {
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
+    const onDelta = createDeltaHandler(setMessages);
+    const onAccepted = createAcceptedHandler({ context, hadMessages, setMessages, setActiveMessageId });
     try {
       const done: AssistantResult = await publicApi.assistantStream({
         body: text,
         sessionId: sessionIdRef.current,
         source: 'assistant-stream',
-        onText: createDeltaHandler(setMessages),
-        onAccepted: createAcceptedHandler({ context, hadMessages, setMessages, setActiveMessageId }),
+        onText: (delta) => { if (isCurrent()) onDelta(delta); },
+        onAccepted: (event) => { if (isCurrent()) onAccepted(event); },
         context: {
           placementKey: context?.placementKey,
           scopeSlug: context?.scopeSlug,
@@ -138,6 +156,7 @@ export function useAssistant(context?: AssistantContext) {
         },
         signal: ac.signal,
       });
+      if (!isCurrent()) return;
       sessionIdRef.current = done.sessionId;
       conversationIdRef.current = done.conversationId;
       patchLastAssistant((last) => ({
@@ -154,6 +173,7 @@ export function useAssistant(context?: AssistantContext) {
         hidden: last.hidden,
       }));
     } catch (e) {
+      if (!isCurrent()) return;
       const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : null;
       if (code === 'user-stopped') {
         patchLastAssistant((m) => ({ ...m, stopped: true, delivery: 'partial' }));
@@ -169,11 +189,16 @@ export function useAssistant(context?: AssistantContext) {
         });
       }
     } finally {
-      setLoading(false);
-      setStreaming(false);
-      abortRef.current = null;
+      if (requestSeqRef.current === seq) {
+        sendingRef.current = false;
+        abortRef.current = null;
+        if (mountedRef.current) {
+          setLoading(false);
+          setStreaming(false);
+        }
+      }
     }
-  }, [context, loading]);
+  }, [context]);
 
   const stop = useCallback(async () => {
     if (!context?.placementKey || !context.scopeSlug) {
@@ -181,14 +206,17 @@ export function useAssistant(context?: AssistantContext) {
       return;
     }
     if (!activeMessageId || stopPending) return;
+    const stopSeq = requestSeqRef.current;
     setStopPending(true);
     try {
       const deadline = Date.now() + 10_000;
       let status = await publicApi.stopAssistant(context.placementKey, context.scopeSlug, activeMessageId);
-      while (!status.confirmed && status.state === 'PENDING' && Date.now() < deadline) {
+      while (mountedRef.current && requestSeqRef.current === stopSeq && !status.confirmed && status.state === 'PENDING' && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 150));
+        if (!mountedRef.current || requestSeqRef.current !== stopSeq) return;
         status = await publicApi.stopAssistant(context.placementKey, context.scopeSlug, activeMessageId);
       }
+      if (!mountedRef.current || requestSeqRef.current !== stopSeq) return;
       if (status.state === 'CANCELLED' && status.confirmed) {
         patchAssistantById(activeMessageId, (m) => ({ ...m, stopped: true, delivery: 'partial' }));
         abortRef.current?.abort();
@@ -200,9 +228,11 @@ export function useAssistant(context?: AssistantContext) {
         setError('运行已结束，但不是用户取消。');
       }
     } catch {
-      setError('无法确认助手是否停止；页面断开不会当作已停止。');
+      if (mountedRef.current && requestSeqRef.current === stopSeq) {
+        setError('无法确认助手是否停止；页面断开不会当作已停止。');
+      }
     } finally {
-      setStopPending(false);
+      if (mountedRef.current) setStopPending(false);
     }
   }, [activeMessageId, context, stopPending, patchAssistantById]);
 
@@ -228,10 +258,16 @@ export function useAssistant(context?: AssistantContext) {
   }, []);
 
   const reset = useCallback(() => {
+    requestSeqRef.current += 1;
+    sendingRef.current = false;
     abortRef.current?.abort();
+    abortRef.current = null;
     sessionIdRef.current = null;
     conversationIdRef.current = null;
     setActiveMessageId(null);
+    setLoading(false);
+    setStreaming(false);
+    setStopPending(false);
     setMessages([]);
     setError(null);
   }, []);

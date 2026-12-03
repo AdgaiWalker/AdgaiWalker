@@ -1,7 +1,7 @@
 /**
  * 图谱画布 —— 托管 Obsidian 引擎与节点右键菜单。
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GraphEdge, GraphNode } from '@walker/shared';
 import { GraphEngine } from './obsidian/engine';
 import { DEFAULT_RENDER_PALETTE, type RenderPalette } from './obsidian/renderer';
@@ -46,9 +46,31 @@ export function GraphCanvas({ nodes, edges, seed, height = 560, onActivate, onIs
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GraphEngine | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; node: GraphNode } | null>(null);
-  const latestNodes = useRef(nodes);
-  latestNodes.current = nodes;
+
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      setMenu(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null);
+    };
+    const onBlur = () => setMenu(null);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [menu]);
+  const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+  const latestNodeById = useRef(nodeById);
+  latestNodeById.current = nodeById;
   const latestOnActivate = useRef(onActivate);
   latestOnActivate.current = onActivate;
 
@@ -60,11 +82,11 @@ export function GraphCanvas({ nodes, edges, seed, height = 560, onActivate, onIs
       seed,
       palette: readPalette(container),
       onActivate: (id) => {
-        const node = latestNodes.current.find((entry) => entry.id === id);
+        const node = latestNodeById.current.get(id);
         if (node) latestOnActivate.current(node);
       },
       onContext: (id, cssX, cssY) => {
-        const node = latestNodes.current.find((entry) => entry.id === id);
+        const node = latestNodeById.current.get(id);
         if (node) setMenu({ x: cssX, y: cssY, node });
       },
     });
@@ -102,7 +124,7 @@ export function GraphCanvas({ nodes, edges, seed, height = 560, onActivate, onIs
       </div>
 
       {menu ? (
-        <div className="graph-menu" style={{ left: menu.x, top: menu.y }} role="menu">
+        <div ref={menuRef} className="graph-menu" style={{ left: menu.x, top: menu.y }} role="menu">
           <button type="button" role="menuitem" onClick={() => { setMenu(null); onActivate(menu.node); }}>
             打开
           </button>

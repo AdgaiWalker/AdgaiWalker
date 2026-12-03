@@ -1,7 +1,13 @@
 import { FileText, RefreshCw, Terminal } from "lucide-react";
-import type { ReactNode } from "react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { ApiError } from "../api/http";
 import { ADMIN_ROUTES as R } from "../shared/routes";
+
+function SafeLink({ to, ...props }: { to: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
+  const inRouter = useInRouterContext();
+  return inRouter ? <Link to={to} {...props} /> : <a href={to} {...props} />;
+}
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
@@ -26,7 +32,7 @@ export function ErrorState({ error, retry }: { error: unknown; retry: () => unkn
       {e?.requestId ? <small className="mono">请求编号：{e.requestId}</small> : null}
       <div className="action-row">
         <button type="button" className="btn" onClick={() => void retry()}><RefreshCw size={14} aria-hidden="true" />重试</button>
-        <a className="btn btn-ghost" href={`${R.settings}#diagnostics`}><Terminal size={14} aria-hidden="true" />运行日志</a>
+        <SafeLink className="btn btn-ghost" to={`${R.settings}#diagnostics`}><Terminal size={14} aria-hidden="true" />运行日志</SafeLink>
       </div>
     </div>
   );

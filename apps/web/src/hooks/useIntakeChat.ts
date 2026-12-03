@@ -32,6 +32,9 @@ export function useIntakeChat() {
   const [sessionId, setSessionId] = useState<string | null>(() => loadStoredSessionId());
   const turnsRef = useRef<IntakeChatTurn[]>(turns);
   turnsRef.current = turns;
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
+  const requestSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef<{ id: string; body: string } | null>(null);
   const mountedRef = useRef(true);
@@ -43,6 +46,7 @@ export function useIntakeChat() {
   const draftOk = useMemo(() => isValidClueBody(draft), [draft]);
 
   const stop = useCallback(() => {
+    requestSeqRef.current += 1;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -50,6 +54,7 @@ export function useIntakeChat() {
     const pending = inFlightRef.current;
     if (pending) {
       inFlightRef.current = null;
+      setLoading(false);
       setTurns((prev) => prev.filter((turn) => turn.id !== pending.id));
       setDraft((current) => (current.trim() ? current : pending.body));
     }
@@ -58,8 +63,9 @@ export function useIntakeChat() {
   const send = useCallback(
     async (text?: string) => {
       const raw = (text ?? draft).trim();
-      if (!isValidClueBody(raw) || loading) return;
+      if (!isValidClueBody(raw) || inFlightRef.current) return;
 
+      const seq = ++requestSeqRef.current;
       const id = `turn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       const history: Array<{ role: 'user' | 'assistant'; text: string }> = [];
       for (const turn of turnsRef.current) {
@@ -84,10 +90,10 @@ export function useIntakeChat() {
             body: raw,
             source: 'tools-visitor',
             history: trimmedHistory,
-            sessionId,
+            sessionId: sessionIdRef.current,
             signal: controller.signal,
             onDelta: (delta) => {
-              if (!delta) return;
+              if (!delta || !mountedRef.current || requestSeqRef.current !== seq) return;
               setTurns((prev) =>
                 prev.map((turn) =>
                   turn.id === id ? { ...turn, streamingText: `${turn.streamingText ?? ''}${delta}` } : turn,
@@ -98,9 +104,12 @@ export function useIntakeChat() {
         } catch (err) {
           errorCode = extractIntakeErrorCode(err);
         } finally {
-          setLoading(false);
+          if (mountedRef.current && requestSeqRef.current === seq) {
+            setLoading(false);
+          }
         }
 
+        if (!mountedRef.current || requestSeqRef.current !== seq) return;
         if (inFlightRef.current?.id === id) inFlightRef.current = null;
 
         if (
@@ -121,7 +130,7 @@ export function useIntakeChat() {
               turn.id === id ? { ...turn, answer: done, error: null, streamingText: undefined } : turn,
             ),
           );
-          if (done.sessionId && done.sessionId !== sessionId) {
+          if (done.sessionId && done.sessionId !== sessionIdRef.current) {
             setSessionId(done.sessionId);
             saveStoredSessionId(done.sessionId);
           }
@@ -140,7 +149,7 @@ export function useIntakeChat() {
         void resolveSearchBackend()
           .then((backend) => backend.search(raw, 3))
           .then((hits) => {
-            if (!mountedRef.current || hits.length === 0) return;
+            if (!mountedRef.current || requestSeqRef.current !== seq || hits.length === 0) return;
             const nextPosts: IntakeRelatedPost[] = hits.slice(0, 3).map((hit) => ({ title: hit.title, url: hit.url }));
             setTurns((prev) =>
               prev.map((turn) => (turn.id === id && turn.answer ? { ...turn, relatedPosts: nextPosts } : turn)),
@@ -151,7 +160,7 @@ export function useIntakeChat() {
         if (abortControllerRef.current === controller) abortControllerRef.current = null;
       }
     },
-    [draft, loading, sessionId],
+    [draft],
   );
 
   const reset = useCallback(() => {

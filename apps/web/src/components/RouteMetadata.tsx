@@ -16,7 +16,6 @@ import {
   siteAbsoluteUrl,
   wrapJsonLdGraph,
 } from '@walker/shared';
-import { getArticleVersion, getArticleVersions } from '../article-versions';
 import { getBrowseItems, getPostBySlug, type ContentItem } from '../content';
 import { WEB_ROUTES } from '../shared/routes';
 
@@ -139,7 +138,7 @@ function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
   script.textContent = JSON.stringify(schema);
 }
 
-function resolvePostSubroute(normalizedPath: string): RouteMetadataValue | null {
+function parsePostSubroute(normalizedPath: string): { slug: string; parts: string[]; item: ContentItem | undefined } | null {
   const prefix = `${WEB_ROUTES.browse}/`;
   if (!normalizedPath.startsWith(prefix)) return null;
   const parts = normalizedPath.slice(prefix.length).split('/');
@@ -150,41 +149,7 @@ function resolvePostSubroute(normalizedPath: string): RouteMetadataValue | null 
     return null;
   }
   if (!slug) return null;
-  const item = getPostBySlug(slug);
-  if (parts.length === 1 && item) {
-    return {
-      title: `${item.title} · Walker`,
-      description: item.summary,
-      canonicalPath: `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`,
-      type: 'article',
-    };
-  }
-  if (parts.length === 2 && parts[1] === 'history') {
-    const versions = getArticleVersions(slug);
-    if (item || versions.length > 0) {
-      const title = item?.title ?? versions[versions.length - 1]?.title ?? slug;
-      return {
-        title: `版本历史 · ${title} · Walker`,
-        description: `${title} 的公开版本演进史，共 ${versions.length} 个版本`,
-        canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
-        indexable: Boolean(item),
-      };
-    }
-  }
-  if (parts.length === 3 && parts[1] === 'v') {
-    const version = Number(parts[2]);
-    const entry = Number.isInteger(version) && version >= 1 ? getArticleVersion(slug, version) : null;
-    if (entry) {
-      const title = item?.title ?? entry.title ?? slug;
-      return {
-        title: `${title} v${entry.version} · Walker`,
-        description: `${title} 的历史版本 v${entry.version}`,
-        canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
-        indexable: Boolean(item),
-      };
-    }
-  }
-  return null;
+  return { slug, parts, item: getPostBySlug(slug) };
 }
 
 export function RouteMetadata() {
@@ -192,12 +157,59 @@ export function RouteMetadata() {
 
   useEffect(() => {
     const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-    const postMeta = resolvePostSubroute(normalizedPath);
-    if (postMeta) {
-      const slug = normalizedPath.slice(`${WEB_ROUTES.browse}/`.length).split('/')[0] ?? '';
-      const isDetail = !normalizedPath.endsWith('/history') && !/\/v\/\d+$/.test(normalizedPath);
-      syncMetadata(postMeta, isDetail ? getPostBySlug(decodeURIComponent(slug)) : undefined);
-      return;
+    const postRoute = parsePostSubroute(normalizedPath);
+    if (postRoute) {
+      const { slug, parts, item } = postRoute;
+      if (parts.length === 1 && item) {
+        syncMetadata({
+          title: `${item.title} · ${SITE_NAME}`,
+          description: item.summary,
+          canonicalPath: `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`,
+          type: 'article',
+        }, item);
+        return;
+      }
+      if ((parts.length === 2 && parts[1] === 'history') || (parts.length === 3 && parts[1] === 'v')) {
+        let cancelled = false;
+        void import('../article-versions').then(({ getArticleVersion, getArticleVersions }) => {
+          if (cancelled) return;
+          if (parts.length === 2) {
+            const versions = getArticleVersions(slug);
+            if (item || versions.length > 0) {
+              const title = item?.title ?? versions[versions.length - 1]?.title ?? slug;
+              syncMetadata({
+                title: `版本历史 · ${title} · ${SITE_NAME}`,
+                description: `${title} 的公开版本演进史，共 ${versions.length} 个版本`,
+                canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
+                indexable: Boolean(item),
+              });
+              return;
+            }
+          } else {
+            const version = Number(parts[2]);
+            const entry = Number.isInteger(version) && version >= 1 ? getArticleVersion(slug, version) : null;
+            if (entry) {
+              const title = item?.title ?? entry.title ?? slug;
+              syncMetadata({
+                title: `${title} v${entry.version} · ${SITE_NAME}`,
+                description: `${title} 的历史版本 v${entry.version}`,
+                canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
+                indexable: Boolean(item),
+              });
+              return;
+            }
+          }
+          syncMetadata({
+            title: `没有这页 · ${SITE_NAME}`,
+            description: '链接可能已改名，或来自旧站路径。',
+            canonicalPath: normalizedPath,
+            indexable: false,
+          });
+        });
+        return () => {
+          cancelled = true;
+        };
+      }
     }
 
     const staticMeta = SITE_ROUTE_METADATA[normalizedPath];
@@ -205,7 +217,7 @@ export function RouteMetadata() {
       staticMeta
         ? { ...staticMeta, canonicalPath: normalizedPath }
         : {
-            title: '没有这页 · Walker',
+            title: `没有这页 · ${SITE_NAME}`,
             description: '链接可能已改名，或来自旧站路径。',
             canonicalPath: normalizedPath,
             indexable: false,

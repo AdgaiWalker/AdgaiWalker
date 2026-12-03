@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   RUNTIME_LOG_CHANNEL_LABELS,
   RUNTIME_LOG_CHANNELS,
@@ -9,6 +9,7 @@ import {
 } from "@walker/shared";
 import { useRuntimeLogs } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
+import { clockLabel } from "../../shared/labels";
 
 export const RUNTIME_POLL_INTERVAL_MS = 5_000;
 export const RUNTIME_STALE_THRESHOLD_MS = 15_000;
@@ -25,22 +26,21 @@ function lineStyle(entry: RuntimeLogEntry): { color?: string } {
   return {};
 }
 
-function timeOf(ts: string): string {
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? "--:--:--" : d.toLocaleTimeString("zh-CN", { hour12: false });
-}
-
-export function RuntimeLogStreamPanel({ errorsOnly }: { errorsOnly: boolean }) {
+export function RuntimeLogStreamPanel({ errorsOnly, pollingEnabled = true }: { errorsOnly: boolean; pollingEnabled?: boolean }) {
   const [channel, setChannel] = useState<RuntimeLogChannel | "all">("all");
   const [pinned, setPinned] = useState(true);
   const boxRef = useRef<HTMLPreElement | null>(null);
   const atBottomRef = useRef(true);
 
+  useEffect(() => {
+    atBottomRef.current = true;
+  }, [channel, errorsOnly]);
+
   const query = useRuntimeLogs({
     limit: RUNTIME_LOG_LIMIT,
     ...(channel === "all" ? {} : { channel }),
     errorsOnly,
-    refetchInterval: RUNTIME_POLL_INTERVAL_MS,
+    refetchInterval: pollingEnabled ? RUNTIME_POLL_INTERVAL_MS : false,
   });
   const data = query.data;
 
@@ -98,7 +98,7 @@ export function RuntimeLogStreamPanel({ errorsOnly }: { errorsOnly: boolean }) {
           {entries.map((entry, idx) => (
             <span key={`${idx}:${entry.ts}`} style={{ display: "block", ...lineStyle(entry) }}>
               {channel === "all" ? `[${RUNTIME_LOG_CHANNEL_LABELS[entry.channel]}] ` : ""}
-              {timeOf(entry.ts)} {entry.text}
+              {clockLabel(entry.ts)} {entry.text}
               {entry.truncated ? "（已截断）" : ""}
             </span>
           ))}

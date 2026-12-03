@@ -69,4 +69,3 @@
 .assistant-markdown > :last-child { margin-bottom: 0; }
 .assistant-markdown code { padding: 0.05em 0.3em; background: var(--sheet); font: 0.88em var(--mono); }
 .assistant-feedback-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
-.assistant-footnote { margin: 0; }

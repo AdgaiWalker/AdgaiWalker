@@ -72,6 +72,26 @@ function inViewport(state: RenderState, wx: number, wy: number, radius: number):
   return sx + sr >= 0 && sx - sr <= state.width && sy + sr >= 0 && sy - sr <= state.height;
 }
 
+function segmentInViewport(
+  state: RenderState,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  pad: number,
+): boolean {
+  const minX = Math.min(ax, bx) - pad;
+  const maxX = Math.max(ax, bx) + pad;
+  const minY = Math.min(ay, by) - pad;
+  const maxY = Math.max(ay, by) + pad;
+  return (
+    maxX * state.scale + state.panX >= 0 &&
+    minX * state.scale + state.panX <= state.width &&
+    maxY * state.scale + state.panY >= 0 &&
+    minY * state.scale + state.panY <= state.height
+  );
+}
+
 export function renderGraph(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -105,7 +125,7 @@ export function renderGraph(
     const len = Math.hypot(dx, dy) || 1;
     const ar = nodeSizes[link.source]! * nodeScale;
     const br = nodeSizes[link.target]! * nodeScale;
-    if (!inViewport(state, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.max(ar, br) + 1)) continue;
+    if (!segmentInViewport(state, a.x, a.y, b.x, b.y, Math.max(ar, br) + 1)) continue;
     ctx.globalAlpha = link.alpha;
     ctx.strokeStyle = incident ? palette.lineHighlight : palette.line;
     ctx.lineWidth = lineWidth;
@@ -155,12 +175,13 @@ export function renderGraph(
     const alpha = isSelected ? 1 : textAlpha * node.fadeAlpha;
     if (alpha <= ANIMATION_EPSILON) continue;
     const worldSize = nodeSizes[i]!;
-    if (!isSelected && !inViewport(state, node.x, node.y, worldSize + 2)) continue;
-
     const fontScale = isSelected && scale < 1 ? 1 : nodeScale;
+    const fontSize = (LABEL_FONT_BASE + worldSize / LABEL_FONT_SIZE_DIVISOR) * fontScale;
+    if (!isSelected && !inViewport(state, node.x, node.y, worldSize * nodeScale + fontSize * 3)) continue;
+
     ctx.globalAlpha = alpha;
     ctx.fillStyle = palette.text;
-    ctx.font = `${(LABEL_FONT_BASE + worldSize / LABEL_FONT_SIZE_DIVISOR) * fontScale}px ${LABEL_FONT_STACK}`;
+    ctx.font = `${fontSize}px ${LABEL_FONT_STACK}`;
     ctx.fillText(node.label, node.x, node.y + (worldSize + LABEL_OFFSET_PADDING) * nodeScale + nextMove / scale);
   }
 
