@@ -9,7 +9,6 @@ export type DeletionConversation = {
   anonId: string;
   placementKey: string;
   scopeSlug: string;
-  runIds: string[];
 };
 
 @Injectable()
@@ -21,24 +20,15 @@ export class PrismaConversationDeletionRepository {
   }
 
   async conversation(id: string): Promise<DeletionConversation | null> {
-    const row = await this.db().conversation.findUnique({
+    return this.db().conversation.findUnique({
       where: { id },
       select: {
         id: true,
         anonId: true,
         placementKey: true,
         scopeSlug: true,
-        turns: { select: { attempts: { select: { runId: true } } } },
       },
     });
-    if (!row) return null;
-    return {
-      id: row.id,
-      anonId: row.anonId,
-      placementKey: row.placementKey,
-      scopeSlug: row.scopeSlug,
-      runIds: [...new Set(row.turns.flatMap((turn) => turn.attempts.map((attempt) => attempt.runId).filter((value): value is string => value !== null)))],
-    };
   }
 
   async deleteDatabaseResource(resource: LogResourceRecord): Promise<void> {

@@ -1,7 +1,6 @@
-import {
-  createHash } from 'node:crypto';
 import { Inject,
   Injectable } from '@nestjs/common';
+import { sha256Hex } from '../common/crypto';
 import { FsDeletionManifestStore, type DeletionManifestEntry } from '../adapters/fs-deletion-manifest.store';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 
@@ -93,16 +92,10 @@ export class DeletionManifestReplayService {
       }
     }
   }
-
-  async assertRecoveryReady(): Promise<void> {
-    await this.manifest.health();
-    await this.assertManifestCompleted();
-  }
 }
 
 function replayAuditId(tombstoneId: string): string {
-  const hash = createHash('sha256').update(tombstoneId).digest('hex').slice(0, 32);
-  return `restore-${hash}`;
+  return `restore-${sha256Hex(tombstoneId).slice(0, 32)}`;
 }
 
 export function toDeletionManifestEntry(value: {

@@ -37,11 +37,6 @@ describe('public assistant route uses the deployment-gated service', () => {
       .useValue({
         getDatabaseUrl: () => process.env.DATABASE_URL ?? '',
         isAiEnabled: () => true,
-        getHost: () => '127.0.0.1',
-        getPort: () => 8788,
-        getNodeEnv: () => 'test',
-        getWorkRootDir: () => '/tmp',
-        getWorkMaxUploadBytes: () => 1024,
       })
       .overrideProvider(ASSISTANT_RUNNER)
       .useValue(legacyRunner)

@@ -1,7 +1,8 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { OpsCapabilities, OpsCapability } from "@walker/shared";
 import { FsContentFileRepository } from "../adapters/fs-content-file.repository";
-import { CONTENT_MUTATION_SERVICE, type ContentMutationPort } from "../ports/content-mutation.port";
+import { getGuestQuota } from "../adapters/prisma-guest-quota.adapter";
+import { ContentMutationService } from "../content-mutation/content-mutation.service";
 import { PrismaContentReleaseRepository } from "../adapters/prisma-content-release.repository";
 import { PrismaConversationQueryRepository } from "../adapters/prisma-conversation-query.repository";
 import { PrismaAdapter } from "../adapters/prisma.adapter";
@@ -25,8 +26,8 @@ export class OperationsService {
     @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
     @Optional() @Inject(PrismaContentReleaseRepository)
     private readonly releasesRepo?: PrismaContentReleaseRepository,
-    @Optional() @Inject(CONTENT_MUTATION_SERVICE)
-    private readonly mutations?: ContentMutationPort,
+    @Optional() @Inject(ContentMutationService)
+    private readonly mutations?: ContentMutationService,
   ) {}
 
   async capabilities(): Promise<OpsCapabilities> {
@@ -53,12 +54,11 @@ export class OperationsService {
     const db = this.prisma.getClient();
     if (!db) return { activeGuests: 0, totalExhausted: 0 };
     const now = new Date();
-    const [activeGuests, all] = await Promise.all([
+    const quota = getGuestQuota();
+    const [activeGuests, totalExhausted] = await Promise.all([
       db.guestQuota.count({ where: { expiresAt: { gt: now } } }),
-      db.guestQuota.findMany({ select: { usedCount: true } }),
+      db.guestQuota.count({ where: { usedCount: { gte: quota } } }),
     ]);
-    const quota = Number(process.env.WALKER_GUEST_INTAKE_QUOTA) || 15;
-    const totalExhausted = all.filter((r) => r.usedCount >= quota).length;
     return { activeGuests, totalExhausted };
   }
 

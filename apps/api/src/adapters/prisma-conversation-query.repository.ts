@@ -17,7 +17,6 @@ export type ConversationQueryCursor = { updatedAt: Date; id: string };
 export type ConversationQueryFilter = {
   limit: 50 | 100;
   retentionCutoff: Date;
-  snapshotAt?: Date;
   cursor: ConversationQueryCursor | null;
   from: Date | null;
   toExclusive: Date | null;
@@ -56,6 +55,52 @@ export class PrismaConversationQueryRepository {
       WHERE NOT EXISTS (SELECT 1 FROM "DeletionTombstone" d WHERE d."conversationId" = c."id")
       LIMIT 1
     `);
+  }
+
+  async listRecent(limit: number, retentionCutoff: Date): Promise<Omit<ConversationLogListItem, 'participants'>[]> {
+    const bounded = Math.min(Math.max(Math.floor(limit), 1), 100);
+    const rows = await this.db().$queryRaw<RawConversationRow[]>(Prisma.sql`
+      SELECT
+        c."id" AS "conversationId",
+        c."placementKey" AS "placementKey",
+        c."scopeSlug" AS "contentSlug",
+        c."createdAt" AS "createdAt",
+        c."updatedAt" AS "lastActivityAt",
+        (SELECT COUNT(*) FROM "ConversationTurn" t WHERE t."conversationId" = c."id") AS "turnCount",
+        (SELECT m."body" FROM "ConversationMessage" m
+          JOIN "ConversationTurn" t ON t."id" = m."turnId"
+          WHERE t."conversationId" = c."id" AND m."role" = 'visitor'
+          ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestQuestion",
+        (SELECT m."delivery" FROM "ConversationMessage" m
+          JOIN "ConversationTurn" t ON t."id" = m."turnId"
+          WHERE t."conversationId" = c."id" AND m."turnId" = (
+            SELECT latest."id" FROM "ConversationTurn" latest
+            WHERE latest."conversationId" = c."id" ORDER BY latest."seq" DESC LIMIT 1
+          ) AND m."role" = 'assistant'
+          ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestDelivery",
+        (SELECT r."state" FROM "ConversationAttempt" a
+          JOIN "ConversationTurn" t ON t."id" = a."turnId"
+          JOIN "ExecutionRun" r ON r."id" = a."runId"
+          WHERE t."conversationId" = c."id" AND t."seq" = (
+            SELECT MAX(latest."seq") FROM "ConversationTurn" latest WHERE latest."conversationId" = c."id"
+          ) ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1) AS "latestRunState"
+      FROM "Conversation" c
+      WHERE NOT EXISTS (SELECT 1 FROM "DeletionTombstone" d WHERE d."conversationId" = c."id")
+        AND c."createdAt" >= ${retentionCutoff}
+      ORDER BY c."updatedAt" DESC, c."id" DESC
+      LIMIT ${bounded}
+    `);
+    return rows.map((row) => ({
+      conversationId: row.conversationId,
+      placementKey: row.placementKey,
+      contentSlug: row.contentSlug,
+      createdAt: iso(row.createdAt),
+      lastActivityAt: iso(row.lastActivityAt),
+      turnCount: Number(row.turnCount),
+      latestQuestion: row.latestQuestion,
+      latestDelivery: row.latestDelivery as ConversationLogListItem['latestDelivery'],
+      latestRunState: row.latestRunState,
+    }));
   }
 
   async list(input: ConversationQueryFilter): Promise<ConversationLogPage> {
@@ -114,19 +159,18 @@ export class PrismaConversationQueryRepository {
     };
   }
 
-  async detail(conversationId: string, retentionCutoff: Date, asOf?: Date): Promise<ConversationLogDetail | null> {
+  async detail(conversationId: string, retentionCutoff: Date): Promise<ConversationLogDetail | null> {
     const db = this.db();
     return db.$transaction(async (tx) => {
       if (await tx.deletionTombstone.findUnique({ where: { conversationId }, select: { id: true } })) return null;
       const conversation = await tx.conversation.findFirst({
-        where: { id: conversationId, ...(asOf ? { createdAt: { lte: asOf } } : {}) },
+        where: { id: conversationId },
         include: {
           turns: {
-            ...(asOf ? { where: { createdAt: { lte: asOf } } } : {}),
             orderBy: [{ seq: 'asc' }, { id: 'asc' }],
             include: {
-              messages: { ...(asOf ? { where: { createdAt: { lte: asOf } } } : {}), orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-              attempts: { ...(asOf ? { where: { createdAt: { lte: asOf } } } : {}), orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+              messages: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+              attempts: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
             },
           },
         },
@@ -134,13 +178,12 @@ export class PrismaConversationQueryRepository {
       if (!conversation) return null;
       if (conversation.createdAt < retentionCutoff) return null;
 
-      const turnIds = conversation.turns.map((turn) => turn.id);
       const turnRequestKeys = conversation.turns.map((turn) => turn.requestKey);
       const attempts = conversation.turns.flatMap((turn) => turn.attempts);
       const revisionIds = [...new Set(attempts.map((attempt) => attempt.agentRevisionId))];
       const attemptRunIds = attempts.flatMap((attempt) => attempt.runId ? [attempt.runId] : []);
       const resources = await tx.conversationLogResource.findMany({
-        where: { conversationId, resourceType: { in: ['assistant-run', 'execution-run'] }, ...(asOf ? { registeredAt: { lte: asOf } } : {}) },
+        where: { conversationId, resourceType: { in: ['assistant-run', 'execution-run'] } },
         select: { resourceType: true, resourceKey: true },
       });
       const assistantRunIds = resources.filter((item) => item.resourceType === 'assistant-run').map((item) => item.resourceKey);
@@ -155,13 +198,13 @@ export class PrismaConversationQueryRepository {
           where: { id: { in: revisionIds } }, include: { agent: { select: { id: true, name: true } } },
         }) : Promise.resolve([]),
         runIds.length > 0 ? tx.executionRun.findMany({
-          where: { id: { in: runIds }, origin: 'public', actor: conversation.anonId, placementKey: conversation.placementKey, ...(asOf ? { createdAt: { lte: asOf } } : {}) },
-          include: { events: { ...(asOf ? { where: { createdAt: { lte: asOf } } } : {}), orderBy: [{ seq: 'asc' }, { id: 'asc' }] } },
+          where: { id: { in: runIds }, origin: 'public', actor: conversation.anonId, placementKey: conversation.placementKey },
+          include: { events: { orderBy: [{ seq: 'asc' }, { id: 'asc' }] } },
         }) : Promise.resolve([]),
         assistantRunOr.length > 0 ? tx.assistantRun.findMany({
-          where: { OR: assistantRunOr, ...(asOf ? { createdAt: { lte: asOf } } : {}) },
+          where: { OR: assistantRunOr },
         }) : Promise.resolve([]),
-        tx.featureEvent.findMany({ where: { conversationId, ...(asOf ? { at: { lte: asOf } } : {}) }, orderBy: [{ at: 'asc' }, { id: 'asc' }] }),
+        tx.featureEvent.findMany({ where: { conversationId }, orderBy: [{ at: 'asc' }, { id: 'asc' }] }),
       ]);
 
       const revisions = new Map(revisionRows.map((revision) => [revision.id, revision]));
@@ -226,7 +269,7 @@ export class PrismaConversationQueryRepository {
         placementKey: conversation.placementKey,
         contentSlug: conversation.scopeSlug,
         createdAt: conversation.createdAt.toISOString(),
-        lastActivityAt: (asOf && conversation.updatedAt > asOf ? latestActivityAt(conversation.createdAt, conversation.turns, events) : conversation.updatedAt).toISOString(),
+        lastActivityAt: conversation.updatedAt.toISOString(),
         turns: detailTurns,
         interactions: events.map((event) => ({
           id: event.id,
@@ -249,7 +292,6 @@ export class PrismaConversationQueryRepository {
     `];
     if (input.from) where.push(Prisma.sql`c."updatedAt" >= ${input.from}`);
     if (input.toExclusive) where.push(Prisma.sql`c."updatedAt" < ${input.toExclusive}`);
-    if (input.snapshotAt) where.push(Prisma.sql`c."updatedAt" <= ${input.snapshotAt}`);
     if (input.contentSlug) where.push(Prisma.sql`c."scopeSlug" = ${input.contentSlug}`);
     if (input.placementKey) where.push(Prisma.sql`c."placementKey" = ${input.placementKey}`);
     if (input.agentId) where.push(Prisma.sql`
@@ -317,18 +359,6 @@ export class PrismaConversationQueryRepository {
 
 function encodeCursor(value: { updatedAt: string; id: string }): string {
   return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
-}
-
-function latestActivityAt(
-  createdAt: Date,
-  turns: Array<{ createdAt: Date; messages: Array<{ createdAt: Date }>; attempts: Array<{ createdAt: Date }> }>,
-  events: Array<{ at: Date }>,
-): Date {
-  return [
-    createdAt,
-    ...turns.flatMap((turn) => [turn.createdAt, ...turn.messages.map((message) => message.createdAt), ...turn.attempts.map((attempt) => attempt.createdAt)]),
-    ...events.map((event) => event.at),
-  ].reduce((latest, value) => value > latest ? value : latest);
 }
 
 function iso(value: Date | string): string {

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '../common/crypto';
 
 interface WindowState {
   count: number;
@@ -36,7 +36,7 @@ export class InMemoryRateLimiter {
       this.cleanup(now);
     }
 
-    const hashed = createHash('sha256').update(key).digest('hex').slice(0, 24);
+    const hashed = sha256Hex(key).slice(0, 24);
     const state = this.windows.get(hashed);
     const windowMs = windowSec * 1000;
     if (!state || now - state.windowStart >= windowMs) {

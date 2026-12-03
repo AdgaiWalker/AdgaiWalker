@@ -21,12 +21,12 @@ function makeService(overrides?: {
   feedbacks?: Array<{ id: string; contentId: string; signal: string; note: string | null; source: string; createdAt: Date }>;
   searchMisses?: Array<{ id: string; query: string; createdAt: Date }>;
   feedbackActionable?: number;
-  executionRuns?: Array<{ id: string; state: string }>;
-  assistantRuns?: Array<{ traceId: string | null; aiUsedFlag: boolean | null; degradeReason: string | null }>;
+  answersDegraded?: number;
+  runsFailed?: number;
   workingAheadCount?: number;
 }) {
-  const convList = vi.fn().mockResolvedValue({ items: overrides?.conversations ?? [] });
-  const conversations = { list: convList } as unknown as ConversationQueryService;
+  const convList = vi.fn().mockResolvedValue(overrides?.conversations ?? []);
+  const conversations = { listRecent: convList } as unknown as ConversationQueryService;
   const ledger = {
     ledger: vi.fn().mockResolvedValue({
       publicationAvailable: true,
@@ -46,11 +46,11 @@ function makeService(overrides?: {
     searchMiss: {
       findMany: vi.fn().mockResolvedValue(overrides?.searchMisses ?? []),
     },
-    executionRun: {
-      findMany: vi.fn().mockResolvedValue(overrides?.executionRuns ?? []),
-    },
     assistantRun: {
-      findMany: vi.fn().mockResolvedValue(overrides?.assistantRuns ?? []),
+      count: vi.fn().mockResolvedValue(overrides?.answersDegraded ?? 0),
+    },
+    conversationAttempt: {
+      count: vi.fn().mockResolvedValue(overrides?.runsFailed ?? 0),
     },
   };
   const prisma = stubPrisma(db);
@@ -128,14 +128,8 @@ describe('ActivityService（访客信号流与搜空词投影）', () => {
   it('counts 汇总待跟进反馈、失败/降级回答与未发布改动', async () => {
     const { service } = makeService({
       feedbackActionable: 4,
-      executionRuns: [
-        { id: 'r1', state: 'SUCCEEDED' },
-        { id: 'r2', state: 'FAILED' },
-        { id: 'r3', state: 'CANCELLED' },
-      ],
-      assistantRuns: [
-        { traceId: 'r1', aiUsedFlag: false, degradeReason: 'timeout' },
-      ],
+      answersDegraded: 1,
+      runsFailed: 2,
       workingAheadCount: 3,
     });
     await expect(service.counts()).resolves.toEqual({

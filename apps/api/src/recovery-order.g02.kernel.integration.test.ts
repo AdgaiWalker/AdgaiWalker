@@ -269,6 +269,50 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
     expect(await db.conversationLogResource.count({ where: { conversationId: convId } })).toBe(0);
   });
 
+  it('超过 50 条已完成墓碑时，最老墓碑上的迟到补写仍可通过单条 JOIN 被清理', async () => {
+    const oldestConvId = `${TAG}oldest-tomb`;
+    const oldestCompletedAt = new Date('2026-11-01T00:00:00.000Z');
+    await db.deletionTombstone.create({
+      data: {
+        id: `${TAG}tomb-00`,
+        conversationId: oldestConvId,
+        state: 'completed',
+        requestedAt: oldestCompletedAt,
+        completedAt: oldestCompletedAt,
+      },
+    });
+    const extraTombstones = Array.from({ length: 55 }, (_, i) => {
+      const t = new Date(oldestCompletedAt.getTime() + (i + 1) * 60_000);
+      return {
+        id: `${TAG}tomb-${String(i + 1).padStart(2, '0')}`,
+        conversationId: `${TAG}conv-extra-${i + 1}`,
+        state: 'completed',
+        requestedAt: t,
+        completedAt: t,
+      };
+    });
+    const extraIds = extraTombstones.map((t) => t.id).concat(`${TAG}tomb-00`);
+    try {
+      await db.deletionTombstone.createMany({ data: extraTombstones });
+      await db.conversationLogResource.create({
+        data: {
+          id: randomUUID(),
+          conversationId: oldestConvId,
+          resourceType: 'assistant-run',
+          resourceKey: `${TAG}oldest-late-write`,
+          resourceCreatedAt: new Date(oldestCompletedAt.getTime() + 5000),
+          registeredAt: new Date(oldestCompletedAt.getTime() + 5000),
+        },
+      });
+
+      await deletionService.resumePending();
+      expect(await db.conversationLogResource.count({ where: { conversationId: oldestConvId } })).toBe(0);
+    } finally {
+      await db.conversationLogResource.deleteMany({ where: { conversationId: oldestConvId } });
+      await db.deletionTombstone.deleteMany({ where: { id: { in: extraIds } } });
+    }
+  });
+
   it('失败点 5：从旧备份恢复 → 删除清单重放阻止已删正文复活，且恢复后删除事实一致', async () => {
     const convId = `${TAG}restore-conv`;
 

@@ -7,7 +7,8 @@ import { routeTemplate } from '@walker/shared';
 import {
   ADMIN_BACKGROUND_POLL_HEADER,
   isBackgroundAdminRequest,
-  } from '../auth/admin-background-request';
+  requestPathWithoutQuery,
+} from '../auth/admin-background-request';
 import type { InMemoryRuntimeMetricsBuffer,
 } from '../adapters/in-memory-runtime-buffer';
 
@@ -38,7 +39,7 @@ export class RequestIdMiddleware {
     const background = isBackgroundAdminRequest({
       marker: req.header(ADMIN_BACKGROUND_POLL_HEADER),
       method: req.method,
-      path: (req.originalUrl ?? req.path ?? req.url ?? '').split('?')[0],
+      path: requestPathWithoutQuery(req),
     });
     try {
       this.metrics?.begin();
@@ -89,9 +90,9 @@ export class RequestIdMiddleware {
       }
     };
 
-    res.on('finish', () => settle(true));
+    res.once('finish', () => settle(true));
     // 未正常收尾就 close：连接被掐断，记 interrupted
-    res.on('close', () => settle(res.writableEnded));
+    res.once('close', () => settle(res.writableEnded));
     next();
   }
 }

@@ -1,5 +1,5 @@
-import { HttpException } from '@nestjs/common';
 import type { Response } from 'express';
+export { extractHttpErrorMeta } from './http-error';
 
 export interface SseStreamWriter {
   writeEvent(event: string, data: unknown, id?: string): boolean;
@@ -30,22 +30,5 @@ export function openSseStream(res: Response): SseStreamWriter {
     close: () => {
       if (!res.writableEnded) res.end();
     },
-  };
-}
-
-/** 从 Nest HttpException 或普通异常中提取统一错误码与可读消息。 */
-export function extractHttpErrorMeta(
-  error: unknown,
-  fallbackCode: string,
-  fallbackMessage: string,
-): { code: string; message: string } {
-  const response = error instanceof HttpException ? error.getResponse() : null;
-  const record =
-    typeof response === 'object' && response !== null
-      ? (response as Record<string, unknown>)
-      : null;
-  return {
-    code: typeof record?.code === 'string' && record.code ? record.code : fallbackCode,
-    message: typeof record?.message === 'string' && record.message ? record.message : fallbackMessage,
   };
 }

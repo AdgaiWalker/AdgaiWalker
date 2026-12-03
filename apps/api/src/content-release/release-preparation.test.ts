@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ContentRelease, ContentReleaseStage } from '@walker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { contentApprovalHash } from '../adapters/content-approval.persistence';
-import type { ContentChangeRepositoryPort } from '../ports/content-change.repository';
+import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
@@ -137,7 +137,7 @@ function buildDeps(latest: ContentRelease | null) {
       baseHash: 'a'.repeat(64),
     }),
     findById: vi.fn(),
-  } as unknown as ContentChangeRepositoryPort;
+  } as unknown as PrismaContentChangeRepository;
 
   return {
     deps: { entries: files, files, git, releasesRepo, changesRepo },

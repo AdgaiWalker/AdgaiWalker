@@ -5,11 +5,6 @@ import { DshAgentRunner } from './dsh-agent.runner';
 const config = (aiEnabled: boolean): AppConfigPort => ({
   getDatabaseUrl: () => undefined,
   isAiEnabled: () => aiEnabled,
-  getHost: () => '127.0.0.1',
-  getPort: () => 8788,
-  getNodeEnv: () => 'test',
-  getWorkRootDir: () => '/tmp',
-  getWorkMaxUploadBytes: () => 1,
 });
 
 function runtime(behavior: {

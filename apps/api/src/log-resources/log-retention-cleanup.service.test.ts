@@ -6,10 +6,6 @@ import {
 import type { ConversationDeletionService } from './conversation-deletion.service';
 import type { LogResourceService,
   LogResourceView } from './log-resource.service';
-import type { PrismaLogResourceRepository,
-} from '../adapters/prisma-log-resource.repository';
-import type { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
-import type { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { LogRetentionCleanupService } from './log-retention-cleanup.service';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
@@ -28,38 +24,27 @@ const expired: LogResourceView[] = [
 
 describe('LogRetentionCleanupService', () => {
   it('deletes expired conversations as a unit and removes expired ownerless resources', async () => {
-    const calls: string[] = [];
+    const removed: string[] = [];
     const logs = { expiredResources: vi.fn().mockResolvedValueOnce(expired).mockResolvedValueOnce([]) } as unknown as LogResourceService;
     const deletions = {
       requestDelete: vi.fn(async () => ({ state: 'completed' })),
+      removeResource: vi.fn(async (resource: { id: string }) => { removed.push(resource.id); }),
     } as unknown as ConversationDeletionService;
-    const cleaner = { remove: vi.fn(async (resource: { resourceKey: string }) => { calls.push(`file:${resource.resourceKey}`); }) } as unknown as FsLogResourceCleaner;
-    const repository = {
-      deleteResourceRecord: vi.fn(async (id) => { calls.push(`index:${id}`); }),
-    } as unknown as PrismaLogResourceRepository;
-    const deletionRepository = {
-      deleteDatabaseResource: vi.fn(async (resource) => { calls.push(`db:${resource.resourceKey}`); }),
-    } as unknown as PrismaConversationDeletionRepository;
-    const service = new LogRetentionCleanupService(logs, deletions, cleaner, repository, deletionRepository);
+    const service = new LogRetentionCleanupService(logs, deletions);
 
     await expect(service.cleanupExpired(now)).resolves.toMatchObject({ conversations: 1, resources: 1 });
 
     expect(deletions.requestDelete).toHaveBeenCalledWith('conversation-expired', 'retention-policy');
-    expect(calls).toEqual(['file:run_old', 'db:run_old', 'index:global-trace-resource']);
+    expect(removed).toEqual(['global-trace-resource']);
   });
 
   it('keeps startup reconciliation failed when an expired conversation deletion is blocked', async () => {
     const logs = { expiredResources: vi.fn(async () => [expired[0]!]) } as unknown as LogResourceService;
     const deletions = {
       requestDelete: vi.fn(async () => ({ state: 'blocked' })),
+      removeResource: vi.fn(async () => {}),
     } as unknown as ConversationDeletionService;
-    const service = new LogRetentionCleanupService(
-      logs,
-      deletions,
-      { remove: vi.fn(async () => {}) } as unknown as FsLogResourceCleaner,
-      { deleteResourceRecord: vi.fn(async () => {}) } as unknown as PrismaLogResourceRepository,
-      { deleteDatabaseResource: vi.fn(async () => {}) } as unknown as PrismaConversationDeletionRepository,
-    );
+    const service = new LogRetentionCleanupService(logs, deletions);
 
     await expect(service.cleanupExpired(now)).rejects.toThrow('retention-cleanup-incomplete');
   });

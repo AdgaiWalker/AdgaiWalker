@@ -39,14 +39,25 @@ async function mergeManifest(sourcePath: string): Promise<void> {
   process.stdout.write(`${JSON.stringify({ merged: entries.length })}\n`);
 }
 
+async function assertSqliteIntegrity(
+  db: PrismaClient,
+  options: { checkForeignKeys?: boolean; errorCode?: string } = {},
+): Promise<void> {
+  const integrity = await db.$queryRawUnsafe('PRAGMA integrity_check') as Array<{ integrity_check: string }>;
+  if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') {
+    throw new Error(options.errorCode ?? 'sqlite-integrity-check-failed');
+  }
+  if (options.checkForeignKeys) {
+    const foreignKeys = await db.$queryRawUnsafe('PRAGMA foreign_key_check') as unknown[];
+    if (foreignKeys.length > 0) throw new Error('sqlite-foreign-key-check-failed');
+  }
+}
+
 async function verifyDatabase(databasePath: string): Promise<void> {
   const absolutePath = requiredAbsolutePath(databasePath, 'database path');
   const db = new PrismaClient({ datasources: { db: { url: `file:${absolutePath}` } } });
   try {
-    const integrity = await db.$queryRawUnsafe('PRAGMA integrity_check') as Array<{ integrity_check: string }>;
-    if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') throw new Error('sqlite-integrity-check-failed');
-    const foreignKeys = await db.$queryRawUnsafe('PRAGMA foreign_key_check') as unknown[];
-    if (foreignKeys.length > 0) throw new Error('sqlite-foreign-key-check-failed');
+    await assertSqliteIntegrity(db, { checkForeignKeys: true });
     process.stdout.write(`${JSON.stringify({ integrity: 'ok', foreignKeyErrors: 0 })}\n`);
   } finally {
     await db.$disconnect();
@@ -73,18 +84,14 @@ export async function createSnapshot(
   let metadataCreated = false;
   const db = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   try {
-    const integrity = await db.$queryRawUnsafe('PRAGMA integrity_check') as Array<{ integrity_check: string }>;
-    if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') throw new Error('sqlite-integrity-check-failed');
-    const foreignKeys = await db.$queryRawUnsafe('PRAGMA foreign_key_check') as unknown[];
-    if (foreignKeys.length > 0) throw new Error('sqlite-foreign-key-check-failed');
+    await assertSqliteIntegrity(db, { checkForeignKeys: true });
 
     await fs.mkdir(path.dirname(backupPath), { recursive: true });
     await db.$executeRawUnsafe(`VACUUM INTO '${backupPath.replaceAll("'", "''")}'`);
     snapshotCreated = true;
     const backupDb = new PrismaClient({ datasources: { db: { url: `file:${backupPath}` } } });
     try {
-      const backupIntegrity = await backupDb.$queryRawUnsafe('PRAGMA integrity_check') as Array<{ integrity_check: string }>;
-      if (backupIntegrity.length !== 1 || backupIntegrity[0]?.integrity_check !== 'ok') throw new Error('sqlite-backup-integrity-check-failed');
+      await assertSqliteIntegrity(backupDb, { errorCode: 'sqlite-backup-integrity-check-failed' });
     } finally {
       await backupDb.$disconnect();
     }

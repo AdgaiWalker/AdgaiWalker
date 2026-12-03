@@ -66,36 +66,28 @@ export class ActivityService {
     const now = Date.now();
     const since7d = new Date(now - COUNTS_WINDOW_MS);
     const feedbackSince = new Date(now - FEEDBACK_ACTIONABLE_WINDOW_MS);
-    const [publicRuns, feedbackActionable, ledger] = await Promise.all([
-      db.executionRun.findMany({
-        where: { origin: 'public', createdAt: { gte: since7d } },
-        select: { id: true, state: true },
-      }),
+    const [answersDegraded, runsFailed, feedbackActionable, ledger] = await Promise.all([
+      db.assistantRun
+        .count({
+          where: {
+            createdAt: { gte: since7d },
+            OR: [{ aiUsedFlag: false }, { degradeReason: { not: null } }],
+          },
+        })
+        .catch(() => 0),
+      db.conversationAttempt
+        .count({
+          where: {
+            createdAt: { gte: since7d },
+            state: { in: ['failed', 'cancelled'] },
+          },
+        })
+        .catch(() => 0),
       db.contentFeedback
         .count({ where: { signal: { in: ['needs-more', 'outdated'] }, createdAt: { gte: feedbackSince } } })
         .catch(() => 0),
       this.ledger ? this.ledger.ledger() : Promise.resolve(null),
     ]);
-    const runIds = publicRuns.map((r) => r.id);
-    const assistantRuns = runIds.length
-      ? await db.assistantRun.findMany({
-          where: { traceId: { in: runIds } },
-          select: { traceId: true, aiUsedFlag: true, degradeReason: true },
-        })
-      : [];
-    const byTrace = new Map(assistantRuns.map((r) => [r.traceId ?? '', r]));
-    let answersDegraded = 0;
-    let runsFailed = 0;
-    for (const run of publicRuns) {
-      if (run.state === 'FAILED' || run.state === 'CANCELLED') {
-        runsFailed += 1;
-      } else if (run.state !== 'UNKNOWN') {
-        const matched = byTrace.get(run.id);
-        if (matched && matched.aiUsedFlag !== null && (!matched.aiUsedFlag || matched.degradeReason !== null)) {
-          answersDegraded += 1;
-        }
-      }
-    }
     const releaseWorkingAhead = ledger?.publicationAvailable
       ? ledger.items.filter(
           (i) => i.publication.publishedHash && i.publication.currentPublicHash && i.publication.currentPublicHash !== i.publication.publishedHash,
@@ -110,8 +102,8 @@ export class ActivityService {
   }
 
   private async visitorSource(): Promise<ActivityEvent[]> {
-    const page = await this.conversations.list({ limit: '50' });
-    const convEvents: ActivityEvent[] = page.items.map((item) => {
+    const recent = await this.conversations.listRecent(SOURCE_FETCH);
+    const convEvents: ActivityEvent[] = recent.map((item) => {
       const bad = item.latestRunState === 'FAILED';
       return {
         key: 'visitor:' + item.conversationId,

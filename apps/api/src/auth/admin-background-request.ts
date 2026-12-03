@@ -15,6 +15,17 @@ export const ADMIN_BACKGROUND_POLL_HEADER = 'x-admin-background-poll';
 export const CONTENT_RELEASE_PREFLIGHT_PATH = '/admin/content/release/preflight';
 export const RUNTIME_UI_EVENTS_PATH = '/ops/runtime/ui-events';
 
+export function requestPathWithoutQuery(req: {
+  originalUrl?: string;
+  baseUrl?: string;
+  path?: string;
+  url?: string;
+}): string {
+  const mountedPath = req.path !== undefined ? `${req.baseUrl ?? ''}${req.path}` : undefined;
+  const raw = req.originalUrl ?? mountedPath ?? req.url ?? '';
+  return raw.split('?')[0] ?? '';
+}
+
 export function isBackgroundAdminRequest(input: {
   marker: string | undefined;
   method: string;

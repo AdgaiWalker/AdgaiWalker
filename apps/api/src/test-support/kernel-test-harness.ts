@@ -6,7 +6,18 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import type { PrismaClient } from '@prisma/client';
 import type { PrismaAdapter } from '../adapters/prisma.adapter';
 import { storageUnavailable } from '../common/http-error';
+import type { AppConfigPort } from '../config/config.port';
 import { ConfigModule } from '../config/config.module';
+
+export function stubConfig(overrides: {
+  databaseUrl?: string | undefined;
+  aiEnabled?: boolean;
+} = {}): AppConfigPort {
+  return {
+    getDatabaseUrl: () => ('databaseUrl' in overrides ? overrides.databaseUrl : 'file:./prisma/test.db'),
+    isAiEnabled: () => overrides.aiEnabled ?? false,
+  };
+}
 import { KernelModule } from '../kernel.module';
 
 export function stubPrisma(

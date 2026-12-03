@@ -19,7 +19,7 @@ import {
 import { NodeGitStatusRepository, type WorkspaceGitStatus } from '../adapters/node-git-status.repository';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import { CONTENT_CHANGE_REPOSITORY, type ContentChangeRepositoryPort } from '../ports/content-change.repository';
+import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import { applyEnvOverrides, bootKernelTestContext, createTempDir, removeTempDirs } from '../test-support/kernel-test-harness';
 import { ContentReleaseService } from './content-release.service';
 
@@ -132,7 +132,7 @@ export function createStubGitStatus(opts: {
 }
 
 export async function seedPreparedRelease(
-  deps: { db: PrismaClient; changesRepo: ContentChangeRepositoryPort; releasesRepo: PrismaContentReleaseRepository },
+  deps: { db: PrismaClient; changesRepo: PrismaContentChangeRepository; releasesRepo: PrismaContentReleaseRepository },
   input: {
     slug: string;
     baseHash: string;
@@ -207,7 +207,7 @@ export async function setupContentReleaseHarness(options: {
   baseUrl: string;
   service: ContentReleaseService;
   releasesRepo: PrismaContentReleaseRepository;
-  changesRepo: ContentChangeRepositoryPort;
+  changesRepo: PrismaContentChangeRepository;
   contentDir: string;
   runsDir: string;
   lockFile: string;
@@ -251,7 +251,7 @@ export async function setupContentReleaseHarness(options: {
     baseUrl: ctx.baseUrl,
     service: ctx.moduleRef.get(ContentReleaseService),
     releasesRepo: ctx.moduleRef.get(PrismaContentReleaseRepository),
-    changesRepo: ctx.moduleRef.get(CONTENT_CHANGE_REPOSITORY),
+    changesRepo: ctx.moduleRef.get(PrismaContentChangeRepository),
     contentDir,
     runsDir,
     lockFile,

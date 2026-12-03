@@ -9,12 +9,12 @@ import {
   PrismaLogResourceRepository,
   type LogResourceRecord,
 } from '../adapters/prisma-log-resource.repository';
-import { type OperationsJournalPort, OPERATIONS_JOURNAL } from '../ports/operations-journal.port';
+import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 import { LogResourceService } from './log-resource.service';
 import { PublicAssistantService } from '../assistant/public-assistant.service';
 
 const RESUME_INTERVAL_MS = 30_000;
-export const FILE_RESOURCE_TYPES = new Set(['native-session', 'native-fork', 'trace', 'assistant-event-spool', 'export']);
+const FILE_RESOURCE_TYPES = new Set(['native-session', 'native-fork', 'trace', 'assistant-event-spool', 'export']);
 const RESOURCE_ORDER: Record<string, number> = {
   export: -1,
   'native-fork': 0,
@@ -38,7 +38,7 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
   private resumeTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
-    @Inject(OPERATIONS_JOURNAL) private readonly journal: OperationsJournalPort,
+    @Inject(PrismaOperationsJournal) private readonly journal: PrismaOperationsJournal,
     @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
     @Inject(PrismaConversationDeletionRepository) private readonly deletionRepository: PrismaConversationDeletionRepository,
     @Inject(LogResourceService) private readonly logResources: LogResourceService,
@@ -83,35 +83,21 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
     return this.process(tombstone.id);
   }
 
-  async taskStatus(id: string): Promise<DeletionTaskView> {
-    const tombstone = await this.resources.tombstone(id);
-    if (!tombstone) throw new ApiError('deletion-task-not-found', HttpStatus.NOT_FOUND, '找不到删除任务');
-    return this.view(tombstone);
-  }
-
   async resumePending(): Promise<void> {
     const pending = await this.resources.pendingTombstones(20).catch(() => []);
     for (const tombstone of pending) {
       await this.process(tombstone.id).catch(() => undefined);
     }
 
-    /**
-     * 迟到补写清扫（G02 失败点：补写与删除竞争）。
-     *
-     * `pendingTombstones` 只返回未完成态，所以**已完成的墓碑不会再被访问**——
-     * 删除完成后若旧路径又写入资源登记，那条记录会永远残留，与「删除事实一致」相矛盾。
-     *
-     * 这里只清理**删除完成之后**才登记的资源（registeredAt > completedAt），
-     * 不重跑整段删除、不回退墓碑终态、不触碰删除前存在的任何数据。
-     */
+    /** 迟到补写清扫（G02）：仅清理删除完成之后才登记的资源（registeredAt > completedAt）。 */
     const lateWrites = await this.resources.lateWriteResources(50).catch(() => []);
     for (const { resource } of lateWrites) {
-      await this.removeLateResource(resource).catch(() => undefined);
+      await this.removeResource(resource).catch(() => undefined);
     }
   }
 
-  /** 清除单条迟到补写资源：文件 + 数据库正文 + 资源登记，保持删除事实稳定。 */
-  private async removeLateResource(resource: LogResourceRecord): Promise<void> {
+  /** 清除单条日志资源：文件 + 数据库正文 + 资源登记，保持删除事实稳定。 */
+  async removeResource(resource: LogResourceRecord): Promise<void> {
     if (FILE_RESOURCE_TYPES.has(resource.resourceType)) await this.fileCleaner.remove(resource);
     await this.deletionRepository.deleteDatabaseResource(resource);
     await this.resources.deleteResourceRecord(resource.id);
@@ -148,15 +134,15 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
     });
     try {
       const conversation = await this.deletionRepository.conversation(tombstone.conversationId);
-      if (conversation) await this.stopRuns(conversation);
+      if (conversation) {
+        this.publicAssistant?.abortConversation(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
+      }
 
       await this.resources.updateTombstone({ id, state: 'deleting', lastErrorCode: null });
       const resources = (await this.logResources.resourcesForConversation(tombstone.conversationId))
         .sort((left, right) => (RESOURCE_ORDER[left.resourceType] ?? 100) - (RESOURCE_ORDER[right.resourceType] ?? 100));
       for (const resource of resources) {
-        if (FILE_RESOURCE_TYPES.has(resource.resourceType)) await this.fileCleaner.remove(resource);
-        await this.deletionRepository.deleteDatabaseResource(resource);
-        await this.resources.deleteResourceRecord(resource.id);
+        await this.removeResource(resource);
       }
 
       const remaining = await this.logResources.resourcesForConversation(tombstone.conversationId);
@@ -168,12 +154,6 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
       const blocked = await this.resources.updateTombstone({ id, state: 'blocked', lastErrorCode });
       return this.view(blocked);
     }
-  }
-
-  private async stopRuns(
-    conversation: NonNullable<Awaited<ReturnType<PrismaConversationDeletionRepository['conversation']>>>,
-  ): Promise<void> {
-    this.publicAssistant?.abortConversation(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
   }
 
   private view(tombstone: DeletionTombstoneRecord): DeletionTaskView {
@@ -193,7 +173,6 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
 function deletionErrorCode(error: unknown): string {
   const code = error instanceof Error ? error.message : '';
   const known = [
-    'runtime-stop-unconfirmed',
     'conversation-run-owner-conflict',
     'conversation-run-not-stopped',
     'conversation-resources-remain',
@@ -203,7 +182,6 @@ function deletionErrorCode(error: unknown): string {
     'resource-path-symlink',
     'resource-root-not-directory',
     'conversation-deletion-pending',
-    'export-resource-cleanup-not-implemented',
   ];
   return known.find((item) => code.includes(item)) ?? 'resource-cleanup-failed';
 }

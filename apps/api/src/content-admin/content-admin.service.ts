@@ -35,7 +35,7 @@ import { newId } from '../common/ids';
 import { ContentSyncService } from '../content-sync/content-sync.service';
 import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
 import { FsContentLock } from '../adapters/fs-content-lock';
-import { CONTENT_MUTATION_SERVICE, type ContentMutationPort } from '../ports/content-mutation.port';
+import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import {
@@ -64,8 +64,8 @@ export class ContentAdminService {
   constructor(
     @Inject(FsContentFileRepository)
     private readonly files: FsContentFileRepository,
-    @Inject(CONTENT_MUTATION_SERVICE)
-    private readonly mutations: ContentMutationPort,
+    @Inject(ContentMutationService)
+    private readonly mutations: ContentMutationService,
     @Optional() @Inject(FsArticleVersionStore)
     private readonly versions?: FsArticleVersionStore,
     @Optional() @Inject(PrismaAdapter)

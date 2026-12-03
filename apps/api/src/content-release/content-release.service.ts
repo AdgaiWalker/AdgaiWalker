@@ -21,14 +21,14 @@ import type {
 import { ApiError, validationError } from '../common/http-error';
 import { KeyedRetryScheduler } from '../common/retry-scheduler';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
-import { CONTENT_CHANGE_REPOSITORY, type ContentChangeRepositoryPort } from '../ports/content-change.repository';
+import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 
 import { FsContentLock, type ContentLockRecord } from '../adapters/fs-content-lock';
 import { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-content-release.runner';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
-import { OPERATIONS_JOURNAL, type OperationsJournalPort } from '../ports/operations-journal.port';
+import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 import { assertReleasePreflightPassed, readContentVersionSnapshot, runReleasePreflight } from './release-preflight';
@@ -78,10 +78,10 @@ export class ContentReleaseService implements OnModuleDestroy {
     private readonly websiteVerifier?: HttpWebsiteDeploymentVerifier,
     @Optional() @Inject(FsPublicSnapshotRepository)
     private readonly publicSnapshots?: FsPublicSnapshotRepository,
-    @Optional() @Inject(CONTENT_CHANGE_REPOSITORY)
-    private readonly changesRepo?: ContentChangeRepositoryPort,
-    @Inject(OPERATIONS_JOURNAL)
-    private readonly journal?: OperationsJournalPort,
+    @Optional() @Inject(PrismaContentChangeRepository)
+    private readonly changesRepo?: PrismaContentChangeRepository,
+    @Optional() @Inject(PrismaOperationsJournal)
+    private readonly journal?: PrismaOperationsJournal,
     @Optional() @Inject(FsArticleVersionStore)
     private readonly articleVersions?: FsArticleVersionStore,
   ) {}

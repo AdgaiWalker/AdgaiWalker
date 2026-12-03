@@ -1,9 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import { GUEST_INTAKE_QUOTA } from '@walker/shared';
 import { PrismaAdapter } from './prisma.adapter';
-import { findApiEnvPath } from '../config/resolve-env-file';
+import { persistApiEnvVar } from '../config/load-api-env';
 
 export function getGuestQuota(): number {
   const configured = Number(process.env.WALKER_GUEST_INTAKE_QUOTA);
@@ -14,25 +12,7 @@ export function updateGuestQuota(
   newQuota: number,
   apiRoot?: string,
 ): void {
-  process.env.WALKER_GUEST_INTAKE_QUOTA = String(newQuota);
-  const envFile = findApiEnvPath(apiRoot);
-  if (!fs.existsSync(envFile)) return;
-  const content = fs.readFileSync(envFile, 'utf8');
-  const lines = content.split(/\r?\n/);
-  let found = false;
-  const nextLines = lines.map((line) => {
-    if (/^\s*WALKER_GUEST_INTAKE_QUOTA\s*=/.test(line)) {
-      found = true;
-      return `WALKER_GUEST_INTAKE_QUOTA=${newQuota}`;
-    }
-    return line;
-  });
-  if (!found) {
-    nextLines.push(`WALKER_GUEST_INTAKE_QUOTA=${newQuota}`);
-  }
-  const tmpFile = `${envFile}.${process.pid}.tmp`;
-  fs.writeFileSync(tmpFile, nextLines.join('\n'), 'utf8');
-  fs.renameSync(tmpFile, envFile);
+  persistApiEnvVar('WALKER_GUEST_INTAKE_QUOTA', String(newQuota), apiRoot);
 }
 
 const TTL_MS = 30 * 24 * 3600 * 1000;

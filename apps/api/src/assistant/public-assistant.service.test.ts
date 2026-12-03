@@ -30,11 +30,6 @@ function makeService(options: {
   const config: AppConfigPort = {
     getDatabaseUrl: () => 'file:test.db',
     isAiEnabled: () => options.aiEnabled ?? true,
-    getHost: () => '127.0.0.1',
-    getPort: () => 8788,
-    getNodeEnv: () => 'test',
-    getWorkRootDir: () => '/tmp',
-    getWorkMaxUploadBytes: () => 1,
   };
   const defaultRunner: AssistantRunnerPort | undefined = options.defaultRunner === null
     ? undefined

@@ -1,9 +1,9 @@
 import {
   Inject,
   Injectable } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '../common/crypto';
 import { validationError } from '../common/http-error';
-import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
+import { FsAssistantEventSpool, type AssistantEventSpoolResource } from '../adapters/fs-assistant-event-spool';
 import {
   type LogResourceInput,
   type LogResourceRecord,
@@ -42,20 +42,7 @@ export class LogResourceService {
     const records = registered.map((resource) => this.view(resource, policy, now));
     for (const queued of spoolResources) {
       if (queued.conversationId !== conversationId) continue;
-      const resourceCreatedAt = new Date(queued.queuedAt);
-      const expiresAt = new Date(resourceCreatedAt.getTime() + 24 * 60 * 60 * 1000);
-      records.push({
-        id: spoolResourceId(queued.eventId),
-        conversationId,
-        resourceType: 'assistant-event-spool',
-        resourceKey: queued.eventId,
-        agentRevisionId: null,
-        parentKey: null,
-        resourceCreatedAt,
-        registeredAt: resourceCreatedAt,
-        expiresAt: expiresAt.toISOString(),
-        expired: expiresAt <= now,
-      });
+      records.push(this.toSpoolResourceView(queued, now));
     }
     return records.sort((left, right) => left.resourceCreatedAt.getTime() - right.resourceCreatedAt.getTime());
   }
@@ -73,21 +60,8 @@ export class LogResourceService {
     ]);
     const expired = registered.map((resource) => this.view(resource, policy, now)).filter((resource) => resource.expired);
     for (const queued of spoolResources) {
-      const resourceCreatedAt = new Date(queued.queuedAt);
-      const expiresAt = new Date(resourceCreatedAt.getTime() + DAY_MS);
-      if (expiresAt > now) continue;
-      expired.push({
-        id: spoolResourceId(queued.eventId),
-        conversationId: queued.conversationId,
-        resourceType: 'assistant-event-spool',
-        resourceKey: queued.eventId,
-        agentRevisionId: null,
-        parentKey: null,
-        resourceCreatedAt,
-        registeredAt: resourceCreatedAt,
-        expiresAt: expiresAt.toISOString(),
-        expired: true,
-      });
+      const view = this.toSpoolResourceView(queued, now);
+      if (view.expired) expired.push(view);
     }
     return expired
       .sort((left, right) => Date.parse(left.expiresAt) - Date.parse(right.expiresAt))
@@ -106,6 +80,23 @@ export class LogResourceService {
     return this.resources.updatePolicy(input);
   }
 
+  private toSpoolResourceView(queued: AssistantEventSpoolResource, now: Date): LogResourceView {
+    const resourceCreatedAt = new Date(queued.queuedAt);
+    const expiresAt = new Date(resourceCreatedAt.getTime() + DAY_MS);
+    return {
+      id: spoolResourceId(queued.eventId),
+      conversationId: queued.conversationId,
+      resourceType: 'assistant-event-spool',
+      resourceKey: queued.eventId,
+      agentRevisionId: null,
+      parentKey: null,
+      resourceCreatedAt,
+      registeredAt: resourceCreatedAt,
+      expiresAt: expiresAt.toISOString(),
+      expired: expiresAt <= now,
+    };
+  }
+
   private view(resource: LogResourceRecord, policy: LogRetentionPolicy, now: Date): LogResourceView {
     const days = resource.resourceType === 'daily-aggregate'
       ? policy.aggregateRetentionDays
@@ -116,5 +107,5 @@ export class LogResourceService {
 }
 
 function spoolResourceId(eventId: string): string {
-  return `spool-${createHash('sha256').update(eventId).digest('hex').slice(0, 24)}`;
+  return `spool-${sha256Hex(eventId).slice(0, 24)}`;
 }

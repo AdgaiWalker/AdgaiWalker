@@ -22,6 +22,8 @@ export interface RetryScheduleOptions {
 /** 按 key 去重的退避重试调度器，统一托管定时器替换、unref 与模块销毁清理。 */
 export class KeyedRetryScheduler {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly epochs = new Map<string, number>();
+  private disposed = false;
 
   schedule(
     key: string,
@@ -30,20 +32,25 @@ export class KeyedRetryScheduler {
     opts: RetryScheduleOptions = {},
     attempt = 0,
   ): boolean {
+    if (this.disposed) return false;
     const delayMs = resolveBackoffDelayMs(delaysMs, attempt, opts.overrideEnvVar);
     if (delayMs === null) return false;
     const isLast = attempt >= delaysMs.length - 1;
     this.cancel(key);
+    const epoch = (this.epochs.get(key) ?? 0) + 1;
+    this.epochs.set(key, epoch);
 
     const timer = setTimeout(() => {
       this.timers.delete(key);
+      if (this.disposed || this.epochs.get(key) !== epoch) return;
       void run({ attempt, isLast })
         .then(async (done) => {
-          if (done) return;
+          if (done || this.disposed || this.epochs.get(key) !== epoch) return;
           if (isLast) await opts.onExhausted?.();
           else this.schedule(key, delaysMs, run, opts, attempt + 1);
         })
         .catch(async (err: unknown) => {
+          if (this.disposed || this.epochs.get(key) !== epoch) return;
           if (isLast) await opts.onExhausted?.(err);
           else this.schedule(key, delaysMs, run, opts, attempt + 1);
         });
@@ -54,6 +61,7 @@ export class KeyedRetryScheduler {
   }
 
   cancel(key: string): void {
+    this.epochs.set(key, (this.epochs.get(key) ?? 0) + 1);
     const existing = this.timers.get(key);
     if (existing) {
       clearTimeout(existing);
@@ -62,6 +70,10 @@ export class KeyedRetryScheduler {
   }
 
   clearAll(): void {
+    this.disposed = true;
+    for (const key of this.epochs.keys()) {
+      this.epochs.set(key, (this.epochs.get(key) ?? 0) + 1);
+    }
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
   }

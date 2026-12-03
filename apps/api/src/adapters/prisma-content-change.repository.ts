@@ -2,7 +2,7 @@ import {
   Inject,
   Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { ContentChange as ContentChangeRow } from '@prisma/client';
+import type { ContentChange as ContentChangeRow, Prisma } from '@prisma/client';
 import {
   isContentApprovalBinding,
   isContentChangeState,
@@ -16,11 +16,18 @@ import { ApiError,
   storageUnavailable,
   validationError } from '../common/http-error';
 import { PrismaAdapter } from './prisma.adapter';
-import type {
-  ContentChangeRepositoryPort,
-  EnsureAppliedContentChangeInput,
-} from '../ports/content-change.repository';
 import { contentApprovalHash, isPersistableContentApproval } from './content-approval.persistence';
+
+export interface EnsureAppliedContentChangeInput {
+  slug: string;
+  baseHash: string;
+  targetHash: string;
+  grantId?: string;
+  actor?: string;
+}
+
+type ContentChangeClient = Pick<Prisma.TransactionClient, 'contentChange'>;
+type ContentChangePrismaLike = { getClient(): ContentChangeClient | null; requireClient?: () => ContentChangeClient };
 
 function view(row: ContentChangeRow): ContentChange {
   if (row.action !== 'apply-candidate' || !isContentChangeState(row.state) ||
@@ -87,10 +94,11 @@ function approvalFromRow(row: ContentChangeRow): ContentApproval<'apply-candidat
 }
 
 @Injectable()
-export class PrismaContentChangeRepository implements ContentChangeRepositoryPort {
-  constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
+export class PrismaContentChangeRepository {
+  constructor(@Inject(PrismaAdapter) private readonly prisma: ContentChangePrismaLike) {}
 
-  private db() {
+  private db(): ContentChangeClient {
+    if (this.prisma.requireClient) return this.prisma.requireClient();
     const db = this.prisma.getClient();
     if (!db) throw storageUnavailable();
     return db;

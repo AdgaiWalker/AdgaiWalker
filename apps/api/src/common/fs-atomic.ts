@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -8,6 +9,31 @@ export interface AtomicWriteOptions {
   sync?: boolean;
   /** 落盘前确保父目录存在（默认 false） */
   mkdir?: boolean;
+}
+
+/**
+ * 同步原子写文件（供 .env 与同步 CLI/配置使用）：同目录写入唯一 .tmp（`wx`）后 rename，失败清理临时文件。
+ */
+export function atomicWriteFileSync(
+  targetPath: string,
+  data: string | Buffer,
+  options?: Pick<AtomicWriteOptions, 'mode' | 'mkdir'>,
+): void {
+  if (options?.mkdir) {
+    fsSync.mkdirSync(path.dirname(targetPath), { recursive: true });
+  }
+  const temporary = path.join(path.dirname(targetPath), `.${path.basename(targetPath)}.${randomUUID()}.tmp`);
+  try {
+    fsSync.writeFileSync(temporary, data, {
+      encoding: typeof data === 'string' ? 'utf8' : undefined,
+      mode: options?.mode ?? 0o644,
+      flag: 'wx',
+    });
+    fsSync.renameSync(temporary, targetPath);
+  } catch (error) {
+    try { fsSync.rmSync(temporary, { force: true }); } catch { /* ignore cleanup error */ }
+    throw error;
+  }
 }
 
 /**

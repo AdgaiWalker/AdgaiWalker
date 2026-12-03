@@ -4,13 +4,23 @@
  */
 import { Body, Controller, Inject, Post } from '@nestjs/common';
 import { isFeatureKey } from '@walker/shared';
-import { validationError } from '../common/http-error';
-import { ObservabilityService, type FeatureEventIngestInput } from './observability.service';
+import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { storageUnavailable, validationError } from '../common/http-error';
+import { newId } from '../common/ids';
 
 const EVENT_KINDS = ['expose', 'attempt', 'success', 'fail'] as const;
 const ACTOR_TYPES = ['guest', 'user', 'owner'] as const;
 /** props 只放工具名一类小字段；超过此长度即拒（防止把大正文塞进事件表） */
 const MAX_PROPS_BYTES = 2_000;
+
+export type FeatureEventIngestInput = {
+  featureKey: string;
+  event: 'expose' | 'attempt' | 'success' | 'fail';
+  actorType: 'guest' | 'user' | 'owner';
+  failCode?: string | null;
+  props?: Record<string, unknown> | null;
+};
 
 /** 协议层解析 + 字典校验：先登记再埋点，未知 featureKey 直接拒 */
 function parseEventBody(body: unknown): FeatureEventIngestInput {
@@ -49,12 +59,22 @@ function parseEventBody(body: unknown): FeatureEventIngestInput {
 @Controller('admin')
 export class ObservabilityController {
   constructor(
-    @Inject(ObservabilityService)
-    private readonly observability: ObservabilityService,
+    @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
+    @Inject(PrismaFeatureEventAdapter) private readonly events: PrismaFeatureEventAdapter,
   ) {}
 
   @Post('events')
-  recordEvent(@Body() body: unknown) {
-    return this.observability.recordEvent(parseEventBody(body));
+  async recordEvent(@Body() body: unknown): Promise<{ recorded: true }> {
+    const input = parseEventBody(body);
+    if (!this.prisma.isWritable()) throw storageUnavailable();
+    await this.events.record({
+      id: newId(),
+      featureKey: input.featureKey,
+      event: input.event,
+      actorType: input.actorType,
+      failCode: input.failCode ?? null,
+      props: input.props ?? null,
+    });
+    return { recorded: true };
   }
 }

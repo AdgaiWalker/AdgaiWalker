@@ -9,14 +9,13 @@ import { ApiError,
 import { newId } from '../common/ids';
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
-import type { ContentMutationPort } from '../ports/content-mutation.port';
-import { OPERATIONS_JOURNAL, type OperationsJournalPort } from '../ports/operations-journal.port';
+import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 
 @Injectable()
-export class ContentMutationService implements ContentMutationPort {
+export class ContentMutationService {
   constructor(
     @Inject(FsContentFileRepository) private readonly files: FsContentFileRepository,
-    @Inject(OPERATIONS_JOURNAL) private readonly journal: OperationsJournalPort,
+    @Inject(PrismaOperationsJournal) private readonly journal: PrismaOperationsJournal,
     @Optional() @Inject(FsContentLock) private readonly contentLock?: FsContentLock,
   ) {}
 

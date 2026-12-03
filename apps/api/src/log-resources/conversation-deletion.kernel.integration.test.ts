@@ -59,11 +59,6 @@ beforeAll(async () => {
     .useValue({
       getDatabaseUrl: () => process.env.DATABASE_URL ?? '',
       isAiEnabled: () => false,
-      getHost: () => '127.0.0.1',
-      getPort: () => 8788,
-      getNodeEnv: () => 'test',
-      getWorkRootDir: () => path.join(modelHome, 'works'),
-      getWorkMaxUploadBytes: () => 1024,
     })
     .overrideProvider(FsAssistantEventSpool)
     .useValue(new (await import('../adapters/fs-assistant-event-spool')).FsAssistantEventSpool(process.env.DATABASE_URL))

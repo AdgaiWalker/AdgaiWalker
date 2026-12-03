@@ -2,11 +2,6 @@
 export interface AppConfigPort {
   getDatabaseUrl(): string | undefined;
   isAiEnabled(): boolean;
-  getHost(): string;
-  getPort(): number;
-  getNodeEnv(): string;
-  getWorkRootDir(): string;
-  getWorkMaxUploadBytes(): number;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

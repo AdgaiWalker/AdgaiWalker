@@ -131,36 +131,31 @@ afterAll(async () => {
 });
 
 describe('PrismaConversationQueryRepository', () => {
-  it('returns only conversation detail records at or before the frozen snapshot time', async () => {
-    const snapshotAt = new Date(Date.now() + 1_000);
-    const laterAt = new Date(snapshotAt.getTime() + 5_000);
-    const earlierAt = new Date(snapshotAt.getTime() - 5_000);
-    await db.conversation.create({ data: {
-      id: asOfConversation, anonId: `${ownerHash}-asof`, placementKey: 'post-detail', scopeSlug: 'snapshot-post',
-      createdAt: earlierAt, updatedAt: laterAt,
-    } });
-    await db.conversationTurn.create({ data: {
-      id: `${prefix}-turn-before-snapshot`, conversationId: asOfConversation, seq: 1,
-      requestKey: `${prefix}-before-snapshot`, createdAt: earlierAt,
-    } });
-    await db.conversationMessage.create({ data: {
-      id: `${prefix}-message-before-snapshot`, turnId: `${prefix}-turn-before-snapshot`, role: 'visitor',
-      body: '快照之前的问题', delivery: 'ack', createdAt: earlierAt,
-    } });
-    await db.conversationTurn.create({ data: {
-      id: `${prefix}-turn-after-snapshot`, conversationId: asOfConversation, seq: 2,
-      requestKey: `${prefix}-after-snapshot`, createdAt: laterAt,
-    } });
-    await db.conversationMessage.create({ data: {
-      id: `${prefix}-message-after-snapshot`, turnId: `${prefix}-turn-after-snapshot`, role: 'visitor',
-      body: '快照之后的新问题', delivery: 'ack', createdAt: laterAt,
-    } });
-
-    const detail = await repository.detail(asOfConversation, new Date(0), snapshotAt);
-
-    expect(detail?.turns).toHaveLength(1);
-    expect(JSON.stringify(detail)).toContain('快照之前的问题');
-    expect(JSON.stringify(detail)).not.toContain('快照之后的新问题');
+  it('lists recent conversations without running the participants join', async () => {
+    const recentId = `${prefix}-recent-now`;
+    const recentTurnId = `${prefix}-recent-turn`;
+    try {
+      await db.conversation.create({
+        data: { id: recentId, anonId: `${ownerHash}-recent`, placementKey: 'post-detail', scopeSlug: 'recent-post' },
+      });
+      await db.conversationTurn.create({
+        data: { id: recentTurnId, conversationId: recentId, seq: 1, requestKey: `${prefix}-recent-rk` },
+      });
+      await db.conversationMessage.create({
+        data: { id: `${prefix}-recent-msg`, turnId: recentTurnId, role: 'visitor', body: '最新问题', delivery: 'ack' },
+      });
+      const items = await repository.listRecent(10, retentionCutoff);
+      expect(items.find((item) => item.conversationId === recentId)).toMatchObject({
+        conversationId: recentId,
+        contentSlug: 'recent-post',
+        turnCount: 1,
+        latestQuestion: '最新问题',
+      });
+      expect(items.some((item) => item.conversationId === deletedConversation)).toBe(false);
+      expect(items.some((item) => item.conversationId === expiredConversation)).toBe(false);
+    } finally {
+      await db.conversation.deleteMany({ where: { id: recentId } });
+    }
   });
 
   it('filters by content, placement, Agent, date, run state, and keyword while excluding tombstones', async () => {

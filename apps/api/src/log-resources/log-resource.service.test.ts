@@ -18,7 +18,6 @@ function createService() {
   const policy = { id: 'default', detailRetentionDays: 90, aggregateRetentionDays: 365, updatedAt: now };
   const repository = {
     register: vi.fn(async () => {}),
-    find: vi.fn(async () => null),
     forConversation: vi.fn(async () => resources),
     expired: vi.fn(async () => resources),
     getPolicy: vi.fn(async () => policy),
@@ -27,7 +26,6 @@ function createService() {
     tombstoneForConversation: vi.fn(async () => null),
     tombstone: vi.fn(async () => null),
     pendingTombstones: vi.fn(async () => []),
-    unfinishedTombstones: vi.fn(async () => []),
     lateWriteResources: vi.fn(async () => []),
     updateTombstone: vi.fn(async () => { throw new Error('not-used'); }),
     deleteResourceRecord: vi.fn(async () => {}),

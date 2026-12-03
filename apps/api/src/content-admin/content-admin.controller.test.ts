@@ -9,7 +9,7 @@ import { afterEach,
   it,
   vi } from 'vitest';
 import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
-import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
+import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { ContentAdminController } from './content-admin.controller';
 import { ContentAdminService } from './content-admin.service';
 
@@ -42,7 +42,7 @@ const mutation = {
   providers: [
     ContentAdminService,
     { provide: FsContentFileRepository, useValue: files },
-    { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
+    { provide: ContentMutationService, useValue: mutation },
   ],
 })
 class ContentAdminTestModule {}
@@ -149,7 +149,7 @@ describe('ContentAdminController dependency injection', () => {
       providers: [
         ContentAdminService,
         { provide: FsContentFileRepository, useValue: repo },
-        { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
+        { provide: ContentMutationService, useValue: mutation },
       ],
     })
     class SeriesCtrlTestModule {}

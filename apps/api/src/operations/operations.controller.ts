@@ -32,6 +32,9 @@ export class OperationsController {
     if (newPassword.length < 6) {
       throw validationError("新密码长度至少为 6 位");
     }
+    if (/[\r\n\0]/.test(newPassword)) {
+      throw validationError("新密码不能包含换行或控制字符");
+    }
     updateAdminPassword(newPassword);
     return { ok: true, username: getAdminUsername() };
   }

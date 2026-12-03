@@ -12,7 +12,7 @@ import { ApiError,
   validationError } from '../common/http-error';
 import type { FsArticleVersionStore,
 } from '../adapters/fs-article-version-store';
-import type { ContentChangeRepositoryPort } from '../ports/content-change.repository';
+import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
@@ -23,7 +23,7 @@ export interface ReleaseVerificationDeps {
   websiteVerifier?: HttpWebsiteDeploymentVerifier;
   articleVersions?: FsArticleVersionStore;
   files?: FsContentFileRepository;
-  changesRepo?: ContentChangeRepositoryPort;
+  changesRepo?: PrismaContentChangeRepository;
   publicSnapshots?: FsPublicSnapshotRepository;
   log: Logger;
 }

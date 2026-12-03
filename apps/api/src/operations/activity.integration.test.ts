@@ -123,6 +123,55 @@ it('读者反馈与搜空词按事实时间倒序归并；过时/需补充反馈
   expect(counts.feedbackActionable).toBe(1);
 });
 
+it('7 天内降级 AssistantRun（traceId 为 null）与失败/取消 ConversationAttempt 计入 counts', async () => {
+  await db.assistantRun.create({
+    data: {
+      id: 'ar-degraded-1',
+      sessionId: 'sess-1',
+      question: '测试问题',
+      answer: '规则兜底回答',
+      citations: '[]',
+      anonIdHash: 'anon-1',
+      requestKey: 'req-degraded-1',
+      traceId: null,
+      aiUsedFlag: false,
+      degradeReason: 'timeout',
+      tokensIn: 0,
+      tokensOut: 0,
+    },
+  });
+  await db.conversation.create({
+    data: {
+      id: 'conv-act-1',
+      anonId: 'anon-1',
+      placementKey: 'post-detail',
+      scopeSlug: 'design-principles',
+      turns: {
+        create: [
+          {
+            id: 'turn-act-1',
+            seq: 1,
+            requestKey: 'req-turn-1',
+            attempts: {
+              create: [
+                { id: 'att-fail-1', agentRevisionId: 'rev-1', state: 'failed' },
+                { id: 'att-cancel-1', agentRevisionId: 'rev-1', state: 'cancelled' },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  const counts = (await (await fetch(base + '/ops/activity/counts', { headers })).json()) as {
+    answersDegraded: number;
+    runsFailed: number;
+  };
+  expect(counts.answersDegraded).toBe(1);
+  expect(counts.runsFailed).toBe(2);
+});
+
 it('参数非法一律 400，不静默兜默认值', async () => {
   expect((await fetch(base + '/ops/activity?kinds=unknown', { headers })).status).toBe(400);
   expect((await fetch(base + '/ops/activity?kinds=admin', { headers })).status).toBe(400);

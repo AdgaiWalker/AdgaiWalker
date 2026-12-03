@@ -1,10 +1,7 @@
 import {
   Inject,
   Injectable } from '@nestjs/common';
-import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
-import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
-import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
-import { ConversationDeletionService, FILE_RESOURCE_TYPES } from './conversation-deletion.service';
+import { ConversationDeletionService } from './conversation-deletion.service';
 import { LogResourceService } from './log-resource.service';
 
 const CLEANUP_BATCH_LIMIT = 1_000;
@@ -15,9 +12,6 @@ export class LogRetentionCleanupService {
   constructor(
     @Inject(LogResourceService) private readonly logs: LogResourceService,
     @Inject(ConversationDeletionService) private readonly deletions: ConversationDeletionService,
-    @Inject(FsLogResourceCleaner) private readonly cleaner: FsLogResourceCleaner,
-    @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
-    @Inject(PrismaConversationDeletionRepository) private readonly deletionRepository: PrismaConversationDeletionRepository,
   ) {}
 
   async cleanupExpired(now = new Date()): Promise<{ conversations: number; resources: number }> {
@@ -36,9 +30,7 @@ export class LogRetentionCleanupService {
       }
 
       for (const resource of expired.filter((item) => !item.conversationId)) {
-        if (FILE_RESOURCE_TYPES.has(resource.resourceType)) await this.cleaner.remove(resource);
-        await this.deletionRepository.deleteDatabaseResource(resource);
-        await this.resources.deleteResourceRecord(resource.id);
+        await this.deletions.removeResource(resource);
         resources += 1;
       }
     }

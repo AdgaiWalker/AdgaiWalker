@@ -31,11 +31,27 @@ export function rateLimited(): ApiError {
   return new ApiError('rate-limited', HttpStatus.TOO_MANY_REQUESTS);
 }
 
+function readErrorResponseRecord(error: unknown): Record<string, unknown> | null {
+  const response = error instanceof HttpException ? error.getResponse() : null;
+  return typeof response === 'object' && response !== null ? (response as Record<string, unknown>) : null;
+}
+
 /** 从 ApiError（或未知异常）中安全提取字符串错误码；非 ApiError 返回 null。 */
 export function getApiErrorCode(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
-  const response = error.getResponse();
-  return typeof response === 'object' && response !== null && 'code' in response && typeof response.code === 'string'
-    ? response.code
-    : null;
+  const record = readErrorResponseRecord(error);
+  return typeof record?.code === 'string' ? record.code : null;
+}
+
+/** 从 Nest HttpException 或普通异常中提取统一错误码与可读消息。 */
+export function extractHttpErrorMeta(
+  error: unknown,
+  fallbackCode: string,
+  fallbackMessage: string,
+): { code: string; message: string } {
+  const record = readErrorResponseRecord(error);
+  return {
+    code: typeof record?.code === 'string' && record.code ? record.code : fallbackCode,
+    message: typeof record?.message === 'string' && record.message ? record.message : fallbackMessage,
+  };
 }

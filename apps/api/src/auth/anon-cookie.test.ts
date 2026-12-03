@@ -36,6 +36,13 @@ describe('匿名 cookie（V08）', () => {
       expect(id).not.toBe(injected);
       expect(res.headers['Set-Cookie']).toContain(`walker-anon=${id}`);
     }
+
+    for (const malformed of ['%E0%A4%A', '%']) {
+      const res = fakeRes();
+      const id = resolveOrSetAnonId(`walker-anon=${malformed}`, res as never);
+      expect(id).toMatch(/^[a-f0-9]{64}$/);
+      expect(res.headers['Set-Cookie']).toContain(`walker-anon=${id}`);
+    }
   });
 
   it('hashAnonId 稳定且不同输入不同 hash', () => {

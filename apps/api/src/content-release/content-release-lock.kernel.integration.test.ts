@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import { FsContentLock } from '../adapters/fs-content-lock';
-import { CONTENT_MUTATION_SERVICE, type ContentMutationPort } from '../ports/content-mutation.port';
+import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import {
   StubReleaseRunner,
   buildTestPostRaw,
@@ -14,7 +14,7 @@ import {
 
 const VALID_POST = buildTestPostRaw({ title: '锁定文章', summary: '锁定文章摘要', body: '# 正文内容\n' });
 let ctx: Awaited<ReturnType<typeof setupContentReleaseHarness>>;
-let mutation: ContentMutationPort;
+let mutation: ContentMutationService;
 let lockPort: FsContentLock;
 
 describe('C13 全工作区发布锁和清单复检', () => {
@@ -28,7 +28,7 @@ describe('C13 全工作区发布锁和清单复检', () => {
       runner: new StubReleaseRunner(),
     });
     await fs.writeFile(path.join(ctx.contentDir, 'post-lock.md'), VALID_POST, 'utf8');
-    mutation = ctx.moduleRef.get(CONTENT_MUTATION_SERVICE);
+    mutation = ctx.moduleRef.get(ContentMutationService);
     lockPort = ctx.moduleRef.get(FsContentLock);
   });
 

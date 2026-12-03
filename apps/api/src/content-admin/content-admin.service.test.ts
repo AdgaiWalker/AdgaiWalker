@@ -15,7 +15,7 @@ import { afterEach,
   vi } from 'vitest';
 import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
 import { ContentSyncService } from '../content-sync/content-sync.service';
-import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
+import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { ContentAdminService } from './content-admin.service';
 import { patchSeriesFrontmatter } from './content-series.helper';
@@ -96,7 +96,7 @@ async function setupAdminService(options: {
     providers: [
       ContentAdminService,
       { provide: FsContentFileRepository, useValue: files },
-      { provide: CONTENT_MUTATION_SERVICE, useValue: mutation },
+      { provide: ContentMutationService, useValue: mutation },
       { provide: PrismaAdapter, useValue: mockPrisma },
     ],
   }).compile();
@@ -383,7 +383,7 @@ it('mutateSeries 在真实 Git 仓库中分离原子提交已入库文章与本�
       providers: [
         ContentAdminService,
         { provide: FsContentFileRepository, useClass: FsContentFileRepository },
-        { provide: CONTENT_MUTATION_SERVICE, useValue: { saveManual: vi.fn() } },
+        { provide: ContentMutationService, useValue: { saveManual: vi.fn() } },
         { provide: ContentSyncService, useValue: { scheduleSnapshotSync } },
       ],
     }).compile();

@@ -53,11 +53,6 @@ function makeGuardrailService(opts: {
   const config: AppConfigPort = {
     getDatabaseUrl: () => 'file:test.db',
     isAiEnabled: () => opts.aiEnabled ?? true,
-    getHost: () => '127.0.0.1',
-    getPort: () => 8788,
-    getNodeEnv: () => 'test',
-    getWorkRootDir: () => '/tmp',
-    getWorkMaxUploadBytes: () => 1,
   };
   const defaultRunner: AssistantRunnerPort = opts.runner ?? {
     ask: vi.fn(async () => aiResult),

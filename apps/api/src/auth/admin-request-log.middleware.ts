@@ -2,7 +2,11 @@ import { Inject, Injectable, Logger, type NestMiddleware } from '@nestjs/common'
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
-import { ADMIN_BACKGROUND_POLL_HEADER, isBackgroundAdminRequest } from './admin-background-request';
+import {
+  ADMIN_BACKGROUND_POLL_HEADER,
+  isBackgroundAdminRequest,
+  requestPathWithoutQuery,
+} from './admin-background-request';
 
 /** Records the HTTP step, never its URL query, headers, body or response. */
 @Injectable()
@@ -18,7 +22,7 @@ export class AdminRequestLogMiddleware implements NestMiddleware {
       isBackgroundAdminRequest({
         marker: req.header(ADMIN_BACKGROUND_POLL_HEADER),
         method: req.method,
-        path: (req.originalUrl ?? `${req.baseUrl ?? ''}${req.path ?? ''}`).split('?')[0],
+        path: requestPathWithoutQuery(req),
       })
     ) {
       next();

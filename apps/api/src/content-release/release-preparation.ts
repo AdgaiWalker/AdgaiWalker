@@ -10,10 +10,10 @@ import {
 import { contentApprovalHash } from '../adapters/content-approval.persistence';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
-import type { ContentChangeRepositoryPort } from '../ports/content-change.repository';
+import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import type { OperationsJournalPort } from '../ports/operations-journal.port';
+import type { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 import {
   assertReleasePreflightPassed,
   readContentVersionSnapshot,
@@ -23,10 +23,10 @@ import {
 
 export interface ReleasePreparationDeps extends ReleasePreflightDeps {
   releasesRepo?: PrismaContentReleaseRepository;
-  changesRepo?: ContentChangeRepositoryPort;
+  changesRepo?: PrismaContentChangeRepository;
   files?: FsContentFileRepository;
   entries: FsContentFileRepository;
-  journal?: OperationsJournalPort;
+  journal?: PrismaOperationsJournal;
 }
 
 export interface PrepareReleaseInput {
@@ -40,7 +40,7 @@ export interface PrepareReleaseInput {
 
 /** 确保存在对应当前正本 targetHash 的已应用 ContentChange（优先复用已有 APPLIED，否则为人工保存补建受控记录） */
 async function ensureAppliedChange(
-  changesRepo: ContentChangeRepositoryPort,
+  changesRepo: PrismaContentChangeRepository,
   input: {
     slug: string;
     changeId?: string;
@@ -158,8 +158,8 @@ export async function prepareContentRelease(
 export async function commitReleaseDispatch(
   deps: {
     files: FsContentFileRepository;
-    changesRepo: ContentChangeRepositoryPort;
-    journal: OperationsJournalPort;
+    changesRepo: PrismaContentChangeRepository;
+    journal: PrismaOperationsJournal;
   },
   input: { slug: string; releaseId: string; preflight: ReleasePreflightResult },
 ): Promise<{ ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null }> {

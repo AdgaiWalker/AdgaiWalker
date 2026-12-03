@@ -29,6 +29,12 @@ export class ConversationQueryService {
     @Inject(LogResourceService) private readonly resources: LogResourceService,
   ) {}
 
+  async listRecent(limit: number, now = new Date()) {
+    const policy = await this.resources.getPolicy();
+    const retentionCutoff = new Date(now.getTime() - policy.detailRetentionDays * DAY_MS);
+    return this.repository.listRecent(limit, retentionCutoff);
+  }
+
   async list(raw: ConversationQueryInput, now = new Date()) {
     const [filters, policy] = await Promise.all([parseQuery(raw), this.resources.getPolicy()]);
     filters.retentionCutoff = new Date(now.getTime() - policy.detailRetentionDays * DAY_MS);

@@ -1,64 +1,82 @@
 /**
- * ObservabilityController 事件写入 — 协议层校验（先登记再埋点）。
+ * ObservabilityController 事件写入 — 协议层校验与落库委托。
  */
 import { describe, expect, it, vi } from 'vitest';
+import type { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
+import { stubPrisma } from '../test-support/kernel-test-harness';
 import { ObservabilityController } from './observability.controller';
-import type { ObservabilityService } from './observability.service';
 
 function controllerWith(
-  spy = vi.fn(async () => ({ recorded: true as const })),
+  recordSpy = vi.fn(async () => {}),
+  writable = true,
 ) {
-  const service = { recordEvent: spy } as unknown as ObservabilityService;
-  return { controller: new ObservabilityController(service), spy };
+  const prisma = stubPrisma(writable ? {} : null, { writable });
+  const events = { record: recordSpy } as unknown as PrismaFeatureEventAdapter;
+  return { controller: new ObservabilityController(prisma, events), spy: recordSpy };
 }
 
-describe('POST /admin/events 校验', () => {
+describe('POST /admin/events 校验与写入', () => {
   it('合法体透传，actorType 缺省为 owner', async () => {
     const { controller, spy } = controllerWith();
 
-    await controller.recordEvent({
-      featureKey: 'agent.mcp',
-      event: 'attempt',
-      props: { tool: 'list_citable' },
-    });
+    await expect(
+      controller.recordEvent({
+        featureKey: 'agent.mcp',
+        event: 'attempt',
+        props: { tool: 'list_citable' },
+      }),
+    ).resolves.toEqual({ recorded: true });
 
-    expect(spy).toHaveBeenCalledWith({
-      featureKey: 'agent.mcp',
-      event: 'attempt',
-      actorType: 'owner',
-      failCode: null,
-      props: { tool: 'list_citable' },
-    });
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        featureKey: 'agent.mcp',
+        event: 'attempt',
+        actorType: 'owner',
+        failCode: null,
+        props: { tool: 'list_citable' },
+      }),
+    );
   });
 
-  it('未登记的 featureKey 被拒（字典门禁）', () => {
+  it('未登记的 featureKey 被拒（字典门禁）', async () => {
     const { controller } = controllerWith();
-    expect(() =>
+    await expect(
       controller.recordEvent({ featureKey: 'nope.key', event: 'attempt' }),
-    ).toThrow(/unknown-feature-key/);
+    ).rejects.toThrow(/unknown-feature-key/);
   });
 
-  it('非法事件类型 / 角色 / 超大 props 被拒', () => {
+  it('非法事件类型 / 角色 / 超大 props 被拒', async () => {
     const { controller } = controllerWith();
 
-    expect(() =>
+    await expect(
       controller.recordEvent({ featureKey: 'agent.mcp', event: 'boom' }),
-    ).toThrow(/invalid-event-kind/);
+    ).rejects.toThrow(/invalid-event-kind/);
 
-    expect(() =>
+    await expect(
       controller.recordEvent({
         featureKey: 'agent.mcp',
         event: 'attempt',
         actorType: 'robot',
       }),
-    ).toThrow(/invalid-actor-type/);
+    ).rejects.toThrow(/invalid-actor-type/);
 
-    expect(() =>
+    await expect(
       controller.recordEvent({
         featureKey: 'agent.mcp',
         event: 'attempt',
         props: { blob: 'x'.repeat(3_000) },
       }),
-    ).toThrow(/props-too-large/);
+    ).rejects.toThrow(/props-too-large/);
+  });
+
+  it('存储不可写时抛 storage-unavailable', async () => {
+    const { controller } = controllerWith(vi.fn(), false);
+    await expect(
+      controller.recordEvent({
+        featureKey: 'agent.mcp',
+        event: 'attempt',
+        actorType: 'owner',
+      }),
+    ).rejects.toMatchObject({ response: { code: 'storage-unavailable' } });
   });
 });

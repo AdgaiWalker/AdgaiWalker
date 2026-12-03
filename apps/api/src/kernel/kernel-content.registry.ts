@@ -8,8 +8,6 @@ import { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-conten
 import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import { CONTENT_CHANGE_REPOSITORY } from '../ports/content-change.repository';
-import { CONTENT_MUTATION_SERVICE } from '../ports/content-mutation.port';
 import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ContentSyncController, GithubWebhookController } from '../content-sync/content-sync.controller';
 import { ContentSyncService } from '../content-sync/content-sync.service';
@@ -34,10 +32,10 @@ export const kernelContentRegistry = {
     FsContentFileRepository,
     NodeGitStatusRepository,
     { provide: FsContentLock, useFactory: () => new FsContentLock() },
-    { provide: CONTENT_CHANGE_REPOSITORY, useClass: PrismaContentChangeRepository },
+    PrismaContentChangeRepository,
     PrismaContentReleaseRepository,
     FsArticleVersionStore,
-    { provide: CONTENT_MUTATION_SERVICE, useClass: ContentMutationService },
+    ContentMutationService,
     ContentLedgerService,
     ContentReleaseService,
     GitPlumbingContentReleaseRunner,

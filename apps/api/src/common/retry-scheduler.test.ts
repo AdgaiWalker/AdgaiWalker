@@ -80,4 +80,38 @@ describe('KeyedRetryScheduler', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(third).not.toHaveBeenCalled();
   });
+
+  it('does not re-arm or call onExhausted when cancelled or cleared mid-flight', async () => {
+    process.env.WALKER_AUTO_VERIFY_DELAY_MS = '10';
+    const scheduler = new KeyedRetryScheduler();
+    let resolveRun!: (v: boolean) => void;
+    const run = vi.fn(
+      () => new Promise<boolean>((resolve) => {
+        resolveRun = resolve;
+      }),
+    );
+    const onExhausted = vi.fn();
+
+    scheduler.schedule('inflight', [10, 20], run, { onExhausted });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    scheduler.cancel('inflight');
+    resolveRun(false);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(onExhausted).not.toHaveBeenCalled();
+
+    const scheduler2 = new KeyedRetryScheduler();
+    let resolveRun2!: (v: boolean) => void;
+    const run2 = vi.fn(() => new Promise<boolean>((resolve) => { resolveRun2 = resolve; }));
+    const onExhausted2 = vi.fn();
+    scheduler2.schedule('last', [10], run2, { onExhausted: onExhausted2 });
+    await vi.advanceTimersByTimeAsync(10);
+    scheduler2.clearAll();
+    resolveRun2(false);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(onExhausted2).not.toHaveBeenCalled();
+    expect(scheduler2.schedule('after-clear', [10], run2)).toBe(false);
+  });
 });

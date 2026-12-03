@@ -19,7 +19,7 @@ import {
 import type { Request,
   Response } from 'express';
 import { InMemoryRuntimeLogBuffer, InMemoryRuntimeMetricsBuffer } from '../adapters/in-memory-runtime-buffer';
-import { RuntimeMonitorController } from '../operations/runtime-monitor.controller';
+import { RuntimeMonitorController } from './runtime-monitor.controller';
 import { RequestIdMiddleware } from './request-id.middleware';
 import { RuntimeTeeLogger, readableText } from './runtime-tee-logger';
 
@@ -251,6 +251,9 @@ describe('请求中间件：requestId、路由模板、只登记一次', () => {
         headers[name] = String(value);
       },
       on: (event: string, callback: () => void) => {
+        (listeners[event] ??= []).push(callback);
+      },
+      once: (event: string, callback: () => void) => {
         (listeners[event] ??= []).push(callback);
       },
     } as unknown as Response;

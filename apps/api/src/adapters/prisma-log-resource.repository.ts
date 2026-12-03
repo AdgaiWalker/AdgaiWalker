@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaAdapter } from './prisma.adapter';
 import {
   LOG_RESOURCE_TYPES,
@@ -54,12 +55,6 @@ export class PrismaLogResourceRepository {
     }));
   }
 
-  find(resourceType: string, resourceKey: string): Promise<LogResourceRecord | null> {
-    return this.db().conversationLogResource.findUnique({
-      where: { resourceType_resourceKey: { resourceType, resourceKey } },
-    });
-  }
-
   forConversation(conversationId: string): Promise<LogResourceRecord[]> {
     return this.db().conversationLogResource.findMany({
       where: { conversationId },
@@ -113,14 +108,6 @@ export class PrismaLogResourceRepository {
     });
   }
 
-  unfinishedTombstones(limit: number): Promise<DeletionTombstoneRecord[]> {
-    return this.db().deletionTombstone.findMany({
-      where: { state: { not: 'completed' } },
-      orderBy: [{ requestedAt: 'asc' }, { id: 'asc' }],
-      take: Math.min(Math.max(Math.floor(limit), 1), 100),
-    });
-  }
-
   /**
    * 已完成墓碑中仍有资源残留的（G02）：用关系过滤一次取回，避免全表扫描后逐条查。
    * 资源表按 conversationId 关联（该列本身不设外键，删除登记可独立保留）。
@@ -129,23 +116,50 @@ export class PrismaLogResourceRepository {
     limit: number,
   ): Promise<Array<{ tombstoneId: string; conversationId: string; resource: LogResourceRecord }>> {
     const bounded = Math.min(Math.max(Math.floor(limit), 1), 100);
-    const completed = await this.db().deletionTombstone.findMany({
-      where: { state: 'completed', completedAt: { not: null } },
-      orderBy: [{ completedAt: 'desc' }, { id: 'asc' }],
-      take: bounded,
-    });
-    const out: Array<{ tombstoneId: string; conversationId: string; resource: LogResourceRecord }> = [];
-    for (const tombstone of completed) {
-      // 只取"删除完成之后"登记的记录：删除前存在的历史资源不在此列
-      const late = await this.db().conversationLogResource.findMany({
-        where: { conversationId: tombstone.conversationId, registeredAt: { gt: tombstone.completedAt! } },
-        orderBy: [{ registeredAt: 'asc' }, { id: 'asc' }],
-      });
-      for (const resource of late) {
-        out.push({ tombstoneId: tombstone.id, conversationId: tombstone.conversationId, resource });
-      }
-    }
-    return out;
+    const rows = await this.db().$queryRaw<Array<{
+      tombstoneId: string;
+      tombstoneConversationId: string;
+      id: string;
+      conversationId: string | null;
+      resourceType: string;
+      resourceKey: string;
+      agentRevisionId: string | null;
+      parentKey: string | null;
+      resourceCreatedAt: Date | number | string;
+      registeredAt: Date | number | string;
+    }>>(Prisma.sql`
+      SELECT d."id" AS "tombstoneId",
+             d."conversationId" AS "tombstoneConversationId",
+             r."id",
+             r."conversationId",
+             r."resourceType",
+             r."resourceKey",
+             r."agentRevisionId",
+             r."parentKey",
+             r."resourceCreatedAt",
+             r."registeredAt"
+      FROM "ConversationLogResource" r
+      INNER JOIN "DeletionTombstone" d ON d."conversationId" = r."conversationId"
+      WHERE d."state" = 'completed'
+        AND d."completedAt" IS NOT NULL
+        AND r."registeredAt" > d."completedAt"
+      ORDER BY r."registeredAt" ASC, r."id" ASC
+      LIMIT ${bounded}
+    `);
+    return rows.map((row) => ({
+      tombstoneId: row.tombstoneId,
+      conversationId: row.tombstoneConversationId,
+      resource: {
+        id: row.id,
+        conversationId: row.conversationId,
+        resourceType: row.resourceType,
+        resourceKey: row.resourceKey,
+        agentRevisionId: row.agentRevisionId,
+        parentKey: row.parentKey,
+        resourceCreatedAt: row.resourceCreatedAt instanceof Date ? row.resourceCreatedAt : new Date(row.resourceCreatedAt),
+        registeredAt: row.registeredAt instanceof Date ? row.registeredAt : new Date(row.registeredAt),
+      },
+    }));
   }
 
   updateTombstone(input: {

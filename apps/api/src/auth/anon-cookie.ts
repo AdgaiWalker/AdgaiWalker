@@ -1,8 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Response } from 'express';
+import { sha256Hex } from '../common/crypto';
 
 const COOKIE_NAME = 'walker-anon';
 const MAX_AGE_SEC = 2_592_000; // 30 天
+const COOKIE_RE = new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`);
 /** cookie 值：32 字节随机 hex。bearer token 形态，伪造值不会命中任何已登记的服务端 hash。 */
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 
@@ -16,13 +18,16 @@ export function resolveOrSetAnonId(
   cookieHeader: string | undefined,
   res: Response,
 ): string {
-  const match = cookieHeader?.match(
-    new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`),
-  );
+  const match = cookieHeader?.match(COOKIE_RE);
   if (match?.[1]) {
-    const value = decodeURIComponent(match[1]);
-    if (TOKEN_PATTERN.test(value)) return value;
-    // 形状不符的值（含旧 UUID 与伪造串）一律重签，不沿用注入值
+    let value: string | null = null;
+    try {
+      value = decodeURIComponent(match[1]);
+    } catch {
+      value = null;
+    }
+    if (value && TOKEN_PATTERN.test(value)) return value;
+    // 形状不符或格式损坏的值一律重签，不沿用注入值也不抛 500
   }
   const id = randomBytes(32).toString('hex');
   const secure = process.env.WALKER_ANON_COOKIE_SECURE === '0' ? '' : '; Secure';
@@ -35,7 +40,7 @@ export function resolveOrSetAnonId(
 
 /** 匿名身份的服务端存储形态：sha256。明文 token 只在 HTTP 层存在，不落库。 */
 export function hashAnonId(anonId: string): string {
-  return createHash('sha256').update(anonId).digest('hex');
+  return sha256Hex(anonId);
 }
 
 export function extractClientIpKey(req: {

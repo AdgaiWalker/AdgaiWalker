@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { OperationsJournalPort } from '../ports/operations-journal.port';
+import type { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 import type { PrismaLogResourceRepository, LogResourceRecord, DeletionTombstoneRecord } from '../adapters/prisma-log-resource.repository';
 import type { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import type { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
@@ -10,7 +10,7 @@ import type { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.s
 import type { PublicAssistantService } from '../assistant/public-assistant.service';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
-const conversation = { id: 'conversation-1', anonId: 'anon-hash', placementKey: 'post-detail', scopeSlug: 'post-a', runIds: ['run-public'] };
+const conversation = { id: 'conversation-1', anonId: 'anon-hash', placementKey: 'post-detail', scopeSlug: 'post-a' };
 const initialResources: LogResourceRecord[] = [
   { id: 'message-resource', conversationId: conversation.id, resourceType: 'message', resourceKey: 'message-1', agentRevisionId: null, parentKey: 'turn-1', resourceCreatedAt: now, registeredAt: now },
   { id: 'run-resource', conversationId: conversation.id, resourceType: 'execution-run', resourceKey: 'run-public', agentRevisionId: null, parentKey: null, resourceCreatedAt: now, registeredAt: now },
@@ -28,7 +28,6 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
   const queuedResources: AssistantEventSpoolResource[] = [];
   const resourceRepository = {
     register: vi.fn(async () => {}),
-    find: vi.fn(async () => null),
     forConversation: vi.fn(async () => resources),
     expired: vi.fn(async () => []),
     getPolicy: vi.fn(async () => ({ detailRetentionDays: 90, aggregateRetentionDays: 365, updatedAt: now })),
@@ -37,7 +36,6 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     tombstoneForConversation: vi.fn(async () => tombstone),
     tombstone: vi.fn(async () => tombstone),
     pendingTombstones: vi.fn(async () => tombstone && tombstone.state !== 'completed' && tombstone.state !== 'blocked' ? [tombstone] : []),
-    unfinishedTombstones: vi.fn(async () => tombstone && tombstone.state !== 'completed' ? [tombstone] : []),
     lateWriteResources: vi.fn(async () => []),
     updateTombstone: vi.fn(async (input: { state: string; incrementAttempts?: boolean; lastErrorCode?: string | null; completedAt?: Date | null }) => {
       tombstone = { ...tombstone!, state: input.state, attempts: tombstone!.attempts + (input.incrementAttempts ? 1 : 0), lastErrorCode: input.lastErrorCode ?? null, completedAt: input.completedAt ?? tombstone!.completedAt, updatedAt: now };
@@ -92,7 +90,7 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     entries: vi.fn(async () => []),
   } as unknown as FsDeletionManifestStore;
   const service = new ConversationDeletionService(
-    journal as unknown as OperationsJournalPort,
+    journal as unknown as PrismaOperationsJournal,
     resourceRepository,
     deletionRepository,
     logs,

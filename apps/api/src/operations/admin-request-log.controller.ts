@@ -15,14 +15,16 @@ export class AdminRequestLogController {
         (method !== undefined && !['WRITE', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method))) {
       throw validationError('日志分页或方法参数不正确');
     }
-    const items = await this.prisma.requireClient().adminRequestLog.findMany({
+    const rows = await this.prisma.requireClient().adminRequestLog.findMany({
       where: method === 'WRITE'
         ? { method: { in: ['POST', 'PUT', 'PATCH', 'DELETE'] } }
         : method ? { method } : undefined,
       ...(before ? { cursor: { id: before }, skip: 1 } : {}),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit,
+      take: limit + 1,
     });
-    return { items, next: items.length === limit ? items.at(-1)!.id : null };
+    const hasMore = rows.length > limit;
+    const items = hasMore ? rows.slice(0, limit) : rows;
+    return { items, next: hasMore ? items.at(-1)!.id : null };
   }
 }

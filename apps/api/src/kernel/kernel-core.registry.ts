@@ -5,17 +5,15 @@ import { InMemoryRuntimeLogBuffer, InMemoryRuntimeMetricsBuffer } from '../adapt
 import { FsKnowledgeGraph } from '../adapters/fs-knowledge-graph';
 import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { FsModelCredential } from '../adapters/fs-model-credential';
-import { OPERATIONS_JOURNAL } from '../ports/operations-journal.port';
 import { HealthController } from '../health/health.controller';
 import { HealthService } from '../health/health.service';
 import { OperationsController } from '../operations/operations.controller';
 import { OperationsService } from '../operations/operations.service';
 import { AdminRequestLogController } from '../operations/admin-request-log.controller';
-import { RuntimeMonitorController } from '../operations/runtime-monitor.controller';
+import { RuntimeMonitorController } from '../observability/runtime-monitor.controller';
 import { ActivityController } from '../operations/activity.controller';
 import { ActivityService } from '../operations/activity.service';
 import { ObservabilityController } from '../observability/observability.controller';
-import { ObservabilityService } from '../observability/observability.service';
 import { GraphController } from '../graph/graph.controller';
 import { GraphService } from '../graph/graph.service';
 import { ModelConfigController } from '../model-config/model-config.controller';
@@ -37,14 +35,13 @@ export const kernelCoreRegistry = {
     PrismaAdapter,
     HealthService,
     OperationsService,
-    { provide: OPERATIONS_JOURNAL, useClass: PrismaOperationsJournal },
+    PrismaOperationsJournal,
     // 进程内运行监控缓冲：采集侧（main.ts 的 tee logger、请求中间件）与查询侧
     // （RuntimeMonitorController）必须拿到同一个实例，所以只能在这里单点接线。
     InMemoryRuntimeLogBuffer,
     InMemoryRuntimeMetricsBuffer,
     // 活动流是纯读取时聚合（访客对话/反馈/搜空词的投影），无自身存储
     ActivityService,
-    ObservabilityService,
     FsKnowledgeGraph,
     GraphService,
     { provide: FsModelDirectory, useFactory: () => new FsModelDirectory() },

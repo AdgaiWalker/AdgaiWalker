@@ -1,8 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { findApiEnvPath } from '../config/resolve-env-file';
+import { persistApiEnvVar } from '../config/load-api-env';
 
 export function getAdminUsername(): string {
   return process.env.WALKER_ADMIN_USERNAME?.trim() || 'Dora';
@@ -18,25 +16,7 @@ export function updateAdminPassword(
   newPassword: string,
   apiRoot?: string,
 ): void {
-  process.env.WALKER_ADMIN_TOKEN = newPassword;
-  const envFile = findApiEnvPath(apiRoot);
-  if (!fs.existsSync(envFile)) return;
-  const content = fs.readFileSync(envFile, 'utf8');
-  const lines = content.split(/\r?\n/);
-  let found = false;
-  const nextLines = lines.map((line) => {
-    if (/^\s*WALKER_ADMIN_TOKEN\s*=/.test(line)) {
-      found = true;
-      return `WALKER_ADMIN_TOKEN=${newPassword}`;
-    }
-    return line;
-  });
-  if (!found) {
-    nextLines.push(`WALKER_ADMIN_TOKEN=${newPassword}`);
-  }
-  const tmpFile = `${envFile}.${process.pid}.tmp`;
-  fs.writeFileSync(tmpFile, nextLines.join('\n'), 'utf8');
-  fs.renameSync(tmpFile, envFile);
+  persistApiEnvVar('WALKER_ADMIN_TOKEN', newPassword, apiRoot);
 }
 
 /**

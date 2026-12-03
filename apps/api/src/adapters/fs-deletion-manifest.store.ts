@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
+import { atomicWriteFile } from '../common/fs-atomic';
 
 export type DeletionManifestEntry = {
   tombstoneId: string;
@@ -104,8 +105,10 @@ export class FsDeletionManifestStore {
 
   private async writeDocument(document: ManifestDocument): Promise<void> {
     const serialized = `${JSON.stringify(document, null, 2)}\n`;
-    await writeAtomically(this.filePath, serialized);
-    if (this.replicaPath && this.replicaPath !== this.filePath) await writeAtomically(this.replicaPath, serialized);
+    await atomicWriteFile(this.filePath, serialized, { mkdir: true, mode: 0o600 });
+    if (this.replicaPath && this.replicaPath !== this.filePath) {
+      await atomicWriteFile(this.replicaPath, serialized, { mkdir: true, mode: 0o600 });
+    }
   }
 
   private async exclusive<T>(action: () => Promise<T>): Promise<T> {
@@ -162,29 +165,11 @@ function isMissing(error: unknown): boolean {
     (error as { code?: string }).code === 'ENOENT';
 }
 
-async function writeAtomically(filePath: string, serialized: string): Promise<void> {
-  const directory = path.dirname(filePath);
-  await mkdir(directory, { recursive: true });
-  const temporary = path.join(directory, `.${path.basename(filePath)}.${randomUUID()}.tmp`);
-  const handle = await open(temporary, 'wx', 0o600);
-  try {
-    await handle.writeFile(serialized, 'utf8');
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-  try {
-    await rename(temporary, filePath);
-  } finally {
-    await rm(temporary, { force: true }).catch(() => {});
-  }
-}
-
 async function probeWritablePath(filePath: string): Promise<void> {
   const probePath = `${filePath}.${randomUUID()}.probe`;
   const marker = `readiness-probe-${randomUUID()}`;
   try {
-    await writeAtomically(probePath, `${marker}\n`);
+    await atomicWriteFile(probePath, `${marker}\n`, { mkdir: true, mode: 0o600 });
     if ((await readFile(probePath, 'utf8')) !== `${marker}\n`) throw new Error('deletion-manifest-health-read-failed');
   } finally {
     await rm(probePath, { force: true });
