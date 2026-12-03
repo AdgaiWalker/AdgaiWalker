@@ -1,17 +1,17 @@
 import fs from 'node:fs';
 import {
-  SITE_ROUTE_METADATA,
   buildCollectionJsonLdNode,
   buildCommonJsonLdNodes,
   buildProfilePageJsonLdNode,
+  groupByChapter,
+  SITE_ROUTE_METADATA,
   wrapJsonLdGraph,
-} from '../../packages/shared/src/site-identity';
-import type { KnowledgeGraph } from '../../packages/shared/src/graph';
-import { CHAPTERS, chapterOf } from '../../packages/shared/src/chapters';
+  type GeneratedContentItem,
+  type KnowledgeGraph,
+} from '@walker/shared';
 import { buildGraphOutline } from '../../apps/web/src/shared/graph-outline';
 import { WEB_ROUTES } from '../../apps/web/src/shared/routes';
 import { PROFILE } from '../../apps/web/src/data/profile';
-import type { GeneratedContentItem } from './content-model';
 import { graphJsonPath } from './paths';
 import { AUTHOR, SITE_ORIGIN, SPA_SHELL_ROUTES, absoluteUrl } from './site';
 import {
@@ -31,8 +31,7 @@ const routeMeta = (pathname: string) => SITE_ROUTE_METADATA[pathname]!;
 const postHref = (slug: string) => `/posts/${encodeURIComponent(slug)}`;
 
 function chapterLists(docs: GeneratedContentItem[], withSummary: boolean): string {
-  return CHAPTERS.map((chapter) => {
-    const items = docs.filter((doc) => chapterOf(doc) === chapter.id);
+  return groupByChapter(docs).map(({ chapter, items }) => {
     const list = items
       .map(
         (doc) =>

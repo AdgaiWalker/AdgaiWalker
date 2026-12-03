@@ -7,9 +7,7 @@ import path from 'node:path';
 import {
   createRequire } from 'node:module';
 import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client';
-import { agentHomeDir,
-  isSafeAgentId } from '@walker/shared';
-import { resolveModelHomeDir } from './dsh-home-paths';
+import { agentHomeDir, isSafeAgentId, resolveModelHomeDir } from './dsh-home-paths';
 import { PI_AI_SECTION, readSettingsObject, writeProviderSettingsRoute } from './dsh-settings-file';
 import type { FsModelDirectory,
 } from '../adapters/fs-model-directory';

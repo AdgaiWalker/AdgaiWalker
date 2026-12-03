@@ -49,7 +49,7 @@ const BUCKETS: NextStepBucket[] = [
   { id: 'default', label: '通用起步', triggers: [], nextStep: '用一句完整场景描述：谁、在什么情况下、想达成什么、现在卡在哪（至少 10 个字）。' },
 ];
 
-export function matchedNextStepTrigger(body: string): { bucketId: NextStepBucketId; trigger: string } | null {
+function matchedNextStepTrigger(body: string): { bucketId: NextStepBucketId; trigger: string } | null {
   const lower = body.toLowerCase();
   for (const bucket of BUCKETS) {
     if (bucket.id === 'default') continue;
@@ -67,10 +67,6 @@ export function ruleNextStep(body: string): { bucketId: NextStepBucketId; nextSt
   const bucketId = matchNextStepBucket(body);
   const bucket = BUCKETS.find((b) => b.id === bucketId) ?? BUCKETS[BUCKETS.length - 1]!;
   return { bucketId, nextStep: bucket.nextStep };
-}
-
-export function nextStepBucketLabel(id: NextStepBucketId): string {
-  return (BUCKETS.find((b) => b.id === id) ?? BUCKETS[BUCKETS.length - 1]!).label;
 }
 
 export const isNextStepBucketId = isOneOf(NEXT_STEP_BUCKET_IDS);

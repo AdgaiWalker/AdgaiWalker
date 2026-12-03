@@ -5,9 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { buildKnowledgeGraph, findGraphNode, graphNeighbors, noteNodeId, type GraphNode, type KnowledgeGraph } from '@walker/shared';
+import { buildKnowledgeGraph, findGraphNode, graphNeighbors, isPublicSlugDenied, noteNodeId, type GraphNode, type KnowledgeGraph } from '@walker/shared';
 import type { KnowledgeEntry, MethodologyGroup, SearchHit } from '../types.js';
-import { readDenyState, readPrivateDevEntries, readPublicSnapshotEntries, type DenyState } from './knowledge-loader.js';
+import { readDenyState, readPrivateDevEntries, readPublicSnapshotEntries } from './knowledge-loader.js';
 
 export interface KnowledgeConfig {
   contentPath?: string;
@@ -55,6 +55,7 @@ export class KnowledgeService extends Service {
   static readonly provide = 'knowledge';
 
   private entries: KnowledgeEntry[] = [];
+  private bySlug = new Map<string, KnowledgeEntry>();
   private graph!: KnowledgeGraph;
   private readonly snapshotDir: string | null = null;
   private readonly contentPath: string | null = null;
@@ -78,10 +79,15 @@ export class KnowledgeService extends Service {
 
     const initial = this.loadState();
     this.entries = initial.entries;
+    this.bySlug = new Map(initial.entries.map((entry) => [entry.slug, entry]));
     this.graph = initial.graph;
     this.collectionHash = initial.collectionHash;
     this.fingerprint = initial.fingerprint;
     this.revision = 1;
+  }
+
+  get isSnapshotMode(): boolean {
+    return this.snapshotDir !== null;
   }
 
   /** Cordis 插件激活钩子：用 ctx.effect 托管文件监听，Fiber 卸载时句柄与定时器自动归零。 */
@@ -132,6 +138,7 @@ export class KnowledgeService extends Service {
       const next = this.loadState();
       if (next.fingerprint === this.fingerprint) return false;
       this.entries = next.entries;
+      this.bySlug = new Map(next.entries.map((entry) => [entry.slug, entry]));
       this.graph = next.graph;
       this.collectionHash = next.collectionHash;
       this.fingerprint = next.fingerprint;
@@ -146,15 +153,14 @@ export class KnowledgeService extends Service {
 
   neighbors(slug: string, depth = 1): NeighborsResult | null {
     const denyState = readDenyState(this.snapshotDir);
-    if (this.denied(denyState, slug)) return null;
+    if (isPublicSlugDenied(denyState, slug)) return null;
     const center = findGraphNode(this.graph, noteNodeId(slug));
     if (!center) return null;
     const hood = graphNeighbors(this.graph, center.id, depth);
-    const bySlug = new Map(this.entries.map((entry) => [entry.slug, entry]));
 
     const toNode = (node: GraphNode): NeighborNode => {
-      const entry = node.kind === 'note' ? bySlug.get(node.slug) : undefined;
-      const citable = entry?.citable === true && !this.denied(denyState, node.kind === 'note' ? node.slug : '');
+      const entry = node.kind === 'note' ? this.bySlug.get(node.slug) : undefined;
+      const citable = entry?.citable === true && !isPublicSlugDenied(denyState, node.kind === 'note' ? node.slug : '');
       const title = node.kind === 'note' ? node.title
         : node.kind === 'tag' ? `#${node.tag}`
         : node.kind === 'ghost' ? node.slug
@@ -194,8 +200,8 @@ export class KnowledgeService extends Service {
   }
 
   get(slug: string): KnowledgeEntry | null {
-    if (this.denied(readDenyState(this.snapshotDir), slug)) return null;
-    const hit = this.entries.find((e) => e.slug === slug);
+    if (isPublicSlugDenied(readDenyState(this.snapshotDir), slug)) return null;
+    const hit = this.bySlug.get(slug);
     return hit && hit.readable ? hit : null;
   }
 
@@ -212,17 +218,26 @@ export class KnowledgeService extends Service {
     return [...groups.values()].sort((a, b) => b.count - a.count);
   }
 
+  methodologyByTag(): Array<{ tag: string; count: number; titles: string[] }> {
+    const groups = new Map<string, { tag: string; count: number; titles: string[] }>();
+    for (const e of this.citablePool()) {
+      for (const tag of e.tags.length > 0 ? e.tags : ['未打标签']) {
+        const g = groups.get(tag) ?? { tag, count: 0, titles: [] };
+        g.count += 1;
+        if (g.titles.length < 8) g.titles.push(e.title);
+        groups.set(tag, g);
+      }
+    }
+    return [...groups.values()].sort((a, b) => b.count - a.count);
+  }
+
   citableList(): Array<{ slug: string; title: string; domain?: string }> {
     return this.citablePool().map(({ slug, title, domain }) => ({ slug, title, domain }));
   }
 
   private citablePool(): KnowledgeEntry[] {
     const denyState = readDenyState(this.snapshotDir);
-    return this.entries.filter((e) => e.citable && !this.denied(denyState, e.slug));
-  }
-
-  private denied(state: DenyState, slug: string): boolean {
-    return state === 'deny-all' || state.has(slug);
+    return this.entries.filter((e) => e.citable && !isPublicSlugDenied(denyState, e.slug));
   }
 
   private loadState() {

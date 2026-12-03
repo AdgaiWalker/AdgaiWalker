@@ -14,7 +14,6 @@ import {
   RATE_LIMITS,
   RATE_WINDOW_MINUTES,
   isFeatureKey,
-  mergeFailCodeCounts,
   normalizeFeatureFailCode,
 } from './feature-contracts.js';
 
@@ -87,11 +86,8 @@ describe('feature_key / 限流 / failCode SSOT', () => {
     });
   });
 
-  it('normalize / merge 历史 snake 并入 kebab', () => {
+  it('normalize 将历史 snake 并入 kebab', () => {
     expect(normalizeFeatureFailCode('quota_exceeded')).toBe('guest-quota-exceeded');
     expect(normalizeFeatureFailCode('rate_limited')).toBe('rate-limited');
-    expect(
-      mergeFailCodeCounts({ quota_exceeded: 2, 'guest-quota-exceeded': 3, validation_error: 1 }),
-    ).toEqual({ 'guest-quota-exceeded': 5, 'validation-error': 1 });
   });
 });

@@ -4,13 +4,15 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GeneratedContent } from './lib/content-model';
-import { getBrowseItems } from './lib/content-model';
+import {
+  getBrowseItems,
+  type GeneratedContent,
+  type ProjectedArticleVersion,
+} from '@walker/shared';
 import { contentJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
 import { INDEXABLE_STATIC_ROUTES, SPA_SHELL_ROUTES } from './lib/site';
 import {
   createMarkdownRenderer,
-  type ArticleVersionSnapshot,
   type PrerenderContext,
   type PrerenderManifestData,
 } from './lib/prerender-html';
@@ -31,27 +33,16 @@ const publicItems = parsed.items ?? [];
 const docs = getBrowseItems(publicItems);
 const allBySlug = new Map(publicItems.map((doc) => [doc.slug, doc]));
 
-// 文章版本历史投影（content/versions 的静态化产物）；无文件即无历史，不阻断构建
-const articleVersions = (() => {
-  try {
-    const loaded = JSON.parse(
-      fs.readFileSync(path.join(webGeneratedDir, 'article-versions.json'), 'utf8'),
-    ) as { articles?: Record<string, ArticleVersionSnapshot[]> };
-    return loaded.articles ?? {};
-  } catch {
-    return {};
-  }
-})();
+// 文章版本历史投影（content/versions 的静态化产物）；无文件即无历史，存在但损坏则失败（fail-closed）
+const versionsPath = path.join(webGeneratedDir, 'article-versions.json');
+const articleVersions: Record<string, ProjectedArticleVersion[]> = fs.existsSync(versionsPath)
+  ? ((JSON.parse(fs.readFileSync(versionsPath, 'utf8')) as { articles?: Record<string, ProjectedArticleVersion[]> }).articles ?? {})
+  : {};
 
-let manifestData: PrerenderManifestData = {};
-try {
-  const manifestPath = path.join(webGeneratedDir, 'public-manifest.json');
-  if (fs.existsSync(manifestPath)) {
-    manifestData = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as PrerenderManifestData;
-  }
-} catch {
-  /* ignore */
-}
+const manifestPath = path.join(webGeneratedDir, 'public-manifest.json');
+const manifestData: PrerenderManifestData = fs.existsSync(manifestPath)
+  ? (JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as PrerenderManifestData)
+  : {};
 
 const contentHashesBySlug = new Map<string, string>();
 for (const item of manifestData.items ?? []) {

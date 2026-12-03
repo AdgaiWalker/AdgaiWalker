@@ -2,10 +2,16 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parsePublicDenyList, verifyPublicSnapshot, type PublicSnapshotManifest } from '@walker/shared';
+import {
+  parseActiveSnapshotPointer,
+  resolvePublicDenyStateFromRead,
+  verifyResolvedSnapshot,
+  type PublicDenyState,
+  type PublicSnapshotManifest,
+} from '@walker/shared';
 import type { KnowledgeEntry } from '../types.js';
 
-export type DenyState = ReadonlySet<string> | 'deny-all';
+export type DenyState = PublicDenyState;
 
 export interface LoadedKnowledgeSource {
   entries: KnowledgeEntry[];
@@ -26,15 +32,11 @@ function readJsonOrNull(file: string): unknown | null {
 
 /** 与 API 的 FsPublicSnapshotRepository 同一份读取与校验规则（fail-closed）。 */
 export function readActiveSnapshot(root: string): PublicSnapshotManifest {
-  const pointer = readJsonOrNull(path.join(root, 'active.json')) as { collectionHash?: unknown } | null;
-  if (!pointer || typeof pointer !== 'object' || typeof pointer.collectionHash !== 'string' || !pointer.collectionHash) {
-    throw new Error('snapshot-unavailable');
-  }
-  const snapshot = readJsonOrNull(path.join(root, 'snapshots', `${pointer.collectionHash}.json`));
-  if (!verifyPublicSnapshot(snapshot, sha256Hex) || snapshot.collectionHash !== pointer.collectionHash) {
-    throw new Error('snapshot-unavailable');
-  }
-  return snapshot;
+  const hash = parseActiveSnapshotPointer(readJsonOrNull(path.join(root, 'active.json')));
+  if (!hash) throw new Error('snapshot-unavailable');
+  const parsed = readJsonOrNull(path.join(root, 'snapshots', `${hash}.json`));
+  if (!verifyResolvedSnapshot(parsed, hash, sha256Hex)) throw new Error('snapshot-unavailable');
+  return parsed;
 }
 
 /** 私有开发读取：content.json 原样入索引，不应用公开撤销集合。 */
@@ -77,10 +79,13 @@ export function readPublicSnapshotEntries(root: string): LoadedKnowledgeSource {
 }
 
 /** 撤销集合逐问重读：无文件=空集合；损坏/形状不符=全部撤销（fail-closed）。 */
+/** 撤销集合逐问重读：无文件=空集合；损坏/形状不符=全部撤销（fail-closed）。 */
 export function readDenyState(snapshotDir: string | null): DenyState {
   if (!snapshotDir) return new Set();
   const file = path.join(snapshotDir, 'deny.json');
-  if (!fs.existsSync(file)) return new Set();
-  const parsed = parsePublicDenyList(readJsonOrNull(file));
-  return parsed ? new Set(parsed.slugs) : 'deny-all';
+  if (!fs.existsSync(file)) return resolvePublicDenyStateFromRead({ found: false });
+  const raw = readJsonOrNull(file);
+  return raw === null
+    ? resolvePublicDenyStateFromRead({ found: true, error: true })
+    : resolvePublicDenyStateFromRead({ found: true, raw });
 }

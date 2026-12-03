@@ -18,11 +18,26 @@ export interface ArticleVersion {
   releaseId: string;
 }
 
-/** 单篇文章的版本索引（<slug>/index.json 的内容） */
+/** 文章版本索引校验 */
 export interface ArticleVersionIndex {
   slug: string;
   /** 升序排列：index[0] 是 v1 */
   versions: ArticleVersion[];
+}
+
+/** 构建期 projection (`apps/web/src/generated/article-versions.json`) 条目 */
+export interface ProjectedArticleVersion {
+  version: ArticleVersionNumber;
+  note: string;
+  publishedAt: string;
+  releaseId?: string;
+  title?: string;
+  body: string;
+}
+
+export interface ArticleVersionsProjection {
+  generatedAt: string;
+  articles: Record<string, ProjectedArticleVersion[]>;
 }
 
 /** 版本页对读者的里程碑封存说明文案（单点定义，禁止各处抄） */

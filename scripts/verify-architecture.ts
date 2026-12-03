@@ -18,17 +18,15 @@
  */
 import fs from 'node:fs';
 import {
-  CODE_GRAPH_SCHEMA_VERSION,
-  parseArchitectureBaseline,
-  type ArchitectureBaseline,
-} from '../packages/shared/src/code-artifact';
-import { LARGE_FILE_LINES } from '../packages/shared/src/code-graph';
-import {
   acceptedDebtFromHealth,
+  CODE_GRAPH_SCHEMA_VERSION,
   diffCodeDebt,
+  LARGE_FILE_LINES,
+  parseArchitectureBaseline,
   type AcceptedCodeDebt,
+  type ArchitectureBaseline,
   type CodeDebtCategory,
-} from '../packages/shared/src/code-debt';
+} from '@walker/shared/code-analysis';
 import { extractCodeGraph } from './lib/code-extract';
 import { architectureBaselinePath } from './lib/paths';
 
@@ -61,7 +59,13 @@ function loadBaseline():
   } catch {
     return { ok: false, missing: true, reason: '基线不存在' };
   }
-  const parsed = parseArchitectureBaseline(JSON.parse(text));
+  let rawJson: unknown;
+  try {
+    rawJson = JSON.parse(text);
+  } catch {
+    return { ok: false, missing: false, reason: '基线 JSON 解析失败' };
+  }
+  const parsed = parseArchitectureBaseline(rawJson);
   if (!parsed.ok) return { ok: false, missing: false, reason: parsed.reason };
   return { ok: true, baseline: parsed.value };
 }

@@ -19,8 +19,6 @@ export const isStringArray = (value: unknown): value is string[] =>
 export const isStringMatrix = (value: unknown): value is string[][] =>
   Array.isArray(value) && value.every(isStringArray);
 
-export const isNumber = (value: unknown): value is number => typeof value === 'number';
-
 export const isOneOf =
   <const T extends readonly string[]>(values: T) =>
   (value: unknown): value is T[number] =>

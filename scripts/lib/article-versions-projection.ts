@@ -11,27 +11,14 @@ import path from 'node:path';
 import matter from 'gray-matter';
 import {
   isArticleVersionIndex,
+  isValidContentSlug,
   verifyArticleVersionIndex,
   type ArticleVersionIndex,
-} from '../../packages/shared/src/article-version';
-import { isValidContentSlug } from '../../packages/shared/src/content';
+  type ArticleVersionsProjection,
+  type ProjectedArticleVersion,
+} from '@walker/shared';
 import { writeJsonIfChanged } from './json-artifact';
 import { repoRoot, webGeneratedDir } from './paths';
-
-export interface ProjectedArticleVersion {
-  version: number;
-  note: string;
-  publishedAt: string;
-  releaseId: string;
-  title?: string;
-  body: string;
-}
-
-export interface ArticleVersionsProjection {
-  generatedAt: string;
-  /** slug → 升序版本列表（含正文） */
-  articles: Record<string, ProjectedArticleVersion[]>;
-}
 
 export function projectArticleVersions(): ArticleVersionsProjection {
   const versionsDir = path.join(repoRoot, 'content/versions');

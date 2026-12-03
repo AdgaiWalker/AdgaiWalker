@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { isRunTerminal, type RunState } from '@walker/shared';
 import { PrismaAdapter } from './prisma.adapter';
 import type { LogResourceRecord } from './prisma-log-resource.repository';
+
+const TERMINAL_RUN_STATES = new Set(['SUCCEEDED', 'FAILED', 'CANCELLED']);
 
 export type DeletionConversation = {
   id: string;
@@ -123,7 +124,7 @@ export class PrismaConversationDeletionRepository {
   private async deleteTerminalRun(tx: Prisma.TransactionClient, runId: string, ownerAnonId: string | null): Promise<void> {
     const run = await tx.executionRun.findUnique({ where: { id: runId }, select: { id: true, state: true, origin: true, actor: true } });
     if (!run) return;
-    if (!isRunTerminal(run.state as RunState)) throw new Error('conversation-run-not-stopped');
+    if (!TERMINAL_RUN_STATES.has(run.state)) throw new Error('conversation-run-not-stopped');
     if (ownerAnonId && (run.origin !== 'public' || run.actor !== ownerAnonId)) throw new Error('conversation-run-owner-conflict');
     await tx.executionEvent.deleteMany({ where: { runId } });
     await tx.processRecord.deleteMany({ where: { runId } });

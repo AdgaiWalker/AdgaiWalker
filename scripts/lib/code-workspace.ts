@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseCodeFile } from '../../packages/shared/src/code-imports';
 import {
+  parseCodeFile,
   resolveCodeSpecifier,
   type ResolveContext,
   type WorkspacePackage,
-} from '../../packages/shared/src/code-resolve';
+} from '@walker/shared/code-analysis';
 import { repoRoot } from './paths';
 
 export const CODE_SOURCE = /\.(ts|tsx|mts|cts)$/i;
@@ -110,6 +110,7 @@ export function workspacePackages(dirs: readonly WorkspaceDir[] = workspaceDirs(
     if (!manifest?.name) continue;
 
     const entries: string[] = [];
+    const subpaths = new Map<string, string[]>();
     for (const target of [manifest.main, manifest.types]) {
       if (target) {
         const source = entryToSource(dir, target);
@@ -121,16 +122,23 @@ export function workspacePackages(dirs: readonly WorkspaceDir[] = workspaceDirs(
       if (source) entries.push(source);
     } else if (manifest.exports && typeof manifest.exports === 'object') {
       for (const [key, value] of Object.entries(manifest.exports)) {
-        if (key !== '.') continue;
-        for (const target of exportTargets(value)) {
-          const source = entryToSource(dir, target);
-          if (source) entries.push(source);
+        const targets = exportTargets(value)
+          .map((target) => entryToSource(dir, target))
+          .filter((source): source is string => Boolean(source));
+        if (key === '.') {
+          entries.push(...targets);
+        } else if (targets.length > 0) {
+          subpaths.set(key, [...new Set(targets)]);
         }
       }
     }
     if (entries.length === 0) entries.push(`${dir}/src/index.ts`);
 
-    map.set(manifest.name, { dir, entries: [...new Set(entries)] });
+    map.set(manifest.name, {
+      dir,
+      entries: [...new Set(entries)],
+      ...(subpaths.size > 0 ? { subpaths } : {}),
+    });
   }
   return map;
 }

@@ -3,11 +3,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { PUBLIC_SUMMARY_PLACEHOLDER } from '../packages/shared/src/content';
-import { comparePostsByActivityDesc } from '../packages/shared/src/post-chrono';
-import { auditSeriesContinuity } from '../packages/shared/src/series';
-import type { GeneratedContent } from './lib/content-model';
-import { getBrowseItems } from './lib/content-model';
+import {
+  auditSeriesContinuity,
+  comparePostsByActivityDesc,
+  getBrowseItems,
+  PUBLIC_SUMMARY_PLACEHOLDER,
+  type GeneratedContent,
+} from '@walker/shared';
 import { contentJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
 import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SPA_SHELL_ROUTES } from './lib/site';
 import { HOMEPAGE_HEADLINE } from './lib/prerender-pages';

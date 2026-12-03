@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentHomeDir, isSafeAgentId } from './agent-home.js';
+import { agentHomeDir, isSafeAgentId } from './dsh-home-paths';
 
 const root = '/srv/adgaiwalker/apps/api/data/dsh-home';
 

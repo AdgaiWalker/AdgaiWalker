@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
-import { agentHomeDir } from '@walker/shared';
-import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
+import { agentHomeDir, resolveModelHomeDir } from '../runtime/dsh-home-paths';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 import { FsAssistantEventSpool } from './fs-assistant-event-spool';
 import type { LogResourceRecord } from './prisma-log-resource.repository';

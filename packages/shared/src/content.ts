@@ -15,6 +15,66 @@ export function normalizeLf(text: string): string {
   return text.replace(/\r\n?/g, '\n');
 }
 
+export function asDateString(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export interface AiUsePolicy {
+  level: string;
+  readable: boolean;
+  citable: boolean;
+  actionable: boolean;
+  reason: string;
+}
+
+export interface ContentResource {
+  name: string;
+  url: string;
+  type: string;
+  description: string;
+}
+
+export interface GeneratedContentItem {
+  slug: string;
+  title: string;
+  date: string;
+  updated: string;
+  author: string;
+  type: string;
+  form: string;
+  domain: string;
+  intent: string;
+  valueMode: string;
+  status: string;
+  summary: string;
+  body: string;
+  tags: string[];
+  level: string;
+  emoji: string;
+  image: string;
+  url: string;
+  visibility: ContentVisibility;
+  published: boolean;
+  versionCount: number;
+  revisedAt: string;
+  hall: string;
+  series: string;
+  seriesOrder: number | null;
+  related: string[];
+  aiUsePolicy: AiUsePolicy;
+  resources: ContentResource[];
+}
+
+export interface GeneratedContent {
+  generatedAt?: string;
+  items?: GeneratedContentItem[];
+}
+
+export function getBrowseItems(items: readonly GeneratedContentItem[]): GeneratedContentItem[] {
+  return items.filter((item) => isBrowsePostType(item.type));
+}
+
 export const PUBLISHED_POST_REQUIRED_FIELDS = [
   'form',
   'domain',

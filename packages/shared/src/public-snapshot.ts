@@ -1,4 +1,5 @@
-import { normalizeLf, resolveVisibility } from './content.js';
+import { asDateString, normalizeLf, resolveVisibility } from './content.js';
+import { isRecord } from './guards.js';
 
 export type PublicSnapshotSource = {
   slug: string;
@@ -64,11 +65,6 @@ export function normalizeLegacyBody(body: string): string {
 function inlineAttr(tag: string, name: string): string {
   const match = tag.match(new RegExp(`\\b${name}=(['"])(.*?)\\1`));
   return match?.[2]?.trim() ?? '';
-}
-
-function asDateString(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  return typeof value === 'string' ? value.trim() : '';
 }
 
 /**
@@ -201,4 +197,38 @@ export function parsePublicDenyList(value: unknown): PublicDenyList | null {
   if (!Array.isArray(slugs)) return null;
   if (!slugs.every((slug) => typeof slug === 'string' && slug.length > 0)) return null;
   return { slugs: [...new Set(slugs as string[])] };
+}
+
+const SAFE_SNAPSHOT_HASH_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** 从 active.json 解析安全快照文件名哈希（拒绝空串及路径穿越字符）。 */
+export function parseActiveSnapshotPointer(raw: unknown): string | null {
+  if (!isRecord(raw) || typeof raw.collectionHash !== 'string') return null;
+  return SAFE_SNAPSHOT_HASH_RE.test(raw.collectionHash) ? raw.collectionHash : null;
+}
+
+/** 核验磁盘快照本体不仅自洽且与指针哈希完全匹配（fail-closed）。 */
+export function verifyResolvedSnapshot(
+  raw: unknown,
+  expectedHash: string,
+  hash: (text: string) => string,
+): raw is PublicSnapshotManifest {
+  return verifyPublicSnapshot(raw, hash) && raw.collectionHash === expectedHash;
+}
+
+/** 撤销集合状态：无文件=空集合；文件损坏/形状不符=全部撤销（fail-closed）。 */
+export type PublicDenyState = ReadonlySet<string> | 'deny-all';
+
+export function isPublicSlugDenied(state: PublicDenyState, slug: string): boolean {
+  return state === 'deny-all' || state.has(slug);
+}
+
+/** 将磁盘读取结果收敛为 fail-closed 的撤销集合状态。 */
+export function resolvePublicDenyStateFromRead(
+  input: { found: false } | { found: true; error: true } | { found: true; raw: unknown },
+): PublicDenyState {
+  if (!input.found) return new Set();
+  if ('error' in input) return 'deny-all';
+  const parsed = parsePublicDenyList(input.raw);
+  return parsed ? new Set(parsed.slugs) : 'deny-all';
 }

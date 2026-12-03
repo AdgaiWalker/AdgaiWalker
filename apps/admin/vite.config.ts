@@ -1,7 +1,13 @@
 import { execSync } from 'node:child_process';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import {
+  createApiProxyConfig,
+  sharedPackageAliases,
+  sharedVendorManualChunk,
+} from '../../scripts/lib/vite-shared';
 
 function resolveBuildVersion(): string {
   const fromEnv = process.env.WALKER_BUILD_VERSION?.trim();
@@ -31,6 +37,7 @@ function emitVersionJson(version: string): Plugin {
   };
 }
 
+const adminRoot = path.dirname(fileURLToPath(import.meta.url));
 const buildVersion = resolveBuildVersion();
 
 // 新后台仅通过同源 API 代理读取本站数据。
@@ -43,22 +50,15 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/react-router')) return 'vendor-router';
+          const vendor = sharedVendorManualChunk(id);
+          if (vendor) return vendor;
           if (id.includes('node_modules/@tanstack/')) return 'vendor-query';
-          if (
-            id.includes('node_modules/react-dom') ||
-            id.includes('node_modules/react/') ||
-            id.includes('node_modules/scheduler')
-          ) {
-            return 'vendor-react';
-          }
-          if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
           return undefined;
         },
       },
     },
   },
-  resolve: { alias: { '@walker/shared': fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)) } },
+  resolve: { alias: sharedPackageAliases(path.resolve(adminRoot, '../..')) },
   server: {
     host: '127.0.0.1',
     port: 5174,
@@ -67,12 +67,6 @@ export default defineConfig({
     // "Blocked request. This host is not allowed."——不是 CF 拦的，也不是 API 拦的。
     // 只放行这一个域名，不写宽泛通配。
     allowedHosts: ['admin.iwalk.pro'],
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8788',
-        changeOrigin: false,
-        rewrite: (p) => p.replace(/^\/api/, ''),
-      },
-    },
+    proxy: createApiProxyConfig(),
   },
 });

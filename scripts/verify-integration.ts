@@ -11,7 +11,7 @@ import {
   PUBLIC_API_ROUTES,
   parseAssistantStreamEvent,
   parseIntakeStreamEvent,
-} from '../packages/shared/src/index';
+} from '@walker/shared';
 import { readApiEnv } from './lib/paths';
 
 const WEB_ORIGIN = process.env.WALKER_INTEGRATION_WEB_ORIGIN?.trim() || 'http://127.0.0.1:4175';

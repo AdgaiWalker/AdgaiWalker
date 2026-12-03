@@ -3,7 +3,6 @@ import {
   contentApprovalBindingMatches,
   isContentApprovalBinding,
   isContentChangeState,
-  isContentChangeTransitionAllowed,
   isContentIndexSyncState,
   isContentOpaqueId,
   isContentReleaseTransitionAllowed,
@@ -57,9 +56,6 @@ describe('内容候选与发布合同', () => {
     expect(isContentChangeState('PUBLISHED')).toBe(false);
     expect(isContentIndexSyncState('SYNCED')).toBe(true);
     expect(isContentIndexSyncState('PUBLISHED')).toBe(false);
-    expect(isContentChangeTransitionAllowed('PROPOSED', 'APPROVED')).toBe(true);
-    expect(isContentChangeTransitionAllowed('PROPOSED', 'APPLIED')).toBe(false);
-    expect(isContentChangeTransitionAllowed('APPLIED', 'PUBLISHED')).toBe(false);
 
     const cases: Array<[Parameters<typeof isContentReleaseTransitionAllowed>, boolean]> = [
       [['PREPARED', 'COMMITTING'], true],

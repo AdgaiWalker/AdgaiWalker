@@ -3,9 +3,10 @@
  * 禁用非只读通用工具，限制父进程环境变量与凭据注入范围。
  */
 import { createHash } from 'node:crypto';
-import { READ_ONLY_PROFILE } from '@walker/shared';
 import { resolveModelHomeDir } from './dsh-home-paths';
 import { CREDENTIAL_REF_PATTERN, readCredential } from './dsh-credentials-file';
+
+export const READ_ONLY_PROFILE = { id: 'read-only', version: 1 } as const;
 
 /** 与 @deepseek-ai/dsh-subprocess 的 SENSITIVE_ENV_PATTERN 相同。白名单结果再用它拒绝凭据形名字。 */
 const SENSITIVE_ENV_PATTERN = /KEY|PASSWORD|SECRET|TOKEN/i;

@@ -211,3 +211,26 @@ export const ADMIN_API_ROUTES = {
   runtimeUiEvents: '/ops/runtime/ui-events',
   adminLog: '/ops/admin-log',
 } as const;
+
+export type OpsCapabilityState = 'available' | 'unavailable' | 'not-connected';
+export type OpsCapabilityKey =
+  | 'contentRead'
+  | 'agentsRead'
+  | 'runsRead'
+  | 'agentExecute'
+  | 'agentDeploy'
+  | 'contentWrite'
+  | 'contentPublish'
+  | 'conversations';
+
+export interface OpsCapability {
+  key: OpsCapabilityKey;
+  state: OpsCapabilityState;
+  reason: string;
+}
+
+export interface OpsCapabilities {
+  checkedAt: string;
+  database: 'sqlite';
+  items: OpsCapability[];
+}

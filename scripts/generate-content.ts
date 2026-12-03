@@ -7,21 +7,22 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
-import { dualEntry } from '../apps/web/src/shared/dual-entry';
-import { resolveVisibility } from '../packages/shared/src/content';
-import { buildKnowledgeGraph } from '../packages/shared/src/graph';
 import {
+  asDateString,
+  buildKnowledgeGraph,
   comparePostsByActivityDesc,
+  extractSummaryFromRaw,
+  GRAPH_DEFAULT_BROWSE_PATH,
+  normalizeLegacyBody,
+  publicManifest,
   resolveMilestoneRevisedAt,
-} from '../packages/shared/src/post-chrono';
-import { normalizeLegacyBody, publicManifest } from '../packages/shared/src/public-snapshot';
-import { extractSummaryFromRaw } from '../packages/shared/src/social-share';
+  resolveVisibility,
+  SITE_AUTHOR,
+  type AiUsePolicy,
+  type ContentResource,
+  type GeneratedContentItem,
+} from '@walker/shared';
 import { writeArticleVersionsProjection } from './lib/article-versions-projection';
-import type {
-  AiUsePolicy,
-  ContentResource,
-  GeneratedContentItem,
-} from './lib/content-model';
 import { loadContentCreatedDates, readRepoHeadCommit } from './lib/git-created';
 import { writeJsonIfChanged } from './lib/json-artifact';
 import {
@@ -63,11 +64,6 @@ function asSeriesOrder(value: unknown): number | null {
     if (Number.isFinite(n)) return n;
   }
   return null;
-}
-
-function asDateString(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  return typeof value === 'string' ? value.trim() : '';
 }
 
 function asAiUsePolicy(value: unknown): AiUsePolicy {
@@ -132,7 +128,7 @@ if (fs.existsSync(contentLogDir)) {
       author:
         typeof data.author === 'string' && data.author.trim()
           ? data.author.trim()
-          : 'Dora',
+          : SITE_AUTHOR.name,
       type: String(data.type || 'knowledge'),
       form: typeof data.form === 'string' ? data.form.trim() : '',
       domain: typeof data.domain === 'string' ? data.domain.trim() : '',
@@ -208,7 +204,7 @@ const graph = buildKnowledgeGraph({
     created: createdDates.get(`${doc.slug}.md`) ?? createdDates.get(`${doc.slug}.mdx`) ?? '',
   })),
   attachments: attachmentFiles,
-  browsePath: dualEntry.browse.path,
+  browsePath: GRAPH_DEFAULT_BROWSE_PATH,
   now: new Date().toISOString(),
 });
 

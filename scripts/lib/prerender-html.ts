@@ -1,15 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { expandWikiLinks } from '../../packages/shared/src/content';
 import {
+  expandWikiLinks,
   SITE_AUTHOR,
   SITE_DEFAULT_IMAGE,
   SITE_LANGUAGE,
   SITE_NAME,
   siteAbsoluteUrl,
-} from '../../packages/shared/src/site-identity';
-import type { GeneratedContentItem } from './content-model';
+  wikiLinkPattern,
+  type GeneratedContentItem,
+  type ProjectedArticleVersion,
+} from '@walker/shared';
 import { fromRoot } from './paths';
 
 type HtmlToken = { text: string };
@@ -24,13 +27,6 @@ type MarkedModule = {
   Renderer: new () => RendererLike;
 };
 
-export interface ArticleVersionSnapshot {
-  version: number;
-  note: string;
-  publishedAt: string;
-  body: string;
-}
-
 export interface PrerenderManifestData {
   buildId?: string;
   gitCommit?: string | null;
@@ -43,7 +39,7 @@ export interface PrerenderContext {
   publicItems: GeneratedContentItem[];
   docs: GeneratedContentItem[];
   allBySlug: ReadonlyMap<string, GeneratedContentItem>;
-  articleVersions: Record<string, ArticleVersionSnapshot[]>;
+  articleVersions: Record<string, ProjectedArticleVersion[]>;
   buildId: string;
   gitCommit: string;
   contentHashesBySlug: ReadonlyMap<string, string>;
@@ -100,16 +96,31 @@ export function createMarkdownRenderer(knownSlugs: ReadonlySet<string>): (markdo
   const { marked, Renderer } = require(markedPackage) as MarkedModule;
 
   return (markdown: string): string => {
+    const nonce = randomUUID().replace(/-/g, '');
+    const unresolvedPlaceholders: string[] = [];
+    const prepared = markdown.replace(wikiLinkPattern(), (full, rawSlug: string) => {
+      const slug = rawSlug.trim();
+      if (!slug || knownSlugs.has(slug)) return full;
+      const expanded = expandWikiLinks(full, () => undefined, { unresolvedHtml: true });
+      if (expanded === full) return full;
+      const token = `WALKERUNRESOLVED${nonce}N${unresolvedPlaceholders.length}END`;
+      unresolvedPlaceholders.push(expanded);
+      return token;
+    });
     const renderer = new Renderer();
     renderer.html = ({ text }) => escapeHtml(text);
-    const expanded = expandWikiLinks(markdown, (slug) =>
+    const expanded = expandWikiLinks(prepared, (slug) =>
       knownSlugs.has(slug) ? `/posts/${encodeURIComponent(slug)}` : undefined,
     );
     const rendered = marked.parse(expanded, { gfm: true, breaks: false, renderer });
     if (typeof rendered !== 'string') {
       throw new Error('Markdown renderer unexpectedly returned a Promise');
     }
-    return sanitizeRenderedUrls(rendered);
+    let html = sanitizeRenderedUrls(rendered);
+    for (let i = 0; i < unresolvedPlaceholders.length; i += 1) {
+      html = html.replace(`WALKERUNRESOLVED${nonce}N${i}END`, () => unresolvedPlaceholders[i]!);
+    }
+    return html;
   };
 }
 

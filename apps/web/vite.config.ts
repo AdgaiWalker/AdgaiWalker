@@ -5,6 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import {
+  createApiProxyConfig,
+  sharedPackageAliases,
+  sharedVendorManualChunk,
+} from '../../scripts/lib/vite-shared';
 
 const UTF8_MIME_RE = /^(?:text\/(?:plain|markdown|xml)|application\/(?:xml|rss\+xml|json|feed\+json))(?:\s*;.*)?$/i;
 
@@ -120,15 +125,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/react-router')) return 'vendor-router';
-          if (
-            id.includes('node_modules/react-dom') ||
-            id.includes('node_modules/react/') ||
-            id.includes('node_modules/scheduler')
-          ) {
-            return 'vendor-react';
-          }
-          if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
+          const vendor = sharedVendorManualChunk(id);
+          if (vendor) return vendor;
           if (id.includes('node_modules/marked') || id.includes('node_modules/dompurify')) {
             return 'vendor-markdown';
           }
@@ -139,20 +137,12 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: {
-      '@walker/shared': path.resolve(root, '../../packages/shared/src/index.ts'),
-    },
+    alias: sharedPackageAliases(path.resolve(root, '../..')),
   },
   server: {
     host: '127.0.0.1',
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8788',
-        changeOrigin: false,
-        rewrite: (p) => p.replace(/^\/api/, ''),
-      },
-    },
+    proxy: createApiProxyConfig(),
     fs: {
       allow: [root, path.resolve(root, '../..')],
     },

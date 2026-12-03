@@ -77,8 +77,7 @@ async function resolveChannel(
   const known = launch.DEFAULT_PROVIDER_FACTS;
   const facts: HarnessProviderFacts = {
     route: picked.provider.id,
-    settingsSection:
-      snapshot.providers.find((p) => p.id === picked.provider.id)?.interfaceName ?? known.settingsSection,
+    settingsSection: picked.provider.interfaceName ?? known.settingsSection,
     baseURL: picked.provider.baseURL,
     apiKeyRef: picked.provider.apiKeyRef,
     models: picked.provider.models,

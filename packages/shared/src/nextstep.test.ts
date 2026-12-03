@@ -3,8 +3,6 @@ import {
   AI_NEXT_STEP_MAX_LENGTH,
   isNextStepBucketId,
   matchNextStepBucket,
-  matchedNextStepTrigger,
-  nextStepBucketLabel,
   parseAiNextStepOutput,
   sanitizeNextStepText,
 } from './nextstep.js';
@@ -55,13 +53,9 @@ describe('nextStep AI 输出契约', () => {
   });
 });
 
-describe('nextStep 桶标签与命中依据', () => {
-  it('标签与触发词与规则版一致', () => {
-    expect(nextStepBucketLabel('learn-ai')).toBe('学 AI 入门');
-    expect(nextStepBucketLabel('unknown' as never)).toBe('通用起步');
-    const hit = matchedNextStepTrigger('公众号文章写不出来，卡在选题');
-    expect(hit).toEqual({ bucketId: 'writing', trigger: '公众号' });
+describe('nextStep 桶命中规则', () => {
+  it('触发词按桶匹配且无触发词回退 default', () => {
     expect(matchNextStepBucket('公众号文章写不出来，卡在选题')).toBe('writing');
-    expect(matchedNextStepTrigger('随便说点什么')).toBeNull();
+    expect(matchNextStepBucket('随便说点什么')).toBe('default');
   });
 });

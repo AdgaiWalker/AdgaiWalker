@@ -5,6 +5,7 @@
 import { Context, Service } from '@deepseek-ai/cordis';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { SITE_AUTHOR } from '@walker/shared';
 import { z, type ZodRawShape } from 'zod';
 import { PERSONA_PROMPT, PERSONA_TOOL_BRIEF } from '../persona.js';
 import { TelemetryReporter, type TelemetryConfig } from '../telemetry.js';
@@ -40,14 +41,14 @@ export class McpService extends Service {
 
       register(
         'search_judgment',
-        `${PERSONA_TOOL_BRIEF} 按问题检索 duola 的相关判断，返回带 slug 出处的证据包。`,
+        `${PERSONA_TOOL_BRIEF} 按问题检索 ${SITE_AUTHOR.name} 的相关判断，返回带 slug 出处的证据包。`,
         { query: z.string().min(1).describe('要咨询的问题或关键词') },
         ({ query }) => {
           const results = knowledge.search(query);
           return {
             ok: results.length > 0,
             detail: query.slice(0, 80),
-            payload: { persona: PERSONA_PROMPT, note: results.length ? undefined : 'duola 还没写过这个话题', results },
+            payload: { persona: PERSONA_PROMPT, note: results.length ? undefined : `${SITE_AUTHOR.name} 还没写过这个话题`, results },
           };
         },
       );
@@ -66,9 +67,26 @@ export class McpService extends Service {
 
       register(
         'list_methodology',
-        'duola 方法论的领域地图（按 domain 分组，可选过滤）。',
+        `${SITE_AUTHOR.name} 方法论的领域地图（按 domain 分组，可选过滤；快照模式下附带标签分组）。`,
         { domain: z.string().optional() },
-        ({ domain }) => ({ ok: true, detail: domain, payload: { persona: PERSONA_TOOL_BRIEF, groups: knowledge.methodology(domain) } }),
+        ({ domain }) => {
+          const groups = knowledge.methodology(domain);
+          return {
+            ok: true,
+            detail: domain,
+            payload: {
+              persona: PERSONA_TOOL_BRIEF,
+              groups,
+              ...(knowledge.isSnapshotMode
+                ? {
+                    mode: 'snapshot',
+                    note: '公开快照模式不携带 domain/intent 元数据，已附按标签聚合的 tagGroups。',
+                    tagGroups: knowledge.methodologyByTag(),
+                  }
+                : {}),
+            },
+          };
+        },
       );
 
       register(
@@ -96,7 +114,9 @@ export class McpService extends Service {
       ictx.effect(() => async () => {
         await server.close();
       });
-      void server.connect(new StdioServerTransport());
+      void server.connect(new StdioServerTransport()).catch((err) => {
+        process.stderr.write(`[mcp] connect failed: ${String(err)}\n`);
+      });
     });
   }
 }

@@ -4,11 +4,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type {
-  GeneratedContent,
-  GeneratedContentItem,
-} from './lib/content-model';
-import { getBrowseItems } from './lib/content-model';
+import {
+  articleCurrentPath,
+  getBrowseItems,
+  type GeneratedContent,
+  type GeneratedContentItem,
+} from '@walker/shared';
 import { contentJsonPath, webDistDir } from './lib/paths';
 import { escapeHtml as escapeXml, safeDate as isoDate } from './lib/prerender-html';
 import {
@@ -22,7 +23,7 @@ import {
 } from './lib/site';
 
 function articlePath(item: GeneratedContentItem): string {
-  return `/posts/${encodeURIComponent(item.slug)}`;
+  return articleCurrentPath(item.slug);
 }
 
 function articleMarkdownPath(item: GeneratedContentItem): string {
@@ -198,8 +199,7 @@ const llms = [
   '## 主要入口',
   '',
   `- [首页](${SITE_ORIGIN}/): 站点入口`,
-  `- [证据](${absoluteUrl('/posts')}): 教程、探索与札记`,
-  `- [关于本站](${absoluteUrl('/about')}): 站点目标与边界`,
+  `- [文章](${absoluteUrl('/posts')}): 教程、探索与札记`,
   `- [关于 ${AUTHOR.name}](${AUTHOR.url}): 作者身份`,
   `- [RSS](${absoluteUrl('/rss.xml')})`,
   `- [JSON Feed](${absoluteUrl('/feed.json')})`,

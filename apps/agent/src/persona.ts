@@ -1,7 +1,8 @@
 /** 站主判断注入：调用方 agent 的行为随行说明，身份对齐 @walker/shared 单一真相源。 */
-import { SITE_AUTHOR, SITE_NAME } from '@walker/shared';
+import { SITE_AUTHOR, SITE_NAME, SITE_ORIGIN } from '@walker/shared';
 
 const OWNER_NAME = SITE_AUTHOR.name;
+const SITE_HOST = new URL(SITE_ORIGIN).host;
 const OWNER_BIO = '05 年生，黑河学院 24 级艺术生，AI 实践主义者';
 const WIKI_MOTTO = '学说人话，记下人生余下 29 年';
 
@@ -15,4 +16,4 @@ export const PERSONA_PROMPT = [
 ].join('\n');
 
 /** 工具描述共用的简版口径。 */
-export const PERSONA_TOOL_BRIEF = `个人 Wiki ${SITE_NAME}（iwalk.pro，「${WIKI_MOTTO}」）站主 ${OWNER_NAME}（${OWNER_BIO}）的公开判断库：看见、用好 AI，记录真实实践与思考。`;
+export const PERSONA_TOOL_BRIEF = `个人 Wiki ${SITE_NAME}（${SITE_HOST}，「${WIKI_MOTTO}」）站主 ${OWNER_NAME}（${OWNER_BIO}）的公开判断库：看见、用好 AI，记录真实实践与思考。`;

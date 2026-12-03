@@ -10,6 +10,45 @@
       "require": "./dist/index.js",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./content": {
+      "types": "./dist/content.d.ts",
+      "require": "./dist/content.js",
+      "import": "./dist/content.js",
+      "default": "./dist/content.js"
+    },
+    "./graph": {
+      "types": "./dist/graph.d.ts",
+      "require": "./dist/graph.js",
+      "import": "./dist/graph.js",
+      "default": "./dist/graph.js"
+    },
+    "./assistant": {
+      "types": "./dist/assistant.d.ts",
+      "require": "./dist/assistant.js",
+      "import": "./dist/assistant.js",
+      "default": "./dist/assistant.js"
+    },
+    "./ops": {
+      "types": "./dist/content-change.d.ts",
+      "require": "./dist/content-change.js",
+      "import": "./dist/content-change.js",
+      "default": "./dist/content-change.js"
+    },
+    "./code-analysis": {
+      "types": "./dist/entry-code-analysis.d.ts",
+      "require": "./dist/entry-code-analysis.js",
+      "import": "./dist/entry-code-analysis.js",
+      "default": "./dist/entry-code-analysis.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "content": ["./dist/content.d.ts"],
+      "graph": ["./dist/graph.d.ts"],
+      "assistant": ["./dist/assistant.d.ts"],
+      "ops": ["./dist/content-change.d.ts"],
+      "code-analysis": ["./dist/entry-code-analysis.d.ts"]
     }
   },
   "scripts": {

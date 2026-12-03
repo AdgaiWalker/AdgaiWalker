@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { READ_ONLY_PROFILE } from '@walker/shared';
+import { READ_ONLY_PROFILE } from './harness-sandbox';
 import { writeCredential } from './dsh-credentials-file';
 import { FsModelDirectory } from '../adapters/fs-model-directory';
 import {

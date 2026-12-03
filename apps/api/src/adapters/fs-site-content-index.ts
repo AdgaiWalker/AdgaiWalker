@@ -2,6 +2,7 @@
  * 问答索引只读已核验公开快照。没有基线时失败，不拿工作区最新文件冒充公开版本。
  */
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { isPublicSlugDenied } from '@walker/shared';
 import { FsPublicSnapshotRepository } from './fs-public-snapshot.repository';
 
 export interface SiteContentIndexEntry {
@@ -40,7 +41,7 @@ export class FsSiteContentIndex {
     const snapshot = await repo.readActive();
     const denied = (await repo.readDeniedSlugs?.()) ?? new Set<string>();
     const items = snapshot.items.filter(
-      (item) => item.readable && item.citable && (denied === 'deny-all' ? false : !denied.has(item.slug)),
+      (item) => item.readable && item.citable && !isPublicSlugDenied(denied, item.slug),
     );
     const entries: SiteContentFullEntry[] = items.slice(0, MAX_ENTRIES).map((item) => ({
       slug: item.slug,

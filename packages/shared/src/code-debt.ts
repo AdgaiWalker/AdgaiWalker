@@ -1,5 +1,14 @@
-/** 代码结构债务的「身份」与对账 —— 纯函数，无 IO。 */
+/** 代码结构债务与架构基线契约 —— 纯函数，无 IO。 */
 import type { CodeGraphHealth } from './code-graph.js';
+import {
+  checkSchemaVersion,
+  collect,
+  everyItem,
+  isRecord,
+  isStringArray,
+  isStringMatrix,
+  type ParseResult,
+} from './guards.js';
 
 /** 基线（`scripts/architecture-baseline.json` 的 accepted 段）的形状 */
 export type AcceptedCodeDebt = {
@@ -152,4 +161,38 @@ export function diffCodeDebt(
       resolved: resolved.filter((item) => item.category === category).length,
     })),
   };
+}
+
+export const CODE_GRAPH_SCHEMA_VERSION = 1;
+
+export type ArchitectureBaseline = {
+  schemaVersion: number;
+  generatedAt: string;
+  sourceCommit: string;
+  accepted: AcceptedCodeDebt;
+};
+
+const isFromTo = (v: unknown) => isRecord(v) && typeof v.from === 'string' && typeof v.to === 'string';
+
+export function parseArchitectureBaseline(raw: unknown): ParseResult<ArchitectureBaseline> {
+  if (!isRecord(raw)) return { ok: false, reason: 'architecture-baseline.json 不是 JSON 对象' };
+  const version = checkSchemaVersion(
+    raw,
+    CODE_GRAPH_SCHEMA_VERSION,
+    '请重跑 pnpm verify:architecture --update-baseline',
+  );
+  if (version) return { ok: false, reason: version };
+  const accepted = raw.accepted;
+  const problems = collect(
+    [!isRecord(accepted), 'accepted 必须是对象'],
+    [!isRecord(accepted) || !isStringMatrix(accepted.cycles), 'accepted.cycles 必须是字符串数组的数组'],
+    [!isRecord(accepted) || !isStringArray(accepted.unresolved), 'accepted.unresolved 必须是字符串数组'],
+    [!isRecord(accepted) || !isStringArray(accepted.unreachable), 'accepted.unreachable 必须是字符串数组'],
+    [!isRecord(accepted) || !everyItem(accepted.reverseDependencies, isFromTo), 'accepted.reverseDependencies 条目缺 from/to'],
+    [typeof raw.generatedAt !== 'string', 'generatedAt 必须是字符串'],
+    [typeof raw.sourceCommit !== 'string', 'sourceCommit 必须是字符串'],
+  );
+  return problems.length > 0
+    ? { ok: false, reason: `architecture-baseline.json 形状不对：${problems.join('；')}` }
+    : { ok: true, value: raw as ArchitectureBaseline };
 }

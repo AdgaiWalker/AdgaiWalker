@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchJson } from './json-request.js';
+import { fetchJson } from './http';
 
 afterEach(() => vi.unstubAllGlobals());
 

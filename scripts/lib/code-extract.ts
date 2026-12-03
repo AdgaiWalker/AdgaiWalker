@@ -8,12 +8,12 @@ import path from 'node:path';
 import {
   buildCodeGraph,
   inspectCodeGraph,
+  parseCodeFile,
+  resolveCodeSpecifier,
   type CodeGraphHealth,
   type CodeImport,
   type CodeSourceFile,
-} from '../../packages/shared/src/code-graph';
-import { parseCodeFile } from '../../packages/shared/src/code-imports';
-import { resolveCodeSpecifier } from '../../packages/shared/src/code-resolve';
+} from '@walker/shared/code-analysis';
 import {
   CODE_SOURCE,
   DECLARATION,

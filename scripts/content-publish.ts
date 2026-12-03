@@ -11,10 +11,10 @@
  *
  * 说明：Admin 保存只写本机 content/log；要上 www 必须走本脚本或手动 git push。
  */
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runGit, runPnpm } from './lib/exec';
 import { repoRoot as root } from './lib/paths';
 import {
   releaseScriptLock,
@@ -36,26 +36,6 @@ export function existingContentPaths(repoRoot = root): string[] {
 
 function isContentPath(file: string): boolean {
   return CONTENT_PATHS.some((p) => file === p || file.startsWith(`${p}/`));
-}
-
-function run(
-  cmd: string,
-  args: string[],
-  opts?: { capture?: boolean; shell?: boolean },
-): { status: number; stdout: string } {
-  const capture = opts?.capture ?? false;
-  const r = spawnSync(cmd, args, {
-    cwd: root,
-    encoding: 'utf8',
-    // git 在 Windows 是 git.exe，一律免 shell；只有 pnpm（.cmd shim）在 win32 需要 shell，
-    // 且其参数为固定常量，不含任何外部文本
-    shell: opts?.shell ?? false,
-    stdio: capture ? 'pipe' : 'inherit',
-  });
-  return {
-    status: r.status ?? 1,
-    stdout: (r.stdout ?? '') + (r.stderr ?? ''),
-  };
 }
 
 function parseArgs(argv: string[]) {
@@ -102,14 +82,10 @@ function runPipeline(options: { commit: boolean; push: boolean; message: string 
   const { commit, push, message } = options;
 
   console.log('== 1/3 content:backfill-versions & content:gen ==');
-  const backfill = run('pnpm', ['content:backfill-versions'], {
-    shell: process.platform === 'win32',
-  });
+  const backfill = runPnpm(['content:backfill-versions']);
   if (backfill.status !== 0) return backfill.status;
 
-  const gen = run('pnpm', ['content:gen'], {
-    shell: process.platform === 'win32',
-  });
+  const gen = runPnpm(['content:gen']);
   if (gen.status !== 0) return gen.status;
 
   const activePaths = existingContentPaths();
@@ -119,11 +95,15 @@ function runPipeline(options: { commit: boolean; push: boolean; message: string 
   }
 
   console.log('\n== 2/3 Git 状态（内容相关）==');
-  run('git', ['status', '--short', ...activePaths]);
+  runGit(['status', '--short', ...activePaths]);
 
-  const porcelain = run('git', ['status', '--porcelain', ...activePaths], {
+  const porcelain = runGit(['status', '--porcelain', ...activePaths], {
     capture: true,
   });
+  if (porcelain.status !== 0) {
+    if (porcelain.stderr) console.error(porcelain.stderr.trim());
+    return porcelain.status;
+  }
   const dirty = porcelain.stdout
     .split('\n')
     .map((l) => l.trim())
@@ -156,7 +136,7 @@ function runPipeline(options: { commit: boolean; push: boolean; message: string 
 
   // 暂存区存在内容路径之外的文件时拒绝提交：即使下面用了 pathspec，也先明确停住，
   // 避免无关改动留在暂存区被误认为已随本次发布处理
-  const stagedBefore = run('git', ['diff', '--cached', '--name-only'], { capture: true });
+  const stagedBefore = runGit(['diff', '--cached', '--name-only'], { capture: true });
   if (stagedBefore.status !== 0) return stagedBefore.status;
   const unrelated = stagedBefore.stdout
     .split('\n')
@@ -170,22 +150,22 @@ function runPipeline(options: { commit: boolean; push: boolean; message: string 
     return 1;
   }
 
-  const add = run('git', ['add', ...activePaths]);
+  const add = runGit(['add', ...activePaths]);
   if (add.status !== 0) return add.status;
 
-  const staged = run('git', ['diff', '--cached', '--quiet'], { capture: true });
+  const staged = runGit(['diff', '--cached', '--quiet'], { capture: true });
   // exit 1 means there is a diff
   if (staged.status === 0) {
     console.log('暂存区无内容变更，跳过 commit。');
   } else {
     // pathspec 限定提交范围：无论暂存区状态如何，提交永远只包含内容路径
-    const c = run('git', ['commit', '-m', message, '--', ...activePaths]);
+    const c = runGit(['commit', '-m', message, '--', ...activePaths]);
     if (c.status !== 0) return c.status;
   }
 
   if (push) {
     console.log('\n== push origin ==');
-    const p = run('git', ['push', 'origin', 'HEAD']);
+    const p = runGit(['push', 'origin', 'HEAD']);
     if (p.status !== 0) return p.status;
     console.log('已 push。Vercel 将自动部署 web。');
   } else {

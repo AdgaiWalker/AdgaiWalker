@@ -2,6 +2,8 @@
  * 站内助手 Run 合同 v1（纯函数层，无 React / 无 IO）。
  */
 
+import { isRecord } from './guards.js';
+
 export interface AssistantCitation {
   slug: string;
 }
@@ -147,10 +149,10 @@ export function extractJsonObject(text: string): unknown | null {
   return null;
 }
 
-/** 从未知输入提取并校验为普通对象；字符串先经 extractJsonObject 解析。 */
+/** 从未知输入提取并校验为普通对象；字符串先经 extractJsonObject 解析（拒绝数组）。 */
 export function coerceJsonRecord(raw: unknown): Record<string, unknown> | null {
   const candidate = typeof raw === 'string' ? extractJsonObject(raw) : raw;
-  return candidate && typeof candidate === 'object' ? (candidate as Record<string, unknown>) : null;
+  return isRecord(candidate) ? candidate : null;
 }
 
 export type AssistantOutputDiagnosis =

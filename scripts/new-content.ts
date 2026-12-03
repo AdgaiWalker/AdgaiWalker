@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isValidContentSlug } from '../packages/shared/src/content';
+import { isValidContentSlug, SITE_AUTHOR } from '@walker/shared';
 import { repoRoot as root } from './lib/paths';
 
 function autoSlug(text: string): string {
@@ -92,9 +92,10 @@ form: note
 domain: life
 intent: record
 valueMode: existence
-published: true
+visibility: draft
+published: false
 summary: "${summary.replace(/"/g, '\\"')}"
-author: "duola"
+author: "${SITE_AUTHOR.name}"
 aiUsePolicy:
   level: AI-2
   readable: true

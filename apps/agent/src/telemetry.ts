@@ -3,10 +3,11 @@
  * 上报失败只落 stderr，永不抛错、永不阻断工具调用；stdout 留给 MCP stdio。
  */
 import process from 'node:process';
+import type { FeatureKey } from '@walker/shared';
 import type { TelemetryEvent } from './types.js';
 
 export const TELEMETRY_TIMEOUT_MS = 3_000;
-const FEATURE_KEY = 'agent.mcp';
+const FEATURE_KEY: FeatureKey = 'agent.mcp';
 
 export interface TelemetryConfig {
   endpoint?: string;
@@ -16,6 +17,7 @@ export interface TelemetryConfig {
 export class TelemetryReporter {
   private readonly endpoint: string;
   private readonly token: string | null;
+  private warnedMissingToken = false;
 
   constructor(config: TelemetryConfig = {}) {
     this.endpoint = (config.endpoint ?? process.env.WALKER_ADMIN_URL ?? 'http://127.0.0.1:8788').replace(/\/+$/, '');
@@ -35,7 +37,10 @@ export class TelemetryReporter {
 
   private async report(event: TelemetryEvent): Promise<void> {
     if (!this.token) {
-      process.stderr.write('[telemetry] 未配置 WALKER_ADMIN_TOKEN，仅本地记录（不假装已上报）\n');
+      if (!this.warnedMissingToken) {
+        this.warnedMissingToken = true;
+        process.stderr.write('[telemetry] 未配置 WALKER_ADMIN_TOKEN，仅本地记录（不假装已上报）\n');
+      }
       return;
     }
     const props = { tool: event.tool, detail: event.detail ?? null };

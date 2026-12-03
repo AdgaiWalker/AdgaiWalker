@@ -18,7 +18,6 @@ export const RATE_LIMITS = {
 
 export const GUEST_INTAKE_QUOTA = 15;
 export const RATE_WINDOW_MINUTES = RATE_LIMITS.windowSeconds / 60;
-export const DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 export const ASSISTANT_INTERACTION_FEATURE_KEY = 'assistant.interaction';
 
@@ -65,13 +64,4 @@ export const LEGACY_FAIL_CODE_ALIASES: Record<string, FeatureFailCode> = {
 
 export function normalizeFeatureFailCode(code: string): string {
   return LEGACY_FAIL_CODE_ALIASES[code] ?? code;
-}
-
-export function mergeFailCodeCounts(raw: Record<string, number>): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [code, n] of Object.entries(raw)) {
-    const key = normalizeFeatureFailCode(code);
-    out[key] = (out[key] ?? 0) + n;
-  }
-  return out;
 }

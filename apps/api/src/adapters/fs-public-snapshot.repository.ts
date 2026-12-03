@@ -1,7 +1,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { parsePublicDenyList, stableJson, verifyPublicSnapshot, type PublicSnapshotItem } from '@walker/shared';
+import {
+  resolvePublicDenyStateFromRead,
+  parseActiveSnapshotPointer,
+  stableJson,
+  verifyPublicSnapshot,
+  verifyResolvedSnapshot,
+  type PublicDenyState,
+  type PublicSnapshotItem,
+} from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 import { atomicWriteFile } from '../common/fs-atomic';
 
@@ -11,12 +19,11 @@ export type VerifiedPublicSnapshot = {
   items: Array<PublicSnapshotItem & { hash: string }>;
 };
 
+export type { PublicDenyState };
+
 function verified(snapshot: VerifiedPublicSnapshot): boolean {
   return verifyPublicSnapshot(snapshot, sha256Hex);
 }
-
-/** 撤销集合状态：无文件=空集合；文件损坏/形状不符=全部撤销（fail-closed）。 */
-export type PublicDenyState = ReadonlySet<string> | 'deny-all';
 
 @Injectable()
 export class FsPublicSnapshotRepository {
@@ -45,16 +52,14 @@ export class FsPublicSnapshotRepository {
 
   async readActive(): Promise<VerifiedPublicSnapshot> {
     const pointerPath = path.join(this.root, 'active.json');
-    let pointer: { collectionHash?: string };
+    let pointerRaw: unknown;
     try {
-      pointer = JSON.parse(await fs.readFile(pointerPath, 'utf8')) as { collectionHash?: string };
+      pointerRaw = JSON.parse(await fs.readFile(pointerPath, 'utf8'));
     } catch {
       throw new Error('snapshot-unavailable');
     }
-    const hash = pointer?.collectionHash;
-    if (typeof hash !== 'string' || !hash || hash.includes('/') || hash.includes('..')) {
-      throw new Error('snapshot-unavailable');
-    }
+    const hash = parseActiveSnapshotPointer(pointerRaw);
+    if (!hash) throw new Error('snapshot-unavailable');
     const file = path.join(this.root, 'snapshots', `${hash}.json`);
     let rawJson: string;
     try {
@@ -65,13 +70,14 @@ export class FsPublicSnapshotRepository {
     if (this.cached && this.cached.pointerHash === hash && this.cached.rawJson === rawJson) {
       return this.cached.snapshot;
     }
-    let snapshot: VerifiedPublicSnapshot;
+    let parsed: unknown;
     try {
-      snapshot = JSON.parse(rawJson) as VerifiedPublicSnapshot;
+      parsed = JSON.parse(rawJson);
     } catch {
       throw new Error('snapshot-unavailable');
     }
-    if (!verified(snapshot) || snapshot.collectionHash !== hash) throw new Error('snapshot-unavailable');
+    if (!verifyResolvedSnapshot(parsed, hash, sha256Hex)) throw new Error('snapshot-unavailable');
+    const snapshot = parsed as VerifiedPublicSnapshot;
     this.cached = { pointerHash: hash, rawJson, snapshot };
     return snapshot;
   }
@@ -83,11 +89,13 @@ export class FsPublicSnapshotRepository {
   async readDeniedSlugs(): Promise<PublicDenyState> {
     const file = path.join(this.root, 'deny.json');
     try {
-      const parsed = parsePublicDenyList(JSON.parse(await fs.readFile(file, 'utf8')));
-      return parsed ? new Set(parsed.slugs) : 'deny-all';
+      const raw = JSON.parse(await fs.readFile(file, 'utf8')) as unknown;
+      return resolvePublicDenyStateFromRead({ found: true, raw });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Set();
-      return 'deny-all';
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return resolvePublicDenyStateFromRead({ found: false });
+      }
+      return resolvePublicDenyStateFromRead({ found: true, error: true });
     }
   }
 }

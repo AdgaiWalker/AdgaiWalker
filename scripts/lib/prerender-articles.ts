@@ -1,20 +1,23 @@
-import { randomUUID } from 'node:crypto';
-import { expandWikiLinks, isBrowsePostType, wikiLinkPattern } from '../../packages/shared/src/content';
-import { deriveRelatedSlugs } from '../../packages/shared/src/graph';
-import { isSubstantiallyRevised } from '../../packages/shared/src/post-chrono';
-import { sortSeriesMembers } from '../../packages/shared/src/series';
 import {
+  ARTICLE_VERSION_PERMANENCE_NOTE,
+  articleCurrentPath,
   articleHistoryLabel,
   articleHistorySummary,
-  stripFrontmatterBlock,
-} from '../../packages/shared/src/article-version';
-import {
+  articleVersionListPath,
+  articleVersionPath,
   buildBlogPostingJsonLdGraph,
   buildCommonJsonLdNodes,
+  deriveRelatedSlugs,
+  getBrowseItems,
+  isBrowsePostType,
+  isSubstantiallyRevised,
   resolveSiteAssetUrl,
+  sortSeriesMembers,
+  stripFrontmatterBlock,
   wrapJsonLdGraph,
-} from '../../packages/shared/src/site-identity';
-import { getBrowseItems, type GeneratedContentItem } from './content-model';
+  type GeneratedContentItem,
+  type ProjectedArticleVersion,
+} from '@walker/shared';
 import { AUTHOR } from './site';
 import {
   displayDate,
@@ -23,36 +26,12 @@ import {
   renderMetaTags,
   safeDate,
   writeHtmlRoute,
-  type ArticleVersionSnapshot,
   type PrerenderContext,
 } from './prerender-html';
 
-function resolveVersionTitle(version: ArticleVersionSnapshot, fallbackSlug: string): string {
-  const maybeTitle = (version as ArticleVersionSnapshot & { title?: string }).title;
+function resolveVersionTitle(version: ProjectedArticleVersion, fallbackSlug: string): string {
+  const maybeTitle = version.title;
   return typeof maybeTitle === 'string' && maybeTitle.trim() ? maybeTitle.trim() : fallbackSlug;
-}
-
-/**
- * 预渲染专用 Markdown 渲染：透传 unresolvedHtml 语义输出 `<span class="wikilink-unresolved" title="待写词条">...</span>`，
- * 同时保留 `ctx.renderMarkdown` 对原始 HTML 的转义与 URL 消毒。
- */
-function renderArticleMarkdown(ctx: PrerenderContext, markdown: string): string {
-  const nonce = randomUUID().replace(/-/g, '');
-  const replacements: string[] = [];
-  const prepared = markdown.replace(wikiLinkPattern(), (full, rawSlug: string) => {
-    const slug = rawSlug.trim();
-    if (!slug || ctx.allBySlug.has(slug)) return full;
-    const expanded = expandWikiLinks(full, () => undefined, { unresolvedHtml: true });
-    if (expanded === full) return full;
-    const token = `WALKERUNRESOLVED${nonce}N${replacements.length}END`;
-    replacements.push(expanded);
-    return token;
-  });
-  let html = ctx.renderMarkdown(prepared);
-  for (let i = 0; i < replacements.length; i += 1) {
-    html = html.replace(`WALKERUNRESOLVED${nonce}N${i}END`, () => replacements[i]!);
-  }
-  return html;
 }
 
 /** 对全部 publicItems（含 wise 与 tool）输出独立静态详情页与 `<meta name="content-hash">`。 */
@@ -73,14 +52,14 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
 
   for (const doc of publicItems) {
     const isBrowse = isBrowsePostType(doc.type);
-    const pathname = `/posts/${encodeURIComponent(doc.slug)}`;
+    const pathname = articleCurrentPath(doc.slug);
     const contentHash = contentHashesBySlug.get(doc.slug) || '';
     const published = safeDate(doc.date);
     const revised = isSubstantiallyRevised(doc);
     const modified = safeDate(doc.revisedAt || doc.updated || doc.date) || published;
     const authorName = doc.author || AUTHOR.name;
     const image = resolveSiteAssetUrl(doc.image);
-    const articleHtml = renderArticleMarkdown(ctx, doc.body);
+    const articleHtml = renderMarkdown(doc.body);
     const related = deriveRelatedSlugs(publicItems, doc.slug)
       .map((slug) => allBySlug.get(slug))
       .filter((item): item is GeneratedContentItem => Boolean(item));
@@ -95,16 +74,17 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
       seriesItems.length >= 2 && seriesIndex >= 0
         ? `<p class="kicker"><a href="/posts?series=${escapeHtml(encodeURIComponent(seriesName))}">${escapeHtml(seriesName)} ${seriesIndex + 1}/${seriesItems.length}</a></p>`
         : '';
+    const historyPath = articleVersionListPath(doc.slug);
     const revisedMeta = revised
-      ? ` · <time datetime="${escapeHtml(safeDate(doc.revisedAt))}">修订 ${escapeHtml(displayDate(doc.revisedAt))}</time>${historyLabel ? ` · <a href="${escapeHtml(`${pathname}/history`)}">${escapeHtml(historyLabel)}</a>` : ''}`
+      ? ` · <time datetime="${escapeHtml(safeDate(doc.revisedAt))}">修订 ${escapeHtml(displayDate(doc.revisedAt))}</time>${historyLabel ? ` · <a href="${escapeHtml(historyPath)}">${escapeHtml(historyLabel)}</a>` : ''}`
       : historyLabel
-        ? ` · <a href="${escapeHtml(`${pathname}/history`)}">${escapeHtml(historyLabel)}</a>`
+        ? ` · <a href="${escapeHtml(historyPath)}">${escapeHtml(historyLabel)}</a>`
         : '';
     const visiblePolicy = doc.aiUsePolicy.readable
       ? `<aside aria-label="AI 使用说明"><p>AI 使用：可读取${doc.aiUsePolicy.citable ? ' · 可引用' : ' · 不可引用'}${doc.aiUsePolicy.actionable ? ' · 可转为行动步骤' : ''}。${doc.aiUsePolicy.reason ? ` ${escapeHtml(doc.aiUsePolicy.reason)}` : ''}</p></aside>`
       : '';
     const articleBody = `<main data-pagefind-body>
-    <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">证据</a></nav>
+    <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">文章</a></nav>
     <article>
       <header data-content-hash="${escapeHtml(contentHash)}">
         ${seriesKicker}
@@ -159,7 +139,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
 
 /** 预渲染文章公开演进史列表与各不可变历史版本静态页面（canonical 一律指向当前版）。 */
 export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
-  const { distDir, viteTemplate, allBySlug, articleVersions } = ctx;
+  const { distDir, viteTemplate, allBySlug, articleVersions, renderMarkdown } = ctx;
   for (const [versionSlug, versionList] of Object.entries(articleVersions)) {
     if (versionList.length === 0) continue;
     const versionDoc = allBySlug.get(versionSlug);
@@ -167,8 +147,8 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
     const latestVersion = versionList[versionList.length - 1]!;
     const docTitle = versionDoc?.title || resolveVersionTitle(latestVersion, versionSlug);
     const docSummary = versionDoc?.summary || `${docTitle} 的历史归档版本`;
-    const currentPath = `/posts/${encodeURIComponent(versionSlug)}`;
-    const historyPath = `${currentPath}/history`;
+    const currentPath = articleCurrentPath(versionSlug);
+    const historyPath = articleVersionListPath(versionSlug);
     const firstAt = versionList[0]!.publishedAt;
     const latestAt = latestVersion.publishedAt;
     const breadcrumbCurrent = isRemoved
@@ -178,7 +158,7 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
       ? '<p>原文章已下架，本历史版本按公开承诺永久保留。</p>'
       : '';
     const historyBody = `<main>
-    <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">证据</a> / ${breadcrumbCurrent}</nav>
+    <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">文章</a> / ${breadcrumbCurrent}</nav>
     <header><h1>版本历史 · ${escapeHtml(docTitle)}</h1>
     ${archivedNoteHtml}
     <p>${escapeHtml(
@@ -190,7 +170,7 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
       .reverse()
       .map(
         (v) =>
-          `<li><a href="${escapeHtml(currentPath)}/v/${v.version}"><strong>v${v.version}</strong></a> · <time datetime="${escapeHtml(v.publishedAt)}">${escapeHtml(v.publishedAt.slice(0, 10))}</time><p>${escapeHtml(v.note)}</p></li>`,
+          `<li><a href="${escapeHtml(articleVersionPath(versionSlug, v.version))}"><strong>v${v.version}</strong></a> · <time datetime="${escapeHtml(v.publishedAt)}">${escapeHtml(v.publishedAt.slice(0, 10))}</time><p>${escapeHtml(v.note)}</p></li>`,
       )
       .join('')}</ol>
     <p>${isRemoved ? '<a href="/posts">回到文章目录</a>' : `<a href="${escapeHtml(currentPath)}">回到当前版本</a>`}</p>
@@ -212,11 +192,11 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
     );
 
     for (const v of versionList) {
-      const versionPath = `${currentPath}/v/${v.version}`;
+      const versionPath = articleVersionPath(versionSlug, v.version);
       const vTitle = isRemoved ? resolveVersionTitle(v, docTitle) : docTitle;
-      const versionHtml = renderArticleMarkdown(ctx, stripFrontmatterBlock(v.body));
+      const versionHtml = renderMarkdown(stripFrontmatterBlock(v.body));
       const versionBody = `<main>
-      <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">证据</a> / ${breadcrumbCurrent} / <a href="${escapeHtml(historyPath)}">版本历史</a></nav>
+      <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">文章</a> / ${breadcrumbCurrent} / <a href="${escapeHtml(historyPath)}">版本历史</a></nav>
       <article>
         <header>
           <h1>${escapeHtml(vTitle)} <small>v${v.version}</small></h1>
@@ -225,7 +205,7 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
           <p>变更说明：${escapeHtml(v.note)}</p>
         </header>
         <div class="prose-md">${versionHtml}</div>
-        <footer><p>本版本已永久保留（不可修改、不可删除）；如日后下架会在此说明。</p>
+        <footer><p>${escapeHtml(ARTICLE_VERSION_PERMANENCE_NOTE)}</p>
         <p><a href="${escapeHtml(historyPath)}">查看全部 ${versionList.length} 个版本</a> · ${isRemoved ? '<a href="/posts">文章目录</a>' : `<a href="${escapeHtml(currentPath)}">当前版本</a>`}</p></footer>
       </article>
     </main>`;

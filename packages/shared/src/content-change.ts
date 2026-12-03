@@ -213,13 +213,6 @@ export const isContentChangeState = isOneOf(CONTENT_CHANGE_STATES);
 export const isContentReleaseStage = isOneOf(CONTENT_RELEASE_STAGES);
 export const isContentIndexSyncState = isOneOf(CONTENT_INDEX_SYNC_STATES);
 
-export function isContentChangeTransitionAllowed(
-  from: ContentChangeState,
-  to: ContentChangeState,
-): boolean {
-  return CONTENT_CHANGE_TRANSITIONS[from].includes(to);
-}
-
 export function isContentApprovalBinding(value: unknown): value is ContentApprovalBinding {
   if (!isRecord(value) || Object.keys(value).some((key) => !CONTENT_APPROVAL_BINDING_KEYS.has(key))) return false;
   const action = value.action;
@@ -268,4 +261,14 @@ export function isContentReleaseTransitionAllowed(
 function isContentSlug(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 200 &&
     /^[a-zA-Z0-9_/-]+$/.test(value) && !value.includes('..');
+}
+
+export interface OpsContentDetail {
+  slug: string;
+  title: string;
+  type: string;
+  updatedAt: string;
+  raw: string;
+  hash: string;
+  ext: '.md' | '.mdx';
 }
