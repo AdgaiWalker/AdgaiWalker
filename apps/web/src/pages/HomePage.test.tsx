@@ -65,14 +65,21 @@ describe('HomePage 一张纸', () => {
     );
     expect(within(workSection).getByRole('link', { name: '未然界域' })).toHaveAttribute(
       'href',
+      'https://cuspnow.com',
+    );
+    expect(within(workSection).getByRole('link', { name: 'DeepSeek Bot 新手指南' })).toHaveAttribute(
+      'href',
       'https://goodloop.si',
     );
-    expect(within(workSection).getByText('DIY Bot 工作手册')).toBeInTheDocument();
     expect(within(workSection).queryByText('github.com/AdgaiWalker/dsh-id')).toBeNull();
-    expect(within(workSection).getByText('开源小工具（6）')).toBeInTheDocument();
+    expect(within(workSection).getByText('开源小工具（7）')).toBeInTheDocument();
     expect(within(workSection).getByRole('link', { name: 'dsh-id' })).toHaveAttribute(
       'href',
       'https://github.com/AdgaiWalker/dsh-id',
+    );
+    expect(within(workSection).getByRole('link', { name: 'poteto-lens' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/poteto-lens',
     );
     expect(document.querySelector('.home-figure')).toBeNull();
 

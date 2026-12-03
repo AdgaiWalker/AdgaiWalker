@@ -13,7 +13,7 @@ import { WEB_ROUTES } from '../shared/routes';
 
 const INITIAL_POSTS = 8;
 const HOME_BROWSE_RETURN = { href: WEB_ROUTES.home, label: '首页' } as const;
-const FEATURED_WORK_ORDER = ['今日新词', 'xyzidea.com', '未然界域', 'DIY Bot 工作手册'] as const;
+const FEATURED_WORK_ORDER = ['今日新词', 'xyzidea.com', '未然界域', 'DeepSeek Bot 新手指南'] as const;
 
 function WorkRows({ entries }: { entries: readonly WorkEntry[] }) {
   return (

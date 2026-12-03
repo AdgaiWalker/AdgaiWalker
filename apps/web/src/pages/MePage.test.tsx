@@ -31,9 +31,16 @@ describe('MePage 关于我', () => {
     expect(screen.getByText(/引我入门的秋芝，带我成长的海哥/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '未然界域' })).toHaveAttribute(
       'href',
+      'https://cuspnow.com',
+    );
+    expect(screen.getByRole('link', { name: 'DeepSeek Bot 新手指南' })).toHaveAttribute(
+      'href',
       'https://goodloop.si',
     );
-    expect(screen.getByText(/、DIY Bot 工作手册和/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'poteto-lens' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/poteto-lens',
+    );
     expect(screen.getByRole('link', { name: 'DoraZoom' })).toHaveAttribute('href', '/posts/dorazoom');
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',

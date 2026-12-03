@@ -1,7 +1,7 @@
 ---
 title: "DoraZoom — macOS 屏幕讲解与标注工具"
 date: 2026-08-20
-updated: 2026-09-14
+updated: 2026-12-03
 tags: [macOS, 屏幕缩放, 标注, 录屏]
 type: project
 hall: showcase
@@ -10,7 +10,7 @@ domain: product
 intent: share
 valueMode: utility
 published: true
-summary: "哆啦个人版 macOS 屏幕讲解工具：快速缩放、圈画、白板/黑板、截图、OCR、录屏、摄像头画中画和滚动长截图。当前已完成并进入本地日常使用。"
+summary: "哆啦个人版 macOS 屏幕讲解工具：快速缩放、圈画、白板/黑板、截图、OCR、录屏、摄像头画中画和滚动长截图。已发布 v1.0.0 安装包，Mac App Store 版本审核中。"
 status: verified
 series: 桌面项目
 seriesOrder: 2
@@ -21,14 +21,18 @@ aiUsePolicy:
   readable: true
   citable: true
   actionable: true
-  reason: 项目已有可运行 macOS App、交付脚本和自动化证据；公开下载仍需使用最新源码重新打包。
+  reason: 项目已发布 v1.0.0 可安装版本，并提供官方网站与源码仓库，Mac App Store 审核同步推进中。
 resources:
   - name: 体验 DoraZoom 官网
     url: https://dorazoom.iwalk.pro/
     type: website
-    description: 浏览器圈画体验、标注截图生成与产品演示；正式下载入口尚未开放
+    description: 浏览器圈画体验、标注截图生成与产品演示
+  - name: 下载 v1.0.0（GitHub Release）
+    url: https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0
+    type: download
+    description: DoraZoom 1.0.0 公开发行包与更新说明
   - name: 查看 GitHub 源码
-    url: https://github.com/AdgaiWalker/zoomit
+    url: https://github.com/AdgaiWalker/Dorazoom
     type: github
     description: macOS 源码、产品文档、测试与交付脚本
 ---
@@ -43,9 +47,9 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 
 ## 当前状态
 
-**已完成，可投入本地使用。** 当前有日常版 `DoraZoom.app` 和隔离权限的开发版 `DoraZoom Dev.app`；功能实现与本地自动化验收已经收口。
+**已发布 v1.0.0。** 日常版与开发版稳定运行，[GitHub Releases (`v1.0.0`)](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0) 已提供公开安装包，Mac App Store 版本正在审核。
 
-官网已开放在线体验，正式 Mac 应用下载入口尚未开放。
+官网同步开放在线体验，无需安装即可试玩圈画和截图。
 
 ## 现在能做什么
 
@@ -59,25 +63,22 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 
 ## 怎么使用
 
-网页提供圈画和截图体验；完整的屏幕缩放、录屏等功能需要在 Mac 应用中使用。
+网页可直接在线体验圈画与截图；完整的屏幕缩放、全局快捷键与录屏功能可通过 [GitHub Releases (`v1.0.0`)](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0) 获取 Mac 应用，也可等待 Mac App Store 过审后安装。
 
-日常版使用 `Control+1` 到 `Control+8` 进入缩放、绘画、计时、录屏、截图、DemoType 和长截图等功能。白板、黑板和文字标注是在画布内使用的工具，不是新的全局快捷键。
-
-当前项目所有者可以直接运行本地日常版。外部用户目前应从源码构建；稳定的公众下载地址需要用当前最新源码重新生成安装包后再开放。
+日常版使用 `Control+1` 到 `Control+8` 进入缩放、绘画、计时、录屏、截图、DemoType 和长截图等功能。白板、黑板和文字标注是在画布内使用的工具，零散动作收归单一菜单入口。
 
 ## 已有证据
 
 2026-08-20 本地复核：`swift test` 构建成功，219 项测试全部通过。测试覆盖缩放、标注、隐私遮挡、多显示器、原生文字编辑、截图、录屏、权限、设置、计时、DemoType、产品身份和生命周期。
 
-本地已存在可运行 App 和 ZIP 产物，项目也提供统一交付脚本进行构建、验签、打包和残留审计。
+`v1.0.0` 已打通打包、签名验证、交付检查与公开发布流水线。
 
 ## 当前边界
 
-- 自动化主要通过进程内模拟边界验证，不能冒充真实 TCC、真实全局输入、真实麦克风/摄像头和外部播放器验收；
-- 现有 ZIP 早于当前源码，本页暂不提供可能过期的二进制下载；
-- 当前源码有大量尚未提交的新迭代，公开分发前应重新运行完整交付门禁并生成新包；
+- 自动化主要通过进程内模拟边界验证，真机系统权限（TCC）、全局快捷键与硬件麦/摄需配合实机手验；
+- Mac App Store 仍在审核窗口，上架前外部下载以 GitHub Release `v1.0.0` 为准；
 - 本项目保留上游 MIT 许可证与归属。
 
 ## 下一步
 
-产品功能不再扩张。下一步只做交付收口：冻结当前源码、运行完整交付门禁、生成与源码一致的新 ZIP，再补稳定下载地址和最短安装说明。
+功能面继续保持克制，重点跟进 Mac App Store 审核反馈与首个正式商店版本上架。

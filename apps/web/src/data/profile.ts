@@ -16,7 +16,8 @@ export const STARTER_POSTS = [
   { slug: 'ideas-beyond-time', title: '点子是不分时空的资产' },
 ] as const;
 
-export const STUDIO_SITE_URL = 'https://goodloop.si';
+export const STUDIO_SITE_URL = 'https://cuspnow.com';
+export const DIY_BOT_WIKI_URL = 'https://goodloop.si';
 export const WORDS_SITE_URL = 'https://usd.goodloop.si';
 
 export const PROFILE = {
@@ -40,13 +41,14 @@ export const PROFILE = {
     {
       name: '未然界域',
       years: '2026–',
-      story: '我的个人实验室，把日常重复的电脑杂活拆成让 AI 自动跑完的小工具。',
+      story: '未然界域科技工作室：带着好奇探 AI 边界，也做 Agent 开发，帮你用好 AI。',
       link: STUDIO_SITE_URL,
     },
     {
-      name: 'DIY Bot 工作手册',
+      name: 'DeepSeek Bot 新手指南',
       years: '2026–',
-      story: '花小钱养一台 24 小时不关机的私人 AI 助手：环境搭建、派单与验收记录。',
+      story: '从安装 DeepSeek Bot 开始的私人 AI 助手工作手册：环境搭建、派单与验收记录。',
+      link: DIY_BOT_WIKI_URL,
     },
     {
       name: '今日新词',
@@ -110,6 +112,13 @@ export const PROFILE = {
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/gefei-agent',
       story: '拿海外建站实战案例盘一盘：手头这个词值不值得做。',
+    },
+    {
+      name: 'poteto-lens',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/poteto-lens',
+      story: '从 lauren (@poteto) 公开工程实践提炼的工程判断 skill，规则均可追溯出处。',
     },
   ] as readonly WorkEntry[],
   thanks: '一路走来要感谢很多人——引我入门的秋芝，带我成长的海哥（海拉鲁编程客），还有陪我一起折腾的朋友们。',
