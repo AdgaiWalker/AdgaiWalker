@@ -18,7 +18,7 @@ export function useUpdateGuestQuota() {
 }
 
 export const useResetGuestQuotas = () => useAdminMutation(
-  () => requestJson<{ ok: boolean; quota: number }>(ADMIN_API_ROUTES.guestQuotaReset, { method: "POST", timeoutMs: REQUEST_TIMEOUTS.write }),
+  () => requestJson<{ ok: boolean; quota: number }>(ADMIN_API_ROUTES.guestQuotaReset, { method: "POST", body: { confirm: true }, timeoutMs: REQUEST_TIMEOUTS.write }),
   { invalidate: () => [["guest-quota"]] },
 );
 

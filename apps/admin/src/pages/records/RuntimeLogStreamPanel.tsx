@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   RUNTIME_LOG_CHANNEL_LABELS,
   RUNTIME_LOG_CHANNELS,
@@ -10,10 +10,13 @@ import {
 import { useRuntimeLogs } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { clockLabel } from "../../shared/labels";
+import { useAutoScrollPin } from "../../shared/useUxGuard";
 
 export const RUNTIME_POLL_INTERVAL_MS = 5_000;
 export const RUNTIME_STALE_THRESHOLD_MS = 15_000;
 export const RUNTIME_LOG_LIMIT = 500;
+
+const EMPTY_ENTRIES: RuntimeLogEntry[] = [];
 
 const CHANNEL_FILTERS: Array<{ value: RuntimeLogChannel | "all"; label: string }> = [
   { value: "all", label: "全部" },
@@ -28,13 +31,7 @@ function lineStyle(entry: RuntimeLogEntry): { color?: string } {
 
 export function RuntimeLogStreamPanel({ errorsOnly, pollingEnabled = true }: { errorsOnly: boolean; pollingEnabled?: boolean }) {
   const [channel, setChannel] = useState<RuntimeLogChannel | "all">("all");
-  const [pinned, setPinned] = useState(true);
-  const boxRef = useRef<HTMLPreElement | null>(null);
-  const atBottomRef = useRef(true);
-
-  useEffect(() => {
-    atBottomRef.current = true;
-  }, [channel, errorsOnly]);
+  const preRef = useRef<HTMLPreElement | null>(null);
 
   const query = useRuntimeLogs({
     limit: RUNTIME_LOG_LIMIT,
@@ -43,13 +40,8 @@ export function RuntimeLogStreamPanel({ errorsOnly, pollingEnabled = true }: { e
     refetchInterval: pollingEnabled ? RUNTIME_POLL_INTERVAL_MS : false,
   });
   const data = query.data;
-
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    if (box && pinned && atBottomRef.current) box.scrollTop = box.scrollHeight;
-  }, [pinned, data]);
-
-  const entries = data?.entries ?? [];
+  const entries = data?.entries ?? EMPTY_ENTRIES;
+  const { pinned, scrollToBottom, onScroll } = useAutoScrollPin(preRef, entries);
   const counts = data?.counts ?? { task: 0, chat: 0, sys: 0 };
   const note =
     channel === "all"
@@ -67,9 +59,11 @@ export function RuntimeLogStreamPanel({ errorsOnly, pollingEnabled = true }: { e
             </button>
           ))}
           <span className="muted">{note}</span>
-          <button type="button" className="btn btn-ghost" aria-pressed={pinned} onClick={() => setPinned(!pinned)}>
-            自动滚动：{pinned ? "开" : "关"}
-          </button>
+          {!pinned && entries.length > 0 ? (
+            <button type="button" className="btn btn-ghost" onClick={scrollToBottom}>
+              回到底部
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -87,13 +81,10 @@ export function RuntimeLogStreamPanel({ errorsOnly, pollingEnabled = true }: { e
         )
       ) : (
         <pre
-          ref={boxRef}
+          ref={preRef}
           aria-label="运行日志流"
           className="runtime-pre"
-          onScroll={(e) => {
-            const box = e.currentTarget;
-            atBottomRef.current = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
-          }}
+          onScroll={onScroll}
         >
           {entries.map((entry, idx) => (
             <span key={`${idx}:${entry.ts}`} style={{ display: "block", ...lineStyle(entry) }}>

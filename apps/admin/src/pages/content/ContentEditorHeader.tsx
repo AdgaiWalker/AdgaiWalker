@@ -121,7 +121,7 @@ export function ContentEditorHeader(props: {
             </button>
             {updateOpen && isUpdateMode ? (
               <div className="inline-popover inline-popover-right" role="dialog" aria-label="更新文章">
-                <form className="inline-popover-form" onSubmit={handleUpdateSubmit}>
+                <form noValidate className="inline-popover-form" onSubmit={handleUpdateSubmit}>
                   <input ref={noteInputRef} type="text" autoFocus placeholder="修订说明（留空静默修字，填写封存版本并排回首页）" value={updateNote} onChange={(e) => setUpdateNote(e.target.value)} />
                   <button type="submit" className="btn btn-primary" disabled={isReleaseInFlight || publishing}>确定</button>
                 </form>

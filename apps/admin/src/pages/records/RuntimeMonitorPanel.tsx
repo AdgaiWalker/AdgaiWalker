@@ -79,9 +79,8 @@ export function RuntimeMonitorPanel() {
             }}><RefreshCw size={14} />刷新</button>
           </div>
         </header>
-        <p className="muted" style={{ margin: 0 }}>进程内存最近 {REQUEST_LIMIT} 条（重启清零、fail-open，不含 query 与凭据）。</p>
         {metrics.isPending ? <LoadingState /> : metrics.isError ? <ErrorState error={metrics.error} retry={metrics.refetch} /> : data ? (
-          <p aria-label="请求指标摘要" style={{ margin: 0 }}>
+          <p aria-label="请求指标摘要" className="tabular-nums" style={{ margin: 0 }}>
             已完成 <strong>{data.completed.toLocaleString("zh-CN")}</strong> · 失败 <strong>{data.failed.toLocaleString("zh-CN")}</strong> · 成功 <strong>{formatRuntimeRatio(data.successRate)}</strong> · 平均 <strong>{formatRuntimeDuration(data.avgDurationMs)}</strong> · 进行中 <strong>{data.inFlight}</strong> · 中断 <strong>{data.interrupted}</strong> · 端内运行 {uptimeLabel(data.uptimeMs)}
             {data.droppedLogLines > 0 ? <span className="muted"> · 日志已覆盖 {data.droppedLogLines} 行（读数不完整）</span> : null}
             {data.droppedRequests > 0 ? <span className="muted"> · 明细已覆盖 {data.droppedRequests} 条</span> : null}

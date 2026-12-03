@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { ErrorState } from "../../components/States";
 import {
   useModelConfig,
@@ -22,8 +22,11 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
   const saveMutation = useSaveModelConfig();
   const testMutation = useTestModelConfig();
   const nextRowIdRef = useRef(0);
+  const baseUrlRef = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const allocKey = () => `model-row-${++nextRowIdRef.current}`;
   const [baseURL, setBaseURL] = useState(provider.baseURL);
+  const [baseUrlInvalid, setBaseUrlInvalid] = useState(false);
   const [protocol, setProtocol] = useState(provider.protocol);
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState<EditableModelRow[]>(() =>
@@ -38,10 +41,17 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
     event.preventDefault();
     setNotice("");
     setError("");
+    setBaseUrlInvalid(false);
+    if (!baseURL.trim()) {
+      setBaseUrlInvalid(true);
+      setError("请填写 API 网址");
+      baseUrlRef.current?.focus();
+      return;
+    }
     try {
       await saveMutation.mutateAsync({
         providerId: provider.id,
-        baseURL,
+        baseURL: baseURL.trim(),
         protocol,
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         models: models.map(({ id, name }) => ({ id, name })),
@@ -68,7 +78,7 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
   const testing = testMutation.isPending;
 
   return (
-    <form className="agent-editor" onSubmit={(e) => void save(e)}>
+    <form noValidate className="agent-editor" onSubmit={(e) => void save(e)}>
       <fieldset disabled={pending}>
         <label>提供方接口<input value={`${provider.label}（${provider.id} · ${provider.interfaceName}）`} readOnly /></label>
         <label>协议
@@ -76,7 +86,15 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
             {protocols.map((p) => <option key={p.id} value={p.id}>{p.label}{p.id === provider.protocol ? "（默认）" : ""}</option>)}
           </select>
         </label>
-        <label>API 网址<input required value={baseURL} onChange={(e) => { setBaseURL(e.target.value); dirty(); }} /></label>
+        <label>API 网址
+          <input
+            ref={baseUrlRef}
+            value={baseURL}
+            aria-invalid={baseUrlInvalid || undefined}
+            aria-describedby={baseUrlInvalid && error ? errorId : undefined}
+            onChange={(e) => { setBaseURL(e.target.value); setBaseUrlInvalid(false); dirty(); }}
+          />
+        </label>
         <label>API Key<input type="password" autoComplete="off" placeholder={provider.hasCredential ? "已配置；留空不修改" : "尚未配置，请填入"} value={apiKey} onChange={(e) => { setApiKey(e.target.value); dirty(); }} /></label>
         <label>模型列表
           {models.map((m, i) => (
@@ -95,7 +113,7 @@ function ProviderForm({ provider, presets, protocols, onSaved }: {
         </label>
         <p className="muted" style={{ margin: 0 }}>协议 {protocol} · 凭据 {provider.apiKeyRef}（{provider.hasCredential ? "已配置" : "未配置"}）{provider.isDefault ? " · 默认" : ""}</p>
         {notice ? <p role="status" style={{ margin: 0 }}>{notice}</p> : null}
-        {error ? <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p> : null}
+        {error ? <p id={errorId} className="error-text" role="alert" style={{ margin: 0 }}>{error}</p> : null}
         {test ? <p role={test.ok ? "status" : "alert"} style={{ margin: 0 }}>{test.ok ? `连接正常（${test.latencyMs}ms，${test.model}）` : `连接失败：${test.error ?? "未知原因"}`}</p> : null}
         <span className="button-row">
           <button className="primary" type="submit" disabled={pending}>{pending ? "正在保存…" : "保存配置"}</button>

@@ -111,7 +111,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         onCopyShare={() => void actions.handleCopyShare()} onShareX={actions.onShareX}
         onOpenHistory={() => { setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}
         onTogglePrivacy={actions.togglePrivacy} onToggleRawMode={() => setRawYamlMode((v) => !v)}
-        onExportMarkdown={() => void actions.handleExportMarkdown()} onDiscardDraft={() => void actions.handleDiscardDraft()}
+        onExportMarkdown={() => void actions.handleExportMarkdown()} onDiscardDraft={() => actions.setDiscardOpen(true)}
         onOpenDelete={() => actions.setDeleteOpen(true)} onCheckRelease={() => void actions.handleCheckRelease()}
         onCancelRelease={() => void actions.handleCancelRelease()} onResolveConflictMine={(remoteHash) => void actions.performSave(applyMeta, remoteHash)}
         onResolveConflictRemote={() => {
@@ -158,6 +158,16 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         <summary><Network size={14} aria-hidden="true" /><span>脉络</span></summary>
         <div className="editor-footer-graph-body"><ContentGraphDrawer slug={item.slug} body={parsed.body} items={ledgerItems} onClose={() => {}} /></div>
       </details>
+
+      <Dialog open={actions.discardOpen} title="确认放弃本地未发改动？" onClose={() => actions.setDiscardOpen(false)}>
+        <p style={{ margin: 0 }}>将丢弃当前本地草稿并恢复为线上版本，此操作不可撤销。</p>
+        <div className="action-row" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn" autoFocus onClick={() => actions.setDiscardOpen(false)}>取消</button>
+          <button type="button" className="btn btn-danger" disabled={actions.deletePending} onClick={() => void actions.handleDiscardDraft()}>
+            {actions.deletePending ? "处理中…" : "确认还原"}
+          </button>
+        </div>
+      </Dialog>
 
       <Dialog open={actions.deleteOpen} title={actions.isTrackedOnSite ? "确认删除并下架？" : "确认删除草稿？"} onClose={() => actions.setDeleteOpen(false)}>
         <p style={{ margin: 0 }}>

@@ -2,12 +2,14 @@ import { useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import type { ContentBundle, ContentImportConflictPolicy, ContentImportRequest, ContentImportResult } from "@walker/shared";
 import { downloadTextFile, exportAdminContent, useImportContent } from "../../api/queries";
+import { Dialog } from "../../components/Dialog";
 
 export function ContentBackupPanel() {
   const importMut = useImportContent();
   const [policy, setPolicy] = useState<ContentImportConflictPolicy>("skip");
   const [payload, setPayload] = useState<ContentImportRequest | ContentBundle | null>(null);
   const [preview, setPreview] = useState<ContentImportResult | null>(null);
+  const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const previewSeqRef = useRef(0);
@@ -46,7 +48,11 @@ export function ContentBackupPanel() {
       const res = await importMut.mutateAsync({ ...payload, conflictPolicy: policy, dryRun: false });
       setPreview(null); setPayload(null);
       setMsg(`导入完成：新增 ${res.created} · 更新 ${res.updated} · 跳过 ${res.skipped} · 失败 ${res.failed}`);
-    } catch (e) { setErr(e instanceof Error ? e.message : "导入失败"); }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "导入失败");
+    } finally {
+      setConfirmOverwriteOpen(false);
+    }
   };
 
   const handlePolicyChange = (nextPolicy: ContentImportConflictPolicy) => {
@@ -77,9 +83,32 @@ export function ContentBackupPanel() {
       {preview ? (
         <div className="notice">
           <span>预检共 {preview.total} 篇：新增 {preview.created} · 更新 {preview.updated} · 一致 {preview.unchanged} · 跳过 {preview.skipped} · 错误 {preview.failed}</span>
-          <button type="button" className="btn btn-primary" disabled={importMut.isPending || (preview.created === 0 && preview.updated === 0)} onClick={() => void confirmImport()}>确认导入</button>
+          {preview.created === 0 && preview.updated === 0 ? (
+            <span className="muted">无需导入（全部内容与当前一致或已跳过）</span>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={importMut.isPending}
+              onClick={() => {
+                if (policy === "overwrite" && preview.updated > 0) setConfirmOverwriteOpen(true);
+                else void confirmImport();
+              }}
+            >
+              确认导入
+            </button>
+          )}
         </div>
       ) : null}
+      <Dialog open={confirmOverwriteOpen} title="确认覆盖导入？" onClose={() => setConfirmOverwriteOpen(false)}>
+        <p style={{ margin: 0 }}>将覆盖 {preview?.updated ?? 0} 篇已有文章，操作不可撤销。</p>
+        <div className="action-row" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn" autoFocus onClick={() => setConfirmOverwriteOpen(false)}>取消</button>
+          <button type="button" className="btn btn-danger" disabled={importMut.isPending} onClick={() => void confirmImport()}>
+            {importMut.isPending ? "导入中…" : "确认覆盖"}
+          </button>
+        </div>
+      </Dialog>
     </div>
   );
 }

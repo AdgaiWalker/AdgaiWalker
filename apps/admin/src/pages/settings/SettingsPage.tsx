@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { KeyRound } from "lucide-react";
 import { getAdminUsername } from "../../api/http";
@@ -31,15 +31,37 @@ function AdminPasswordForm() {
   const [cur, setCur] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [invalidField, setInvalidField] = useState<"cur" | "next" | "confirm" | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const curRef = useRef<HTMLInputElement>(null);
+  const nextRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+  const feedbackId = useId();
   const changePassword = useChangeAdminPassword();
   const username = getAdminUsername();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
-    if (next.trim().length < 6) return setFeedback({ ok: false, text: "新密码至少 6 位" });
-    if (next.trim() !== confirm.trim()) return setFeedback({ ok: false, text: "两次输入的新密码不一致" });
+    setInvalidField(null);
+    if (!cur.trim()) {
+      setInvalidField("cur");
+      setFeedback({ ok: false, text: "请输入当前密码" });
+      curRef.current?.focus();
+      return;
+    }
+    if (next.trim().length < 6) {
+      setInvalidField("next");
+      setFeedback({ ok: false, text: "新密码至少 6 位" });
+      nextRef.current?.focus();
+      return;
+    }
+    if (next.trim() !== confirm.trim()) {
+      setInvalidField("confirm");
+      setFeedback({ ok: false, text: "两次输入的新密码不一致" });
+      confirmRef.current?.focus();
+      return;
+    }
     try {
       await changePassword.mutateAsync({ currentPassword: cur.trim(), newPassword: next.trim(), username });
       setCur(""); setNext(""); setConfirm("");
@@ -51,12 +73,39 @@ function AdminPasswordForm() {
   const saving = changePassword.isPending;
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="stack" style={{ maxWidth: 360 }}>
+    <form noValidate onSubmit={(e) => void submit(e)} className="stack" style={{ maxWidth: 360 }}>
       <p className="muted" style={{ margin: 0 }}>当前账号：<strong>{username}</strong></p>
-      {feedback ? <p className={feedback.ok ? "" : "error-text"} role="status" style={{ margin: 0 }}>{feedback.text}</p> : null}
-      <input type="password" required autoComplete="current-password" placeholder="当前密码" value={cur} onChange={(e) => setCur(e.target.value)} />
-      <input type="password" required autoComplete="new-password" placeholder="新密码（至少 6 位）" value={next} onChange={(e) => setNext(e.target.value)} />
-      <input type="password" required autoComplete="new-password" placeholder="确认新密码" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+      {feedback ? <p id={feedbackId} className={feedback.ok ? "" : "error-text"} role={feedback.ok ? "status" : "alert"} style={{ margin: 0 }}>{feedback.text}</p> : null}
+      <input
+        ref={curRef}
+        type="password"
+        autoComplete="current-password"
+        placeholder="当前密码"
+        aria-invalid={invalidField === "cur" || undefined}
+        aria-describedby={invalidField === "cur" && feedback ? feedbackId : undefined}
+        value={cur}
+        onChange={(e) => { setCur(e.target.value); if (invalidField === "cur") setInvalidField(null); }}
+      />
+      <input
+        ref={nextRef}
+        type="password"
+        autoComplete="new-password"
+        placeholder="新密码（至少 6 位）"
+        aria-invalid={invalidField === "next" || undefined}
+        aria-describedby={invalidField === "next" && feedback ? feedbackId : undefined}
+        value={next}
+        onChange={(e) => { setNext(e.target.value); if (invalidField === "next") setInvalidField(null); }}
+      />
+      <input
+        ref={confirmRef}
+        type="password"
+        autoComplete="new-password"
+        placeholder="确认新密码"
+        aria-invalid={invalidField === "confirm" || undefined}
+        aria-describedby={invalidField === "confirm" && feedback ? feedbackId : undefined}
+        value={confirm}
+        onChange={(e) => { setConfirm(e.target.value); if (invalidField === "confirm") setInvalidField(null); }}
+      />
       <div>
         <button type="submit" className="btn btn-primary" disabled={saving}><KeyRound size={14} aria-hidden="true" />{saving ? "保存中…" : "更新密码"}</button>
       </div>

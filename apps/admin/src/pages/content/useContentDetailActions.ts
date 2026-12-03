@@ -43,6 +43,7 @@ export function useContentDetailActions(options: {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [conflict, setConflict] = useState<{ remoteRaw: string; remoteHash: string } | null>(null);
   const [publishedReleaseId, setPublishedReleaseId] = useState<string | null>(null);
@@ -210,14 +211,18 @@ export function useContentDetailActions(options: {
   });
 
   const handleDiscardDraft = () => runAction("恢复线上版本失败", async () => {
-    const res = await deleteMutation.mutateAsync({ slug: item.slug, mode: "discard-draft" });
-    const fresh = await fetchContentDetail(item.slug);
-    setDraft(fresh.raw);
-    setSavedRaw(fresh.raw);
-    setBaseHash(fresh.hash || "");
-    setPublishedReleaseId(null);
-    setStatusMessage(res.message);
-    void versionQuery.refetch();
+    try {
+      const res = await deleteMutation.mutateAsync({ slug: item.slug, mode: "discard-draft" });
+      const fresh = await fetchContentDetail(item.slug);
+      setDraft(fresh.raw);
+      setSavedRaw(fresh.raw);
+      setBaseHash(fresh.hash || "");
+      setPublishedReleaseId(null);
+      setStatusMessage(res.message);
+      void versionQuery.refetch();
+    } finally {
+      setDiscardOpen(false);
+    }
   });
 
   const handleDelete = () => runAction("删除失败", async () => {
@@ -235,7 +240,7 @@ export function useContentDetailActions(options: {
 
   return {
     release, stage, isDirty, isLive, isTrackedOnSite, isReleaseInFlight, isStaleVerifying, elapsedSec,
-    versionCount, publishing, deleteOpen, setDeleteOpen, copiedShare, conflict, setConflict, showPublishedConfirm, strip,
+    versionCount, publishing, deleteOpen, setDeleteOpen, discardOpen, setDiscardOpen, copiedShare, conflict, setConflict, showPublishedConfirm, strip,
     savingPending: saveMutation.isPending,
     deletePending: deleteMutation.isPending,
     reconcileOrVerifyPending: reconcileMutation.isPending || verifyMutation.isPending,

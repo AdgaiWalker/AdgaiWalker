@@ -213,4 +213,22 @@ describe('RuntimeMonitorPanel（运行监控）', () => {
     renderPanel();
     expect(screen.queryByLabelText('请求指标摘要')).toBeNull();
   });
+
+  it('移除手动自动滚动开关，仅在用户上滚离开底部时按需显示「回到底部」', () => {
+    mockQueries({ logs: [logEntry({ text: 'line-1' }), logEntry({ text: 'line-2' })] });
+    renderPanel();
+    expect(screen.queryByRole('button', { name: /自动滚动/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '回到底部' })).toBeNull();
+
+    const pre = screen.getByLabelText('运行日志流') as HTMLPreElement;
+    Object.defineProperty(pre, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(pre, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(pre, 'scrollTop', { value: 100, writable: true, configurable: true });
+    fireEvent.scroll(pre);
+
+    const backBtn = screen.getByRole('button', { name: '回到底部' });
+    fireEvent.click(backBtn);
+    expect(pre.scrollTop).toBe(1000);
+    expect(screen.queryByRole('button', { name: '回到底部' })).toBeNull();
+  });
 });

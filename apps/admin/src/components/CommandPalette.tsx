@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FileText, MessageSquare, Search, Settings, Terminal } from "lucide-react";
 import { useContent } from "../api/queries";
 import { ADMIN_ROUTES as R } from "../shared/routes";
+import { useImeEnterGuard } from "../shared/useUxGuard";
 import { Dialog } from "./Dialog";
 
 interface PaletteItem {
@@ -25,6 +26,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const content = useContent({ enabled: open });
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
+  const { compositionProps, isImeEnter } = useImeEnterGuard();
 
   useEffect(() => {
     if (!open) {
@@ -64,6 +66,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           autoFocus
           value={query}
           placeholder="搜索文章标题、slug 或系统入口…"
+          {...compositionProps}
           onChange={(e) => {
             setQuery(e.target.value);
             setActiveIdx(0);
@@ -76,6 +79,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               e.preventDefault();
               setActiveIdx((i) => (items.length ? (i - 1 + items.length) % items.length : 0));
             } else if (e.key === "Enter") {
+              if (isImeEnter(e)) return;
               e.preventDefault();
               pick(items[activeIdx]);
             } else if (e.key === "Escape") {

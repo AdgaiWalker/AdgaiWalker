@@ -366,6 +366,9 @@ describe("ContentDetailPage（极简画布 + 统一更新弹窗 + 系列生命�
     expect(downloadTextFileMock).toHaveBeenCalledWith("demo-post.md", BASE_RAW, "text/markdown;charset=utf-8");
 
     fireEvent.click(screen.getByRole("button", { name: "还原" }));
+    expect(deleteMutate).not.toHaveBeenCalled();
+    expect(screen.getByText("确认放弃本地未发改动？")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确认还原" }));
     await waitFor(() => expect(deleteMutate).toHaveBeenCalledWith({ slug: "demo-post", mode: "discard-draft" }));
     await waitFor(() => expect((screen.getByLabelText("文章正文") as HTMLTextAreaElement).value).toContain("线上原版"));
   });
