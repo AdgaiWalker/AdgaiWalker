@@ -4,7 +4,6 @@ import {
   RATE_LIMITS,
   isValidAssistantBody,
   parseAssistantInteraction,
-  placementContentAvailable,
   redactSensitiveText,
   type PublicPlacementManifest,
   } from '@walker/shared';
@@ -21,12 +20,19 @@ import type { PrismaAssistantRepository } from '../adapters/prisma-assistant.rep
 import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import type { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
 import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
-import { REQUEST_KEY_RE, stableAssistantId } from './assistant-common';
+import {
+  buildAskCompositeKey,
+  conversationIdFor,
+  findAssistantTurnMessage,
+  loadAvailableSnapshot,
+  REQUEST_KEY_RE,
+  stableAssistantId,
+} from './assistant-common';
+import { resolvePublicHistoryMember } from './public-assistant-completion';
 import {
   matchesConversationOwner,
   resolveLogicalConversationId,
 } from './public-assistant-conversation';
-import type { PublicDeploymentHistoryAccess } from './public-assistant-default-runner';
 import type {
   PublicAssistantAskInput,
   PublicAssistantGate,
@@ -38,7 +44,7 @@ export async function recordVisitorInteraction(
     rateLimit: Pick<InMemoryRateLimiter, 'consume'>;
     content: Pick<FsSiteContentIndex, 'loadCitableSnapshot'>;
     conversations: Pick<PrismaConversationRepository, 'isDeleted' | 'detail'>;
-    deployments: { publicHistoryMembers(placementKey: string, scopeSlug: string): Promise<PublicDeploymentHistoryAccess> };
+    defaultRunnerAvailable: boolean;
     repo: Pick<PrismaAssistantRepository, 'findRunByRequest'>;
     events: Pick<AssistantEventRecorder, 'record'>;
     placementManifest: (placementKey: string, scopeSlug: string) => Promise<PublicPlacementManifest>;
@@ -56,8 +62,8 @@ export async function recordVisitorInteraction(
     throw rateLimited();
   }
 
-  const snapshot = await deps.content.loadCitableSnapshot().catch(() => null);
-  if (!snapshot || !placementContentAvailable(input.placementKey, input.scopeSlug, snapshot.entries.map((entry) => entry.slug))) {
+  const snapshot = await loadAvailableSnapshot(deps.content, input.placementKey, input.scopeSlug);
+  if (!snapshot) {
     throw new ApiError('content-not-citable', 404, '位置当前没有可引用的公开内容');
   }
   if (input.targetSlug && !snapshot.entries.some((entry) => entry.slug === input.targetSlug)) {
@@ -77,7 +83,7 @@ export async function recordVisitorInteraction(
     throw new ApiError('assistant-event-member-invalid', 404, '找不到当前公开成员');
   }
 
-  const conversationId = stableAssistantId(anonHash, `${input.placementKey}\n${input.scopeSlug}`, 'conversation');
+  const conversationId = conversationIdFor(anonHash, input.placementKey, input.scopeSlug);
   if (await deps.conversations.isDeleted(conversationId)) {
     throw new ApiError('conversation-deleted', 410, '会话已删除');
   }
@@ -86,16 +92,15 @@ export async function recordVisitorInteraction(
     ? detail
     : null;
   if (input.messageId) {
-    const turn = conversation?.turns.find((candidate) => candidate.messages.some((message) => message.id === input.messageId));
-    const message = turn?.messages.find((candidate) => candidate.id === input.messageId && candidate.role === 'assistant');
+    const hit = conversation ? findAssistantTurnMessage(conversation.turns, input.messageId) : null;
     const pendingSend = input.event === 'send' || input.event === 'follow-up';
-    if (!turn || !message || !(message.delivery === 'sent' || message.delivery === 'ack' || message.delivery === 'partial' || (pendingSend && message.delivery === 'pending'))) {
+    if (!hit || !(hit.message.delivery === 'sent' || hit.message.delivery === 'ack' || hit.message.delivery === 'partial' || (pendingSend && hit.message.delivery === 'pending'))) {
       throw new ApiError('assistant-message-not-found', 404, '找不到这条助手消息');
     }
+    const { turn, message } = hit;
     const attempt = message.attemptId ? turn.attempts.find((candidate) => candidate.id === message.attemptId) : null;
     if (attempt && attempt.state !== 'fallback') {
-      const access = await deps.deployments.publicHistoryMembers(input.placementKey, input.scopeSlug);
-      if (!access.revisions.has(attempt.agentRevisionId)) {
+      if (!resolvePublicHistoryMember(input.placementKey, attempt.agentRevisionId, deps.defaultRunnerAvailable)) {
         throw new ApiError('assistant-message-not-found', 404, '找不到这条助手消息');
       }
     }
@@ -162,9 +167,7 @@ export async function preflightVisitorAsk(
 
   const requestIdentity = input.requestKey ?? input.requestId ?? randomUUID();
   const requestId = input.requestId ?? requestIdentity;
-  const placementKey = input.placementKey?.trim() ?? '';
-  const scopeSlug = input.scopeSlug?.trim() ?? '';
-  const requestKey = sha256Hex(`${anonHash}\n${requestIdentity}\n${placementKey}\n${scopeSlug}\n${input.memberKey ?? ''}\n${input.deploymentGeneration ?? ''}`);
+  const requestKey = sha256Hex(buildAskCompositeKey(anonHash, requestIdentity, input));
   const messageId = stableAssistantId(anonHash, requestKey, 'message');
   const attemptId = stableAssistantId(anonHash, requestKey, 'attempt');
   if (input.requestKey !== undefined && input.requestKey !== null && !REQUEST_KEY_RE.test(input.requestKey)) {

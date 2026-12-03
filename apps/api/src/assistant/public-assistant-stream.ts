@@ -132,7 +132,7 @@ export function replayStreamFrames(result: PublicAssistantAskResult, stream?: Pu
   });
 }
 
-/** 创建单次问答的流式帧分发器与增量消息落库队列。 */
+/** 创建单次问答的流式帧分发器与增量消息落库队列（单飞最新覆盖泵，避免高并发 delta 积压）。 */
 export function createAnswerDelivery(
   deps: { conversations: Pick<PrismaConversationRepository, 'setAssistantMessage'> },
   gate: PublicAssistantGate,
@@ -141,7 +141,26 @@ export function createAnswerDelivery(
 ): AnswerDelivery {
   const state: AnswerDelivery['state'] = { conversation, runId: null, streamedText: '' };
   let sequence = 0;
-  let messageWrites = Promise.resolve();
+  let dirty = false;
+  let inFlight: Promise<void> | null = null;
+  const startPump = () => {
+    if (inFlight || !dirty || !state.conversation) return;
+    inFlight = (async () => {
+      while (dirty && state.conversation) {
+        dirty = false;
+        const body = state.streamedText;
+        await deps.conversations.setAssistantMessage({
+          id: gate.messageId,
+          body,
+          delivery: 'partial',
+          ...(state.conversation.attemptId ? { attemptId: state.conversation.attemptId } : {}),
+        }).catch(() => {});
+      }
+    })().finally(() => {
+      inFlight = null;
+      if (dirty) startPump();
+    });
+  };
   return {
     state,
     emitDelta: (delta) => {
@@ -150,15 +169,8 @@ export function createAnswerDelivery(
       sequence += 1;
       tryEmit(() => stream.delta({ type: 'delta', ...baseFrame(gate, sequence, state.runId), delta }));
       if (state.conversation) {
-        const body = state.streamedText;
-        messageWrites = messageWrites
-          .then(() => deps.conversations.setAssistantMessage({
-            id: gate.messageId,
-            body,
-            delivery: 'partial',
-            ...(state.conversation?.attemptId ? { attemptId: state.conversation.attemptId } : {}),
-          }))
-          .catch(() => {});
+        dirty = true;
+        startPump();
       }
     },
     emitDone: (result) => {
@@ -176,7 +188,9 @@ export function createAnswerDelivery(
         message: reason === 'user-stopped' ? '回答已停止。' : '连接已断开，本次回答未确认送达。',
       }));
     },
-    waitWrites: () => messageWrites,
+    waitWrites: async () => {
+      while (inFlight) await inFlight;
+    },
   };
 }
 
@@ -201,9 +215,7 @@ export async function deliverDuplicateAnswer(
   const conversation = await deps.ensureConversation();
   const result = { ...prior, conversationId: conversation?.id ?? null };
   const frames = completedStreamFrames(result, null);
-  if (stream) {
-    try { stream.accepted(frames.accepted); } catch { /* 接收端已断开 */ }
-  }
+  if (stream) tryEmit(() => stream.accepted(frames.accepted));
   if (conversation) {
     await deps.conversations.setAssistantMessage({
       id: gate.messageId,
@@ -213,8 +225,10 @@ export async function deliverDuplicateAnswer(
     }).catch(() => {});
   }
   if (stream) {
-    try { stream.delta(frames.delta); } catch { /* 接收端已断开 */ }
-    try { stream.done(frames.done); } catch { /* 接收端已断开 */ }
+    tryEmit(() => {
+      stream.delta(frames.delta);
+      stream.done(frames.done);
+    });
   }
   return result;
 }
@@ -235,7 +249,9 @@ export async function deliverStoppedAnswer(
   const { gate, delivery, reason, sessionId, startedAt } = options;
   await delivery.waitWrites();
   if (delivery.state.conversation) {
-    const deliveryStatus = delivery.state.streamedText ? 'partial' : 'unknown';
+    const deliveryStatus = reason === 'user-stopped'
+      ? 'unknown'
+      : (delivery.state.streamedText ? 'partial' : 'unknown');
     await deps.conversations.setAssistantMessage({
       id: gate.messageId,
       body: delivery.state.streamedText,

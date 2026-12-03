@@ -6,6 +6,15 @@ export interface JevFastPathDecision {
   latencyMs: number;
 }
 
+export const NON_IDENTITY_ACTION_RE = /(?:数|算|写|做|给|帮|查|测|变|不要|不是)/;
+
+export const L3_THRESHOLDS = {
+  injection: 0.85,
+  stuck: 0.75,
+  about: 0.75,
+  greeting: 0.75,
+} as const;
+
 export function normalizeQuery(text: string): string {
   return text
     .toLowerCase()
@@ -154,7 +163,7 @@ export function matchL1FastPath(
     MODEL_IDENTITY_REGEX.test(normalized) &&
     cleanText.length <= 12 &&
     !/[，,。？！?!、\n]/.test(cleanText) &&
-    !/(?:数|算|写|做|给|帮|查|测|变|不要|不是)/.test(cleanText);
+    !NON_IDENTITY_ACTION_RE.test(cleanText);
 
   if (DORA_EXACT.has(normalized) || isPureModelQuery) {
     return {

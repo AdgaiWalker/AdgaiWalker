@@ -71,16 +71,17 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
     );
   });
 
-  it('打招呼问候（你好）：命中 Fast-Path，豁免配额扣减，不产生数据库脏线索', async () => {
+  it('打招呼问候（你好）：命中 Fast-Path，豁免配额扣减并保留 sessionId，不产生数据库脏线索', async () => {
     const result = await service.intake({
       body: '你好',
       anonId: 'visitor-001',
       ipKey: '127.0.0.1',
-      isAuthenticated: false,
+      sessionId: 'sess-exempt',
     });
 
     expect(result.nextStep).toContain('你好！我是小影');
     expect(result.bucketId).toBe('general_start');
+    expect(result.sessionId).toBe('sess-exempt');
     expect(guestQuota.consume).not.toHaveBeenCalled();
     expect(clues.create).not.toHaveBeenCalled();
     expect(nextStep.generate).not.toHaveBeenCalled();
@@ -91,7 +92,6 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
       body: '你是啥模型',
       anonId: 'visitor-002',
       ipKey: '127.0.0.1',
-      isAuthenticated: false,
     });
 
     expect(result.nextStep).toContain('DeepSeek 大语言模型配合 TypeSafe JEV');
@@ -104,7 +104,6 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
       body: '我想学AI但不知从何开始搭建知识库',
       anonId: 'visitor-003',
       ipKey: '127.0.0.1',
-      isAuthenticated: false,
     });
 
     expect(result.clueId).toBe('clue-123');
@@ -112,6 +111,19 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
     expect(guestQuota.consume).toHaveBeenCalledWith('visitor-003');
     expect(clues.create).toHaveBeenCalled();
     expect(nextStep.generate).toHaveBeenCalled();
+  });
+
+  it('nextStep.generate 抛错时释放已预扣配额，不留反向孤儿', async () => {
+    vi.mocked(nextStep.generate).mockRejectedValueOnce(new Error('nextstep-boom'));
+    await expect(
+      service.intake({
+        body: '我想给接口增加流式输出但报错了',
+        anonId: 'visitor-fail',
+        ipKey: '127.0.0.1',
+      }),
+    ).rejects.toThrow('nextstep-boom');
+    expect(guestQuota.consume).toHaveBeenCalledWith('visitor-fail');
+    expect(guestQuota.release).toHaveBeenCalledWith('visitor-fail');
   });
 
   it('透传 onDelta 与 signal 供 /intake/stream 逐段流出', async () => {
@@ -145,7 +157,6 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
       body: '你好',
       anonId: 'exhausted-visitor',
       ipKey: '127.0.0.1',
-      isAuthenticated: false,
     });
     expect(greetingResult.nextStep).toContain('你好！我是小影');
 
@@ -155,7 +166,6 @@ describe('IntakeService with JEV Fast-Path & Quota Exemption', () => {
         body: '我想搭建一个知识库选型卡住了怎么办',
         anonId: 'exhausted-visitor',
         ipKey: '127.0.0.1',
-        isAuthenticated: false,
       }),
     ).rejects.toSatisfy((e: any) => e.getResponse?.()?.code === 'guest-quota-exceeded');
   });

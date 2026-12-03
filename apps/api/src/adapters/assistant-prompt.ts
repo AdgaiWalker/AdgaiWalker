@@ -1,7 +1,5 @@
-import {
-  packFirstTurnContext } from '@walker/shared';
-import type { SiteContentFullEntry,
-} from '../adapters/fs-site-content-index';
+import { packFirstTurnContext } from '@walker/shared';
+import type { SiteContentFullEntry } from './fs-site-content-index';
 
 const LEGACY_ASSISTANT_RULES = [
   '你是小影，个人站 Walker（iwalk.pro）站主 Dora 的管家，替她接待访客。',
@@ -11,13 +9,7 @@ const LEGACY_ASSISTANT_RULES = [
 
 /**
  * 访客首轮上下文与输出合同的**唯一**构造规则，内容来自核验后的公开快照。
- *
- * 上下文分两层，由 shared `packFirstTurnContext` 决定（规则与测试都在那边）：
- *   站点目录——全量，助手永远知道站里有什么，引用不会漏；
- *   相关正文——只在问题明确指向某几篇时附带。
- *
- * 历史版本把整库正文（3.4 万字）整包塞进来，首轮实测 6.4–7.9 秒、同会话第二轮 1.9 秒，
- * 差的正是这段前缀；站点再长 10 倍这条路必然塌。
+ * 若上层已拼装 `当前文章：...` 上下文前缀，则不再重复包裹 `访客问题：`。
  */
 export function buildFirstTurnPrompt(
   entries: readonly SiteContentFullEntry[],
@@ -25,6 +17,7 @@ export function buildFirstTurnPrompt(
   assistantRules: readonly string[] | null = LEGACY_ASSISTANT_RULES,
 ): string {
   const context = packFirstTurnContext(entries, question);
+  const questionLine = question.startsWith('当前文章：') ? question : `访客问题：${question}`;
   return [
     ...(assistantRules ?? []),
     '只依据下方「站点资料」回答；资料里没有的就直接承认不知道，不要编造。',
@@ -36,6 +29,6 @@ export function buildFirstTurnPrompt(
     '站点目录（标「正文见下」的这次附了正文，其余只有摘要；没有正文的不要编造细节）：',
     context.index,
     ...(context.bodies ? ['', '与本次问题相关的正文：', context.bodies] : []),
-    `访客问题：${question}`,
+    questionLine,
   ].join('\n');
 }

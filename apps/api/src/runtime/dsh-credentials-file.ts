@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { atomicWriteFileSync } from '../common/fs-atomic';
 
 /** 引用名必须是可作环境变量名的形态。 */
 export const CREDENTIAL_REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -52,17 +53,13 @@ export function readCredential(root: string, ref: string): string | null {
 
 /** 原子写（临时文件 + rename），0600；目录不存在则创建。 */
 function persist(root: string, values: Map<string, string>): void {
-  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   const lines = [
     '# AdgaiWalker 模型凭据（明文，仅存服务器 data 目录；.gitignore 已忽略）',
     '# 格式：引用名=值。settings.yaml 用同名引用（apiKeyEnv）指到这里。',
     ...Array.from(values.entries()).map(([key, value]) => `${key}=${value}`),
     '',
   ];
-  const file = credentialsFilePath(root);
-  const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, lines.join('\n'), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, file);
+  atomicWriteFileSync(credentialsFilePath(root), lines.join('\n'), { mode: 0o600, mkdir: true });
 }
 
 /** 写入或更新；返回是否变化。非法引用名/空值 fail-closed。 */

@@ -44,11 +44,10 @@ const ruleResult: AssistantRunResult = {
 function makeGuardrailService(opts: {
   aiEnabled?: boolean;
   dailyLimit?: number;
-  bumpReturns?: number;
+  bumpReturns?: number | null;
   bumpThrows?: boolean;
   anonLimitOk?: boolean;
   runner?: AssistantRunnerPort;
-  listedRuns?: Array<{ id: string }>;
 } = {}) {
   const config: AppConfigPort = {
     getDatabaseUrl: () => 'file:test.db',
@@ -64,11 +63,10 @@ function makeGuardrailService(opts: {
     upsertSession: vi.fn(async () => {}),
     findSession: vi.fn(async () => null),
     saveRun: vi.fn(async () => {}),
-    listRuns: vi.fn(async () => (opts.listedRuns ?? []) as never),
     findRunByRequest: vi.fn(async () => null),
     bumpRequests: vi.fn(async () => {
       if (opts.bumpThrows) throw new Error('storage down');
-      return opts.bumpReturns ?? 1;
+      return opts.bumpReturns === undefined ? 1 : opts.bumpReturns;
     }),
     addTokens: vi.fn(async () => {}),
   } as unknown as PrismaAssistantRepository;
@@ -91,7 +89,6 @@ function makeGuardrailService(opts: {
     detail: vi.fn(async () => null),
     async addVisitorMessage(input: any) { return { id: input.turnId, conversationId: input.conversationId, seq: 1, requestKey: input.requestKey, createdAt: '2026-09-24T00:00:00.000Z', messages: [], attempts: [] }; },
     async addAttempt(input: any) { return { ...input, state: 'pending', createdAt: '2026-09-24T00:00:00.000Z' }; },
-    async setAttemptRunId() {},
     async setAttemptState() {},
     async addAssistantMessage(input: any) { return { ...input, role: 'assistant', delivery: 'pending', createdAt: '2026-09-24T00:00:00.000Z' }; },
     setAssistantMessage: vi.fn(async () => {}),
@@ -153,6 +150,19 @@ describe('PublicAssistantService 预算、限流、脱敏与问题池', () => {
 
     // 第 2 次触发进程内每日上限（dailyLimit=1），自动降级规则兜底
     const second = await d.service.ask({ ...baseAsk, requestKey: 'rk-second-1234' });
+    expect(second.aiUsedFlag).toBe(false);
+  });
+
+  it('Prisma 不可用使 bumpRequests 返回 null 时同样进入进程内预算计数，不会静音豁免', async () => {
+    const { PrismaAssistantRepository } = await import('../adapters/prisma-assistant.repository');
+    const repo = new PrismaAssistantRepository({ getClient: () => null } as never);
+    const bumped = await repo.bumpRequests('2026-12-03');
+    expect(bumped).toBeNull();
+
+    const d = makeGuardrailService({ bumpReturns: bumped, dailyLimit: 1 });
+    const first = await d.service.ask(baseAsk);
+    expect(first.aiUsedFlag).toBe(true);
+    const second = await d.service.ask({ ...baseAsk, requestKey: 'rk-null-prisma-2' });
     expect(second.aiUsedFlag).toBe(false);
   });
 

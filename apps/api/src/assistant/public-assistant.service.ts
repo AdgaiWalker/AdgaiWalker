@@ -21,8 +21,11 @@ import { PrismaConversationRepository } from '../adapters/prisma-conversation.re
 import { AssistantEventRecorder } from './assistant-event-recorder.service';
 import { JevFastPathService } from './jev-fast-path.service';
 import {
+  buildAskCompositeKey,
   DailyBudgetTracker,
+  loadAvailableSnapshot,
   MESSAGE_ID_RE,
+  normalizePlacementScope,
   raceWithBudget,
   resolveAssistantDailyLimit,
   stableAssistantId,
@@ -41,7 +44,11 @@ import {
   type PublicAssistantGate,
   type PublicAssistantStreamSink,
 } from './public-assistant-stream';
-import { finishPublicAssistantRun } from './public-assistant-completion';
+import {
+  DEFAULT_WIKI_ASSISTANT,
+  finishPublicAssistantRun,
+  invokeDefaultPostAssistant,
+} from './public-assistant-completion';
 import {
   attachConversationAttempt,
   ensureVisitorConversation,
@@ -49,11 +56,6 @@ import {
   resolveLogicalConversationId,
   stopVisitorMessage,
 } from './public-assistant-conversation';
-import {
-  DEFAULT_WIKI_ASSISTANT,
-  invokeDefaultPostAssistant,
-  type PublicDeploymentHistoryAccess,
-} from './public-assistant-default-runner';
 import {
   preflightVisitorAsk,
   recordVisitorInteraction,
@@ -65,11 +67,6 @@ export {
   type PublicAssistantAskResult,
   type PublicAssistantStreamSink,
 };
-
-export const PUBLIC_ASSISTANT_TIMEOUT_MS = (() => {
-  const value = Number(process.env.WALKER_ASSISTANT_ASK_TIMEOUT_MS?.trim());
-  return Number.isFinite(value) && value >= 1_000 ? value : 15_000;
-})();
 
 const ANSWER_PERSISTENCE_BUDGET_MS = 250;
 
@@ -129,8 +126,8 @@ export class PublicAssistantService {
       members: [],
     };
     if (supportsDefaultPublicRunner(placementKey) && this.defaultRunner && aiEnabled) {
-      const snapshot = await this.content.loadCitableSnapshot().catch(() => null);
-      if (snapshot && placementContentAvailable(placementKey, scopeSlug, snapshot.entries.map((entry) => entry.slug))) {
+      const snapshot = await loadAvailableSnapshot(this.content, placementKey, scopeSlug);
+      if (snapshot) {
         const { key, name, revision, isDefault } = DEFAULT_WIKI_ASSISTANT;
         return { ...unavailable, available: true, generation: 0, defaultMemberKey: key, members: [{ key, name, revision, isDefault }] };
       }
@@ -138,25 +135,9 @@ export class PublicAssistantService {
     return unavailable;
   }
 
-  private historyDeployments() {
-    return {
-      publicHistoryMembers: async (placementKey: string): Promise<PublicDeploymentHistoryAccess> => {
-        if (!findPlacement(placementKey)) throw new ApiError('placement-not-found', 404, '找不到这个访客位置');
-        const revisions = new Map<string, { name: string; revision: number }>();
-        if (this.defaultRunner && supportsDefaultPublicRunner(placementKey)) {
-          revisions.set(DEFAULT_WIKI_ASSISTANT.agentRevisionId, {
-            name: DEFAULT_WIKI_ASSISTANT.name,
-            revision: DEFAULT_WIKI_ASSISTANT.revision,
-          });
-        }
-        return { generation: null, revisions };
-      },
-    };
-  }
-
   conversationHistory(anonId: string, placementKey: string, scopeSlug: string): Promise<PublicConversationHistory> {
     return loadVisitorConversationHistory(
-      { content: this.content, conversations: this.conversations, deployments: this.historyDeployments() },
+      { content: this.content, conversations: this.conversations, defaultRunnerAvailable: Boolean(this.defaultRunner) },
       anonId,
       placementKey,
       scopeSlug,
@@ -193,7 +174,7 @@ export class PublicAssistantService {
   recordInteraction(anonId: string, ipKey: string, raw: unknown) {
     return recordVisitorInteraction({
       rateLimit: this.rateLimit, content: this.content, conversations: this.conversations,
-      deployments: this.historyDeployments(), repo: this.repo, events: this.events,
+      defaultRunnerAvailable: Boolean(this.defaultRunner), repo: this.repo, events: this.events,
       placementManifest: (placementKey, scopeSlug) => this.placementManifest(placementKey, scopeSlug),
       waitOptional: (work, fallback) => this.waitForOptionalValue(work, fallback),
     }, anonId, ipKey, raw);
@@ -223,7 +204,7 @@ export class PublicAssistantService {
     stream?: PublicAssistantStreamSink,
   ): Promise<PublicAssistantAskResult> {
     if (!input.requestKey) return run();
-    const key = `${hashAnonId(input.anonId)}\n${input.requestKey}\n${input.placementKey ?? ''}\n${input.scopeSlug ?? ''}\n${input.memberKey ?? ''}\n${input.deploymentGeneration ?? ''}`;
+    const key = buildAskCompositeKey(hashAnonId(input.anonId), input.requestKey, input);
     const existing = this.inFlight.get(key);
     if (existing) return existing.then((result) => {
       replayStreamFrames(result, stream);
@@ -303,8 +284,7 @@ export class PublicAssistantService {
     const gate = await this.preflight(input);
     const logicalConversationId = resolveLogicalConversationId(input, gate.anonHash);
     const aiEnabled = this.config.isAiEnabled();
-    const placementKey = input.placementKey?.trim() ?? '';
-    const scopeSlug = input.scopeSlug?.trim() ?? '';
+    const { placementKey, scopeSlug } = normalizePlacementScope(input);
     const canUseDefaultRunner = Boolean(
       aiEnabled && supportsDefaultPublicRunner(placementKey) && scopeSlug && this.defaultRunner,
     );

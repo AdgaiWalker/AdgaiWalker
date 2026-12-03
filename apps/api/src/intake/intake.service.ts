@@ -37,7 +37,6 @@ export interface IntakeInput {
   source?: string;
   anonId: string;
   ipKey: string;
-  isAuthenticated?: boolean;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   sessionId?: string;
   signal?: AbortSignal;
@@ -61,19 +60,15 @@ export class IntakeService {
   }
 
   async intake(input: IntakeInput) {
-    const actorType = input.isAuthenticated ? 'user' : 'guest';
-    await this.recordEvent('attempt', actorType);
+    await this.recordEvent('attempt');
 
     if (!this.prisma.isWritable()) {
-      await this.recordEvent('fail', actorType, { failCode: FEATURE_FAIL_CODES.storageUnavailable });
+      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.storageUnavailable });
       throw storageUnavailable();
     }
 
-    const limit = input.isAuthenticated
-      ? RATE_LIMITS.userPerWindow
-      : RATE_LIMITS.guestPerWindow;
-    if (!this.rateLimit.consume(`intake:${input.ipKey}`, limit, RATE_LIMITS.windowSeconds)) {
-      await this.recordEvent('fail', actorType, { failCode: FEATURE_FAIL_CODES.rateLimited });
+    if (!this.rateLimit.consume(`intake:${input.ipKey}`, RATE_LIMITS.guestPerWindow, RATE_LIMITS.windowSeconds)) {
+      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.rateLimited });
       throw rateLimited();
     }
 
@@ -84,25 +79,25 @@ export class IntakeService {
       if (hit && hit.fastPathReason !== 'action_stuck') {
         recordQuotaExempt();
         input.onDelta?.(hit.result.answer);
-        await this.recordEvent('success', actorType, {
+        await this.recordEvent('success', {
           props: { fastPathReason: hit.fastPathReason, quotaExempt: true },
         });
-        return this.buildQuotaExemptResult(hit);
+        return this.buildQuotaExemptResult(hit, input.sessionId);
       }
     }
 
     try {
       assertClueBody(input.body);
     } catch {
-      await this.recordEvent('fail', actorType, { failCode: FEATURE_FAIL_CODES.validationError });
+      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.validationError });
       throw validationError('clue-body-too-short');
     }
 
     // 少于 4 字视为轻量问候/试探，允许发送但不扣减访客 30 天完整体验配额
-    const shouldConsumeQuota = !input.isAuthenticated && consumesGuestQuota(input.body);
+    const shouldConsumeQuota = consumesGuestQuota(input.body);
 
     if (shouldConsumeQuota && (await this.guestQuota.isExhausted(input.anonId))) {
-      await this.recordEvent('fail', actorType, { failCode: FEATURE_FAIL_CODES.guestQuotaExceeded });
+      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.guestQuotaExceeded });
       throw guestQuotaExceeded();
     }
 
@@ -112,39 +107,37 @@ export class IntakeService {
     }
     const source = sourceRaw as ClueSource;
 
-    // 预留/释放语义：先原子扣配额，配额拒绝时不产生任何线索；
-    // AI 调用留在预留之后、建线索之前（不进事务）；建线索失败补偿释放，
-    // 不留「扣了次数没线索」的反向孤儿。模型消耗无法回滚，属已知边界。
+    // 预留/释放语义：先原子扣配额；nextStep、abort 或建线索任一失败均补偿释放。
     if (shouldConsumeQuota && !(await this.guestQuota.consume(input.anonId))) {
-      await this.recordEvent('fail', actorType, { failCode: FEATURE_FAIL_CODES.guestQuotaExceeded });
+      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.guestQuotaExceeded });
       throw guestQuotaExceeded();
     }
 
-    const step = await this.nextStep.generate(input.body.trim(), {
-      history: input.history,
-      sessionId: input.sessionId,
-      ...(input.signal ? { signal: input.signal } : {}),
-      ...(input.onDelta ? { onNextStepDelta: input.onDelta } : {}),
-    });
-    if (input.signal?.aborted) {
-      await this.releaseQuotaIfNeeded(shouldConsumeQuota, input.anonId);
-      throw new Error('intake-aborted');
-    }
+    let step;
     let clue;
     try {
+      step = await this.nextStep.generate(input.body.trim(), {
+        history: input.history,
+        sessionId: input.sessionId,
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.onDelta ? { onNextStepDelta: input.onDelta } : {}),
+      });
+      if (input.signal?.aborted) {
+        throw new Error('intake-aborted');
+      }
       clue = await this.clues.create({
         id: newId(),
         body: input.body.trim(),
         source,
         poolStatus: 'candidate',
-        anonId: input.isAuthenticated ? null : input.anonId,
+        anonId: input.anonId,
       });
     } catch (error) {
       await this.releaseQuotaIfNeeded(shouldConsumeQuota, input.anonId);
       throw error;
     }
 
-    await this.recordEvent('success', actorType, {
+    await this.recordEvent('success', {
       props: { clueId: clue.id, bucketId: step.bucketId },
     });
 
@@ -163,14 +156,13 @@ export class IntakeService {
 
   private recordEvent(
     event: 'attempt' | 'success' | 'fail',
-    actorType: 'user' | 'guest',
     extra: { failCode?: string; props?: Record<string, unknown> } = {},
   ) {
     return this.events.record({
       id: newId(),
       featureKey: 'match.intake',
       event,
-      actorType,
+      actorType: 'guest',
       ...(extra.failCode ? { failCode: extra.failCode } : {}),
       ...(extra.props ? { props: extra.props } : {}),
     });
@@ -181,7 +173,7 @@ export class IntakeService {
     await this.guestQuota.release(anonId).catch(() => {});
   }
 
-  private buildQuotaExemptResult(hit: JevFastPathDecision) {
+  private buildQuotaExemptResult(hit: JevFastPathDecision, sessionId?: string) {
     return {
       clueId: `exempt-${newId()}`,
       nextStep: hit.result.answer,
@@ -190,6 +182,7 @@ export class IntakeService {
       suggestedSlug: hit.result.citations?.[0]?.slug ?? null,
       suggestedTitle: null,
       poolStatus: 'candidate',
+      sessionId: sessionId ?? null,
       quickReplies: [
         '想做个小项目但不知从哪起步',
         '在学 AI 找实用场景',

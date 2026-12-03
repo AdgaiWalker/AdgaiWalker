@@ -35,6 +35,11 @@ function usageOf(raw: unknown): RuntimeUsage | 'absent' | 'unknown' {
   };
 }
 
+export function readNotificationUsage(raw: unknown): RuntimeUsage | null {
+  const usage = usageOf(raw);
+  return usage === 'absent' || usage === 'unknown' ? null : usage;
+}
+
 export function readRuntimeUsage(events: readonly unknown[]): RuntimeUsage | null {
   let inputTokens = 0;
   let outputTokens = 0;

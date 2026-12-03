@@ -5,15 +5,14 @@
 import { createHash } from 'node:crypto';
 import { READ_ONLY_PROFILE } from '@walker/shared';
 import { resolveModelHomeDir } from './dsh-home-paths';
-import { readCredential } from './dsh-credentials-file';
+import { CREDENTIAL_REF_PATTERN, readCredential } from './dsh-credentials-file';
 
 /** 与 @deepseek-ai/dsh-subprocess 的 SENSITIVE_ENV_PATTERN 相同。白名单结果再用它拒绝凭据形名字。 */
 const SENSITIVE_ENV_PATTERN = /KEY|PASSWORD|SECRET|TOKEN/i;
 
 const DENIED_ENV_NAMES = ['WALKER_ADMIN_TOKEN', 'WALKER_CREDENTIAL_MASTER_KEY', 'DATABASE_URL'] as const;
 
-/** 引用名必须是可作环境变量名的形态，避免把任意字符串写进子进程环境。 */
-export const CREDENTIAL_REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+export { CREDENTIAL_REF_PATTERN } from './dsh-credentials-file';
 
 /** Node 启动和出网代理所需。其余父进程变量不进入子进程。 */
 const PROCESS_ENV_ALLOWLIST = [
@@ -138,6 +137,7 @@ export function providerCredential(
   parent: NodeJS.ProcessEnv,
   explicit: ProviderCredential | null | undefined,
   agentHomeDir?: string | null,
+  modelHomeDir?: string | null,
 ): ProviderCredential | null {
   const envName = facts.apiKeyRef;
   if (!CREDENTIAL_REF_PATTERN.test(envName)) return null;
@@ -152,7 +152,7 @@ export function providerCredential(
   }
   const fromEnv = readEnv(parent, envName);
   if (fromEnv) return { envName, value: fromEnv };
-  const fromFile = readCredential(resolveModelHomeDir(parent), envName);
+  const fromFile = readCredential(modelHomeDir ?? resolveModelHomeDir(parent), envName);
   return fromFile ? { envName, value: fromFile } : null;
 }
 
@@ -164,6 +164,7 @@ export function harnessChildEnv(input: {
   facts?: HarnessProviderFacts | null;
   credential?: ProviderCredential | null;
   agentHome?: string | null;
+  modelHomeDir?: string | null;
 }): Record<string, string> {
   const allowed = new Set<string>(PROCESS_ENV_ALLOWLIST.map((name) => name.toUpperCase()));
   const env: Record<string, string> = {};
@@ -175,7 +176,9 @@ export function harnessChildEnv(input: {
   if (!input.parent.DSH_TELEMETRY_ENABLED_OVERRIDE) env.DSH_TELEMETRY_DISABLED = '1';
   const facts = input.facts ?? DEFAULT_PROVIDER_FACTS;
   const routeMatches = input.provider === undefined || input.provider === facts.route;
-  const credential = routeMatches ? providerCredential(facts, input.parent, input.credential, input.agentHome) : null;
+  const credential = routeMatches
+    ? providerCredential(facts, input.parent, input.credential, input.agentHome, input.modelHomeDir)
+    : null;
   if (credential) env[credential.envName] = credential.value;
   for (const name of Object.keys(env)) {
     const denied = DENIED_ENV_NAMES.some((item) => item.toUpperCase() === name.toUpperCase());

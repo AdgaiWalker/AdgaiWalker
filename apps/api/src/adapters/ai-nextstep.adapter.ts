@@ -7,9 +7,9 @@
  */
 import {
   Injectable } from '@nestjs/common';
-import { extractStreamedNextStep,
-  parseAiNextStepOutput } from '@walker/shared';
+import { extractStreamedNextStep, parseAiNextStepOutput } from '@walker/shared';
 import type { AppConfigPort } from '../config/config.port';
+import { createIncrementalFieldEmitter } from '../runtime/harness-execution';
 import { DshAgentRunner } from './dsh-agent.runner';
 import {
   type NextStepOptions,
@@ -82,17 +82,8 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
       entries = [];
     }
     const citableSlugs = new Set(entries.map((e) => e.slug));
-    let streamedBuffer = '';
-    let visibleLength = 0;
     const onText = options?.onNextStepDelta
-      ? (rawDelta: string) => {
-          streamedBuffer += rawDelta;
-          const visible = extractStreamedNextStep(streamedBuffer);
-          if (visible.length > visibleLength) {
-            options.onNextStepDelta!(visible.slice(visibleLength));
-            visibleLength = visible.length;
-          }
-        }
+      ? createIncrementalFieldEmitter(extractStreamedNextStep, options.onNextStepDelta)
       : undefined;
     try {
       const run = await this.runner.run({
@@ -116,8 +107,10 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
         quickReplies: parsed.quickReplies ?? [],
       };
     } catch (error) {
-      // 降级原因落日志（AI 可用率排查；失败如实，不假装 AI）
-      console.error('[nextstep] AI 降级：', error instanceof Error ? error.message : error);
+      if (!options?.signal?.aborted) {
+        // 降级原因落日志（AI 可用率排查；取消属正常客户端动作不打错误噪音）
+        console.error('[nextstep] AI 降级：', error instanceof Error ? error.message : error);
+      }
       return this.fallback.generate(body, options);
     }
   }

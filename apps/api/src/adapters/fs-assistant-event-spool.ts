@@ -1,8 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Injectable } from '@nestjs/common';
+import { atomicWriteFile } from '../common/fs-atomic';
 import type { PrismaConversationRepository } from './prisma-conversation.repository';
 
 export type AssistantEventRecordInput = Parameters<PrismaConversationRepository['recordEvent']>[0];
@@ -57,12 +58,11 @@ export class FsAssistantEventSpool {
   }
 
   enqueue(event: AssistantEventRecordInput): Promise<AssistantEventSpoolResult> {
-    return this.exclusive(async () => {
-      const directory = await this.ensureDirectory();
-      if (!directory || !event.eventId) return this.drop();
-
-      try {
-        await this.loadFiles(directory);
+    if (!event.eventId) {
+      return this.exclusive(() => this.drop());
+    }
+    return this.withSpool(
+      async (directory) => {
         await this.pruneExpired(directory);
         const fileName = this.fileName(event.eventId);
         const destination = path.join(directory, fileName);
@@ -81,21 +81,14 @@ export class FsAssistantEventSpool {
           return 'dropped';
         }
 
-        const temporary = path.join(directory, `.${fileName}.${randomUUID()}.tmp`);
-        try {
-          await writeFile(temporary, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-          await rename(temporary, destination);
-          this.files.set(fileName, { name: fileName, path: destination, bytes, entry });
-          this.queuedBytes += bytes;
-        } finally {
-          await rm(temporary, { force: true }).catch(() => {});
-        }
+        await atomicWriteFile(destination, serialized, { mode: 0o600, sync: false });
+        this.files.set(fileName, { name: fileName, path: destination, bytes, entry });
+        this.queuedBytes += bytes;
         return 'queued';
-      } catch {
-        await this.markLossUnknown(directory);
-        return 'dropped';
-      }
-    });
+      },
+      () => this.drop(),
+      () => 'dropped',
+    );
   }
 
   private withSpool<T>(

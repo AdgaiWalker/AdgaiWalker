@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { newId } from '../common/ids';
-import { storageUnavailable, validationError } from '../common/http-error';
+import { validationError } from '../common/http-error';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
 
@@ -22,15 +22,15 @@ export class EngagementService {
   ) {}
 
   async getLikes(path: string) {
-    const db = this.prisma.requireClient();
     const p = normalizeLikePath(path);
+    const db = this.prisma.requireClient();
     const row = await db.likeCounter.findUnique({ where: { path: p } });
     return { path: p, count: row?.count ?? 0 };
   }
 
   async incrementLike(path: string) {
-    const db = this.prisma.requireClient();
     const p = normalizeLikePath(path);
+    const db = this.prisma.requireClient();
     const row = await db.likeCounter.upsert({
       where: { path: p },
       create: { path: p, count: 1 },
@@ -47,7 +47,6 @@ export class EngagementService {
   }
 
   async submitFeedback(input: { contentId: string; signal: string; note?: string; source?: string }) {
-    if (!this.prisma.isWritable()) throw storageUnavailable();
     const contentId = input.contentId?.trim();
     if (!contentId || contentId.length > 200) {
       throw validationError('invalid-content-id');

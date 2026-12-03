@@ -40,7 +40,6 @@ function toIntakeInput(
     source: body.source,
     anonId,
     ipKey,
-    isAuthenticated: false,
     history: Array.isArray(body.history) ? body.history : undefined,
     sessionId:
       typeof body.sessionId === 'string' && body.sessionId.trim()
@@ -90,9 +89,10 @@ export class IntakeController {
   ) {
     const anonId = resolveOrSetAnonId(cookieHeader, res);
     const controller = new AbortController();
-    req.on('close', () => {
+    const onClose = () => {
       if (!res.writableFinished) controller.abort();
-    });
+    };
+    req.on('close', onClose);
 
     const sse = openSseStream(res);
     try {
@@ -116,6 +116,7 @@ export class IntakeController {
       );
       sse.writeEvent('error', { type: 'error', code, message });
     } finally {
+      req.off('close', onClose);
       sse.close();
     }
   }

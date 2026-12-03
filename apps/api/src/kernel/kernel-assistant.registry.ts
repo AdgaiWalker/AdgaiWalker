@@ -83,12 +83,13 @@ export const kernelAssistantRegistry = {
     { provide: RULE_ASSISTANT, useExisting: RuleAssistantAdapter },
     {
       provide: ASSISTANT_RUNNER,
-      inject: [APP_CONFIG, FsSiteContentIndex, RuleAssistantAdapter],
+      inject: [APP_CONFIG, FsSiteContentIndex, RuleAssistantAdapter, FsModelDirectory],
       useFactory: (
         config: AppConfigPort,
         index: FsSiteContentIndex,
         rule: RuleAssistantAdapter,
-      ) => new HarnessAssistantAdapter(config, index, rule),
+        directory: FsModelDirectory,
+      ) => new HarnessAssistantAdapter(config, index, rule, null, undefined, directory),
     },
     PublicAssistantService,
     JevFastPathService,

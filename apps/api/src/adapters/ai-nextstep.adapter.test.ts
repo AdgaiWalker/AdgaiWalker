@@ -29,7 +29,7 @@ function makeRunner(
     async run(input: AgentRunInput) {
       calls.prompts.push(input.prompt);
       if (output instanceof Error) throw output;
-      return { output, rawEvents: [], elapsedMs: 1 };
+      return { output, elapsedMs: 1 };
     },
   } as unknown as DshAgentRunner;
 }
@@ -175,7 +175,7 @@ describe('AiNextStepAdapter', () => {
     const runner = {
       async run(input: AgentRunInput) {
         seen.push(input.timeoutMs ?? 0);
-        return { output: { bucketId: 'default', nextStep: '写清场景再提交。' }, rawEvents: [], elapsedMs: 1 };
+        return { output: { bucketId: 'default', nextStep: '写清场景再提交。' }, elapsedMs: 1 };
       },
     } as unknown as DshAgentRunner;
     const adapter = new AiNextStepAdapter(makeConfig(true), runner, makeIndex(ENTRIES));
@@ -192,7 +192,6 @@ describe('AiNextStepAdapter', () => {
         capturedSessionId = input.sessionId;
         return {
           output: { bucketId: 'learn-ai', nextStep: '你刚才提到了 Apple Pay 购买海外会员。' },
-          rawEvents: [],
           elapsedMs: 1,
           sessionId: 'harness-session-xyz',
         };
@@ -225,7 +224,6 @@ describe('AiNextStepAdapter', () => {
         input.onText?.('；再修接口","suggestedSlug":null}');
         return {
           output: { bucketId: 'coding', nextStep: '先看日志；再修接口', suggestedSlug: null },
-          rawEvents: [],
           elapsedMs: 5,
         };
       },

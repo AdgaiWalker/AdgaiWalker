@@ -10,9 +10,7 @@ import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client';
 import { agentHomeDir,
   isSafeAgentId } from '@walker/shared';
 import { resolveModelHomeDir } from './dsh-home-paths';
-import { mergeSettingsProviderRoute,
-  mergeSettingsSection,
-  readSettingsObject } from './dsh-settings-file';
+import { PI_AI_SECTION, readSettingsObject, writeProviderSettingsRoute } from './dsh-settings-file';
 import type { FsModelDirectory,
 } from '../adapters/fs-model-directory';
 import {
@@ -64,6 +62,7 @@ export interface HarnessLaunchOptions {
   modelDirectory?: FsModelDirectory;
   parentEnv?: NodeJS.ProcessEnv;
   homeDir?: string;
+  modelHomeDir?: string | null;
   materialsDir?: string;
 }
 
@@ -114,7 +113,6 @@ export function resolveSessionHome(
 export function syncProviderHome(
   dshHome: string,
   facts: HarnessProviderFacts,
-  _credential?: ProviderCredential | null,
 ): void {
   fs.mkdirSync(dshHome, { recursive: true, mode: 0o700 });
   const settingsPath = path.join(dshHome, 'settings.yaml');
@@ -124,9 +122,8 @@ export function syncProviderHome(
     baseURL: facts.baseURL,
     models: facts.models.map((m) => ({ id: m.id, name: m.name })),
   };
-  if (facts.settingsSection === 'llm-pi-ai' && facts.api) section.api = facts.api;
-  if (facts.settingsSection === 'llm-pi-ai') mergeSettingsProviderRoute(settingsPath, facts.route, section);
-  else mergeSettingsSection(settingsPath, facts.settingsSection, section);
+  if (facts.settingsSection === PI_AI_SECTION && facts.api) section.api = facts.api;
+  writeProviderSettingsRoute(settingsPath, facts.settingsSection, facts.route, section);
 
   const credentialsPath = path.join(dshHome, '.credentials.yaml');
   if (fs.existsSync(credentialsPath)) fs.rmSync(credentialsPath);
@@ -134,11 +131,12 @@ export function syncProviderHome(
 
 export function planHarnessLaunch(options: HarnessLaunchOptions): HarnessLaunch {
   const parent = options.parentEnv ?? process.env;
-  const homeDir = options.homeDir ?? options.modelDirectory?.homeDir() ?? resolveModelHomeDir(parent);
+  const modelHomeDir = options.modelHomeDir ?? options.modelDirectory?.homeDir() ?? resolveModelHomeDir(parent);
+  const homeDir = options.homeDir ?? modelHomeDir;
   const facts = options.providerFacts ?? DEFAULT_PROVIDER_FACTS;
   const provider = options.provider ?? facts.route;
   const model = options.model ?? 'deepseek-v4-flash';
-  const dshHome = resolveSessionHome(options.audience, parent, homeDir, options.agentId, options.modelDirectory?.homeDir());
+  const dshHome = resolveSessionHome(options.audience, parent, homeDir, options.agentId, modelHomeDir);
   const materialsDir = options.materialsDir ? path.resolve(options.materialsDir) : path.join(dshHome, 'materials');
   const bin = readEnv(parent, 'WALKER_DSH_RUNTIME_BIN') ?? resolveDshBinFallback();
   return {
@@ -149,7 +147,16 @@ export function planHarnessLaunch(options: HarnessLaunchOptions): HarnessLaunch 
     materialsDir,
     cwd: materialsDir,
     processCwd: materialsDir,
-    env: harnessChildEnv({ parent, dshHome, materialsDir, provider, facts, credential: options.credential, agentHome: options.agentId ? dshHome : null }),
+    env: harnessChildEnv({
+      parent,
+      dshHome,
+      materialsDir,
+      provider,
+      facts,
+      credential: options.credential,
+      agentHome: options.agentId ? dshHome : null,
+      modelHomeDir,
+    }),
     profile: 'sdk',
     patchPath: path.join(dshHome, 'patches', 'read-only-tools.v1.yml'),
     toolProfile: HARNESS_TOOL_PROFILE,
@@ -169,7 +176,8 @@ export function materializeHarnessHome(launch: HarnessLaunch, persona?: string |
 export function resolveHarnessConfiguration(options: HarnessLaunchOptions, agentId?: string | null, selection?: HarnessModelSelection) {
   const parent = options.parentEnv ?? process.env;
   const resolvedAgentId = agentId ?? options.agentId ?? null;
-  const ownHome = resolvedAgentId ? agentHomeDir(options.modelDirectory?.homeDir() ?? resolveModelHomeDir(parent), resolvedAgentId) : null;
+  const modelHomeDir = options.modelHomeDir ?? options.modelDirectory?.homeDir() ?? resolveModelHomeDir(parent);
+  const ownHome = resolvedAgentId ? agentHomeDir(modelHomeDir, resolvedAgentId) : null;
   const ownSettings = ownHome ? readSettingsObject(path.join(ownHome, 'settings.yaml')) : {};
   const ownDefault = ownSettings['agent-default-model'];
   const ownChoice = ownDefault && typeof ownDefault === 'object' && !Array.isArray(ownDefault)
@@ -186,15 +194,21 @@ export function resolveHarnessConfiguration(options: HarnessLaunchOptions, agent
     route: selected.id, settingsSection: selected.interfaceName,
     baseURL: selected.baseURL, api: selected.protocol, apiKeyRef: selected.apiKeyRef, models: selected.models,
   } : { ...(options.providerFacts ?? DEFAULT_PROVIDER_FACTS) };
-  const ownRoute = facts.settingsSection === 'llm-pi-ai'
-    ? (ownSettings['llm-pi-ai'] as { providers?: Record<string, { apiKeyEnv?: unknown }> } | undefined)?.providers?.[providerId]
+  const ownRoute = facts.settingsSection === PI_AI_SECTION
+    ? (ownSettings[PI_AI_SECTION] as { providers?: Record<string, { apiKeyEnv?: unknown }> } | undefined)?.providers?.[providerId]
     : ownSettings[facts.settingsSection] as { apiKeyEnv?: unknown } | undefined;
   if (typeof ownRoute?.apiKeyEnv === 'string' && CREDENTIAL_REF_PATTERN.test(ownRoute.apiKeyEnv)) {
     facts.apiKeyRef = ownRoute.apiKeyEnv;
   }
   const model = (selection?.providerId ? selection.modelId : (typeof ownChoice.model === 'string' ? ownChoice.model : null))
     ?? snapshot?.defaultModel ?? options.model ?? 'deepseek-v4-flash';
-  return { providerId, model, facts, ownHome, credential: providerCredential(facts, parent, options.credential, ownHome) };
+  return {
+    providerId,
+    model,
+    facts,
+    ownHome,
+    credential: providerCredential(facts, parent, options.credential, ownHome, modelHomeDir),
+  };
 }
 
 /** Construct one runtime with the resolved Agent home, model and read-only profile. */
@@ -203,8 +217,15 @@ export function buildHarnessRuntimeFactory(
 ): (agentId?: string | null, persona?: string | null, selection?: HarnessModelSelection) => DeepSeekHarness {
   return (agentId?: string | null, persona?: string | null, selection?: HarnessModelSelection) => {
     const resolvedAgentId = agentId ?? options.agentId ?? null;
-    const { providerId, model, facts } = resolveHarnessConfiguration(options, resolvedAgentId, selection);
-    const launch = planHarnessLaunch({ ...options, agentId: resolvedAgentId, provider: providerId, model, providerFacts: facts });
+    const { providerId, model, facts, credential } = resolveHarnessConfiguration(options, resolvedAgentId, selection);
+    const launch = planHarnessLaunch({
+      ...options,
+      agentId: resolvedAgentId,
+      provider: providerId,
+      model,
+      providerFacts: facts,
+      credential,
+    });
     materializeHarnessHome(launch, persona);
     syncProviderHome(launch.dshHome, facts);
     return new DeepSeekHarness({

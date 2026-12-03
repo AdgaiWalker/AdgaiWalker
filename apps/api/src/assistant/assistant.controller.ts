@@ -170,14 +170,21 @@ export class AssistantController {
         },
       );
       if (result.conversationId && doneFrameSent && !sse.isClosed()) {
-        await this.publicAssistant.markSent(anonId, result.messageId);
-        if (sse.isClosed()) {
+        let closedBeforeFinish = false;
+        const onClose = () => {
+          if (!res.writableFinished) closedBeforeFinish = true;
+        };
+        res.once('close', onClose);
+        sse.close();
+        if (closedBeforeFinish || res.destroyed) {
           await this.publicAssistant.markUnknown(anonId, result.messageId);
         } else {
-          res.once('close', () => {
-            if (!res.writableFinished) void this.publicAssistant.markUnknown(anonId, result.messageId);
-          });
+          await this.publicAssistant.markSent(anonId, result.messageId);
+          if (closedBeforeFinish || res.destroyed) {
+            await this.publicAssistant.markUnknown(anonId, result.messageId);
+          }
         }
+        res.off('close', onClose);
       } else if (result.conversationId) {
         await this.publicAssistant.markUnknown(anonId, result.messageId);
       }
@@ -186,7 +193,7 @@ export class AssistantController {
       sequence += 1;
       if (sse.isClosed()) return;
       const rawMeta = extractHttpErrorMeta(error, 'assistant-stream-failed', '');
-      const code = rawMeta.code === 'placement-generation-conflict' || rawMeta.code === 'placement-member-unavailable'
+      const code = rawMeta.code === 'placement-generation-conflict'
         ? rawMeta.code
         : 'assistant-stream-failed';
       send({

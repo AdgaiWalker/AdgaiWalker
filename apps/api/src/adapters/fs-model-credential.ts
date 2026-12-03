@@ -6,7 +6,7 @@
  * - 人类可直接读、可手工编辑（站主说过要能自己填）；
  * - 已被 `.gitignore` 覆盖（`apps/api/data/`），明文不进 Git。
  *
- * 只读写 `KEY=value` 形态的行；注释（#）与无关行原样保留，不做整文件重写语义。
+ * 仅以 `KEY=value` 行存储凭据映射；写入时按当前有效映射整文件原子覆写。
  */
 import { Injectable } from '@nestjs/common';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';

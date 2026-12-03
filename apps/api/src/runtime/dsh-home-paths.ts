@@ -21,18 +21,3 @@ export function resolveModelHomeDir(env: NodeJS.ProcessEnv = process.env): strin
   if (explicit) return path.resolve(explicit);
   return path.resolve(__dirname, '../../data/dsh-home');
 }
-
-/**
- * 某个 Agent 的 home 目录：`<root>/agents/<agentId>`。
- *
- * agentId 的合法性由 shared 的 `agentHomeDir` 校验（fail-closed，禁止路径穿越）；
- * 这里只负责拼根目录，不重复实现安全规则。
- */
-export function agentHomeUnderRoot(root: string, agentId: string): string {
-  return path.join(root, 'agents', agentId);
-}
-
-/** 该 Agent 的 Cordis profile 目录（dsh 的 profile 名固定 sdk）。 */
-export function agentProfileUnderRoot(root: string, agentId: string): string {
-  return path.join(agentHomeUnderRoot(root, agentId), 'profiles', 'sdk');
-}

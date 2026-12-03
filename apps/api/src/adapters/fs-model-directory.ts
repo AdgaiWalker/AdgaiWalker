@@ -9,31 +9,19 @@
  * 只读。凭据值只在内存里出现，不写日志、不进快照。缺文件即 fail-closed。
  */
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { CORE_SCHEMA, load } from 'js-yaml';
 import {
   parseModelDirectory,
   type ModelDirectorySnapshot,
 } from '@walker/shared';
 import { readAllCredentials } from '../runtime/dsh-credentials-file';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
+import { readSettingsObject } from '../runtime/dsh-settings-file';
 
 // 路径规则统一在 runtime/dsh-home-paths.ts（runtime 与 adapters 共用）；
 // 此处重导出，保持既有 import 与测试不变。
 export { resolveModelHomeDir } from '../runtime/dsh-home-paths';
-
-function readYaml(file: string): unknown {
-  if (!fs.existsSync(file)) return null;
-  try {
-    const text = fs.readFileSync(file, 'utf8');
-    if (!text.trim()) return null;
-    return load(text, { schema: CORE_SCHEMA });
-  } catch {
-    return null;
-  }
-}
 
 @Injectable()
 export class FsModelDirectory {
@@ -47,8 +35,8 @@ export class FsModelDirectory {
     return this.home;
   }
 
-  private settingsDoc(): unknown {
-    return readYaml(path.join(this.home, 'settings.yaml'));
+  private settingsDoc(): Record<string, unknown> {
+    return readSettingsObject(path.join(this.home, 'settings.yaml'));
   }
 
   /**
@@ -70,12 +58,6 @@ export class FsModelDirectory {
   credentialValue(ref: string): string | null {
     const value = readAllCredentials(this.home).get(ref);
     return value && value.length > 0 ? value : null;
-  }
-
-  /** 检索环境变量兜底：本地联调可用 env 提供引用值（与 dsh 的环境层同义）。 */
-  credentialValueFromEnv(ref: string, env: NodeJS.ProcessEnv = process.env): string | null {
-    const value = env[ref]?.trim();
-    return value ? value : null;
   }
 
   credentialRevision(ref: string): string | null {

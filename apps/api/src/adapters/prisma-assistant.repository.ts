@@ -44,6 +44,15 @@ export interface AssistantRunRecord {
   createdAt: string;
 }
 
+function parseCitations(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 @Injectable()
 export class PrismaAssistantRepository {
   constructor(@Inject(PrismaAdapter) private readonly prisma: PrismaAdapter) {}
@@ -97,16 +106,6 @@ export class PrismaAssistantRepository {
     });
   }
 
-  async listRuns(limit: number): Promise<AssistantRunRecord[]> {
-    const client = this.db();
-    if (!client) return [];
-    const rows = await client.assistantRun.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(Math.max(limit, 1), 200),
-    });
-    return rows.map((row) => this.toRecord(row));
-  }
-
   async findRunByRequest(anonIdHash: string, requestKey: string): Promise<AssistantRunRecord | null> {
     const client = this.db();
     if (!client) return null;
@@ -125,7 +124,7 @@ export class PrismaAssistantRepository {
       sessionId: row.sessionId,
       question: row.question,
       answer: row.answer,
-      citations: JSON.parse(row.citations) as string[],
+      citations: parseCitations(row.citations),
       aiUsedFlag: row.aiUsedFlag,
       elapsedMs: row.elapsedMs,
       source: row.source,
@@ -133,24 +132,13 @@ export class PrismaAssistantRepository {
     };
   }
 
-  async bumpRequests(
-    date: string,
-    usage?: { tokensIn: number; tokensOut: number },
-  ): Promise<number> {
+  async bumpRequests(date: string): Promise<number | null> {
     const client = this.db();
-    if (!client) return 0;
-    const tokensIn = usage?.tokensIn ?? 0;
-    const tokensOut = usage?.tokensOut ?? 0;
+    if (!client) return null;
     const row = await client.assistantBudget.upsert({
       where: { date },
-      create: { date, requests: 1, tokensIn, tokensOut },
-      update: usage
-        ? {
-            requests: { increment: 1 },
-            tokensIn: { increment: tokensIn },
-            tokensOut: { increment: tokensOut },
-          }
-        : { requests: { increment: 1 } },
+      create: { date, requests: 1, tokensIn: 0, tokensOut: 0 },
+      update: { requests: { increment: 1 } },
     });
     return row.requests;
   }

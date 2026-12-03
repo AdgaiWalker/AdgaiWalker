@@ -1,30 +1,78 @@
 import {
-  ASSISTANT_ANSWER_MIN_LENGTH,
-  diagnoseAssistantOutput,
-  extractStreamedAnswer,
+  supportsDefaultPublicRunner,
   type AssistantRunResult,
-  type DegradeReason,
 } from '@walker/shared';
 import { newId } from '../common/ids';
+import type { AssistantCitableEntry, AssistantRunnerPort } from '../ports/assistant-runner.port';
 import type { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
 import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
-import { stableAssistantId, todayCN } from './assistant-common';
+import { todayCN } from './assistant-common';
 import type {
-  AnswerDelivery,
   ConversationContext,
   PublicAssistantAskInput,
   PublicAssistantAskResult,
   PublicAssistantGate,
 } from './public-assistant-stream';
 
-export interface CompletedModelExecutionView {
-  runId: string;
-  output: string;
-  partial?: boolean;
+export const DEFAULT_WIKI_ASSISTANT = {
+  key: 'default-wiki-assistant',
+  agentRevisionId: 'default-wiki-assistant',
+  name: '站内助手',
+  revision: 1,
+  isDefault: true,
+} as const;
+
+export function resolvePublicHistoryMember(
+  placementKey: string,
+  agentRevisionId: string,
+  defaultRunnerAvailable: boolean,
+): { name: string; revision: number } | null {
+  if (!defaultRunnerAvailable || !supportsDefaultPublicRunner(placementKey)) return null;
+  if (agentRevisionId !== DEFAULT_WIKI_ASSISTANT.agentRevisionId) return null;
+  return { name: DEFAULT_WIKI_ASSISTANT.name, revision: DEFAULT_WIKI_ASSISTANT.revision };
+}
+
+/** 执行免 Deployment 的文章页与全站检索默认助手调用（聚焦当前文章、复用快照条目、过滤可引用 slug）。 */
+export async function invokeDefaultPostAssistant(options: {
+  runner: AssistantRunnerPort;
   sessionId: string | null;
-  tokensIn: number | null;
-  tokensOut: number | null;
-  elapsedMs: number | null;
+  scopeSlug: string;
+  entries: readonly AssistantCitableEntry[];
+  citableSlugs: ReadonlySet<string>;
+  redactedText: string;
+  visitorKey: string;
+  signal?: AbortSignal;
+  emitDelta: (delta: string) => void;
+}): Promise<{ result: AssistantRunResult; emittedDelta: boolean; startedAt: number }> {
+  const { runner, sessionId, scopeSlug, entries, citableSlugs, redactedText, visitorKey, signal, emitDelta } = options;
+  const currentEntry = entries.find((item) => item.slug === scopeSlug);
+  const text =
+    sessionId || scopeSlug === 'site-public'
+      ? redactedText
+      : `当前文章：${currentEntry ? `${currentEntry.title}（${currentEntry.slug}）` : scopeSlug}\n访客问题：${redactedText}`;
+  const runnerInput = {
+    sessionId,
+    text,
+    visitorKey,
+    citableEntries: entries,
+    ...(signal ? { signal } : {}),
+  };
+  const startedAt = Date.now();
+  let emittedDelta = false;
+  const raw = runner.askStream
+    ? await runner.askStream(runnerInput, (delta) => {
+      if (!delta) return;
+      emittedDelta = true;
+      emitDelta(delta);
+    })
+    : await runner.ask(runnerInput);
+  const seen = new Set<string>();
+  const citations = raw.citations.filter((c) => citableSlugs.has(c.slug) && !seen.has(c.slug) && (seen.add(c.slug), true));
+  return {
+    emittedDelta,
+    startedAt,
+    result: { ...raw, citations, elapsedMs: raw.elapsedMs || Date.now() - startedAt },
+  };
 }
 
 /** 完成一次问答的结果落库、会话记录与指标打点，并组装前端响应对象。 */
@@ -119,64 +167,4 @@ export async function finishPublicAssistantRun(
     nextStep: result.nextStep ?? null,
     quickReplies: result.quickReplies,
   };
-}
-
-/** 校验并交付模型输出；遇到坏输出或无正文时回退规则回答，否则保留 partial/完整答案（由 finish 统一收敛消息与 Attempt 状态）。 */
-export async function completePublicModelAnswer(
-  deps: {
-    conversations: Pick<PrismaConversationRepository, 'linkSdkSession'>;
-    waitPersistence: (work: Promise<unknown>) => Promise<void>;
-    fallbackAnswer: (reason: DegradeReason) => Promise<PublicAssistantAskResult>;
-    finish: (options: {
-      result: AssistantRunResult;
-      agentRevisionId: string;
-      runId: string;
-      conversation: ConversationContext | null;
-    }) => Promise<PublicAssistantAskResult>;
-  },
-  options: {
-    delivery: AnswerDelivery;
-    agentRevisionId: string;
-    execution: CompletedModelExecutionView;
-    citableSlugs: ReadonlySet<string>;
-    startedAt: number;
-  },
-): Promise<PublicAssistantAskResult> {
-  const { delivery, agentRevisionId, execution, citableSlugs, startedAt } = options;
-  const diagnosis = diagnoseAssistantOutput(execution.output, citableSlugs);
-  const partialAnswer = !diagnosis.ok && execution.partial
-    ? extractStreamedAnswer(execution.output).trim()
-    : '';
-  if (!diagnosis.ok && partialAnswer.length < ASSISTANT_ANSWER_MIN_LENGTH) {
-    return deps.fallbackAnswer('bad-output');
-  }
-
-  const result: AssistantRunResult = {
-    answer: diagnosis.ok ? diagnosis.value.answer : partialAnswer,
-    citations: diagnosis.ok ? diagnosis.value.citations : [],
-    sessionId: execution.sessionId ?? execution.runId,
-    aiUsedFlag: true,
-    elapsedMs: execution.elapsedMs ?? Date.now() - startedAt,
-    ...(execution.tokensIn !== null && execution.tokensOut !== null
-      ? { usage: { inputTokens: execution.tokensIn, outputTokens: execution.tokensOut } }
-      : {}),
-    ...(diagnosis.ok ? {} : { partial: true }),
-  };
-  if (delivery.state.conversation && execution.sessionId) {
-    await deps.waitPersistence(deps.conversations.linkSdkSession({
-      id: stableAssistantId(delivery.state.conversation.id, agentRevisionId, 'conversation-sdk'),
-      conversationId: delivery.state.conversation.id,
-      agentRevisionId,
-      sdkSessionId: execution.sessionId,
-    }).catch(() => {}));
-  }
-  await deps.waitPersistence(delivery.waitWrites());
-  const finished = await deps.finish({
-    result,
-    agentRevisionId,
-    runId: execution.runId,
-    conversation: delivery.state.conversation,
-  });
-  delivery.emitDone(finished);
-  return finished;
 }

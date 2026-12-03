@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type {
-  ConversationAttemptView,
-  ConversationDetailView,
-  ConversationMessageView,
-  ConversationTurnView,
-  ConversationView,
-  MessageDelivery,
+import {
+  normalizeFeatureFailCode,
+  type ConversationAttemptView,
+  type ConversationDetailView,
+  type ConversationMessageView,
+  type ConversationTurnView,
+  type ConversationView,
+  type MessageDelivery,
 } from '@walker/shared';
 import { ApiError } from '../common/http-error';
 import { PrismaAdapter } from './prisma.adapter';
@@ -144,10 +145,6 @@ export class PrismaConversationRepository {
     }
     const row = await this.db().conversationAttempt.create({ data: input });
     return attemptView(row);
-  }
-
-  async setAttemptRunId(id: string, runId: string): Promise<void> {
-    await this.db().conversationAttempt.update({ where: { id }, data: { runId } });
   }
 
   async setAttemptState(id: string, state: string): Promise<void> {
@@ -303,7 +300,7 @@ export class PrismaConversationRepository {
             featureKey: input.featureKey,
             event: input.event,
             actorType: input.actorType,
-            failCode: input.failCode ?? null,
+            failCode: input.failCode ? normalizeFeatureFailCode(input.failCode) : null,
             conversationId: input.conversationId ?? null,
             props: input.props === undefined ? Prisma.JsonNull : (input.props as Prisma.InputJsonValue),
           },

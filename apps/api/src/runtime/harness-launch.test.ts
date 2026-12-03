@@ -237,7 +237,7 @@ describe('Harness 启动环境', () => {
       path.join(home, 'settings.yaml'),
       ['agent-default-model:', '  provider: "deepseek-official"', '  model: "deepseek-v4.1-flash"', ''].join('\n'),
     );
-    syncProviderHome(home, DEFAULT_PROVIDER_FACTS, null);
+    syncProviderHome(home, DEFAULT_PROVIDER_FACTS);
     const text = fs.readFileSync(path.join(home, 'settings.yaml'), 'utf8');
     expect(text).toContain('agent-default-model');
     expect(text).toContain('deepseek-v4.1-flash');
@@ -374,7 +374,7 @@ describe('Harness 启动环境', () => {
       credential: { envName: 'DEEPSEEK_API_KEY', value: 'sk-rotated' },
     });
     materializeHarnessHome(launch);
-    syncProviderHome(launch.dshHome, DEFAULT_PROVIDER_FACTS, { envName: 'DEEPSEEK_API_KEY', value: 'sk-rotated' });
+    syncProviderHome(launch.dshHome, DEFAULT_PROVIDER_FACTS);
     expect(launch.env.DEEPSEEK_API_KEY).toBe('sk-rotated');
     expect(fs.existsSync(path.join(launch.dshHome, '.credentials.yaml'))).toBe(false);
   });
@@ -384,7 +384,7 @@ describe('Harness 启动环境', () => {
     const launch = planHarnessLaunch({ audience: 'public', parentEnv, homeDir });
     materializeHarnessHome(launch);
     fs.writeFileSync(path.join(launch.dshHome, '.credentials.yaml'), 'refs:\n  DEEPSEEK_API_KEY: "old"\n');
-    syncProviderHome(launch.dshHome, DEFAULT_PROVIDER_FACTS, null);
+    syncProviderHome(launch.dshHome, DEFAULT_PROVIDER_FACTS);
     expect(fs.existsSync(path.join(launch.dshHome, '.credentials.yaml'))).toBe(false);
   });
 
@@ -401,7 +401,6 @@ describe('Harness 启动环境', () => {
         apiKeyRef: 'MY_GATEWAY_KEY',
         models: [{ id: 'm1', name: '模型一' }],
       },
-      null,
     );
     const settings = fs.readFileSync(path.join(launch.dshHome, 'settings.yaml'), 'utf8');
     expect(settings).toContain('llm-deepseek:');

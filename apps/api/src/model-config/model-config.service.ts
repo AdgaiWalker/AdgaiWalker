@@ -21,19 +21,77 @@ import {
   WIRE_PROTOCOLS,
   type ModelConfigView,
   type ModelDirectoryProvider,
-  type ModelPreset,
   type ModelProviderView,
   type ModelTestResult,
   type WireProtocol,
-  type WireProtocolInfo,
   } from '@walker/shared';
 import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { FsModelCredential } from '../adapters/fs-model-credential';
 import { validationError } from '../common/http-error';
-import { mergeSettingsProviderRoute, mergeSettingsSection, readSettingsObject } from '../runtime/dsh-settings-file';
+import { mergeSettingsSection, PI_AI_SECTION, writeProviderSettingsRoute } from '../runtime/dsh-settings-file';
 
-/** 承载多条提供方路由、且能在路由上改写协议的那个适配器段名。 */
-const PI_AI_SECTION = 'llm-pi-ai';
+const PROBE_TIMEOUT_MS = 15_000;
+const FALLBACK_PROBE_TIMEOUT_MS = 5_000;
+const FALLBACK_CHAT_HINT =
+  '（检测到该网关支持「OpenAI Chat Completions」协议，请将协议切换为「OpenAI Chat Completions」后再保存试用）';
+const FALLBACK_UNSUPPORTED_HINT =
+  '（提示：若该地址是第三方中转或代理，通常不支持 /responses，请将协议切换为「OpenAI Chat Completions」）';
+
+function buildProtocolProbeRequest(
+  base: string,
+  protocol: WireProtocol,
+  model: string,
+  apiKey: string,
+): { url: string; headers: Record<string, string>; body: Record<string, unknown> } | null {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (protocol === 'openai-completions') {
+    headers.Authorization = `Bearer ${apiKey}`;
+    return {
+      url: `${base}/chat/completions`,
+      headers,
+      body: { model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 4, stream: false },
+    };
+  }
+  if (protocol === 'openai-responses') {
+    headers.Authorization = `Bearer ${apiKey}`;
+    return {
+      url: `${base}/responses`,
+      headers,
+      body: { model, input: 'ping', max_output_tokens: 16 },
+    };
+  }
+  if (protocol === 'anthropic-messages') {
+    return {
+      url: `${base}/v1/messages`,
+      headers: { ...headers, 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      body: { model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 16 },
+    };
+  }
+  if (protocol === 'google-generative-ai') {
+    headers['x-goog-api-key'] = apiKey;
+    return {
+      url: `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      headers,
+      body: { contents: [{ parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 16 } },
+    };
+  }
+  return null;
+}
+
+async function probeFallbackChatCompletions(base: string, model: string, apiKey: string): Promise<string> {
+  try {
+    const fallbackRes = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 4 }),
+      signal: AbortSignal.timeout(FALLBACK_PROBE_TIMEOUT_MS),
+    });
+    if (fallbackRes.ok) return FALLBACK_CHAT_HINT;
+  } catch {
+    // 辅助探活失败仅用于丰富提示，不掩盖主请求错误
+  }
+  return FALLBACK_UNSUPPORTED_HINT;
+}
 
 /** 提供方的界面显示名；未登记的路由回落为路由 id。 */
 function knownLabel(route: string): string {
@@ -49,7 +107,7 @@ export interface ModelConfigSaveInput {
   baseURL: string;
   /** 有值才更新凭据；不传/空串表示保持原值不变。 */
   apiKey?: string | null;
-  models?: { id: string; name: string }[];
+  models?: unknown;
   /** 线协议；不传则沿用该提供方的目录默认。 */
   protocol?: string;
 }
@@ -144,14 +202,8 @@ export class ModelConfigService {
       ...(models.length ? { models } : {}),
     };
 
-    // 两条通道的设置形状不同：
-    // - llm-deepseek：路由名就是段名（settings 的 llm-deepseek 段）；
-    // - llm-pi-ai：段名固定 llm-pi-ai，各路由挂在它下面的 providers.<route>。
-    if (provider.interfaceName === 'llm-pi-ai') {
-      mergeSettingsProviderRoute(settingsPath, provider.id, section);
-    } else {
-      mergeSettingsSection(settingsPath, provider.interfaceName, section);
-    }
+    // 两条通道的设置形状不同，统一由 writeProviderSettingsRoute 路由。
+    writeProviderSettingsRoute(settingsPath, provider.interfaceName, provider.id, section);
 
     // 默认模型只在**该提供方真的可用**时才改写。
     //
@@ -222,55 +274,23 @@ export class ModelConfigService {
     const started = Date.now();
     try {
       const base = provider.baseURL.replace(/\/+$/, '');
-      let url: string;
-      let headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      let body: Record<string, unknown>;
-      if (provider.protocol === 'openai-completions') {
-        url = `${base}/chat/completions`;
-        headers.Authorization = `Bearer ${apiKey}`;
-        body = { model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 4, stream: false };
-      } else if (provider.protocol === 'openai-responses') {
-        url = `${base}/responses`;
-        headers.Authorization = `Bearer ${apiKey}`;
-        body = { model, input: 'ping', max_output_tokens: 16 };
-      } else if (provider.protocol === 'anthropic-messages') {
-        url = `${base}/v1/messages`;
-        headers = { ...headers, 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' };
-        body = { model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 16 };
-      } else if (provider.protocol === 'google-generative-ai') {
-        url = `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-        headers['x-goog-api-key'] = apiKey;
-        body = { contents: [{ parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 16 } };
-      } else {
+      const probe = buildProtocolProbeRequest(base, provider.protocol, model, apiKey);
+      if (!probe) {
         return { ok: false, latencyMs: 0, model, error: `暂不支持 ${provider.protocol} 协议的直连测试；请使用 Agent 试跑验证` };
       }
-      const response = await fetch(url, {
+      const response = await fetch(probe.url, {
         method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
+        headers: probe.headers,
+        body: JSON.stringify(probe.body),
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       });
       const latencyMs = Date.now() - started;
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        let hint = '';
-        if (response.status === 404 && provider.protocol === 'openai-responses') {
-          // 许多第三方代理或国内中转仅支持 /chat/completions，尝试辅助探活
-          try {
-            const fallbackRes = await fetch(`${base}/chat/completions`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-              body: JSON.stringify({ model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 4 }),
-              signal: AbortSignal.timeout(5_000),
-            });
-            if (fallbackRes.ok) {
-              hint = '（检测到该网关支持「OpenAI Chat Completions」协议，请将协议切换为「OpenAI Chat Completions」后再保存试用）';
-            }
-          } catch {}
-          if (!hint) {
-            hint = '（提示：若该地址是第三方中转或代理，通常不支持 /responses，请将协议切换为「OpenAI Chat Completions」）';
-          }
-        }
+        const hint =
+          response.status === 404 && provider.protocol === 'openai-responses'
+            ? await probeFallbackChatCompletions(base, model, apiKey)
+            : '';
         return {
           ok: false,
           latencyMs,

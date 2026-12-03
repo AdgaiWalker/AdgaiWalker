@@ -344,20 +344,45 @@ describe('观测 P1 采集（token / 首字 / 排队 / 降级原因）', () => {
       (await off.ask({ sessionId: null, text: '问题', visitorKey: 'v1' })).degradeReason,
     ).toBe('ai-disabled');
 
-    const full = adapterFor(makeRuntime('ok'));
-    (full as unknown as { waiters: number }).waiters = ASSISTANT_MAX_QUEUE_WAITERS;
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((r) => {
+      releaseGate = r;
+    });
+    const full = adapterFor({
+      async run() {
+        await gate;
+        return { sessionId: 's', finalResponse: JSON.stringify({ answer: '通过。', citations: [] }) };
+      },
+      async close() {},
+    });
+    const holder = full.ask({ sessionId: null, text: '占锁', visitorKey: 'v0' });
+    await new Promise((r) => setTimeout(r, 5));
+    const waiters = Array.from({ length: ASSISTANT_MAX_QUEUE_WAITERS }, (_, idx) =>
+      full.ask({ sessionId: null, text: `排队-${idx}`, visitorKey: 'v1' }),
+    );
     expect(
       (await full.ask({ sessionId: null, text: '溢出', visitorKey: 'v1' })).degradeReason,
     ).toBe('queue-full');
+    releaseGate();
+    await Promise.all([holder, ...waiters]);
 
-    const queued = adapterFor(makeRuntime('ok'), 30);
-    (queued as unknown as { lock: Promise<unknown> }).lock = new Promise((r) =>
-      setTimeout(r, 80),
+    const queued = adapterFor(
+      {
+        async run() {
+          await new Promise((r) => setTimeout(r, 80));
+          return { sessionId: 's', finalResponse: JSON.stringify({ answer: 'ok', citations: [] }) };
+        },
+        async close() {},
+      },
+      30,
     );
+    const firstSlow = queued.ask({ sessionId: null, text: '占锁-1', visitorKey: 'v1' });
+    const secondSlow = queued.ask({ sessionId: null, text: '占锁-2', visitorKey: 'v2' });
     expect(
-      (await queued.ask({ sessionId: null, text: '排队太久', visitorKey: 'v1' }))
+      (await queued.ask({ sessionId: null, text: '排队太久', visitorKey: 'v3' }))
         .degradeReason,
     ).toBe('queue-deadline');
+    await Promise.all([firstSlow, secondSlow]);
 
     expect(
       (

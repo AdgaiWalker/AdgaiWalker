@@ -6,6 +6,7 @@ import {
 } from '../adapters/fs-assistant-event-spool';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
+import { raceWithBudget } from './assistant-common';
 
 export type AssistantEventRecordResult = {
   recorded: boolean;
@@ -112,15 +113,12 @@ export class AssistantEventRecorder implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async writeToDatabase(event: AssistantEventRecordInput): Promise<'recorded' | 'duplicate' | null> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), DATABASE_WRITE_BUDGET_MS);
-      timer.unref?.();
-    });
-    const write = Promise.resolve().then(() => this.repository.recordEvent(event)).catch(() => null);
-    const result = await Promise.race([write, timeout]);
-    if (timer) clearTimeout(timer);
-    return result;
+  private writeToDatabase(event: AssistantEventRecordInput): Promise<'recorded' | 'duplicate' | null> {
+    return raceWithBudget<'recorded' | 'duplicate' | null>(
+      Promise.resolve().then(() => this.repository.recordEvent(event)),
+      DATABASE_WRITE_BUDGET_MS,
+      null,
+      true,
+    );
   }
 }

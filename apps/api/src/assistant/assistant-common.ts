@@ -1,3 +1,6 @@
+import { placementContentAvailable } from '@walker/shared';
+import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
+import type { ConversationTurnView } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 
 /** 全站每日 AI 请求预算默认上限（env ASSISTANT_DAILY_LIMIT 可调） */
@@ -6,6 +9,57 @@ export const ASSISTANT_DAILY_LIMIT_DEFAULT = 200;
 export const REQUEST_KEY_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 export const SCOPE_SLUG_RE = /^[a-zA-Z0-9_/-]{1,200}$/;
 export const MESSAGE_ID_RE = /^message-[a-f0-9]{24}$/;
+
+export function normalizePlacementScope(input: {
+  placementKey?: string | null;
+  scopeSlug?: string | null;
+}): { placementKey: string; scopeSlug: string } {
+  return {
+    placementKey: input.placementKey?.trim() ?? '',
+    scopeSlug: input.scopeSlug?.trim() ?? '',
+  };
+}
+
+export function buildAskCompositeKey(
+  anonHash: string,
+  requestIdentity: string,
+  input: {
+    placementKey?: string | null;
+    scopeSlug?: string | null;
+    memberKey?: string | null;
+    deploymentGeneration?: number | null;
+  },
+): string {
+  const { placementKey, scopeSlug } = normalizePlacementScope(input);
+  return `${anonHash}\n${requestIdentity}\n${placementKey}\n${scopeSlug}\n${input.memberKey ?? ''}\n${input.deploymentGeneration ?? ''}`;
+}
+
+export function conversationIdFor(anonHash: string, placementKey: string, scopeSlug: string): string {
+  return stableAssistantId(anonHash, `${placementKey}\n${scopeSlug}`, 'conversation');
+}
+
+export function findAssistantTurnMessage(
+  turns: readonly ConversationTurnView[],
+  messageId: string,
+) {
+  for (const turn of turns) {
+    const message = turn.messages.find((item) => item.id === messageId && item.role === 'assistant');
+    if (message) return { turn, message };
+  }
+  return null;
+}
+
+export async function loadAvailableSnapshot(
+  content: Pick<FsSiteContentIndex, 'loadCitableSnapshot'>,
+  placementKey: string,
+  scopeSlug: string,
+) {
+  const snapshot = await content.loadCitableSnapshot().catch(() => null);
+  if (!snapshot || !placementContentAvailable(placementKey, scopeSlug, snapshot.entries.map((entry) => entry.slug))) {
+    return null;
+  }
+  return snapshot;
+}
 
 /** 从环境变量解析每日 AI 请求预算上限，无效或非正数时回退默认值。 */
 export function resolveAssistantDailyLimit(): number {
