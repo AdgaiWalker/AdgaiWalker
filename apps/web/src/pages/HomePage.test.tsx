@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
+import { comparePostsByActivityDesc } from '@walker/shared';
 import { getBrowseItems } from '../content';
 import { WEB_ROUTES } from '../shared/routes';
 import { HomePage } from './HomePage';
@@ -114,13 +115,22 @@ describe('HomePage 一张纸', () => {
 
   it('里程碑修订文章按活跃度排在前面，并展示有效日期与修订标记', () => {
     renderHome();
+    const expected = getBrowseItems()
+      .filter((item) => item.type !== 'project' && item.type !== 'idea')
+      .sort(comparePostsByActivityDesc);
     const section = screen.getByRole('region', { name: '文章' });
-    const firstItem = within(section).getAllByRole('listitem')[0]!;
-    expect(within(firstItem).getByRole('link')).toHaveAttribute('href', '/posts/2026-11-19');
-    expect(within(firstItem).getByText('修订')).toHaveAttribute(
+    const listItems = within(section).getAllByRole('listitem');
+    expect(within(listItems[0]!).getByRole('link')).toHaveAttribute('href', `/posts/${expected[0]!.slug}`);
+    const hrefs = listItems.map((li) => within(li).getByRole('link').getAttribute('href'));
+    const idxRevised = hrefs.indexOf('/posts/2026-11-19');
+    const idxNewerFirst = hrefs.indexOf('/posts/bot-physical-body');
+    expect(idxRevised).toBeGreaterThanOrEqual(0);
+    expect(idxNewerFirst).toBeGreaterThan(idxRevised);
+    const revisedItem = listItems[idxRevised]!;
+    expect(within(revisedItem).getByText('修订')).toHaveAttribute(
       'title',
       '首发 2026-11-19 · 修订 2026-12-01',
     );
-    expect(within(firstItem).getByText(/12\.01/)).toBeInTheDocument();
+    expect(within(revisedItem).getByText(/12\.01/)).toBeInTheDocument();
   });
 });

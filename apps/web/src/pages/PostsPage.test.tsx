@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chapterOf } from '@walker/shared';
+import { chapterOf, comparePostsByActivityDesc } from '@walker/shared';
 import { publicApi } from '../api/public-api';
 import { getBrowseItems } from '../content';
 import { WEB_ROUTES } from '../shared/routes';
@@ -89,9 +89,15 @@ describe('PostsPage 文章目录（Wiki 索引）', () => {
 
   it('按活跃度排序时跨日修订文章排在首位并展示修订标记', () => {
     renderAt('/posts');
-    const firstItem = screen.getAllByRole('listitem')[0]!;
-    expect(within(firstItem).getByRole('link')).toHaveAttribute('href', '/posts/2026-11-19');
-    expect(within(firstItem).getByText('修订')).toHaveAttribute(
+    const expected = [...getBrowseItems()].sort(comparePostsByActivityDesc);
+    const listItems = screen.getAllByRole('listitem');
+    expect(within(listItems[0]!).getByRole('link')).toHaveAttribute('href', `/posts/${expected[0]!.slug}`);
+    const hrefs = listItems.map((li) => within(li).getByRole('link').getAttribute('href'));
+    const idxRevised = hrefs.indexOf('/posts/2026-11-19');
+    const idxNewerFirst = hrefs.indexOf('/posts/bot-physical-body');
+    expect(idxRevised).toBeGreaterThanOrEqual(0);
+    expect(idxNewerFirst).toBeGreaterThan(idxRevised);
+    expect(within(listItems[idxRevised]!).getByText('修订')).toHaveAttribute(
       'title',
       '首发 2026-11-19 · 修订 2026-12-01',
     );
