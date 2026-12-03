@@ -52,7 +52,6 @@ describe('C16 线上版本核验器', () => {
     if (db) {
       await db.contentRelease.deleteMany({ where: { targetSlug: { startsWith: 'c16-' } } });
       await db.contentChange.deleteMany({ where: { targetSlug: { startsWith: 'c16-' } } });
-      await db.authorizationGrant.deleteMany({ where: { id: { startsWith: 'c16-' } } });
     }
     delete process.env.PUBLIC_SITE_URL;
     await ctx?.cleanup();

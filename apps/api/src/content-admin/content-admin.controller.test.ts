@@ -8,7 +8,7 @@ import { afterEach,
   expect,
   it,
   vi } from 'vitest';
-import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
+import { FsContentFileRepository, parseFrontmatterSafe, type ContentFileDetail } from '../adapters/fs-content-file.repository';
 import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { ContentAdminController } from './content-admin.controller';
 import { ContentAdminService } from './content-admin.service';
@@ -20,6 +20,19 @@ const files = {
       title: '你好',
       type: 'knowledge',
       updatedAt: '2026-08-12T00:00:00.000Z',
+    },
+  ],
+  listDocuments: async () => [
+    {
+      slug: 'hello-world',
+      title: '你好',
+      type: 'knowledge',
+      updatedAt: '2026-08-12T00:00:00.000Z',
+      raw: 'text',
+      hash: 'a'.repeat(64),
+      ext: '.md' as const,
+      frontmatter: { title: '你好', type: 'knowledge' },
+      body: 'text',
     },
   ],
   get: async (slug: string) => slug === 'hello-world' ? { slug, title: slug, type: 'knowledge', updatedAt: '2026-09-25T00:00:00.000Z', raw: 'text', hash: 'a'.repeat(64), ext: '.md' } : null,
@@ -129,6 +142,11 @@ describe('ContentAdminController dependency injection', () => {
     ]);
     const repo = {
       list: async () => [...store.values()].map((d) => ({ slug: d.slug, title: d.title, type: d.type, updatedAt: d.updatedAt })),
+      listDocuments: async () =>
+        [...store.values()].map((d) => {
+          const { data, content } = parseFrontmatterSafe(d.raw);
+          return { ...d, frontmatter: data, body: content };
+        }),
       get: async (slug: string) => store.get(slug) ?? null,
       save: async (slug: string, raw: string, expectedHash: string | null) => {
         const cur = store.get(slug);
@@ -149,7 +167,13 @@ describe('ContentAdminController dependency injection', () => {
       providers: [
         ContentAdminService,
         { provide: FsContentFileRepository, useValue: repo },
-        { provide: ContentMutationService, useValue: mutation },
+        {
+          provide: ContentMutationService,
+          useValue: {
+            saveManual: async (input: { slug: string; raw: string; expectedHash: string | null }) =>
+              repo.save(input.slug, input.raw, input.expectedHash),
+          },
+        },
       ],
     })
     class SeriesCtrlTestModule {}

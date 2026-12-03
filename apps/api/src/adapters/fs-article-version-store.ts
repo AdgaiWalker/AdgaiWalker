@@ -33,9 +33,7 @@ const withVersionLock = createKeyedLock();
 
 @Injectable()
 export class FsArticleVersionStore {
-  async readIndex(slug: string): Promise<ArticleVersionIndex | null> {
-    if (!isValidContentSlug(slug)) return null;
-    const dir = await resolveArticleVersionsDir();
+  private async readIndexInDir(dir: string, slug: string): Promise<ArticleVersionIndex | null> {
     try {
       const raw = await fs.readFile(path.join(dir, slug, 'index.json'), 'utf8');
       const parsed = JSON.parse(raw) as unknown;
@@ -47,6 +45,12 @@ export class FsArticleVersionStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     }
+  }
+
+  async readIndex(slug: string): Promise<ArticleVersionIndex | null> {
+    if (!isValidContentSlug(slug)) return null;
+    const dir = await resolveArticleVersionsDir();
+    return this.readIndexInDir(dir, slug);
   }
 
   async readBody(contentHash: string): Promise<string | null> {
@@ -96,7 +100,26 @@ export class FsArticleVersionStore {
     }
     const slugDir = path.join(dir, slug);
     await fs.mkdir(slugDir, { recursive: true });
-    await atomicWriteFile(path.join(slugDir, 'index.json'), JSON.stringify(next, null, 2));
+    await atomicWriteFile(path.join(slugDir, 'index.json'), `${JSON.stringify(next, null, 2)}\n`);
+  }
+
+  private async updateVersionWithBlob(
+    slugRaw: string,
+    rawBody: string,
+    buildNext: (existing: ArticleVersionIndex, contentHash: string) => ArticleVersionIndex | null,
+  ): Promise<{ index: ArticleVersionIndex; changed: boolean }> {
+    const slug = slugRaw.trim();
+    if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
+    const normalizedRawBody = normalizeLf(rawBody);
+    const dir = await resolveArticleVersionsDir();
+    return withVersionLock(path.join(path.resolve(dir), slug), async () => {
+      const existing = (await this.readIndexInDir(dir, slug)) ?? { slug, versions: [] };
+      const contentHash = sha256Hex(normalizedRawBody);
+      const next = buildNext(existing, contentHash);
+      if (!next) return { index: existing, changed: false };
+      await this.writeBlobAndIndex(dir, slug, normalizedRawBody, contentHash, next);
+      return { index: next, changed: true };
+    });
   }
 
   async appendVersion(input: {
@@ -106,23 +129,15 @@ export class FsArticleVersionStore {
     publishedAt: string;
     releaseId: string;
   }): Promise<{ index: ArticleVersionIndex; created: boolean }> {
-    const slug = input.slug.trim();
-    if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
-    const normalizedRawBody = normalizeLf(input.rawBody);
-    const dir = await resolveArticleVersionsDir();
-    return withVersionLock(path.join(path.resolve(dir), slug), async () => {
-      const existing = await this.readIndex(slug) ?? { slug, versions: [] };
-      const contentHash = sha256Hex(normalizedRawBody);
-      const next = appendArticleVersion(existing, {
+    const res = await this.updateVersionWithBlob(input.slug, input.rawBody, (existing, contentHash) =>
+      appendArticleVersion(existing, {
         contentHash,
         note: input.note,
         publishedAt: input.publishedAt,
         releaseId: input.releaseId,
-      });
-      if (!next) return { index: existing, created: false };
-      await this.writeBlobAndIndex(dir, slug, normalizedRawBody, contentHash, next);
-      return { index: next, created: true };
-    });
+      }),
+    );
+    return { index: res.index, created: res.changed };
   }
 
   async syncLatestVersion(input: {
@@ -131,22 +146,14 @@ export class FsArticleVersionStore {
     publishedAt: string;
     releaseId: string;
   }): Promise<{ index: ArticleVersionIndex; updated: boolean }> {
-    const slug = input.slug.trim();
-    if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
-    const normalizedRawBody = normalizeLf(input.rawBody);
-    const dir = await resolveArticleVersionsDir();
-    return withVersionLock(path.join(path.resolve(dir), slug), async () => {
-      const existing = await this.readIndex(slug) ?? { slug, versions: [] };
-      const contentHash = sha256Hex(normalizedRawBody);
-      const next = upsertCurrentArticleVersion(existing, {
+    const res = await this.updateVersionWithBlob(input.slug, input.rawBody, (existing, contentHash) =>
+      upsertCurrentArticleVersion(existing, {
         contentHash,
         publishedAt: input.publishedAt,
         releaseId: input.releaseId,
-      });
-      if (!next) return { index: existing, updated: false };
-      await this.writeBlobAndIndex(dir, slug, normalizedRawBody, contentHash, next);
-      return { index: next, updated: true };
-    });
+      }),
+    );
+    return { index: res.index, updated: res.changed };
   }
 
   async removeVersionTag(slugRaw: string, version: number): Promise<ArticleVersionIndex> {
@@ -154,7 +161,7 @@ export class FsArticleVersionStore {
     if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
     const dir = await resolveArticleVersionsDir();
     return withVersionLock(path.join(path.resolve(dir), slug), async () => {
-      const existing = await this.readIndex(slug);
+      const existing = await this.readIndexInDir(dir, slug);
       if (!existing) throw new ApiError('article-version-not-found', 404, '找不到该版本');
       let next: ArticleVersionIndex;
       try {
@@ -168,26 +175,5 @@ export class FsArticleVersionStore {
       await this.writeValidatedIndex(dir, slug, next);
       return next;
     });
-  }
-
-  async listSlugs(): Promise<string[]> {
-    const dir = await resolveArticleVersionsDir();
-    let names: string[];
-    try {
-      names = await fs.readdir(dir);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw error;
-    }
-    const out: string[] = [];
-    for (const name of names) {
-      if (!isValidContentSlug(name)) continue;
-      if (name === 'blobs') continue; // 保留目录：共享内容寻址 blob 库，不是文章
-      try {
-        const stat = await fs.stat(path.join(dir, name));
-        if (stat.isDirectory()) out.push(name);
-      } catch { /* skip */ }
-    }
-    return out.sort();
   }
 }

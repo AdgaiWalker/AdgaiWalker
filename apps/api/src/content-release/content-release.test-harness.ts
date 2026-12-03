@@ -16,7 +16,7 @@ import {
   type VerifyWebsiteDeploymentInput,
   type VerifyWebsiteDeploymentResult,
 } from '../adapters/http-website-deployment-verifier';
-import { NodeGitStatusRepository, type WorkspaceGitStatus } from '../adapters/node-git-status.repository';
+import { NodeGitStatusRepository, type ContentLogGitStatus } from '../adapters/node-git-status.repository';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
@@ -66,9 +66,8 @@ export class StubReleaseRunner {
   lastOptions?: RunReleaseOptions;
   mode: 'immediate' | 'controllable' = 'immediate';
   immediateResult: ReleaseProcessResult = {
-    exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"tail":["ok"]}', stderr: '',
+    ok: true, timedOut: false, exitProof: 'exited',
   };
-  terminatedPids: number[] = [];
   private pendingResult?: ReleaseProcessResult;
   private resolvers: Array<(res: ReleaseProcessResult) => void> = [];
 
@@ -84,11 +83,6 @@ export class StubReleaseRunner {
     return new Promise<ReleaseProcessResult>((resolve) => this.resolvers.push(resolve));
   }
 
-  async terminateProcessTree(pid: number): Promise<'exited' | 'unproven'> {
-    this.terminatedPids.push(pid);
-    return 'exited';
-  }
-
   finish(result: ReleaseProcessResult): void {
     if (this.resolvers.length > 0) {
       const pending = this.resolvers.splice(0);
@@ -100,7 +94,6 @@ export class StubReleaseRunner {
 
   reset(): void {
     this.calls = 0;
-    this.terminatedPids = [];
     this.pendingResult = undefined;
     this.resolvers = [];
   }
@@ -109,25 +102,17 @@ export class StubReleaseRunner {
 export function createStubGitStatus(opts: {
   available?: boolean;
   dirtyFiles?: string[];
-  workspaceDirtyFiles?: string[];
   headCommit?: string | null;
-  hasCommit?: boolean | ((commit: string) => boolean);
 } = {}): NodeGitStatusRepository {
   const available = opts.available ?? true;
   const dirtyFiles = opts.dirtyFiles ?? [];
   const headCommit = opts.headCommit === undefined ? 'test-head-commit' : opts.headCommit;
-  const wsDirty = opts.workspaceDirtyFiles ?? dirtyFiles.map((f) => (f.startsWith('content/') ? f : `content/log/${f}`));
-  const ws: WorkspaceGitStatus = {
-    available,
-    headCommit,
-    files: wsDirty.map((p) => ({ path: p, staged: false, dirty: true, statusCode: ' M' })),
-    dirtyFiles: wsDirty,
-  };
   return {
-    snapshot: async () => ({ available, dirtyFiles: dirtyFiles.map((f) => path.basename(f)), headCommit }),
-    workspaceSnapshot: async () => ({ ...ws, files: [...ws.files], dirtyFiles: [...ws.dirtyFiles] }),
-    hasCommit: async (commit: string) =>
-      typeof opts.hasCommit === 'function' ? opts.hasCommit(commit) : (opts.hasCommit ?? true),
+    snapshot: async (): Promise<ContentLogGitStatus> => ({
+      available,
+      dirtyFiles: dirtyFiles.map((f) => path.basename(f)),
+      headCommit,
+    }),
   } as unknown as NodeGitStatusRepository;
 }
 
@@ -144,18 +129,6 @@ export async function seedPreparedRelease(
 ) {
   const tag = `${input.prefix ?? 'rel'}-${randomUUID().slice(0, 8)}`;
   const grantId = `${tag}-grant`;
-  await deps.db.authorizationGrant.create({
-    data: {
-      id: grantId,
-      revision: 1,
-      principalType: 'user',
-      principalId: 'owner',
-      origin: 'admin',
-      actions: ['content:apply', 'content:publish'],
-      resourceScope: { type: 'content', id: input.slug },
-      expiresAt: new Date(Date.now() + 3600_000),
-    },
-  });
   const change = await deps.changesRepo.ensureApplied({
     slug: input.slug,
     baseHash: input.baseHash,

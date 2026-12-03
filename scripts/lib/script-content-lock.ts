@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  CONTENT_LOCK_DEFAULT_TTL_MS,
-  isContentLockExpired,
+  adoptDelegatedLockPayload,
+  createContentLockPayload,
+  isLockRecoverable,
+  isRecoveryRecordStale,
   parseContentLockPayload,
   type ContentLockPayload,
 } from '@walker/shared';
@@ -27,38 +29,82 @@ function processAlive(pid: number): boolean {
   }
 }
 
+function readLockFileSync(lockPath: string): 'missing' | 'corrupt' | ContentLockPayload {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(lockPath, 'utf8');
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+    throw err;
+  }
+  try {
+    return parseContentLockPayload(JSON.parse(raw)) ?? 'corrupt';
+  } catch {
+    return 'corrupt';
+  }
+}
+
+function isRecoveryActiveSync(recoveryFile: string, now: number): boolean {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(recoveryFile, 'utf8');
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (isRecoveryRecordStale(parsed, now, processAlive)) {
+      fs.rmSync(recoveryFile, { force: true });
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function atomicReplaceSync(lockPath: string, payload: ContentLockPayload): void {
+  const temp = `${lockPath}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temp, JSON.stringify(payload, null, 2));
+    fs.renameSync(temp, lockPath);
+  } finally {
+    try { fs.rmSync(temp, { force: true }); } catch { /* ignore */ }
+  }
+}
+
 export function tryAcquireScriptLock(lockPath: string): { lockId: string; delegated: boolean } | null {
   const now = Date.now();
   const delegatedId = process.env.WALKER_CONTENT_LOCK_ID?.trim();
   if (delegatedId) {
     try {
-      const existing = parseContentLockPayload(JSON.parse(fs.readFileSync(lockPath, 'utf8')));
-      if (!existing || existing.lockId !== delegatedId || !existing.owner.startsWith('api:') || !processAlive(existing.pid)) return null;
-      const temp = `${lockPath}.${randomUUID()}.tmp`;
-      fs.writeFileSync(temp, JSON.stringify({
-        ...existing,
-        owner: `script:delegated:${process.pid}`,
-        pid: process.pid,
-        expiresAt: new Date(now + CONTENT_LOCK_DEFAULT_TTL_MS).toISOString(),
-      }, null, 2));
-      fs.renameSync(temp, lockPath);
+      const existing = readLockFileSync(lockPath);
+      if (
+        existing === 'missing' ||
+        existing === 'corrupt' ||
+        existing.lockId !== delegatedId ||
+        !existing.owner.startsWith('api:') ||
+        !processAlive(existing.pid)
+      ) {
+        return null;
+      }
+      atomicReplaceSync(lockPath, adoptDelegatedLockPayload(existing, process.pid, now));
       return { lockId: delegatedId, delegated: true };
     } catch {
       return null;
     }
   }
   const lockId = randomUUID();
-  const payload: ContentLockPayload = {
+  const payload = createContentLockPayload({
     lockId,
     owner: `script:content-publish:${process.pid}`,
     pid: process.pid,
-    acquiredAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + CONTENT_LOCK_DEFAULT_TTL_MS).toISOString(),
-    targetSlug: null,
-    manifestHash: null,
-  };
+    now,
+  });
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-  if (fs.existsSync(`${lockPath}.recovery`)) return null;
+  const recoveryFile = `${lockPath}.recovery`;
+  if (isRecoveryActiveSync(recoveryFile, now)) return null;
   try {
     fs.writeFileSync(lockPath, JSON.stringify(payload, null, 2), { flag: 'wx' });
     return { lockId, delegated: false };
@@ -66,16 +112,11 @@ export function tryAcquireScriptLock(lockPath: string): { lockId: string; delega
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }
 
-  let existingPayload: ContentLockPayload | null = null;
-  try {
-    const raw = fs.readFileSync(lockPath, 'utf8');
-    existingPayload = parseContentLockPayload(JSON.parse(raw));
-  } catch {
+  const existing = readLockFileSync(lockPath);
+  if (existing === 'missing' || existing === 'corrupt' || !isLockRecoverable(existing, now, processAlive)) {
     return null;
   }
 
-  if (!existingPayload || !isContentLockExpired(existingPayload, now) || processAlive(existingPayload.pid)) return null;
-  const recoveryFile = `${lockPath}.recovery`;
   try {
     fs.writeFileSync(recoveryFile, JSON.stringify({ pid: process.pid, at: now }), { flag: 'wx' });
   } catch (err: unknown) {
@@ -83,27 +124,26 @@ export function tryAcquireScriptLock(lockPath: string): { lockId: string; delega
     throw err;
   }
   try {
-    const current = parseContentLockPayload(JSON.parse(fs.readFileSync(lockPath, 'utf8')));
-    if (!current || current.lockId !== existingPayload.lockId ||
-        !isContentLockExpired(current, Date.now()) || processAlive(current.pid)) return null;
-    const temp = `${lockPath}.${randomUUID()}.tmp`;
-    try {
-      fs.writeFileSync(temp, JSON.stringify(payload, null, 2));
-      fs.renameSync(temp, lockPath);
-    } finally {
-      fs.rmSync(temp, { force: true });
+    const current = readLockFileSync(lockPath);
+    if (
+      current === 'missing' ||
+      current === 'corrupt' ||
+      current.lockId !== existing.lockId ||
+      !isLockRecoverable(current, Date.now(), processAlive)
+    ) {
+      return null;
     }
+    atomicReplaceSync(lockPath, payload);
     return { lockId, delegated: false };
   } finally {
-    fs.rmSync(recoveryFile, { force: true });
+    try { fs.rmSync(recoveryFile, { force: true }); } catch { /* ignore */ }
   }
 }
 
 export function releaseScriptLock(lockPath: string, lockId: string): void {
   try {
-    const raw = fs.readFileSync(lockPath, 'utf8');
-    const existing = parseContentLockPayload(JSON.parse(raw));
-    if (existing?.lockId === lockId) {
+    const existing = readLockFileSync(lockPath);
+    if (existing === 'corrupt' || (existing !== 'missing' && existing.lockId === lockId)) {
       fs.rmSync(lockPath, { force: true });
     }
   } catch {

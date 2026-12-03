@@ -1,9 +1,16 @@
-import {
-  resolvePublicSiteUrl,
-  verifyPublicSnapshot } from '@walker/shared';
+import { resolvePublicSiteUrl, verifyPublicSnapshot } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
-import type { VerifiedPublicSnapshot,
-} from './fs-public-snapshot.repository';
+import type { VerifiedPublicSnapshot } from './fs-public-snapshot.repository';
+
+export const NO_CACHE_HEADERS = {
+  'cache-control': 'no-cache, no-store, must-revalidate',
+  pragma: 'no-cache',
+} as const;
+
+export function cacheBustUrl(url: string): string {
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}_t=${Date.now()}`;
+}
 
 /**
  * 统一从线上公开站点拉取并校验 `public-manifest.json`：
@@ -14,11 +21,10 @@ export async function fetchVerifiedPublicManifest(options?: {
   timeoutMs?: number;
 }): Promise<VerifiedPublicSnapshot> {
   const base = resolvePublicSiteUrl(options?.siteBase || process.env.PUBLIC_SITE_URL);
-  const res = await fetch(`${base}/public-manifest.json?_t=${Date.now()}`, {
+  const res = await fetch(cacheBustUrl(`${base}/public-manifest.json`), {
     headers: {
       accept: 'application/json',
-      'cache-control': 'no-cache, no-store, must-revalidate',
-      pragma: 'no-cache',
+      ...NO_CACHE_HEADERS,
     },
     signal: AbortSignal.timeout(options?.timeoutMs ?? 10_000),
   });

@@ -15,8 +15,8 @@ import type { FsArticleVersionStore,
 import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import type { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
-import type { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
+import type { FsPublicSnapshotRepository, VerifiedPublicSnapshot } from '../adapters/fs-public-snapshot.repository';
+import type { HttpWebsiteDeploymentVerifier, VerifyWebsiteDeploymentResult } from '../adapters/http-website-deployment-verifier';
 
 export interface ReleaseVerificationDeps {
   releasesRepo?: PrismaContentReleaseRepository;
@@ -58,7 +58,7 @@ async function archivePublishedVersion(
         publishedAt: verifiedAt,
         releaseId: release.id,
       });
-    } else if (deps.articleVersions.syncLatestVersion) {
+    } else {
       await deps.articleVersions.syncLatestVersion({
         slug: release.target.slug,
         rawBody: doc.raw,
@@ -78,11 +78,12 @@ async function syncAssistantSnapshot(
   deps: ReleaseVerificationDeps,
   release: ContentRelease,
   siteBase: string,
+  preverifiedManifest?: VerifiedPublicSnapshot,
 ): Promise<ContentRelease> {
   if (!deps.publicSnapshots || !deps.releasesRepo) return release;
   try {
     await deps.releasesRepo.updateIndexState({ id: release.id, assistantIndexState: 'SYNCING' });
-    const manifest = await fetchVerifiedPublicManifest({ siteBase });
+    const manifest = preverifiedManifest ?? (await fetchVerifiedPublicManifest({ siteBase }));
     const targetEntry = manifest.items?.find((item) => item.slug === release.target.slug);
     if (!targetEntry || targetEntry.hash !== release.sourceHash) {
       throw new Error('manifest-missing-target-version');
@@ -105,6 +106,7 @@ async function syncAssistantSnapshot(
 export async function verifyContentRelease(
   deps: ReleaseVerificationDeps,
   releaseId: string,
+  preverified?: VerifyWebsiteDeploymentResult,
 ): Promise<ReleaseVerificationResult> {
   if (!deps.releasesRepo) throw validationError('content-release-repository-unavailable');
   if (!deps.websiteVerifier) throw validationError('website-verifier-unavailable');
@@ -134,10 +136,13 @@ export async function verifyContentRelease(
 
   const base = resolvePublicSiteUrl(process.env.PUBLIC_SITE_URL);
   const url = `${base}/posts/${encodeURIComponent(release.target.slug)}`;
-  const verification = await deps.websiteVerifier.verify(url, {
-    slug: release.target.slug,
-    expectedHash: release.sourceHash,
-  });
+  const verification =
+    preverified?.ok === true && preverified.verifiedHash === release.sourceHash
+      ? preverified
+      : await deps.websiteVerifier.verify(url, {
+          slug: release.target.slug,
+          expectedHash: release.sourceHash,
+        });
 
   if (verification.ok !== true || verification.verifiedHash !== release.sourceHash) {
     return {
@@ -160,7 +165,7 @@ export async function verifyContentRelease(
   });
 
   await archivePublishedVersion(deps, release, verifiedAt);
-  const finalRelease = await syncAssistantSnapshot(deps, updated, base);
+  const finalRelease = await syncAssistantSnapshot(deps, updated, base, verification.verifiedManifest);
 
   return {
     releaseId: finalRelease.id,

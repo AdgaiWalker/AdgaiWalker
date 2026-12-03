@@ -4,9 +4,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { ContentChange as ContentChangeRow, Prisma } from '@prisma/client';
 import {
-  isContentApprovalBinding,
   isContentChangeState,
-  isContentOpaqueId,
   isContentSha256,
   isContentTarget,
   type ContentApproval,
@@ -75,16 +73,11 @@ function approvalFromRow(row: ContentChangeRow): ContentApproval<'apply-candidat
     grantId: row.applyGrantId!,
     grantRevision: row.applyGrantRevision!,
   };
-  if (!isContentApprovalBinding(binding) || !isContentOpaqueId(row.applyApprovalId) ||
-      !isContentSha256(row.applyApprovalHash) || row.applyApprovalHash !== contentApprovalHash(binding) ||
-      !isContentOpaqueId(row.applyApprovedBy)) {
-    throw new ApiError('content-record-invalid', 500, '内容候选批准快照无效');
-  }
   const approval = {
-    id: row.applyApprovalId,
+    id: row.applyApprovalId!,
     binding,
-    bindingHash: row.applyApprovalHash,
-    approvedBy: row.applyApprovedBy,
+    bindingHash: row.applyApprovalHash!,
+    approvedBy: row.applyApprovedBy!,
     approvedAt: row.applyApprovedAt!.toISOString(),
   };
   if (!isPersistableContentApproval(approval, binding)) {

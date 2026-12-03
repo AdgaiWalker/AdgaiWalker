@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseGitPorcelainPaths } from './git-plumbing-core';
 import {
   backupDraftsToBranch,
   commitMultipleContentFiles,
-  parseGitPorcelainPaths,
   publishSingleArticle,
   syncFromRemote,
 } from './git-content-plumbing';

@@ -37,7 +37,7 @@ describe('C19 发布脚本的进程树终止核验（Kernel 集成测试）', ()
   beforeAll(async () => {
     ctx = await setupContentReleaseHarness({
       prefix: 'walker-c19-',
-      git: createStubGitStatus({ headCommit: 'head-c19', hasCommit: false }),
+      git: createStubGitStatus({ headCommit: 'head-c19' }),
       runner,
       verifier,
     });
@@ -50,7 +50,6 @@ describe('C19 发布脚本的进程树终止核验（Kernel 集成测试）', ()
     if (db) {
       await db.contentRelease.deleteMany({ where: { targetSlug: { startsWith: 'c19-' } } });
       await db.contentChange.deleteMany({ where: { targetSlug: { startsWith: 'c19-' } } });
-      await db.authorizationGrant.deleteMany({ where: { id: { startsWith: 'c19-' } } });
     }
     delete process.env.PUBLIC_SITE_URL;
     await ctx?.cleanup();

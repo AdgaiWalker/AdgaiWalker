@@ -1,10 +1,5 @@
 /** 管理端内容应用服务 — 读取文件仓储，人工保存委托给受审计 mutation service。 */
-import path from 'node:path';
-import {
-  HttpStatus,
-  Inject,
-  Injectable,
-  Optional } from '@nestjs/common';
+import { Injectable, Inject, Optional, HttpStatus } from '@nestjs/common';
 import matter from 'gray-matter';
 import {
   computeTextDiff,
@@ -16,11 +11,7 @@ import {
   type SeriesMutationResult,
   type SocialShareRecord,
 } from '@walker/shared';
-import {
-  resolveArticleVersionsDir,
-  resolveContentLogDir,
-  resolveContentRepoRoot,
-  } from '../adapters/content-log-dir';
+import { resolveBoundContentRepo } from '../adapters/content-log-dir';
 import {
   commitMultipleContentFiles,
   deleteSingleArticle,
@@ -33,7 +24,7 @@ import { runWithContentLock } from '../common/content-lock-helper';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
 import { ContentSyncService } from '../content-sync/content-sync.service';
-import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
+import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
@@ -54,8 +45,6 @@ import {
 } from './content-social-shares';
 
 const SAVE_ERROR_MAP: Record<string, [HttpStatus, string]> = {
-  'invalid-slug': [HttpStatus.BAD_REQUEST, 'slug 须为小写 ascii 短横线'],
-  'invalid-frontmatter': [HttpStatus.BAD_REQUEST, '正文须以 YAML frontmatter --- 开头'],
   'content-log-unavailable': [HttpStatus.SERVICE_UNAVAILABLE, '内容目录不可用'],
 };
 
@@ -102,11 +91,11 @@ export class ContentAdminService {
     }).catch(() => undefined);
   }
 
-  private async withDeleteLock<T>(owner: string, fn: () => Promise<T>): Promise<T> {
+  private async withContentWriteLock<T>(owner: string, fn: (heldLockId?: string) => Promise<T>): Promise<T> {
     const locked = await runWithContentLock(
       this.contentLock,
       { owner, ttlMs: 60_000 },
-      fn,
+      (record) => fn(record?.payload.lockId),
       { checkIsLockedFirst: true },
     );
     if (!locked.acquired) {
@@ -127,15 +116,13 @@ export class ContentAdminService {
    */
   async deleteDoc(slug: string, mode: ContentDeleteMode = 'auto'): Promise<ContentDeleteResult> {
     const doc = await this.get(slug);
-    const logDir = await resolveContentLogDir().catch(() => null);
-    const repoRoot = resolveContentRepoRoot();
-    const inGitRepo = Boolean(repoRoot && logDir && path.resolve(logDir) === path.resolve(repoRoot, 'content/log'));
+    const repoRoot = await resolveBoundContentRepo('log');
 
     if (mode === 'discard-draft') {
-      if (!inGitRepo || !repoRoot) {
+      if (!repoRoot) {
         throw new ApiError('git-unavailable', HttpStatus.CONFLICT, '当前内容目录未绑定 Git 版本库，无法还原线上版');
       }
-      return this.withDeleteLock('content-admin-discard-draft', async () => {
+      return this.withContentWriteLock('content-admin-discard-draft', async () => {
         const restored = await discardLocalDraft({ repoRoot, slug, ext: doc.ext });
         if (!restored.ok) throw new ApiError('content-not-tracked', HttpStatus.CONFLICT, restored.error || '无法还原');
         await this.writeAudit('content.discard-draft', slug, 'restored', doc.hash, sha256Hex(restored.restoredRaw!));
@@ -143,12 +130,12 @@ export class ContentAdminService {
       });
     }
 
-    const tracked = inGitRepo && repoRoot ? await isTrackedInHead(repoRoot, slug, doc.ext) : false;
+    const tracked = repoRoot ? await isTrackedInHead(repoRoot, slug, doc.ext) : false;
     if (!tracked) {
       if (mode === 'remote') {
         throw new ApiError('git-unavailable', HttpStatus.CONFLICT, '该文章尚未推送到 GitHub，无需远端下架');
       }
-      return this.withDeleteLock('content-admin-delete-draft', async () => {
+      return this.withContentWriteLock('content-admin-delete-draft', async () => {
         const deleted = await this.files.delete(slug);
         if (!deleted) throw new ApiError('content-delete-failed', HttpStatus.INTERNAL_SERVER_ERROR, '删除内容文件失败');
         await this.writeAudit('content.delete', slug, 'deleted', doc.hash);
@@ -160,7 +147,7 @@ export class ContentAdminService {
       throw new ApiError('content-tracked-in-git', HttpStatus.CONFLICT, '文章已同步至 GitHub，不能仅删本地；请放弃修改或确认全网下架');
     }
 
-    return this.withDeleteLock('content-admin-delete', async () => {
+    return this.withContentWriteLock('content-admin-delete', async () => {
       const res = await deleteSingleArticle({ repoRoot: repoRoot!, slug, ext: doc.ext });
       if (!res.ok) {
         if (res.conflict) throw new ApiError('content-delete-conflict', HttpStatus.CONFLICT, res.error || '远端已修改该文章，请先同步');
@@ -182,6 +169,7 @@ export class ContentAdminService {
   exportContent(options?: ContentExportOptions): Promise<ContentExportResult> {
     return exportContentBundle({
       list: () => this.files.list(),
+      listDocuments: () => this.files.listDocuments(),
       get: (target) => this.get(target),
       findExisting: (target) => this.files.get(target),
     }, options);
@@ -189,24 +177,25 @@ export class ContentAdminService {
 
   /** 批量或单篇受控导入（支持 dryRun 预览、skip/overwrite 冲突策略与包签名校验）。 */
   importContent(rawBody: unknown): Promise<ContentImportResult> {
-    return importContentBundle({
-      findExisting: (target) => this.files.get(target),
-      save: (target, raw, expectedHash) => this.save(target, raw, expectedHash),
-      writeAudit: (action, target, outcome) => this.writeAudit(action, target, outcome),
-    }, rawBody);
+    const isDryRun = Boolean(
+      rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) && (rawBody as { dryRun?: unknown }).dryRun,
+    );
+    const run = (heldLockId?: string) =>
+      importContentBundle({
+        findExisting: (target) => this.files.get(target),
+        save: (target, raw, expectedHash) => this.save(target, raw, expectedHash, heldLockId),
+        writeAudit: (action, target, outcome) => this.writeAudit(action, target, outcome),
+      }, rawBody);
+    return isDryRun ? run() : this.withContentWriteLock('content-admin-import', run);
   }
 
   /** 批量系列维护（重排 / 重命名 / 解散）：Tracked 文章原子提交远端，本地草稿仅写盘，受同一内容锁保护。 */
   async mutateSeries(rawBody: unknown): Promise<SeriesMutationResult> {
     const op = parseSeriesMutationOp(rawBody);
-    const logDir = await resolveContentLogDir().catch(() => null);
-    const repoRoot = resolveContentRepoRoot();
-    const inGitRepo = Boolean(repoRoot && logDir && path.resolve(logDir) === path.resolve(repoRoot, 'content/log'));
+    const repoRoot = await resolveBoundContentRepo('log');
 
-    return this.withDeleteLock('content-admin-series', async () => {
-      const metas = await this.files.list();
-      const loaded = await Promise.all(metas.map((m) => this.files.get(m.slug)));
-      const docs = loaded.filter((d): d is ContentFileDetail => Boolean(d)).map(extractSeriesDocMeta);
+    return this.withContentWriteLock('content-admin-series', async (heldLockId) => {
+      const docs = (await this.files.listDocuments()).map(extractSeriesDocMeta);
       const { targetSeries, commitMessage, updates } = planSeriesMutation(op, docs);
 
       if (updates.length === 0) {
@@ -225,7 +214,7 @@ export class ContentAdminService {
       const tracked: typeof updates = [];
       const untracked: typeof updates = [];
       for (const item of updates) {
-        if (inGitRepo && repoRoot && (await isTrackedInHead(repoRoot, item.slug, item.ext))) {
+        if (repoRoot && (await isTrackedInHead(repoRoot, item.slug, item.ext))) {
           tracked.push(item);
         } else {
           untracked.push(item);
@@ -252,7 +241,7 @@ export class ContentAdminService {
       }
 
       for (const item of untracked) {
-        await this.files.save(item.slug, item.nextRaw, item.currentHash);
+        await this.save(item.slug, item.nextRaw, item.currentHash, heldLockId);
       }
 
       const affectedSlugs = updates.map((item) => item.slug);
@@ -272,7 +261,7 @@ export class ContentAdminService {
     });
   }
 
-  async save(slug: string, raw: string, expectedHash: string | null) {
+  async save(slug: string, raw: string, expectedHash: string | null, heldLockId?: string) {
     let parsedData: Record<string, unknown> | null = null;
     try {
       const parsed = matter(raw);
@@ -299,6 +288,7 @@ export class ContentAdminService {
         expectedHash,
         actor: 'owner',
         requestId: newId(),
+        heldLockId,
       });
     } catch (e) {
       if (e instanceof ApiError) throw e;
@@ -335,15 +325,10 @@ export class ContentAdminService {
   /** 删除测试版本 Tag（至少保留一版；若已进 Git 版本库则同步推送主分支） */
   async deleteVersionTag(slug: string, version: number) {
     const versions = this.requireVersions();
-    if (!versions.removeVersionTag) {
-      throw new ApiError('article-versions-unavailable', HttpStatus.SERVICE_UNAVAILABLE, '版本库不可用');
-    }
-    const verDir = await resolveArticleVersionsDir().catch(() => null);
-    const repoRoot = resolveContentRepoRoot();
-    const inGit = Boolean(repoRoot && verDir && path.resolve(verDir) === path.resolve(repoRoot, 'content/versions'));
-    return this.withDeleteLock('content-admin-delete-version-tag', async () => {
+    const repoRoot = await resolveBoundContentRepo('versions');
+    return this.withContentWriteLock('content-admin-delete-version-tag', async () => {
       let next = null;
-      if (inGit && repoRoot) {
+      if (repoRoot) {
         const remote = await removeRemoteVersionTag({ repoRoot, slug, version });
         if (!remote.ok) {
           if (remote.code !== 'article-version-not-found') {
@@ -351,7 +336,7 @@ export class ContentAdminService {
           }
         } else next = remote.index ?? null;
       }
-      if (!next) next = await versions.removeVersionTag!(slug, version);
+      if (!next) next = await versions.removeVersionTag(slug, version);
       await this.writeAudit('content.version.delete', slug, `v${version}`);
       return { ok: true, slug, versions: [...next.versions].reverse() };
     });

@@ -60,7 +60,6 @@ describe('C17 发布后问答快照切换（Kernel 集成测试）', () => {
     if (db) {
       await db.contentRelease.deleteMany({ where: { targetSlug: { startsWith: 'c17-' } } });
       await db.contentChange.deleteMany({ where: { targetSlug: { startsWith: 'c17-' } } });
-      await db.authorizationGrant.deleteMany({ where: { id: { startsWith: 'c17-' } } });
     }
     delete process.env.PUBLIC_SITE_URL;
     await ctx?.cleanup();

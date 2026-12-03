@@ -73,16 +73,16 @@ describe('FsArticleVersionStore', () => {
     expect(await store.readBody(r1.index.versions[0]!.contentHash)).toBe(H_BODY_V1);
   });
 
-  it('空说明即拒；未发布过的 slug 读索引为 null；listSlugs 只列有版本的', async () => {
+  it('空说明即拒；未发布过的 slug 读索引为 null；index.json 保留尾随换行', async () => {
     await expect(store.appendVersion({
       slug: 'demo', rawBody: H_BODY_V1, note: '   ', publishedAt: 'x', releaseId: 'r',
     })).rejects.toThrow();
     expect(await store.readIndex('never')).toBeNull();
-    expect(await store.listSlugs()).toEqual([]);
     await store.appendVersion({
-      slug: 'demo', rawBody: H_BODY_V1, note: '首版', publishedAt: 'x', releaseId: 'r',
+      slug: 'demo', rawBody: H_BODY_V1, note: '首版', publishedAt: '2026-01-01T00:00:00Z', releaseId: 'r',
     });
-    expect(await store.listSlugs()).toEqual(['demo']);
+    const rawJson = await import('node:fs/promises').then((m) => m.readFile(path.join(dir, 'demo', 'index.json'), 'utf8'));
+    expect(rawJson.endsWith('\n')).toBe(true);
   });
 
   it('syncLatestVersion 原地更新最新 Tag 内容而不涨版本号；removeVersionTag 可删测试 Tag 且至少保留一版', async () => {

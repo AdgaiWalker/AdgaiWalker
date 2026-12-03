@@ -43,6 +43,22 @@ export type UpdateContentReleaseStageInput = {
   publishedSnapshotId?: string | null;
 };
 
+export interface LedgerPublicationStats {
+  latestAttemptBySlug: Map<string, ContentReleaseStage>;
+  latestPublishedBySlug: Map<string, { verifiedHash: string | null; verifiedAt: string | null }>;
+}
+
+function pickFirstPerSlug<T extends { targetSlug: string }>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  const latest: T[] = [];
+  for (const row of rows) {
+    if (seen.has(row.targetSlug)) continue;
+    seen.add(row.targetSlug);
+    latest.push(row);
+  }
+  return latest;
+}
+
 export type UpdateContentReleaseIndexInput = {
   id: string;
   assistantIndexState: ContentIndexSyncState;
@@ -267,14 +283,7 @@ export class PrismaContentReleaseRepository {
     const rows = await this.db().contentRelease.findMany({
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    const seen = new Set<string>();
-    const latest: ContentRelease[] = [];
-    for (const row of rows) {
-      if (seen.has(row.targetSlug)) continue;
-      seen.add(row.targetSlug);
-      latest.push(view(row));
-    }
-    return latest;
+    return pickFirstPerSlug(rows).map(view);
   }
 
   async listLatestPublishedPerTarget(): Promise<ContentRelease[]> {
@@ -282,13 +291,43 @@ export class PrismaContentReleaseRepository {
       where: { stage: 'PUBLISHED' },
       orderBy: [{ verifiedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     });
-    const seen = new Set<string>();
-    const latest: ContentRelease[] = [];
+    return pickFirstPerSlug(rows).map(view);
+  }
+
+  /**
+   * 概览台账专用轻量聚合：单次索引投影查询同时产出每篇的最新尝试阶段与最近已发布哈希，
+   * 跳过批准快照反序列化与全字段校验开销。
+   */
+  async listLedgerPublicationStats(): Promise<LedgerPublicationStats> {
+    const rows = await this.db().contentRelease.findMany({
+      select: {
+        id: true,
+        targetSlug: true,
+        stage: true,
+        verifiedHash: true,
+        verifiedAt: true,
+        createdAt: true,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    const latestAttemptBySlug = new Map<string, ContentReleaseStage>();
+    const bestPublished = new Map<string, { sortKey: string; verifiedHash: string | null; verifiedAt: string | null }>();
     for (const row of rows) {
-      if (seen.has(row.targetSlug)) continue;
-      seen.add(row.targetSlug);
-      latest.push(view(row));
+      if (!latestAttemptBySlug.has(row.targetSlug)) {
+        latestAttemptBySlug.set(row.targetSlug, isContentReleaseStage(row.stage) ? row.stage : 'UNKNOWN');
+      }
+      if (row.stage !== 'PUBLISHED') continue;
+      const verifiedAt = row.verifiedAt ? row.verifiedAt.toISOString() : null;
+      const sortKey = `${verifiedAt ?? ''}\0${row.createdAt.toISOString()}\0${row.id}`;
+      const prev = bestPublished.get(row.targetSlug);
+      if (!prev || sortKey > prev.sortKey) {
+        bestPublished.set(row.targetSlug, { sortKey, verifiedHash: row.verifiedHash, verifiedAt });
+      }
     }
-    return latest;
+    const latestPublishedBySlug = new Map<string, { verifiedHash: string | null; verifiedAt: string | null }>();
+    for (const [slug, entry] of bestPublished) {
+      latestPublishedBySlug.set(slug, { verifiedHash: entry.verifiedHash, verifiedAt: entry.verifiedAt });
+    }
+    return { latestAttemptBySlug, latestPublishedBySlug };
   }
 }

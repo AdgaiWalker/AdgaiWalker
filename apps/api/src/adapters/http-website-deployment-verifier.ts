@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { SITE_ORIGIN } from '@walker/shared';
+import { SITE_ORIGIN, verifyPublicSnapshot } from '@walker/shared';
+import { sha256Hex } from '../common/crypto';
+import type { VerifiedPublicSnapshot } from './fs-public-snapshot.repository';
+import { cacheBustUrl, NO_CACHE_HEADERS } from './live-public-manifest';
 
 export interface VerifyWebsiteDeploymentInput {
   title?: string;
@@ -18,6 +21,7 @@ export interface VerifyWebsiteDeploymentResult {
   manifestMatched?: boolean;
   htmlMatched?: boolean;
   reason?: string;
+  verifiedManifest?: VerifiedPublicSnapshot;
 }
 
 function extractMetaTag(html: string, name: string): string | null {
@@ -79,17 +83,12 @@ export class HttpWebsiteDeploymentVerifier {
     // 禁用缓存，避免读到 CDN/代理旧版本响应
     const fetchHeaders: HeadersInit = {
       accept: 'text/html, application/xhtml+xml',
-      'cache-control': 'no-cache, no-store, must-revalidate',
-      pragma: 'no-cache',
+      ...NO_CACHE_HEADERS,
     };
 
     try {
       // 1. 抓取文章 HTML
-      const cacheBustUrl = url.includes('?')
-        ? `${url}&_t=${Date.now()}`
-        : `${url}?_t=${Date.now()}`;
-
-      const response = await fetch(cacheBustUrl, {
+      const response = await fetch(cacheBustUrl(url), {
         signal: controller.signal,
         headers: fetchHeaders,
       });
@@ -127,22 +126,21 @@ export class HttpWebsiteDeploymentVerifier {
       // 2. 检查线上 public-manifest.json 中的版本条目
       const manifestUrl = resolveManifestUrl(url, expected.manifestUrl);
       let manifestMatched = false;
+      let verifiedManifest: VerifiedPublicSnapshot | undefined;
       try {
-        const manifestBustUrl = manifestUrl.includes('?')
-          ? `${manifestUrl}&_t=${Date.now()}`
-          : `${manifestUrl}?_t=${Date.now()}`;
-
-        const manifestRes = await fetch(manifestBustUrl, {
+        const manifestRes = await fetch(cacheBustUrl(manifestUrl), {
           signal: controller.signal,
           headers: {
             accept: 'application/json',
-            'cache-control': 'no-cache, no-store, must-revalidate',
-            pragma: 'no-cache',
+            ...NO_CACHE_HEADERS,
           },
         });
 
         if (manifestRes.ok) {
           const manifestJson = (await manifestRes.json()) as { items?: Array<{ slug?: string; hash?: string }> };
+          if (verifyPublicSnapshot(manifestJson, sha256Hex)) {
+            verifiedManifest = manifestJson as VerifiedPublicSnapshot;
+          }
           if (Array.isArray(manifestJson.items) && expected.slug) {
             const entry = manifestJson.items.find((item) => item.slug === expected.slug);
             if (entry) {
@@ -169,6 +167,7 @@ export class HttpWebsiteDeploymentVerifier {
         verifiedHash: observedHash,
         htmlMatched: true,
         manifestMatched,
+        ...(verifiedManifest ? { verifiedManifest } : {}),
       };
     } catch (error: unknown) {
       const isAbort = error instanceof Error && error.name === 'AbortError';

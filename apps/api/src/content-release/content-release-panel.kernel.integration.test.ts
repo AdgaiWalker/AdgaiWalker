@@ -11,7 +11,7 @@ import {
 
 const token = 'c20-panel-token';
 const runner = new StubReleaseRunner();
-runner.immediateResult = { exitCode: 0, timedOut: false, exitProof: 'exited', stdout: 'SUCCESS', stderr: '' };
+runner.immediateResult = { ok: true, timedOut: false, exitProof: 'exited' };
 
 let ctx: Awaited<ReturnType<typeof setupContentReleaseHarness>>;
 

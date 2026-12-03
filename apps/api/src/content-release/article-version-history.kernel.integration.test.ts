@@ -53,7 +53,6 @@ describe('文章版本历史（公开演进史）端到端', () => {
     if (db) {
       await db.contentRelease.deleteMany({ where: { targetSlug: SLUG } });
       await db.contentChange.deleteMany({ where: { targetSlug: SLUG } });
-      await db.authorizationGrant.deleteMany({ where: { id: { startsWith: 'avh-' } } });
     }
     delete process.env.PUBLIC_SITE_URL;
     await ctx?.cleanup();

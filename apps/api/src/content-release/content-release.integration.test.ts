@@ -107,7 +107,7 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     expect(third.runId).toBe(first.runId);
     expect(runner.calls).toBe(1);
 
-    runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":1,"tail":["已 push。"]}\n', stderr: '' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'exited' });
     const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
     expect(settled.stage).toBe('VERIFYING');
   });
@@ -116,7 +116,7 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     const input = await prepared('demo-ready');
     await ctx.service.release(input);
     await vi.waitFor(() => expect(runner.calls).toBe(2), { timeout: 3000 });
-    runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":5,"tail":["已 push。Vercel 将自动部署 web。"]}\n', stderr: '' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'exited' });
     const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
     expect(settled.stage).toBe('VERIFYING');
     expect(settled.gitCommit).toBe('head-test');
@@ -126,8 +126,7 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     const input = await prepared('demo-ready');
     await ctx.service.release(input);
     await vi.waitFor(() => expect(runner.calls).toBe(3), { timeout: 3000 });
-    const tail = ['== 3/3 commit ==', 'error: 暂存区存在 1 个非内容文件，拒绝提交'];
-    runner.finish({ exitCode: 1, timedOut: false, exitProof: 'exited', stdout: `${JSON.stringify({ exitCode: 1, elapsedMs: 42, tail })}\n`, stderr: '' });
+    runner.finish({ ok: false, timedOut: false, exitProof: 'exited', error: 'non-content-file' });
     const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
     expect(settled.stage).toBe('UNKNOWN');
     expect(settled.errorCode).toBe('release-outcome-unknown');
@@ -137,7 +136,7 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     const input = await prepared('demo-ready');
     await ctx.service.release(input);
     await vi.waitFor(() => expect(runner.calls).toBe(4), { timeout: 3000 });
-    runner.finish({ exitCode: null, timedOut: true, exitProof: 'exited', stdout: '', stderr: '构建耗时过长' });
+    runner.finish({ ok: false, timedOut: true, exitProof: 'exited', error: '构建耗时过长' });
     const settled = await waitForReleaseSettled(ctx.releasesRepo, input.releaseId);
     expect(settled.stage).toBe('UNKNOWN');
     expect(settled.errorCode).toBe('release-outcome-unknown');
@@ -147,7 +146,7 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     const input1 = await prepared('demo-ready');
     const first = await ctx.service.release(input1);
     await vi.waitFor(() => expect(runner.calls).toBe(5), { timeout: 3000 });
-    runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":1,"tail":[]}\n', stderr: '' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'exited' });
     await waitForReleaseSettled(ctx.releasesRepo, input1.releaseId);
 
     const input2 = await prepared('demo-ready');
@@ -155,7 +154,7 @@ describe('内容上线（真实 kernel 接线 + 假发布进程）', () => {
     expect(next.status).toBe('RUNNING');
     expect(next.runId).not.toBe(first.runId);
     await vi.waitFor(() => expect(runner.calls).toBe(6), { timeout: 3000 });
-    runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{"exitCode":0,"elapsedMs":1,"tail":[]}\n', stderr: '' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'exited' });
     await waitForReleaseSettled(ctx.releasesRepo, input2.releaseId);
   });
 });

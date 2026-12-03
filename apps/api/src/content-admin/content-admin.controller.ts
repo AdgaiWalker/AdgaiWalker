@@ -15,7 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import type { ContentDeleteMode } from '@walker/shared';
-import { validationError } from '../common/http-error';
+import { ApiError, validationError } from '../common/http-error';
 import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ContentAdminService } from './content-admin.service';
 
@@ -39,7 +39,10 @@ export class ContentAdminController {
   /** 路由顺序硬约束：必须在 @Get(':slug') 之前，否则 '/admin/content/ledger' 会被通配吃掉 */
   @Get('ledger')
   ledger() {
-    return this.ledgerService!.ledger();
+    if (!this.ledgerService) {
+      throw new ApiError('content-ledger-unavailable', 503, '内容台账服务暂不可用');
+    }
+    return this.ledgerService.ledger();
   }
 
   @Get('export')

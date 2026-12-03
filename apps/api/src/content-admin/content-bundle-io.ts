@@ -20,13 +20,14 @@ import {
 import { sha256Hex } from '../common/crypto';
 import { ApiError,
   validationError } from '../common/http-error';
-import type { ContentFileDetail,
+import type { ContentDocument, ContentFileDetail,
   ContentFileMeta,
 } from '../adapters/fs-content-file.repository';
 import { extractSeriesDocMeta } from './content-series.helper';
 
 export interface ContentBundleIoDeps {
   list: () => Promise<ContentFileMeta[]>;
+  listDocuments?: () => Promise<ContentDocument[]>;
   get: (slug: string) => Promise<ContentFileDetail>;
   findExisting: (slug: string) => Promise<ContentFileDetail | null>;
   save: (slug: string, raw: string, expectedHash: string | null) => Promise<ContentFileDetail>;
@@ -44,7 +45,7 @@ export type ContentExportResult =
 
 /** 导出单篇 Markdown、指定系列合集/内容包或全站 `walker-content-bundle/v1` 内容包。 */
 export async function exportContentBundle(
-  deps: Pick<ContentBundleIoDeps, 'list' | 'get' | 'findExisting'>,
+  deps: Pick<ContentBundleIoDeps, 'list' | 'listDocuments' | 'get' | 'findExisting'>,
   options?: ContentExportOptions,
 ): Promise<ContentExportResult> {
   const slug = typeof options === 'string' ? options : options?.slug;
@@ -62,9 +63,10 @@ export async function exportContentBundle(
     throw validationError('导出 Markdown 合集必须指定 series');
   }
 
-  const metas = await deps.list();
-  const docs = await Promise.all(metas.map((m) => deps.findExisting(m.slug)));
-  const valid = docs.filter((d): d is ContentFileDetail => Boolean(d));
+  const valid: Array<ContentFileDetail | ContentDocument> = deps.listDocuments
+    ? await deps.listDocuments()
+    : (await Promise.all((await deps.list()).map((m) => deps.findExisting(m.slug))))
+        .filter((d): d is ContentFileDetail => Boolean(d));
 
   if (series) {
     const matched = valid.map(extractSeriesDocMeta).filter((d) => d.series === series);

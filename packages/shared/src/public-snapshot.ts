@@ -105,6 +105,21 @@ export function publicItemHash(source: PublicSnapshotSource, hash: (text: string
   return hash(stableJson(projected));
 }
 
+/** 仅对公开内容安全计算与 public-manifest.json 同源的条目标识哈希（非公开或异常返回 null）。 */
+export function computePublicItemHashSafe(
+  slug: string,
+  frontmatter: Record<string, unknown>,
+  body: string,
+  hash: (text: string) => string,
+): string | null {
+  if (resolveVisibility(frontmatter) !== 'public') return null;
+  try {
+    return publicItemHash(toPublicSnapshotSource({ slug, data: frontmatter, body }), hash);
+  } catch {
+    return null;
+  }
+}
+
 export function projectPublicItems(items: readonly PublicSnapshotSource[]): PublicSnapshotItem[] {
   return items
     .filter((item) => item.visibility === 'public' && item.published)

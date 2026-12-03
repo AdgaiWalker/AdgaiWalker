@@ -38,7 +38,7 @@ export class FsSiteContentIndex {
   private async readSnapshot(): Promise<SiteContentSnapshot> {
     const repo = this.snapshotRepo ?? new FsPublicSnapshotRepository();
     const snapshot = await repo.readActive();
-    const denied = repo instanceof FsPublicSnapshotRepository ? repo.readDeniedSlugs() : new Set<string>();
+    const denied = (await repo.readDeniedSlugs?.()) ?? new Set<string>();
     const items = snapshot.items.filter(
       (item) => item.readable && item.citable && (denied === 'deny-all' ? false : !denied.has(item.slug)),
     );

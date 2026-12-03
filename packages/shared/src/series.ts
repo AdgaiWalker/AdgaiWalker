@@ -38,6 +38,14 @@ export interface SeriesContinuityIssue {
   slugs: string[];
 }
 
+export function parseSeriesOrder(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return Number(value);
+  }
+  return null;
+}
+
 function numericSeriesOrder(value?: number | null): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
 }

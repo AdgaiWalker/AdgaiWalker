@@ -51,7 +51,7 @@ export async function recordContentSocialShare(
   return { ok: true, record, stats };
 }
 
-export async function getContentSocialStats(
+async function getContentSocialStats(
   prisma: PrismaAdapter | undefined,
   slug: string,
 ): Promise<ContentSocialStats> {
@@ -60,15 +60,19 @@ export async function getContentSocialStats(
     return { slug, shareCount: 0, lastSharedAt: null, records: [] };
   }
 
-  const rows = await client.auditRecord.findMany({
-    where: {
-      targetType: 'content',
-      targetId: slug,
-      action: 'content.social-share',
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 50,
-  });
+  const where = {
+    targetType: 'content',
+    targetId: slug,
+    action: 'content.social-share',
+  };
+  const [shareCount, rows] = await Promise.all([
+    client.auditRecord.count({ where }),
+    client.auditRecord.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
+  ]);
 
   const records: SocialShareRecord[] = rows.map((r) => ({
     id: r.id,
@@ -81,7 +85,7 @@ export async function getContentSocialStats(
 
   return {
     slug,
-    shareCount: records.length,
+    shareCount,
     lastSharedAt: records[0]?.createdAt ?? null,
     records,
   };

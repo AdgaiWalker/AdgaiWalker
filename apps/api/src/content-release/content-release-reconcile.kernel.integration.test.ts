@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { NodeGitStatusRepository, WorkspaceGitStatus } from '../adapters/node-git-status.repository';
+import type { ContentLogGitStatus, NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import {
   FakeWebsiteVerifier,
   StubReleaseRunner,
@@ -19,18 +19,15 @@ const runner = new StubReleaseRunner();
 const verifier = new FakeWebsiteVerifier();
 verifier.result = { ok: false, reason: 'remote-http-404' };
 
-let mockWorkspaceStatus: WorkspaceGitStatus = {
-  available: true, headCommit: 'head-c18', files: [], dirtyFiles: [],
+let mockGitStatus: ContentLogGitStatus = {
+  available: true, headCommit: 'head-c18', dirtyFiles: [],
 };
-let mockHasCommitResult = false;
 const mockGit = {
   snapshot: async () => ({
-    available: mockWorkspaceStatus.available,
-    dirtyFiles: mockWorkspaceStatus.dirtyFiles,
-    headCommit: mockWorkspaceStatus.headCommit,
+    available: mockGitStatus.available,
+    dirtyFiles: [...mockGitStatus.dirtyFiles],
+    headCommit: mockGitStatus.headCommit,
   }),
-  workspaceSnapshot: async () => mockWorkspaceStatus,
-  hasCommit: async () => mockHasCommitResult,
 } as unknown as NodeGitStatusRepository;
 
 let ctx: Awaited<ReturnType<typeof setupContentReleaseHarness>>;
@@ -59,7 +56,6 @@ describe('C18 结果不明的发布核对（Kernel 集成测试）', () => {
     if (db) {
       await db.contentRelease.deleteMany({ where: { targetSlug: { startsWith: 'c18-' } } });
       await db.contentChange.deleteMany({ where: { targetSlug: { startsWith: 'c18-' } } });
-      await db.authorizationGrant.deleteMany({ where: { id: { startsWith: 'c18-' } } });
     }
     delete process.env.PUBLIC_SITE_URL;
     await ctx?.cleanup();
@@ -67,9 +63,8 @@ describe('C18 结果不明的发布核对（Kernel 集成测试）', () => {
 
   afterEach(() => {
     runner.reset();
-    mockHasCommitResult = false;
     verifier.result = { ok: false, reason: 'remote-http-404' };
-    mockWorkspaceStatus = { available: true, headCommit: 'head-c18', files: [], dirtyFiles: [] };
+    mockGitStatus = { available: true, headCommit: 'head-c18', dirtyFiles: [] };
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -95,7 +90,6 @@ describe('C18 结果不明的发布核对（Kernel 集成测试）', () => {
   it('UNKNOWN 只有本地 commit 而无远端证据时保留 UNKNOWN，严禁重复提交', async () => {
     const releaseId = await makeFixtureRelease('UNKNOWN', 'commit-pushed-c18');
     verifier.result = { ok: false, reason: 'remote-http-404' };
-    mockHasCommitResult = true;
 
     const result = await ctx.service.reconcile(releaseId);
 
@@ -110,7 +104,7 @@ describe('C18 结果不明的发布核对（Kernel 集成测试）', () => {
   it('COMMITTING 阶段异常中断且工作区仍未提交：reconcile 将中断置为 FAILED', async () => {
     const releaseId = await makeFixtureRelease('COMMITTING', null);
     verifier.result = { ok: false, reason: 'remote-http-404' };
-    mockWorkspaceStatus = { available: true, headCommit: 'head-c18', files: [], dirtyFiles: [`content/log/${SLUG}.md`] };
+    mockGitStatus = { available: true, headCommit: 'head-c18', dirtyFiles: [`${SLUG}.md`] };
 
     const result = await ctx.service.reconcile(releaseId);
 
@@ -125,10 +119,22 @@ describe('C18 结果不明的发布核对（Kernel 集成测试）', () => {
     expect(stored?.errorCode).toBe('commit-interrupted');
   });
 
+  it('仅同名后缀文章（slug-2.md）处于脏状态时，不误判目标文章为 commit-interrupted', async () => {
+    const releaseId = await makeFixtureRelease('COMMITTING', null);
+    verifier.result = { ok: false, reason: 'remote-http-404' };
+    mockGitStatus = { available: true, headCommit: 'head-c18', dirtyFiles: [`${SLUG}-2.md`] };
+
+    const result = await ctx.service.reconcile(releaseId);
+
+    expect(result.resolved).toBe(false);
+    expect(result.currentStage).toBe('UNKNOWN');
+    expect(result.nextAction).toBe('check-git-remote');
+  });
+
   it('无法确证事实时保留 UNKNOWN，并给出明确 nextAction（check-git-remote）', async () => {
     const releaseId = await makeFixtureRelease('COMMITTING', null);
     verifier.result = { ok: false, reason: 'remote-verification-failed' };
-    mockWorkspaceStatus = { available: false, headCommit: null, files: [], dirtyFiles: [] };
+    mockGitStatus = { available: false, headCommit: null, dirtyFiles: [] };
 
     const result = await ctx.service.reconcile(releaseId);
 

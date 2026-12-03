@@ -14,12 +14,12 @@ import {
   Injectable,
   Optional } from '@nestjs/common';
 import {
+  computePublicItemHashSafe,
   deriveContentStage,
   missingPublishedPostFields,
-  publicItemHash,
+  parseSeriesOrder,
   resolveContentGroup,
   resolveVisibility,
-  toPublicSnapshotSource,
   type ContentLedger,
   type ContentLedgerEntry,
   } from '@walker/shared';
@@ -49,17 +49,37 @@ export class ContentLedgerService {
       this.files.listLedger(),
       this.git.snapshot(),
     ]);
-    const releasesResult = this.releases
-      ? await Promise.allSettled([
+    let publicationAvailable = Boolean(this.releases);
+    let latestAttemptBySlug = new Map<string, string>();
+    let latestPublishedBySlug = new Map<string, { verifiedHash: string | null; verifiedAt: string | null }>();
+    if (this.releases) {
+      if (typeof this.releases.listLedgerPublicationStats === 'function') {
+        try {
+          const stats = await this.releases.listLedgerPublicationStats();
+          latestAttemptBySlug = stats.latestAttemptBySlug;
+          latestPublishedBySlug = stats.latestPublishedBySlug;
+        } catch {
+          publicationAvailable = false;
+        }
+      } else {
+        const releasesResult = await Promise.allSettled([
           this.releases.listLatestPerTarget(),
           this.releases.listLatestPublishedPerTarget(),
-        ])
-      : null;
-    const publicationAvailable = Boolean(releasesResult?.every((result) => result.status === 'fulfilled'));
-    const latestAttempts = releasesResult?.[0]?.status === 'fulfilled' ? releasesResult[0].value : [];
-    const latestPublished = releasesResult?.[1]?.status === 'fulfilled' ? releasesResult[1].value : [];
-    const attemptsBySlug = new Map(latestAttempts.map((release) => [release.target.slug, release]));
-    const publishedBySlug = new Map(latestPublished.map((release) => [release.target.slug, release]));
+        ]);
+        publicationAvailable = releasesResult.every((result) => result.status === 'fulfilled');
+        if (releasesResult[0].status === 'fulfilled') {
+          latestAttemptBySlug = new Map(releasesResult[0].value.map((release) => [release.target.slug, release.stage]));
+        }
+        if (releasesResult[1].status === 'fulfilled') {
+          latestPublishedBySlug = new Map(
+            releasesResult[1].value.map((release) => [
+              release.target.slug,
+              { verifiedHash: release.verifiedHash, verifiedAt: release.verifiedAt },
+            ]),
+          );
+        }
+      }
+    }
     let indexedBySlug = new Map<string, string>();
     if (this.snapshots) {
       try {
@@ -72,13 +92,13 @@ export class ContentLedgerService {
     return {
       items: entries.map((entry) => {
         const item = this.toItem(entry, dirtyFiles, git.available);
-        const published = publishedBySlug.get(entry.slug);
+        const published = latestPublishedBySlug.get(entry.slug);
         item.publication = {
           currentPublicHash: this.currentPublicHash(entry),
           publishedHash: published?.verifiedHash ?? null,
           verifiedAt: published?.verifiedAt ?? null,
           indexedHash: indexedBySlug.get(entry.slug) ?? null,
-          latestAttemptStage: attemptsBySlug.get(entry.slug)?.stage ?? null,
+          latestAttemptStage: (latestAttemptBySlug.get(entry.slug) ?? null) as NonNullable<ContentLedger['items'][number]['publication']>['latestAttemptStage'],
         };
         return item;
       }),
@@ -89,15 +109,8 @@ export class ContentLedgerService {
   }
 
   private currentPublicHash(entry: ContentLedgerSourceEntry): string | null {
-    if (entry.body === undefined || resolveVisibility(entry.frontmatter) !== 'public') return null;
-    try {
-      return publicItemHash(
-        toPublicSnapshotSource({ slug: entry.slug, data: entry.frontmatter, body: entry.body }),
-        sha256Hex,
-      );
-    } catch {
-      return null;
-    }
+    if (entry.body === undefined) return null;
+    return computePublicItemHashSafe(entry.slug, entry.frontmatter, entry.body, sha256Hex);
   }
 
   /** 单条：文件事实 + git 事实 → shared 判据 */
@@ -112,13 +125,7 @@ export class ContentLedgerService {
       gitAvailable &&
       (dirtyFiles.has(`${entry.slug}.md`) || dirtyFiles.has(`${entry.slug}.mdx`));
     const series = typeof entry.frontmatter.series === 'string' ? entry.frontmatter.series.trim() : '';
-    const rawOrder = entry.frontmatter.seriesOrder;
-    const seriesOrder =
-      typeof rawOrder === 'number' && Number.isFinite(rawOrder)
-        ? rawOrder
-        : typeof rawOrder === 'string' && rawOrder.trim() !== '' && Number.isFinite(Number(rawOrder))
-          ? Number(rawOrder)
-          : null;
+    const seriesOrder = parseSeriesOrder(entry.frontmatter.seriesOrder);
     return {
       slug: entry.slug,
       title: entry.title,

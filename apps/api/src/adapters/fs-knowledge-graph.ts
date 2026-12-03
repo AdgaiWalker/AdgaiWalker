@@ -9,6 +9,7 @@ import {
   buildKnowledgeGraph,
   normalizeLegacyBody,
   normalizeLf,
+  parseSeriesOrder,
   resolveVisibility,
   type GraphSourceItem,
   type KnowledgeGraph,
@@ -16,14 +17,23 @@ import {
 import { resolveContentLogDir } from './content-log-dir';
 
 const asString = (v: unknown) => (v instanceof Date ? v.toISOString() : typeof v === 'string' ? v.trim() : '');
-const asOrder = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 @Injectable()
 export class FsKnowledgeGraph {
   private cacheKey = '';
   private cache: KnowledgeGraph | null = null;
+  private pendingLoad: Promise<KnowledgeGraph> | null = null;
 
-  async load(): Promise<KnowledgeGraph> {
+  load(): Promise<KnowledgeGraph> {
+    if (this.pendingLoad) return this.pendingLoad;
+    const work = this.loadOnce().finally(() => {
+      if (this.pendingLoad === work) this.pendingLoad = null;
+    });
+    this.pendingLoad = work;
+    return work;
+  }
+
+  private async loadOnce(): Promise<KnowledgeGraph> {
     let dir: string;
     try { dir = await resolveContentLogDir(); } catch { throw new Error('knowledge-graph-unavailable'); }
 
@@ -62,7 +72,7 @@ export class FsKnowledgeGraph {
         form: asString(d.form),
         domain: asString(d.domain),
         series: asString(d.series),
-        seriesOrder: asOrder(d.seriesOrder),
+        seriesOrder: parseSeriesOrder(d.seriesOrder),
         tags: Array.isArray(d.tags) ? d.tags.filter((t): t is string => typeof t === 'string') : [],
         summary: asString(d.summary) || asString(d.description),
         body: normalizeLegacyBody(parsed.content ?? ''),

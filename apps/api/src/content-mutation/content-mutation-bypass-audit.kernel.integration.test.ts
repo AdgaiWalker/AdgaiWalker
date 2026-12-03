@@ -37,12 +37,10 @@ describe('C11 清点并封闭内容写入旁路 (A07 & A08 安全红线)', () =>
       .overrideProvider(NodeGitStatusRepository)
       .useValue({
         async snapshot() { return { available: true, dirtyFiles: [], headCommit: 'head' }; },
-        async workspaceSnapshot() { return { available: true, headCommit: 'head', files: [], dirtyFiles: [] }; },
-        async hasCommit() { return true; },
       })
       .overrideProvider(GitPlumbingContentReleaseRunner)
       .useValue({
-        async runRelease() { return { exitCode: 0, timedOut: false, exitProof: 'exited', stdout: 'SUCCESS', stderr: '' }; },
+        async runRelease() { return { ok: true, timedOut: false, exitProof: 'exited' }; },
       })
       .compile();
     app = moduleRef.createNestApplication({ logger: false });

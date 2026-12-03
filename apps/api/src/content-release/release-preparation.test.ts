@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { ContentRelease, ContentReleaseStage } from '@walker/shared';
+import { computePublicItemHashSafe, stripFrontmatterBlock } from '@walker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { contentApprovalHash } from '../adapters/content-approval.persistence';
+import { sha256Hex } from '../common/crypto';
 import type { PrismaContentChangeRepository } from '../adapters/prisma-content-change.repository';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
-import { prepareContentRelease } from './release-preparation';
-import { computeCurrentPublicHash } from './release-preflight';
+import { OWNER_PUBLISH_GRANT_ID, prepareContentRelease } from './release-preparation';
 
 const SLUG = 'reentry-guard-post';
 const FRONTMATTER: Record<string, unknown> = {
@@ -40,7 +41,7 @@ summary: 验证同一发布在途期间重复准备直接复用原单
 正文内容。
 `;
 const TARGET_HASH = createHash('sha256').update(RAW_DOC).digest('hex');
-const SOURCE_HASH = computeCurrentPublicHash(SLUG, FRONTMATTER, RAW_DOC)!;
+const SOURCE_HASH = computePublicItemHashSafe(SLUG, FRONTMATTER, stripFrontmatterBlock(RAW_DOC), sha256Hex)!;
 
 function makeExistingRelease(overrides: Partial<ContentRelease> = {}): ContentRelease {
   const baseHash = 'a'.repeat(64);
@@ -49,7 +50,7 @@ function makeExistingRelease(overrides: Partial<ContentRelease> = {}): ContentRe
     target: { kind: 'content' as const, slug: SLUG },
     baseHash,
     candidateHash: SOURCE_HASH,
-    grantId: 'grant-publish-owner',
+    grantId: OWNER_PUBLISH_GRANT_ID,
     grantRevision: 1,
   };
   return {
@@ -96,11 +97,16 @@ function buildDeps(latest: ContentRelease | null) {
   );
   const files = {
     listLedger: vi.fn().mockResolvedValue([]),
-    getLedger: vi.fn().mockResolvedValue({
+    getDocument: vi.fn().mockResolvedValue({
       slug: SLUG,
       title: '重入守卫测试',
       type: 'knowledge',
+      updatedAt: new Date().toISOString(),
+      ext: '.md',
+      raw: RAW_DOC,
+      hash: TARGET_HASH,
       frontmatter: FRONTMATTER,
+      body: stripFrontmatterBlock(RAW_DOC),
     }),
     get: vi.fn().mockResolvedValue({
       slug: SLUG,
@@ -111,12 +117,6 @@ function buildDeps(latest: ContentRelease | null) {
   } as unknown as FsContentFileRepository;
   const git = {
     snapshot: vi.fn().mockResolvedValue({ available: true, dirtyFiles: [], headCommit: 'head-1' }),
-    workspaceSnapshot: vi.fn().mockResolvedValue({
-      available: true,
-      headCommit: 'head-1',
-      files: [],
-      dirtyFiles: [],
-    }),
   } as unknown as NodeGitStatusRepository;
   const releasesRepo = {
     createOnce: createReleaseMock,
@@ -140,7 +140,7 @@ function buildDeps(latest: ContentRelease | null) {
   } as unknown as PrismaContentChangeRepository;
 
   return {
-    deps: { entries: files, files, git, releasesRepo, changesRepo },
+    deps: { files, git, releasesRepo, changesRepo },
     createReleaseMock,
   };
 }

@@ -13,8 +13,12 @@ import type {
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import { resolveContentRepoRoot } from '../adapters/content-log-dir';
-import { backupDraftsToBranch, parseGitPorcelainPaths, syncFromRemote } from '../adapters/git-content-plumbing';
-import { gitExec, gitTry } from '../adapters/git-plumbing-core';
+import {
+  backupDraftsToBranch,
+  fetchRemoteMain,
+  inspectRemoteSyncStatus,
+  syncFromRemote,
+} from '../adapters/git-content-plumbing';
 import { fetchVerifiedPublicManifest } from '../adapters/live-public-manifest';
 import { runWithContentLock } from '../common/content-lock-helper';
 import { KeyedRetryScheduler } from '../common/retry-scheduler';
@@ -27,12 +31,17 @@ export class ContentSyncService implements OnModuleDestroy {
   private readonly logger = new Logger(ContentSyncService.name);
   private readonly snapshotSyncScheduler = new KeyedRetryScheduler();
   private cachedStatus: ContentSyncStatus | null = null;
+  private cachedCwd: string | null = null;
+  private snapshotEpoch = 0;
   private lastFetchTime = 0;
   private lastFetchError: string | null = null;
   private lastConflicts: string[] = [];
   private lastDraftBackupCommit: string | null = null;
   private inflightFetch: Promise<void> | null = null;
-  private webhookQueued = false;
+  private webhookRunning = false;
+  private webhookPendingRerun = false;
+  private webhookTimer: ReturnType<typeof setImmediate> | null = null;
+  private destroyed = false;
 
   constructor(
     @Optional()
@@ -44,6 +53,13 @@ export class ContentSyncService implements OnModuleDestroy {
   ) {}
 
   onModuleDestroy(): void {
+    this.destroyed = true;
+    if (this.webhookTimer) {
+      clearImmediate(this.webhookTimer);
+      this.webhookTimer = null;
+    }
+    this.webhookRunning = false;
+    this.webhookPendingRerun = false;
     this.snapshotSyncScheduler.clearAll();
   }
 
@@ -66,6 +82,12 @@ export class ContentSyncService implements OnModuleDestroy {
         lastCheckedAt: new Date().toISOString(),
         fetchError: 'content-repo-root-not-found',
       };
+    }
+
+    if (this.cachedCwd !== cwd) {
+      this.cachedCwd = cwd;
+      this.cachedStatus = null;
+      this.snapshotEpoch++;
     }
 
     const now = Date.now();
@@ -93,7 +115,7 @@ export class ContentSyncService implements OnModuleDestroy {
     }
     this.inflightFetch = (async () => {
       try {
-        await gitExec(cwd, ['fetch', 'origin', 'main'], { timeout: 15_000 });
+        await fetchRemoteMain(cwd);
         this.lastFetchTime = Date.now();
         this.lastFetchError = null;
       } catch (err: unknown) {
@@ -110,6 +132,7 @@ export class ContentSyncService implements OnModuleDestroy {
   private async refreshInBackground(cwd: string): Promise<void> {
     try {
       await this.fetchRemoteOnce(cwd);
+      if (this.destroyed) return;
       await this.buildSnapshot(cwd);
     } catch {
       // fail-open：错误已记在 lastFetchError
@@ -117,42 +140,16 @@ export class ContentSyncService implements OnModuleDestroy {
   }
 
   private async buildSnapshot(cwd: string): Promise<ContentSyncStatus> {
+    const epoch = this.snapshotEpoch;
     try {
-      const [headRaw, remoteCommit] = await Promise.all([
-        gitExec(cwd, ['rev-parse', 'HEAD']),
-        gitTry(cwd, ['rev-parse', 'origin/main']),
-      ]);
-
-      const headCommit = headRaw.trim() || null;
-
-      let behind = 0;
-      let ahead = 0;
-      let incomingFiles: string[] = [];
-
-      if (headCommit && remoteCommit) {
-        const [behindRaw, aheadRaw, diffRaw] = await Promise.all([
-          gitTry(cwd, ['rev-list', '--count', 'HEAD..origin/main']),
-          gitTry(cwd, ['rev-list', '--count', 'origin/main..HEAD']),
-          gitTry(cwd, ['diff', '--name-only', 'HEAD..origin/main', '--', 'content/log']),
-        ]);
-
-        behind = parseInt(behindRaw || '0', 10) || 0;
-        ahead = parseInt(aheadRaw || '0', 10) || 0;
-        incomingFiles = (diffRaw ?? '')
-          .split('\n')
-          .map((f) => f.trim())
-          .filter(Boolean)
-          .map((f) => path.basename(f));
-      }
-
-      const dirtyStdout = await gitExec(cwd, ['status', '--porcelain', '-z', '--', 'content/log']).catch(() => '');
-      const dirtyFiles = parseGitPorcelainPaths(dirtyStdout).map((file) => path.basename(file));
+      const { headCommit, remoteCommit, behind, ahead, incomingFiles, dirtyFiles } =
+        await inspectRemoteSyncStatus(cwd);
 
       // 若之前记录的冲突文件已不再脏，自动消除冲突提示
       const dirtySet = new Set(dirtyFiles);
       this.lastConflicts = this.lastConflicts.filter((file) => dirtySet.has(file));
 
-      this.cachedStatus = {
+      const status: ContentSyncStatus = {
         available: true,
         behind,
         ahead,
@@ -165,7 +162,11 @@ export class ContentSyncService implements OnModuleDestroy {
         conflicts: [...this.lastConflicts],
         draftBackupCommit: this.lastDraftBackupCommit,
       };
-      return this.cachedStatus;
+      if (epoch === this.snapshotEpoch && (this.cachedCwd === null || this.cachedCwd === cwd)) {
+        this.cachedCwd = cwd;
+        this.cachedStatus = status;
+      }
+      return status;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error(`获取 Git 同步状态异常: ${msg}`);
@@ -201,6 +202,7 @@ export class ContentSyncService implements OnModuleDestroy {
         this.lastFetchTime = Date.now();
         this.lastFetchError = result.ok || (result.conflicts?.length ?? 0) > 0 ? null : result.message;
         this.lastConflicts = (result.conflicts ?? []).map((c) => path.basename(c.path));
+        this.snapshotEpoch++;
         this.cachedStatus = null;
         await this.buildSnapshot(cwd);
         return result;
@@ -235,45 +237,67 @@ export class ContentSyncService implements OnModuleDestroy {
         const res = await backupDraftsToBranch({ repoRoot: cwd });
         if (res.ok && res.commit) {
           this.lastDraftBackupCommit = res.commit;
+          this.snapshotEpoch++;
           this.cachedStatus = null;
         }
         return res;
       },
+      { checkIsLockedFirst: true },
     );
     if (!locked.acquired) {
-      return { ok: false, branch: 'drafts', commit: null, backedUpFiles: [], message: '内容锁正被占用，请稍后重试' };
+      return {
+        ok: false,
+        branch: 'drafts',
+        commit: null,
+        backedUpFiles: [],
+        message:
+          locked.reason === 'already-locked'
+            ? '工作区当前正处于发布加锁状态，请等待发布完成后再备份草稿'
+            : '内容锁正被占用，请稍后重试',
+      };
     }
     return locked.value;
   }
 
-  /** 处理已通过 HMAC-SHA256 验签的 GitHub Webhook 推送事件（单飞防风暴） */
+  /** 处理已通过 HMAC-SHA256 验签的 GitHub Webhook 推送事件（单飞防风暴，运行中合并并在结束后补跑一轮） */
   async handleWebhook(payload: Record<string, unknown>): Promise<{ ok: boolean; status: string; message: string }> {
     const ref = typeof payload.ref === 'string' ? payload.ref : '';
     if (ref !== 'refs/heads/main') {
       return { ok: true, status: 'ignored', message: `非 main 分支推送 (${ref})，跳过` };
     }
+    if (this.destroyed) {
+      return { ok: true, status: 'ignored', message: '服务正在停止，跳过同步' };
+    }
 
-    if (this.webhookQueued) {
+    if (this.webhookRunning || this.webhookTimer) {
+      this.webhookPendingRerun = true;
       return { ok: true, status: 'coalesced', message: '后台同步已在排队，合并本次通知' };
     }
-    this.webhookQueued = true;
 
-    setImmediate(async () => {
-      try {
+    this.webhookTimer = setImmediate(() => void this.runWebhookSyncLoop());
+
+    return { ok: true, status: 'scheduled', message: '已安排后台同步 GitHub 最新内容' };
+  }
+
+  private async runWebhookSyncLoop(): Promise<void> {
+    this.webhookTimer = null;
+    if (this.destroyed) return;
+    this.webhookRunning = true;
+    try {
+      do {
+        this.webhookPendingRerun = false;
         this.logger.log('GitHub Webhook 触发 3-way 自动同步...');
         const res = await this.pull();
         this.logger.log(`Webhook 自动同步结果: ${res.message}`);
-        if (res.ok && res.pulledCommits > 0) {
+        if (res.ok && res.pulledCommits > 0 && !this.destroyed) {
           this.scheduleSnapshotSync();
         }
-      } catch (err) {
-        this.logger.error(`Webhook 自动同步异常: ${err}`);
-      } finally {
-        this.webhookQueued = false;
-      }
-    });
-
-    return { ok: true, status: 'scheduled', message: '已安排后台同步 GitHub 最新内容' };
+      } while (this.webhookPendingRerun && !this.destroyed);
+    } catch (err) {
+      this.logger.error(`Webhook 自动同步异常: ${err}`);
+    } finally {
+      this.webhookRunning = false;
+    }
   }
 
   /** 拉取线上已部署 public-manifest.json 并刷新本地问答快照指针（fail-open）。 */

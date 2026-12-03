@@ -37,15 +37,29 @@ export async function gitTry(cwd: string, args: string[]): Promise<string | null
   }
 }
 
-export function gitSpawnBuf(cwd: string, args: string[], stdin?: Buffer): Promise<Buffer> {
+export function gitSpawnBuf(cwd: string, args: string[], stdin?: Buffer, timeoutMs = 30_000): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', args, { cwd, stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'], windowsHide: true });
     const chunks: Buffer[] = [];
     let err = '';
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch { /* ignore */ }
+      done(() => reject(new Error(`git ${args[0]} timed out (${timeoutMs}ms)`)));
+    }, timeoutMs);
+    timer.unref?.();
     child.stdout!.on('data', (c: Buffer) => chunks.push(c));
     child.stderr!.on('data', (c: Buffer) => { err += c.toString('utf8'); });
-    child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(err.trim() || `git ${args[0]} failed (${code})`))));
+    child.on('error', (error) => done(() => reject(error)));
+    child.on('close', (code) =>
+      done(() => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(err.trim() || `git ${args[0]} failed (${code})`)))),
+    );
     if (stdin) child.stdin!.end(stdin);
   });
 }

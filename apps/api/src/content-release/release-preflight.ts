@@ -1,12 +1,10 @@
 import {
   HttpStatus } from '@nestjs/common';
 import {
+  computePublicItemHashSafe,
   isBrowsePostType,
   missingPublishedPostFields,
-  publicItemHash,
   resolveVisibility,
-  stripFrontmatterBlock,
-  toPublicSnapshotSource,
   validatePublishablePost,
   type ContentVersionSnapshot,
   type ReleaseManifest,
@@ -21,8 +19,7 @@ import type { NodeGitStatusRepository } from '../adapters/node-git-status.reposi
 import type { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 
 export interface ReleasePreflightDeps {
-  entries: FsContentFileRepository;
-  files?: FsContentFileRepository;
+  files: FsContentFileRepository;
   git?: NodeGitStatusRepository;
   releasesRepo?: PrismaContentReleaseRepository;
   publicSnapshots?: FsPublicSnapshotRepository;
@@ -53,39 +50,22 @@ function gitUnavailablePreflight(
   };
 }
 
-/** 仅对公开内容计算与 public-manifest.json 同源的条目标识哈希 */
-export function computeCurrentPublicHash(
-  slug: string,
-  frontmatter: Record<string, unknown>,
-  raw: string,
-): string | null {
-  if (resolveVisibility(frontmatter) !== 'public') return null;
-  try {
-    return publicItemHash(
-      toPublicSnapshotSource({ slug, data: frontmatter, body: stripFrontmatterBlock(raw) }),
-      sha256Hex,
-    );
-  } catch {
-    return null;
-  }
-}
-
 /** 上线前预检：只读门禁校验，零写动作（PRD A7）。 */
 export async function runReleasePreflight(
   deps: ReleasePreflightDeps,
   slug: string,
 ): Promise<ReleasePreflightResult> {
-  const entry = await deps.entries.getLedger(slug);
-  if (!entry) {
+  const doc = await deps.files.getDocument(slug);
+  if (!doc) {
     throw new ApiError('content-not-found', HttpStatus.NOT_FOUND, '内容不存在');
   }
-  const missing = [...missingPublishedPostFields(entry.frontmatter)];
+  const missing = [...missingPublishedPostFields(doc.frontmatter)];
   if (missing.length > 0) {
     return { ok: false, missing, targetSlug: slug, targetHash: null, manifest: null, scopeConflict: null };
   }
 
   const existingPublicSummaries = new Map<string, string>();
-  const allEntries = await deps.entries.listLedger().catch(() => []);
+  const allEntries = await deps.files.listLedger().catch(() => []);
   for (const other of allEntries) {
     if (other.slug === slug) continue;
     if (resolveVisibility(other.frontmatter) !== 'public' || !isBrowsePostType(other.type)) continue;
@@ -94,7 +74,7 @@ export async function runReleasePreflight(
   }
   const validation = validatePublishablePost({
     slug,
-    frontmatter: entry.frontmatter,
+    frontmatter: doc.frontmatter,
     existingPublicSummaries,
   });
   if (!validation.ok) {
@@ -112,19 +92,17 @@ export async function runReleasePreflight(
     };
   }
 
-  const doc = await deps.files?.get(slug);
-  if (!doc) throw new ApiError('content-not-found', HttpStatus.NOT_FOUND, '发布正本文件不存在');
   const targetHash = doc.hash;
-  const publicHash = publicItemHash(
-    toPublicSnapshotSource({ slug, data: entry.frontmatter, body: stripFrontmatterBlock(doc.raw) }),
-    sha256Hex,
-  );
+  const publicHash = computePublicItemHashSafe(slug, doc.frontmatter, doc.body, sha256Hex);
+  if (!publicHash) {
+    throw validationError('public-hash-missing');
+  }
 
-  if (!deps.git?.workspaceSnapshot) {
+  if (!deps.git) {
     return gitUnavailablePreflight(slug, targetHash, publicHash);
   }
-  const ws = await deps.git.workspaceSnapshot();
-  if (!ws.available) {
+  const snap = await deps.git.snapshot();
+  if (!snap.available) {
     return gitUnavailablePreflight(slug, targetHash, publicHash);
   }
 
@@ -142,14 +120,14 @@ export async function runReleasePreflight(
   const manifestPayload = JSON.stringify({
     targetSlug: slug,
     targetHash,
-    headCommit: ws.headCommit,
+    headCommit: snap.headCommit,
     items,
   });
   const manifestHash = sha256Hex(manifestPayload);
   const manifest: ReleaseManifest = {
     targetSlug: slug,
     targetHash,
-    headCommit: ws.headCommit,
+    headCommit: snap.headCommit,
     manifestHash,
     items,
     createdAt: new Date().toISOString(),
@@ -171,23 +149,14 @@ export async function runReleasePreflight(
  * 分别从文件正本、已发布发布记录、已激活问答快照三个独立真相源推导，不相互覆盖。
  */
 export async function readContentVersionSnapshot(
-  deps: Pick<ReleasePreflightDeps, 'files' | 'entries' | 'releasesRepo' | 'publicSnapshots'>,
+  deps: Pick<ReleasePreflightDeps, 'files' | 'releasesRepo' | 'publicSnapshots'>,
   slug: string,
 ): Promise<ContentVersionSnapshot> {
-  const doc = deps.files ? await deps.files.get(slug) : null;
+  const doc = await deps.files.getDocument(slug);
   const workingHash = doc?.hash ?? null;
-
-  let currentPublicHash: string | null = null;
-  if (doc && deps.entries) {
-    try {
-      const entry = await deps.entries.getLedger(slug);
-      if (entry) {
-        currentPublicHash = computeCurrentPublicHash(slug, entry.frontmatter, doc.raw);
-      }
-    } catch {
-      currentPublicHash = null;
-    }
-  }
+  const currentPublicHash = doc
+    ? computePublicItemHashSafe(slug, doc.frontmatter, doc.body, sha256Hex)
+    : null;
 
   let publishedHash: string | null = null;
   if (deps.releasesRepo) {

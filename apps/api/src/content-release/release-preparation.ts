@@ -16,16 +16,16 @@ import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-
 import type { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 import {
   assertReleasePreflightPassed,
-  readContentVersionSnapshot,
   runReleasePreflight,
   type ReleasePreflightDeps,
 } from './release-preflight';
 
+export const OWNER_PUBLISH_GRANT_ID = 'grant-publish-owner';
+
 export interface ReleasePreparationDeps extends ReleasePreflightDeps {
   releasesRepo?: PrismaContentReleaseRepository;
   changesRepo?: PrismaContentChangeRepository;
-  files?: FsContentFileRepository;
-  entries: FsContentFileRepository;
+  files: FsContentFileRepository;
   journal?: PrismaOperationsJournal;
 }
 
@@ -80,16 +80,10 @@ export async function prepareContentRelease(
   const slug = input.slug.trim();
   if (!slug) throw validationError('slug-required');
 
-  const entry = await deps.entries.getLedger(slug);
-  if (!entry) {
-    throw new ApiError('content-not-found', HttpStatus.NOT_FOUND, '内容不存在');
-  }
-
   const preflight = await runReleasePreflight(deps, slug);
   assertReleasePreflightPassed(preflight);
 
-  const doc = deps.files ? await deps.files.get(slug) : null;
-  const targetHash = doc?.hash ?? preflight.targetHash;
+  const targetHash = preflight.targetHash;
   if (!targetHash) throw validationError('target-hash-missing');
 
   const requestKey = input.requestKey?.trim() || `rel_req_${slug}_${targetHash.slice(0, 16)}_${Date.now()}`;
@@ -111,14 +105,15 @@ export async function prepareContentRelease(
     return latest;
   }
 
-  const versionSnapshot = await readContentVersionSnapshot(deps, slug);
+  const latestPublished = await deps.releasesRepo.findLatestPublishedForTarget(slug);
+  const publishedHash = latestPublished?.stage === 'PUBLISHED' ? latestPublished.verifiedHash : null;
 
   if (!deps.changesRepo) throw validationError('content-change-repository-unavailable');
   const change = await ensureAppliedChange(deps.changesRepo, {
     slug,
     changeId: input.changeId,
     targetHash,
-    publishedHash: versionSnapshot.publishedHash,
+    publishedHash,
     grantId: input.grantId,
     actor: input.actor,
   });
@@ -126,9 +121,9 @@ export async function prepareContentRelease(
   const publishBinding = {
     action: 'publish-website' as const,
     target: { kind: 'content' as const, slug },
-    baseHash: versionSnapshot.publishedHash || change.baseHash,
+    baseHash: publishedHash || change.baseHash,
     candidateHash: sourceHash,
-    grantId: 'grant-publish-owner',
+    grantId: OWNER_PUBLISH_GRANT_ID,
     grantRevision: 1,
   };
 
@@ -186,7 +181,7 @@ export async function commitReleaseDispatch(
       rawContent: currentDoc.raw,
       versionNote: release.versionNote?.trim() ? release.versionNote.trim() : null,
     };
-    const change = await deps.changesRepo.findById(release.changeId);
+    const change = await tx.changes.findById(release.changeId);
     if (!change || change.target.slug !== slug || change.state !== 'APPLIED' || change.appliedHash !== currentDoc.hash) {
       throw new ApiError('content-release-conflict', HttpStatus.CONFLICT, '已批准文件版本与当前正本不匹配');
     }
@@ -195,7 +190,7 @@ export async function commitReleaseDispatch(
       throw new ApiError('content-release-conflict', HttpStatus.CONFLICT, '线上基线已改变，需重新批准');
     }
     const binding = release.publishApproval.binding;
-    if (binding.grantId !== 'grant-publish-owner' || !['owner', 'workstation'].includes(release.publishApproval.approvedBy)) {
+    if (binding.grantId !== OWNER_PUBLISH_GRANT_ID || !['owner', 'workstation'].includes(release.publishApproval.approvedBy)) {
       throw new ApiError('content-approval-invalid', HttpStatus.CONFLICT, '站主批准身份或授权无效');
     }
     await tx.releases.updateStage({ id: releaseId, stage: 'COMMITTING' });

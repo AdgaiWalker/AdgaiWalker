@@ -45,8 +45,6 @@ let releasesRepo: PrismaContentReleaseRepository;
 
 const mockGit = {
   async snapshot() { return { available: true, dirtyFiles: [], headCommit: 'g02-head' }; },
-  async workspaceSnapshot() { return { available: true, headCommit: 'g02-head', files: [], dirtyFiles: [] }; },
-  async hasCommit() { return true; },
 } as unknown as NodeGitStatusRepository;
 
 describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性）', () => {
@@ -68,7 +66,7 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
     moduleRef = await Test.createTestingModule({ imports: [ConfigModule, KernelModule] })
       .overrideProvider(NodeGitStatusRepository).useValue(mockGit)
       .overrideProvider(GitPlumbingContentReleaseRunner).useValue({
-        async runRelease() { return { exitCode: 0, timedOut: false, exitProof: 'exited', stdout: 'SUCCESS', stderr: '' }; },
+        async runRelease() { return { ok: true, timedOut: false, exitProof: 'exited' }; },
       })
       .overrideProvider(HttpWebsiteDeploymentVerifier).useValue({
         async verify() { return { ok: false, reason: 'unverified-hash-mismatch' }; },

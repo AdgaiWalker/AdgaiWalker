@@ -30,7 +30,10 @@ import { PrismaContentReleaseRepository } from '../adapters/prisma-content-relea
 import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
-import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
+import {
+  HttpWebsiteDeploymentVerifier,
+  type VerifyWebsiteDeploymentResult,
+} from '../adapters/http-website-deployment-verifier';
 import { assertReleasePreflightPassed, readContentVersionSnapshot, runReleasePreflight } from './release-preflight';
 import { commitReleaseDispatch, prepareContentRelease, type PrepareReleaseInput } from './release-preparation';
 import { cancelContentRelease, reconcileContentRelease, type RunningReleaseHandle } from './release-reconcile';
@@ -89,7 +92,6 @@ export class ContentReleaseService implements OnModuleDestroy {
   preflight(slug: string): Promise<ReleasePreflightResult> {
     return runReleasePreflight(
       {
-        entries: this.files,
         files: this.files,
         git: this.git,
         releasesRepo: this.releasesRepo,
@@ -97,6 +99,13 @@ export class ContentReleaseService implements OnModuleDestroy {
       },
       slug,
     );
+  }
+
+  private checkRunningRelease(releaseId: string): ReleaseResult | null {
+    const inFlight = this.running;
+    if (!inFlight) return null;
+    if (inFlight.releaseId === releaseId) return { runId: inFlight.runId, status: 'RUNNING' };
+    throw new ApiError('content-locked', HttpStatus.CONFLICT, '另一发布正在运行');
   }
 
   async release(input: { slug: string; releaseId: string }): Promise<ReleaseResult> {
@@ -107,19 +116,14 @@ export class ContentReleaseService implements OnModuleDestroy {
       throw validationError('content-release-dependencies-unavailable');
     }
 
-    const inFlight = this.running;
-    if (inFlight) {
-      if (inFlight.releaseId === releaseId) return { runId: inFlight.runId, status: 'RUNNING' };
-      throw new ApiError('content-locked', HttpStatus.CONFLICT, '另一发布正在运行');
-    }
+    const active = this.checkRunningRelease(releaseId);
+    if (active) return active;
 
     const preflight = await this.preflight(slug);
     assertReleasePreflightPassed(preflight);
 
-    if (this.running) {
-      if (this.running.releaseId === releaseId) return { runId: this.running.runId, status: 'RUNNING' };
-      throw new ApiError('content-locked', HttpStatus.CONFLICT, '另一发布正在运行');
-    }
+    const rechecked = this.checkRunningRelease(releaseId);
+    if (rechecked) return rechecked;
     const runId = `run_${Date.now()}_${randomBytes(4).toString('hex')}`;
     const lock = await this.contentLock.tryAcquire({
       owner: `api:${runId}`,
@@ -141,13 +145,13 @@ export class ContentReleaseService implements OnModuleDestroy {
 
     const abortController = new AbortController();
     this.running = { runId, releaseId, slug, abortController };
-    void this.execute(runId, slug, preflight, lock, releaseId, abortController, targetContext).catch((error: unknown) => {
+    void this.execute({ runId, slug, initialPreflight: preflight, lock, releaseId, abortController, targetContext }).catch((error: unknown) => {
       this.log.error(`发布运行异常结束：${error instanceof Error ? error.message : String(error)}`);
     });
     return { runId, status: 'RUNNING' };
   }
 
-  verify(releaseId: string): Promise<ReleaseVerificationResult> {
+  verify(releaseId: string, preverified?: VerifyWebsiteDeploymentResult): Promise<ReleaseVerificationResult> {
     return verifyContentRelease(
       {
         releasesRepo: this.releasesRepo,
@@ -159,6 +163,7 @@ export class ContentReleaseService implements OnModuleDestroy {
         log: this.log,
       },
       releaseId,
+      preverified,
     );
   }
 
@@ -166,7 +171,6 @@ export class ContentReleaseService implements OnModuleDestroy {
     return readContentVersionSnapshot(
       {
         files: this.files,
-        entries: this.files,
         releasesRepo: this.releasesRepo,
         publicSnapshots: this.publicSnapshots,
       },
@@ -177,7 +181,6 @@ export class ContentReleaseService implements OnModuleDestroy {
   prepareRelease(input: PrepareReleaseInput): Promise<ContentRelease> {
     return prepareContentRelease(
       {
-        entries: this.files,
         files: this.files,
         git: this.git,
         releasesRepo: this.releasesRepo,
@@ -203,7 +206,7 @@ export class ContentReleaseService implements OnModuleDestroy {
       runner: this.runner,
       log: this.log,
       getRunning: () => this.running,
-      verifyRelease: (id: string) => this.verify(id),
+      verifyRelease: (id: string, preverified?: VerifyWebsiteDeploymentResult) => this.verify(id, preverified),
     };
   }
 
@@ -216,13 +219,11 @@ export class ContentReleaseService implements OnModuleDestroy {
   }
 
   private async ensurePreflightUnchanged(
-    _runId: string,
     slug: string,
-    releaseId: string | undefined,
-    initialPreflight: ReleasePreflightResult | undefined,
-    _startedAt: number,
+    releaseId: string,
+    initialPreflight: ReleasePreflightResult,
   ): Promise<boolean> {
-    if (!initialPreflight?.manifest) return true;
+    if (!initialPreflight.manifest) return true;
     const recheck = await this.preflight(slug);
     if (
       recheck.ok &&
@@ -246,28 +247,26 @@ export class ContentReleaseService implements OnModuleDestroy {
     }
   }
 
-  private async execute(
-    runId: string,
-    slug: string,
-    initialPreflight?: ReleasePreflightResult,
-    lock?: ContentLockRecord | null,
-    releaseId?: string,
-    abortController?: AbortController,
-    targetContext?: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null },
-  ): Promise<void> {
-    const startedAt = Date.now();
+  private async execute(ctx: {
+    runId: string;
+    slug: string;
+    initialPreflight: ReleasePreflightResult;
+    lock: ContentLockRecord;
+    releaseId: string;
+    abortController: AbortController;
+    targetContext: { ext: '.md' | '.mdx'; rawContent: string; versionNote: string | null };
+  }): Promise<void> {
+    const { runId, slug, initialPreflight, lock, releaseId, abortController, targetContext } = ctx;
     let runnerStarted = false;
     let processExitUnproven = false;
     try {
-      const unchanged = await this.ensurePreflightUnchanged(runId, slug, releaseId, initialPreflight, startedAt);
+      const unchanged = await this.ensurePreflightUnchanged(slug, releaseId, initialPreflight);
       if (!unchanged) return;
 
       runnerStarted = true;
       const result = await this.runner.runRelease({
-        signal: abortController?.signal,
-        ...(lock ? { lock: { lockFile: lock.lockFile, lockId: lock.payload.lockId } } : {}),
-        ...(targetContext && releaseId ? { target: { slug, ...targetContext, releaseId } } : {}),
-        onSpawn: (pid) => { if (this.running?.runId === runId) this.running.pid = pid; },
+        signal: abortController.signal,
+        target: { slug, ...targetContext, releaseId },
       });
       processExitUnproven = result.exitProof !== 'exited';
 
@@ -276,31 +275,31 @@ export class ContentReleaseService implements OnModuleDestroy {
         return;
       }
 
-      if (result.timedOut || result.exitCode !== 0 || processExitUnproven) {
+      if (result.timedOut || !result.ok || processExitUnproven) {
         await this.recordReleaseFailure(releaseId, 'UNKNOWN', 'release-outcome-unknown');
         return;
       }
 
       const gitCommit = result.gitCommit ?? (await this.git?.snapshot())?.headCommit ?? null;
-      if (releaseId && this.releasesRepo) {
-        await this.releasesRepo.updateStage({ id: releaseId, stage: 'PUSHED', gitCommit, manifestHash: initialPreflight?.manifest?.manifestHash });
+      if (this.releasesRepo) {
+        await this.releasesRepo.updateStage({ id: releaseId, stage: 'PUSHED', gitCommit, manifestHash: initialPreflight.manifest?.manifestHash });
         await this.releasesRepo.updateStage({ id: releaseId, stage: 'VERIFYING' });
         this.scheduleAutoVerify(releaseId);
       }
     } catch (error) {
       let stageForCatch: 'FAILED' | 'UNKNOWN' | undefined;
-      if (releaseId && this.releasesRepo) {
+      if (this.releasesRepo) {
         const current = await this.releasesRepo.findById(releaseId).catch(() => null);
         if (current?.stage === 'COMMITTING') {
           stageForCatch = runnerStarted ? 'UNKNOWN' : 'FAILED';
         }
       }
       const code = runnerStarted ? 'release-outcome-unknown' : 'release-dispatch-failed';
-      this.log.error(`发布执行失败 releaseId=${releaseId ?? 'none'}：${error instanceof Error ? error.message : String(error)}`);
+      this.log.error(`发布执行失败 releaseId=${releaseId}：${error instanceof Error ? error.message : String(error)}`);
       await this.recordReleaseFailure(releaseId, stageForCatch, code);
     } finally {
       if (this.running?.runId === runId) this.running = null;
-      if (lock && this.contentLock && !processExitUnproven) {
+      if (this.contentLock && !processExitUnproven) {
         await this.contentLock.release(lock.payload.lockId).catch(() => {});
       }
     }

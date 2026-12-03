@@ -101,3 +101,10 @@ export function resolveContentRepoRoot(): string | null {
   }
   return null;
 }
+
+export async function resolveBoundContentRepo(subdir: 'log' | 'versions'): Promise<string | null> {
+  const dir = await (subdir === 'log' ? resolveContentLogDir() : resolveArticleVersionsDir()).catch(() => null);
+  const repoRoot = resolveContentRepoRoot();
+  if (!repoRoot || !dir) return null;
+  return path.resolve(dir) === path.resolve(repoRoot, `content/${subdir}`) ? repoRoot : null;
+}

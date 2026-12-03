@@ -42,7 +42,6 @@ describe('C14 发布阶段与幂等脚本调用', () => {
       await db.auditRecord.deleteMany({ where: { targetId: { startsWith: 'c14-' } } });
       await db.contentRelease.deleteMany({ where: { targetSlug: { startsWith: 'c14-' } } });
       await db.contentChange.deleteMany({ where: { targetSlug: { startsWith: 'c14-' } } });
-      await db.authorizationGrant.deleteMany({ where: { id: { startsWith: 'c14-' } } });
     }
     await ctx?.cleanup();
   });
@@ -86,7 +85,7 @@ describe('C14 发布阶段与幂等脚本调用', () => {
     expect(dispatch.status).toBe('RUNNING');
     await vi.waitFor(() => expect(runner.calls).toBeGreaterThanOrEqual(1), { timeout: 3000 });
 
-    runner.finish({ exitCode: 0, stdout: '{"tail":["发布成功"]}', stderr: '', timedOut: false, exitProof: 'exited' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'exited' });
 
     await vi.waitFor(async () => {
       const current = await ctx.releasesRepo.findById(release.id);
@@ -107,7 +106,7 @@ describe('C14 发布阶段与幂等脚本调用', () => {
     expect(run2.status).toBe('RUNNING');
 
     await vi.waitFor(() => expect(runner.calls).toBe(1), { timeout: 3000 });
-    runner.finish({ exitCode: 0, stdout: '{}', stderr: '', timedOut: false, exitProof: 'exited' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'exited' });
     await vi.waitFor(async () => expect((await ctx.releasesRepo.findById(release.id))?.stage).toBe('VERIFYING'), { timeout: 3000 });
   });
 
@@ -119,7 +118,7 @@ describe('C14 发布阶段与幂等脚本调用', () => {
     const result = await ctx.service.reconcile(release.id);
     expect(result.resolved).toBe(false);
     expect(result.currentStage).toBe('COMMITTING');
-    runner.finish({ exitCode: 0, timedOut: false, exitProof: 'exited', stdout: '{}', stderr: '' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'exited' });
     await vi.waitFor(async () => expect((await ctx.releasesRepo.findById(release.id))?.stage).toBe('VERIFYING'));
   });
 
@@ -130,7 +129,7 @@ describe('C14 发布阶段与幂等脚本调用', () => {
     expect(dispatch.status).toBe('RUNNING');
     await vi.waitFor(() => expect(runner.calls).toBeGreaterThanOrEqual(1), { timeout: 3000 });
 
-    runner.finish({ exitCode: 1, stdout: '', stderr: 'git push rejected', timedOut: false, exitProof: 'exited' });
+    runner.finish({ ok: false, error: 'git push rejected', timedOut: false, exitProof: 'exited' });
 
     await vi.waitFor(async () => {
       const current = await ctx.releasesRepo.findById(release.id);
@@ -146,7 +145,7 @@ describe('C14 发布阶段与幂等脚本调用', () => {
     const { release } = await createFixtureRelease(slug);
     await ctx.service.release({ slug, releaseId: release.id });
     await vi.waitFor(() => expect(runner.calls).toBe(1));
-    runner.finish({ exitCode: 0, timedOut: false, stdout: '', stderr: '', exitProof: 'unproven' });
+    runner.finish({ ok: true, timedOut: false, exitProof: 'unproven' });
     await vi.waitFor(async () => expect((await ctx.releasesRepo.findById(release.id))?.stage).toBe('UNKNOWN'));
     expect(await fs.stat(ctx.lockFile)).toBeDefined();
   });

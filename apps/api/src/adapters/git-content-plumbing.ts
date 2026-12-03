@@ -28,8 +28,6 @@ import {
   textBytes,
 } from './git-plumbing-core';
 
-export { parseGitPorcelainPaths };
-
 export interface PublishSingleArticleInput {
   repoRoot: string;
   slug: string;
@@ -95,12 +93,44 @@ export interface CommitMultipleContentFilesResult {
 function mapRemoteTreeError(
   stage: 'fetch' | 'no-remote' | 'build' | 'push' | 'exhausted',
   detail: string,
+  action = '提交',
 ): { ok: false; error: string } {
   if (stage === 'fetch') return { ok: false, error: `fetch 失败：${detail}` };
   if (stage === 'no-remote') return { ok: false, error: `找不到远端分支 ${detail}` };
-  if (stage === 'build') return { ok: false, error: `构造提交失败：${detail}` };
-  if (stage === 'push') return { ok: false, error: `推送失败：${detail}` };
-  return { ok: false, error: '推送并发重试耗尽，请重试' };
+  if (stage === 'build') return { ok: false, error: `构造${action}提交失败：${detail}` };
+  if (stage === 'push') return { ok: false, error: `推送${action === '提交' ? '' : action}失败：${detail}` };
+  return { ok: false, error: `${action === '提交' ? '推送' : `${action}推送`}并发重试耗尽，请重试` };
+}
+
+async function checkRemotePathConflict(input: {
+  repoRoot: string;
+  localHead: string | null;
+  remoteTip: string;
+  relPath: string;
+  localTargetBlob?: string;
+}): Promise<{ conflicted: true; remoteContent: string } | { conflicted: false; baseBlob: string | null; remoteBlob: string | null }> {
+  const baseBlob = input.localHead ? await gitTry(input.repoRoot, ['rev-parse', `${input.localHead}:${input.relPath}`]) : null;
+  const remoteBlob = await gitTry(input.repoRoot, ['rev-parse', `${input.remoteTip}:${input.relPath}`]);
+  if (remoteBlob !== null && remoteBlob !== baseBlob && (input.localTargetBlob === undefined || remoteBlob !== input.localTargetBlob)) {
+    const remoteContent = normalizeLf((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteBlob])).toString('utf8'));
+    return { conflicted: true, remoteContent };
+  }
+  return { conflicted: false, baseBlob, remoteBlob };
+}
+
+async function readRemoteVersionIndex(
+  repoRoot: string,
+  remoteTip: string,
+  idxRel: string,
+): Promise<{ exists: boolean; index: ArticleVersionIndex | null }> {
+  const remoteIdxBlob = await gitTry(repoRoot, ['rev-parse', `${remoteTip}:${idxRel}`]);
+  if (!remoteIdxBlob) return { exists: false, index: null };
+  try {
+    const parsed = JSON.parse((await gitSpawnBuf(repoRoot, ['cat-file', 'blob', remoteIdxBlob])).toString('utf8')) as unknown;
+    return { exists: true, index: isArticleVersionIndex(parsed) ? parsed : null };
+  } catch {
+    return { exists: true, index: null };
+  }
 }
 
 export function removeRemoteVersionTag(input: {
@@ -112,16 +142,11 @@ export function removeRemoteVersionTag(input: {
     remote: input.remote,
     branch: input.branch,
     prepare: async ({ remoteTip }) => {
-      const remoteIdxBlob = await gitTry(input.repoRoot, ['rev-parse', `${remoteTip}:${idxRel}`]);
-      if (!remoteIdxBlob) return { kind: 'done', result: { ok: false, code: 'article-version-not-found', error: '找不到该版本' } };
-      let existingIdx: ArticleVersionIndex | null = null;
-      try {
-        const parsed = JSON.parse((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteIdxBlob])).toString('utf8')) as unknown;
-        if (isArticleVersionIndex(parsed)) existingIdx = parsed;
-      } catch { /* fallback null */ }
-      if (!existingIdx) return { kind: 'done', result: { ok: false, code: 'article-version-index-invalid', error: '版本索引损坏' } };
+      const remoteIdx = await readRemoteVersionIndex(input.repoRoot, remoteTip, idxRel);
+      if (!remoteIdx.exists) return { kind: 'done', result: { ok: false, code: 'article-version-not-found', error: '找不到该版本' } };
+      if (!remoteIdx.index) return { kind: 'done', result: { ok: false, code: 'article-version-index-invalid', error: '版本索引损坏' } };
       let nextIdx: ArticleVersionIndex;
-      try { nextIdx = removeArticleVersionTag(existingIdx, input.version); }
+      try { nextIdx = removeArticleVersionTag(remoteIdx.index, input.version); }
       catch (e) {
         const code = e instanceof Error ? e.message : '';
         return { kind: 'done', result: { ok: false, code, error: code === 'cannot-remove-only-version' ? '至少需保留一个基础版本' : '找不到该版本' } };
@@ -168,25 +193,22 @@ export function publishSingleArticle(input: PublishSingleArticleInput): Promise<
     remote: input.remote,
     branch: input.branch,
     prepare: async ({ remoteTip, localHead }) => {
-      const baseBlob = localHead ? await gitTry(input.repoRoot, ['rev-parse', `${localHead}:${targetRel}`]) : null;
-      const remoteBlob = await gitTry(input.repoRoot, ['rev-parse', `${remoteTip}:${targetRel}`]);
-      if (remoteBlob !== null && remoteBlob !== baseBlob && remoteBlob !== localTargetBlob) {
-        const remoteContent = normalizeLf((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteBlob])).toString('utf8'));
+      const conflict = await checkRemotePathConflict({
+        repoRoot: input.repoRoot,
+        localHead,
+        remoteTip,
+        relPath: targetRel,
+        localTargetBlob,
+      });
+      if (conflict.conflicted) {
         return {
           kind: 'done',
-          result: { ok: false, conflict: true, remoteContent, error: `远端已修改 ${targetRel}，请先同步核对后再发布（未覆盖远端版本）` },
+          result: { ok: false, conflict: true, remoteContent: conflict.remoteContent, error: `远端已修改 ${targetRel}，请先同步核对后再发布（未覆盖远端版本）` },
         };
       }
 
       const idxRel = `content/versions/${input.slug}/index.json`;
-      let existingIdx: ArticleVersionIndex = { slug: input.slug, versions: [] };
-      const remoteIdxBlob = await gitTry(input.repoRoot, ['rev-parse', `${remoteTip}:${idxRel}`]);
-      if (remoteIdxBlob) {
-        try {
-          const parsed = JSON.parse((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteIdxBlob])).toString('utf8')) as unknown;
-          if (isArticleVersionIndex(parsed)) existingIdx = parsed;
-        } catch { /* fallback empty */ }
-      }
+      const existingIdx = (await readRemoteVersionIndex(input.repoRoot, remoteTip, idxRel)).index ?? { slug: input.slug, versions: [] };
 
       const contentHash = sha256Hex(normRaw);
       const nextIdx = trimmedNote
@@ -232,17 +254,21 @@ export async function commitMultipleContentFiles(
     branch: input.branch,
     prepare: async ({ remoteTip, localHead }) => {
       for (const item of prepared) {
-        const baseBlob = localHead ? await gitTry(input.repoRoot, ['rev-parse', `${localHead}:${item.relPath}`]) : null;
-        const remoteBlob = await gitTry(input.repoRoot, ['rev-parse', `${remoteTip}:${item.relPath}`]);
-        if (remoteBlob !== null && remoteBlob !== baseBlob && remoteBlob !== item.localTargetBlob) {
-          const remoteContent = normalizeLf((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteBlob])).toString('utf8'));
+        const conflict = await checkRemotePathConflict({
+          repoRoot: input.repoRoot,
+          localHead,
+          remoteTip,
+          relPath: item.relPath,
+          localTargetBlob: item.localTargetBlob,
+        });
+        if (conflict.conflicted) {
           return {
             kind: 'done',
             result: {
               ok: false,
               conflict: true,
               conflictSlug: item.slug,
-              remoteContent,
+              remoteContent: conflict.remoteContent,
               error: `远端已修改 ${item.relPath}，请先同步核对后再批量提交（整批未写入）`,
             },
           };
@@ -280,18 +306,21 @@ export function deleteSingleArticle(input: DeleteSingleArticleInput): Promise<De
     remote: input.remote,
     branch: input.branch,
     prepare: async ({ remoteTip, localHead }) => {
-      const baseBlob = localHead ? await gitTry(input.repoRoot, ['rev-parse', `${localHead}:${targetRel}`]) : null;
-      const remoteBlob = await gitTry(input.repoRoot, ['rev-parse', `${remoteTip}:${targetRel}`]);
-      if (baseBlob === null && remoteBlob === null) {
-        await fs.rm(targetAbs, { force: true });
-        return { kind: 'done', result: { ok: true, scope: 'local-draft' } };
-      }
-      if (remoteBlob !== null && remoteBlob !== baseBlob) {
-        const remoteContent = normalizeLf((await gitSpawnBuf(input.repoRoot, ['cat-file', 'blob', remoteBlob])).toString('utf8'));
+      const conflict = await checkRemotePathConflict({
+        repoRoot: input.repoRoot,
+        localHead,
+        remoteTip,
+        relPath: targetRel,
+      });
+      if (conflict.conflicted) {
         return {
           kind: 'done',
-          result: { ok: false, scope: 'remote', conflict: true, remoteContent, error: `远端已修改 ${targetRel}，请先同步核对后再删除` },
+          result: { ok: false, scope: 'remote', conflict: true, remoteContent: conflict.remoteContent, error: `远端已修改 ${targetRel}，请先同步核对后再删除` },
         };
+      }
+      if (conflict.baseBlob === null && conflict.remoteBlob === null) {
+        await fs.rm(targetAbs, { force: true });
+        return { kind: 'done', result: { ok: true, scope: 'local-draft' } };
       }
       return {
         kind: 'commit',
@@ -304,14 +333,53 @@ export function deleteSingleArticle(input: DeleteSingleArticleInput): Promise<De
         },
       };
     },
-    onError: (stage, detail) => {
-      if (stage === 'fetch') return { ok: false, scope: 'remote', error: `fetch 失败：${detail}` };
-      if (stage === 'no-remote') return { ok: false, scope: 'remote', error: `找不到远端分支 ${detail}` };
-      if (stage === 'build') return { ok: false, scope: 'remote', error: `构造删除提交失败：${detail}` };
-      if (stage === 'push') return { ok: false, scope: 'remote', error: `推送删除失败：${detail}` };
-      return { ok: false, scope: 'remote', error: '删除推送并发重试耗尽，请重试' };
-    },
+    onError: (stage, detail) => ({ ...mapRemoteTreeError(stage, detail, '删除'), scope: 'remote' }),
   });
+}
+
+export interface RemoteSyncStatus {
+  headCommit: string | null;
+  remoteCommit: string | null;
+  behind: number;
+  ahead: number;
+  incomingFiles: string[];
+  dirtyFiles: string[];
+}
+
+export async function fetchRemoteMain(repoRoot: string): Promise<void> {
+  await gitExec(repoRoot, ['fetch', 'origin', 'main'], { timeout: 15_000 });
+}
+
+export async function inspectRemoteSyncStatus(repoRoot: string): Promise<RemoteSyncStatus> {
+  const [headRaw, remoteCommit] = await Promise.all([
+    gitExec(repoRoot, ['rev-parse', 'HEAD']),
+    gitTry(repoRoot, ['rev-parse', 'origin/main']),
+  ]);
+  const headCommit = headRaw.trim() || null;
+
+  let behind = 0;
+  let ahead = 0;
+  let incomingFiles: string[] = [];
+
+  if (headCommit && remoteCommit) {
+    const [behindRaw, aheadRaw, diffRaw] = await Promise.all([
+      gitTry(repoRoot, ['rev-list', '--count', 'HEAD..origin/main']),
+      gitTry(repoRoot, ['rev-list', '--count', 'origin/main..HEAD']),
+      gitTry(repoRoot, ['diff', '--name-only', 'HEAD..origin/main', '--', 'content/log']),
+    ]);
+    behind = parseInt(behindRaw || '0', 10) || 0;
+    ahead = parseInt(aheadRaw || '0', 10) || 0;
+    incomingFiles = (diffRaw ?? '')
+      .split('\n')
+      .map((f) => f.trim())
+      .filter(Boolean)
+      .map((f) => path.basename(f));
+  }
+
+  const dirtyStdout = await gitExec(repoRoot, ['status', '--porcelain', '-z', '--', 'content/log']).catch(() => '');
+  const dirtyFiles = parseGitPorcelainPaths(dirtyStdout).map((file) => path.basename(file));
+
+  return { headCommit, remoteCommit, behind, ahead, incomingFiles, dirtyFiles };
 }
 
 export async function syncFromRemote(input: { repoRoot: string; remote?: string; branch?: string }): Promise<ContentSyncPullResult> {

@@ -15,13 +15,12 @@ import type { FsContentLock,
 import type { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-content-release.runner';
 import type { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import type { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
-import type { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
+import type { HttpWebsiteDeploymentVerifier, VerifyWebsiteDeploymentResult } from '../adapters/http-website-deployment-verifier';
 
 export interface RunningReleaseHandle {
   runId: string;
   releaseId?: string;
   slug: string;
-  pid?: number;
   abortController?: AbortController;
 }
 
@@ -33,19 +32,15 @@ export interface ReleaseReconcileDeps {
   runner: GitPlumbingContentReleaseRunner;
   log: Logger;
   getRunning: () => RunningReleaseHandle | null;
-  verifyRelease: (releaseId: string) => Promise<ReleaseVerificationResult>;
+  verifyRelease: (releaseId: string, preverified?: VerifyWebsiteDeploymentResult) => Promise<ReleaseVerificationResult>;
 }
 
-async function stopRunningRelease(
+function stopRunningRelease(
   running: RunningReleaseHandle | null,
-  runner: GitPlumbingContentReleaseRunner & { terminateProcessTree?(pid: number): Promise<unknown> },
   releaseId: string,
-): Promise<void> {
+): void {
   if (running?.releaseId !== releaseId) return;
   running.abortController?.abort();
-  if (running.pid && runner.terminateProcessTree) {
-    await runner.terminateProcessTree(running.pid);
-  }
 }
 
 /**
@@ -116,7 +111,7 @@ export async function reconcileContentRelease(
         if (release.stage !== 'VERIFYING') {
           await deps.releasesRepo.updateStage({ id: release.id, stage: 'VERIFYING' });
         }
-        const verified = await deps.verifyRelease(release.id);
+        const verified = await deps.verifyRelease(release.id, verification);
         return {
           releaseId: release.id,
           previousStage,
@@ -132,10 +127,6 @@ export async function reconcileContentRelease(
       deps.log.warn(`线上核验探针失败（将回落至 Git 事实判定）：${err instanceof Error ? err.message : String(err)}`);
     }
   }
-
-  const hasRecordedCommit = Boolean(release.gitCommit);
-  const commitExistsInRepo =
-    release.gitCommit && deps.git?.hasCommit ? await deps.git.hasCommit(release.gitCommit) : false;
 
   if (release.stage === 'PUSHED' || release.stage === 'VERIFYING') {
     let currentStage: ContentReleaseStage = release.stage;
@@ -154,7 +145,7 @@ export async function reconcileContentRelease(
     };
   }
 
-  if (hasRecordedCommit || commitExistsInRepo) {
+  if (release.gitCommit) {
     if (release.stage !== 'UNKNOWN') {
       await deps.releasesRepo.updateStage({ id: release.id, stage: 'UNKNOWN' });
     }
@@ -171,8 +162,12 @@ export async function reconcileContentRelease(
   }
 
   if (release.stage === 'COMMITTING') {
-    const ws = await deps.git?.workspaceSnapshot?.();
-    const isDirty = ws?.dirtyFiles.some((f) => f.includes(release.target.slug));
+    const snap = await deps.git?.snapshot();
+    const isDirty = Boolean(
+      snap?.available &&
+      (snap.dirtyFiles.includes(`${release.target.slug}.md`) ||
+        snap.dirtyFiles.includes(`${release.target.slug}.mdx`)),
+    );
     if (isDirty) {
       const updated = await deps.releasesRepo.updateStage({
         id: release.id,
@@ -242,7 +237,7 @@ export async function cancelContentRelease(
     return { releaseId: release.id, cancelled: true, stage: updated.stage, message: '发布尚未派发，已取消' };
   }
 
-  await stopRunningRelease(deps.getRunning(), deps.runner, release.id);
+  stopRunningRelease(deps.getRunning(), release.id);
 
   if (release.stage === 'COMMITTING') {
     const updated = await deps.releasesRepo

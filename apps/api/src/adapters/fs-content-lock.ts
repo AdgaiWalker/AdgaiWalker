@@ -4,10 +4,14 @@ import path from 'node:path';
 import { Injectable } from '@nestjs/common';
 import {
   CONTENT_LOCK_DEFAULT_TTL_MS,
+  createContentLockPayload,
   isContentLockExpired,
+  isLockRecoverable,
+  isRecoveryRecordStale,
   parseContentLockPayload,
   type ContentLockPayload,
 } from '@walker/shared';
+import { atomicWriteFile } from '../common/fs-atomic';
 
 export interface ContentLockRecord {
   payload: ContentLockPayload;
@@ -18,7 +22,8 @@ function resolveDefaultLockPath(): string {
   const fromEnv = process.env.WALKER_CONTENT_LOCK_PATH?.trim();
   if (fromEnv) return path.resolve(fromEnv);
   const cwd = process.cwd();
-  if (cwd.endsWith('/apps/api') || cwd.endsWith('\\apps\\api') || cwd.endsWith('apps/api') || cwd.endsWith('apps\\api')) {
+  const normalized = cwd.split(path.sep).join('/');
+  if (normalized === 'apps/api' || normalized.endsWith('/apps/api')) {
     return path.resolve(cwd, 'data/content-publish.lock');
   }
   return path.resolve(cwd, 'apps/api/data/content-publish.lock');
@@ -42,6 +47,45 @@ export class FsContentLock {
     this.lockFile = path.resolve(lockFilePath ?? resolveDefaultLockPath());
   }
 
+  private get recoveryFile(): string {
+    return `${this.lockFile}.recovery`;
+  }
+
+  private async readLockFile(): Promise<'missing' | 'corrupt' | ContentLockPayload> {
+    let raw: string;
+    try {
+      raw = await fs.readFile(this.lockFile, 'utf8');
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+      throw err;
+    }
+    try {
+      return parseContentLockPayload(JSON.parse(raw)) ?? 'corrupt';
+    } catch {
+      return 'corrupt';
+    }
+  }
+
+  private async isRecoveryActive(now = Date.now()): Promise<boolean> {
+    let raw: string;
+    try {
+      raw = await fs.readFile(this.recoveryFile, 'utf8');
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw err;
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (isRecoveryRecordStale(parsed, now, processAlive)) {
+        await fs.rm(this.recoveryFile, { force: true }).catch(() => {});
+        return false;
+      }
+      return true;
+    } catch {
+      return true;
+    }
+  }
+
   async tryAcquire(input: {
     owner: string;
     targetSlug?: string;
@@ -49,24 +93,18 @@ export class FsContentLock {
     ttlMs?: number;
   }): Promise<ContentLockRecord | null> {
     const now = Date.now();
-    const ttl = input.ttlMs ?? CONTENT_LOCK_DEFAULT_TTL_MS;
-    const payload: ContentLockPayload = {
+    const payload = createContentLockPayload({
       lockId: randomUUID(),
       owner: input.owner,
       pid: process.pid,
-      acquiredAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + ttl).toISOString(),
-      targetSlug: input.targetSlug ?? null,
-      manifestHash: input.manifestHash ?? null,
-    };
+      now,
+      ttlMs: input.ttlMs ?? CONTENT_LOCK_DEFAULT_TTL_MS,
+      targetSlug: input.targetSlug,
+      manifestHash: input.manifestHash,
+    });
 
     await fs.mkdir(path.dirname(this.lockFile), { recursive: true });
-    try {
-      await fs.access(`${this.lockFile}.recovery`);
-      return null;
-    } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-    }
+    if (await this.isRecoveryActive(now)) return null;
 
     try {
       await fs.writeFile(this.lockFile, JSON.stringify(payload, null, 2), { flag: 'wx' });
@@ -76,102 +114,68 @@ export class FsContentLock {
     }
 
     // 锁文件已存在：检查是否超时或持有者进程崩溃 (可核验恢复机制)
-    let existingPayload: ContentLockPayload | null = null;
+    const existing = await this.readLockFile();
+    if (existing === 'missing' || existing === 'corrupt' || !isLockRecoverable(existing, now, processAlive)) {
+      return null;
+    }
+
+    // 一次只允许一个恢复者复检并替换旧锁；直接并发 rename 会让两方都误以为拿到锁。
     try {
-      const raw = await fs.readFile(this.lockFile, 'utf8');
-      existingPayload = parseContentLockPayload(JSON.parse(raw));
-    } catch {
-      return null; // 无法证明锁已失效时保持关闭
+      await fs.writeFile(this.recoveryFile, JSON.stringify({ pid: process.pid, at: now }), { flag: 'wx' });
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') return null;
+      throw err;
     }
-
-    if (existingPayload && isContentLockExpired(existingPayload, now) && !processAlive(existingPayload.pid)) {
-      // 一次只允许一个恢复者复检并替换旧锁；直接并发 rename 会让两方都误以为拿到锁。
-      const recoveryFile = `${this.lockFile}.recovery`;
-      try {
-        await fs.writeFile(recoveryFile, JSON.stringify({ pid: process.pid, at: now }), { flag: 'wx' });
-      } catch (err: unknown) {
-        if ((err as NodeJS.ErrnoException).code === 'EEXIST') return null;
-        throw err;
+    try {
+      const current = await this.readLockFile();
+      if (
+        current === 'missing' ||
+        current === 'corrupt' ||
+        current.lockId !== existing.lockId ||
+        !isLockRecoverable(current, Date.now(), processAlive)
+      ) {
+        return null;
       }
-      try {
-        const current = parseContentLockPayload(JSON.parse(await fs.readFile(this.lockFile, 'utf8')));
-        if (!current || current.lockId !== existingPayload.lockId ||
-            !isContentLockExpired(current, Date.now()) || processAlive(current.pid)) return null;
-        const temp = `${this.lockFile}.${randomUUID()}.tmp`;
-        try {
-          await fs.writeFile(temp, JSON.stringify(payload, null, 2));
-          await fs.rename(temp, this.lockFile);
-        } finally {
-          await fs.rm(temp, { force: true }).catch(() => {});
-        }
-        return { payload, lockFile: this.lockFile };
-      } finally {
-        await fs.rm(recoveryFile, { force: true }).catch(() => {});
-      }
+      await atomicWriteFile(this.lockFile, JSON.stringify(payload, null, 2), { sync: false });
+      return { payload, lockFile: this.lockFile };
+    } finally {
+      await fs.rm(this.recoveryFile, { force: true }).catch(() => {});
     }
-
-    return null;
   }
 
   async release(lockId: string): Promise<boolean> {
-    let raw: string;
-    try {
-      raw = await fs.readFile(this.lockFile, 'utf8');
-    } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return true;
-      throw err;
-    }
-
-    let payload: ContentLockPayload | null = null;
-    try {
-      payload = parseContentLockPayload(JSON.parse(raw));
-    } catch {
-      // 损坏的文件直接清除
+    const existing = await this.readLockFile();
+    if (existing === 'missing') return true;
+    if (existing === 'corrupt') {
       await fs.rm(this.lockFile, { force: true });
       return true;
     }
-
-    if (payload && payload.lockId === lockId) {
+    if (existing.lockId === lockId) {
       await fs.rm(this.lockFile, { force: true });
       return true;
     }
-
     return false;
   }
 
   async inspect(): Promise<ContentLockRecord | null> {
-    try {
-      const raw = await fs.readFile(this.lockFile, 'utf8');
-      const payload = parseContentLockPayload(JSON.parse(raw));
-      if (!payload) return null;
-      return { payload, lockFile: this.lockFile };
-    } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw err;
-    }
+    const existing = await this.readLockFile();
+    if (existing === 'missing' || existing === 'corrupt') return null;
+    return { payload: existing, lockFile: this.lockFile };
+  }
+
+  async isHeldByOther(heldLockId?: string): Promise<boolean> {
+    if (!heldLockId) return this.isLocked();
+    if (await this.isRecoveryActive()) return true;
+    const existing = await this.readLockFile();
+    if (existing === 'missing' || existing === 'corrupt') return true;
+    return existing.lockId !== heldLockId;
   }
 
   async isLocked(): Promise<boolean> {
-    try {
-      await fs.access(`${this.lockFile}.recovery`);
-      return true;
-    } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-    }
-    let raw: string;
-    try {
-      raw = await fs.readFile(this.lockFile, 'utf8');
-    } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
-      throw err;
-    }
-    let payload: ContentLockPayload | null = null;
-    try {
-      payload = parseContentLockPayload(JSON.parse(raw));
-    } catch {
-      return true;
-    }
-    if (!payload) return true;
-    return processAlive(payload.pid) || !isContentLockExpired(payload);
+    if (await this.isRecoveryActive()) return true;
+    const existing = await this.readLockFile();
+    if (existing === 'missing') return false;
+    if (existing === 'corrupt') return true;
+    return processAlive(existing.pid) || !isContentLockExpired(existing);
   }
 }

@@ -13,7 +13,7 @@ import { afterEach,
   expect,
   it,
   vi } from 'vitest';
-import { FsContentFileRepository, type ContentFileDetail } from '../adapters/fs-content-file.repository';
+import { FsContentFileRepository, parseFrontmatterSafe, type ContentFileDetail } from '../adapters/fs-content-file.repository';
 import { ContentSyncService } from '../content-sync/content-sync.service';
 import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
@@ -66,11 +66,21 @@ async function setupAdminService(options: {
         findMany: vi.fn(async ({ where }: any) => (where.targetId
           ? auditRecords.filter((r) => r.targetType === where.targetType && r.targetId === where.targetId && r.action === where.action)
           : auditRecords.filter((r) => r.targetType === where.targetType && r.action === where.action))),
+        count: vi.fn(async ({ where }: any) => auditRecords.filter((r) =>
+          r.targetType === where.targetType &&
+          (where.targetId ? r.targetId === where.targetId : true) &&
+          r.action === where.action,
+        ).length),
       },
     })),
   };
   const files = {
     list: async () => [...store.values()].map((d) => ({ slug: d.slug, title: d.title, type: d.type, updatedAt: d.updatedAt })),
+    listDocuments: async () =>
+      [...store.values()].map((d) => {
+        const { data, content } = parseFrontmatterSafe(d.raw);
+        return { ...d, frontmatter: data, body: content };
+      }),
     get: options.getOverride ?? (async (slug: string) => store.get(slug) ?? null),
     save: async (slug: string, rawText: string, expectedHash: string | null) => {
       const existing = store.get(slug);
@@ -86,11 +96,9 @@ async function setupAdminService(options: {
     delete: vi.fn(async () => true),
   } as unknown as FsContentFileRepository;
   const mutation = {
-    saveManual: vi.fn(options.saveManual ?? (async ({ slug, raw: rawText }: { slug: string; raw: string }) => {
-      const next = { ...detail, slug, raw: rawText, hash: createHash('sha256').update(rawText, 'utf8').digest('hex') };
-      store.set(slug, next);
-      return next;
-    })),
+    saveManual: vi.fn(options.saveManual ?? (async ({ slug, raw: rawText, expectedHash }: { slug: string; raw: string; expectedHash: string | null }) =>
+      files.save(slug, rawText, expectedHash)
+    )),
   };
   const module = await Test.createTestingModule({
     providers: [
@@ -383,7 +391,15 @@ it('mutateSeries 在真实 Git 仓库中分离原子提交已入库文章与本�
       providers: [
         ContentAdminService,
         { provide: FsContentFileRepository, useClass: FsContentFileRepository },
-        { provide: ContentMutationService, useValue: { saveManual: vi.fn() } },
+        {
+          provide: ContentMutationService,
+          inject: [FsContentFileRepository],
+          useFactory: (repo: FsContentFileRepository) => ({
+            saveManual: vi.fn((input: { slug: string; raw: string; expectedHash: string | null }) =>
+              repo.save(input.slug, input.raw, input.expectedHash),
+            ),
+          }),
+        },
         { provide: ContentSyncService, useValue: { scheduleSnapshotSync } },
       ],
     }).compile();

@@ -153,4 +153,17 @@ describe('C13 全工作区发布锁和清单复检', () => {
       await fs.rm(recoveryFile, { force: true });
     }
   });
+
+  it('遗留超过 30 秒且原 PID 已死亡的 .recovery 会自动自愈，不再永久阻断新锁与写盘', async () => {
+    const recoveryFile = `${ctx.lockFile}.recovery`;
+    await fs.writeFile(recoveryFile, JSON.stringify({ pid: 9999999, at: Date.now() - 45_000 }));
+    try {
+      expect(await lockPort.isLocked()).toBe(false);
+      const acquired = await lockPort.tryAcquire({ owner: 'fresh-publisher' });
+      expect(acquired).not.toBeNull();
+      if (acquired) await lockPort.release(acquired.payload.lockId);
+    } finally {
+      await fs.rm(recoveryFile, { force: true });
+    }
+  });
 });

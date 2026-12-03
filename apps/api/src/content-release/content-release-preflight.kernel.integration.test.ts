@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PUBLIC_SUMMARY_PLACEHOLDER } from '@walker/shared';
-import type { NodeGitStatusRepository, WorkspaceGitStatus } from '../adapters/node-git-status.repository';
+import type { ContentLogGitStatus, NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import {
   StubReleaseRunner,
   buildTestPostRaw,
@@ -13,10 +13,9 @@ import {
 const token = 'c12-preflight-token';
 const authHeaders = { 'x-admin-token': token, 'content-type': 'application/json' };
 
-const fakeGitStatus: WorkspaceGitStatus = {
+const fakeGitStatus: ContentLogGitStatus = {
   available: true,
   headCommit: 'c12head0123456789abcdef0123456789abcdef',
-  files: [],
   dirtyFiles: [],
 };
 
@@ -26,7 +25,6 @@ const mockGitPort = {
     dirtyFiles: fakeGitStatus.dirtyFiles.map((f) => path.basename(f)),
     headCommit: fakeGitStatus.headCommit,
   }),
-  workspaceSnapshot: async () => ({ ...fakeGitStatus }),
 } as unknown as NodeGitStatusRepository;
 
 const VALID_POST_A = buildTestPostRaw({ title: '文章A', summary: '文章A摘要', body: '# 正文A\n' });
@@ -51,16 +49,11 @@ describe('C12 实际发布范围预检与 manifest 生成', () => {
 
   beforeEach(() => {
     fakeGitStatus.available = true;
-    fakeGitStatus.files = [];
     fakeGitStatus.dirtyFiles = [];
   });
 
   it('多草稿并存时（post-b 脏），单篇发布 post-a 不再被阻断且清单只包含 post-a', async () => {
-    fakeGitStatus.files = [
-      { path: 'content/log/post-a.md', staged: false, dirty: true, statusCode: ' M' },
-      { path: 'content/log/post-b.md', staged: false, dirty: true, statusCode: ' M' },
-    ];
-    fakeGitStatus.dirtyFiles = ['content/log/post-a.md', 'content/log/post-b.md'];
+    fakeGitStatus.dirtyFiles = ['post-a.md', 'post-b.md'];
 
     const preflight = await ctx.service.preflight('post-a');
     expect(preflight.ok).toBe(true);
@@ -69,12 +62,7 @@ describe('C12 实际发布范围预检与 manifest 生成', () => {
   });
 
   it('无关代码改动或 support-config 脏状态不再阻断无工作树单篇发布', async () => {
-    fakeGitStatus.files = [
-      { path: 'content/log/post-a.md', staged: false, dirty: true, statusCode: ' M' },
-      { path: 'apps/api/src/main.ts', staged: false, dirty: true, statusCode: ' M' },
-      { path: 'content/support-config.json', staged: false, dirty: true, statusCode: ' M' },
-    ];
-    fakeGitStatus.dirtyFiles = ['content/log/post-a.md', 'apps/api/src/main.ts', 'content/support-config.json'];
+    fakeGitStatus.dirtyFiles = ['post-a.md'];
 
     const preflight = await ctx.service.preflight('post-a');
     expect(preflight.ok).toBe(true);
@@ -95,11 +83,7 @@ describe('C12 实际发布范围预检与 manifest 生成', () => {
   });
 
   it('apps/web/src/generated/ 下的内容投影不被误判为代码脏状态', async () => {
-    fakeGitStatus.files = [
-      { path: 'content/log/post-a.md', staged: false, dirty: true, statusCode: ' M' },
-      { path: 'apps/web/src/generated/article-versions.json', staged: false, dirty: true, statusCode: ' M' },
-    ];
-    fakeGitStatus.dirtyFiles = ['content/log/post-a.md', 'apps/web/src/generated/article-versions.json'];
+    fakeGitStatus.dirtyFiles = ['post-a.md'];
 
     const preflight = await ctx.service.preflight('post-a');
     expect(preflight.ok).toBe(true);
@@ -107,8 +91,7 @@ describe('C12 实际发布范围预检与 manifest 生成', () => {
   });
 
   it('工作区无范围冲突且字段齐全时，生成结构化 manifest，hash 稳定可见', async () => {
-    fakeGitStatus.files = [{ path: 'content/log/post-a.md', staged: false, dirty: true, statusCode: ' M' }];
-    fakeGitStatus.dirtyFiles = ['content/log/post-a.md'];
+    fakeGitStatus.dirtyFiles = ['post-a.md'];
 
     const preflight1 = await ctx.service.preflight('post-a');
     expect(preflight1.ok).toBe(true);

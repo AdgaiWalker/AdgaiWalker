@@ -19,8 +19,12 @@ export class ContentMutationService {
     @Optional() @Inject(FsContentLock) private readonly contentLock?: FsContentLock,
   ) {}
 
-  private async assertNotLocked(): Promise<void> {
-    if (this.contentLock && await this.contentLock.isLocked()) {
+  private async assertNotLocked(heldLockId?: string): Promise<void> {
+    if (!this.contentLock) return;
+    const blocked = heldLockId
+      ? await this.contentLock.isHeldByOther(heldLockId)
+      : await this.contentLock.isLocked();
+    if (blocked) {
       throw new ApiError('content-locked', HttpStatus.CONFLICT, '工作区正在执行发布，内容已锁定禁止修改');
     }
   }
@@ -52,8 +56,9 @@ export class ContentMutationService {
     expectedHash: string | null;
     actor: string;
     requestId: string;
+    heldLockId?: string;
   }) {
-    await this.assertNotLocked();
+    await this.assertNotLocked(input.heldLockId);
     const afterHash = sha256Hex(input.raw);
     await this.appendManualSaveAudit(input, {
       action: 'content.manual-save.intent',

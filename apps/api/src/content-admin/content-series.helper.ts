@@ -4,14 +4,14 @@ import matter from 'gray-matter';
 import {
   isValidContentSlug,
   normalizeLf,
+  parseSeriesOrder,
   planSeriesOrderNormalization,
   sortSeriesMembers,
   type SeriesMutationOp,
   } from '@walker/shared';
 import { ApiError,
   validationError } from '../common/http-error';
-import type { ContentFileDetail,
-} from '../adapters/fs-content-file.repository';
+import type { ContentDocument, ContentFileDetail } from '../adapters/fs-content-file.repository';
 
 export interface SeriesDocMeta {
   slug: string;
@@ -32,12 +32,16 @@ export interface SeriesFileUpdate {
   nextRaw: string;
 }
 
-export function extractSeriesDocMeta(doc: ContentFileDetail): SeriesDocMeta {
-  let data: Record<string, unknown> = {};
-  try {
-    data = (matter(doc.raw).data ?? {}) as Record<string, unknown>;
-  } catch {
-    data = {};
+export function extractSeriesDocMeta(doc: ContentFileDetail | ContentDocument): SeriesDocMeta {
+  let data: Record<string, unknown>;
+  if ('frontmatter' in doc) {
+    data = doc.frontmatter;
+  } else {
+    try {
+      data = (matter(doc.raw).data ?? {}) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
   }
   const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : (doc.title || doc.slug);
   const date =
@@ -47,13 +51,7 @@ export function extractSeriesDocMeta(doc: ContentFileDetail): SeriesDocMeta {
         ? data.date.trim()
         : '';
   const series = typeof data.series === 'string' ? data.series.trim() : '';
-  const rawOrder = data.seriesOrder;
-  const seriesOrder =
-    typeof rawOrder === 'number' && Number.isFinite(rawOrder)
-      ? rawOrder
-      : typeof rawOrder === 'string' && rawOrder.trim() !== '' && Number.isFinite(Number(rawOrder))
-        ? Number(rawOrder)
-        : null;
+  const seriesOrder = parseSeriesOrder(data.seriesOrder);
 
   return {
     slug: doc.slug,
