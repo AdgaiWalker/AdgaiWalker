@@ -1,7 +1,7 @@
 ---
 title: "个人 BOT 技术栈"
 date: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-03
 type: knowledge
 hall: condition
 form: note
@@ -29,7 +29,7 @@ aiUsePolicy:
 # 2、内核
 
 model 引擎层：Gemini 4neon/carbon、DeepSeek v4.1 flash、gpt6.2-sol/astra、仲裁 model（关键把关与仲裁）
-agent harness：DeepSeek harness、antigravity cli、grok、任务调度器（Cron / 任务队列）、自动化校验（测试与构建检查）、用量采集与异常中止脚本
+agent harness：DeepSeek harness、任务调度器（Cron / 任务队列）、自动化校验（测试与构建检查）、用量采集与异常中止脚本
 
 # 3、外延
 
@@ -37,7 +37,7 @@ memory：bot 简介、agent.md（验收规范）、任务轨迹（.jsonl）、te
 
 人机交互台：任务看板（派发任务）、工作台（存放产出结果）、消息通知与人工确认接口（Webhook / IM Bot）、微信输入法
 
-外部工具：Bash / 脚本执行环境、Git CLI、搜索与网页提取 API、playwright、egolite
+外部工具：Bash / 脚本执行环境、Git CLI、搜索与网页提取 API、playwright、egolite、antigravity cli、grok
 
 - **排序规则**：跨层（1→3）与同行（左→右）均按单向前置依赖排列——前项是后项存在与运行的必要条件，移除任意后项不影响前项独立存续。
 - **权责与主权边界**：内核（model + agent harness）构成无状态技术单元（Agent），挂载底座宿主环境与受限子身份（dsh-id、dsh-mail、限额钱包）后实例化为承担有限责任的生产单元（Bot）；外部平台与订阅账户仅作可替换算力与信道，域名寻址、密钥、数据库与记忆库均归本地自持。

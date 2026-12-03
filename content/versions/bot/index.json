@@ -7,6 +7,13 @@
       "note": "首版上线",
       "publishedAt": "2026-12-01T03:45:13.882Z",
       "releaseId": "rel_92dad1f8-0c6"
+    },
+    {
+      "version": 2,
+      "contentHash": "03bc81cfc296f0c3a0bf299d7b282b854d6b1b29bde6cb6e37ff2306d66338a7",
+      "note": "将 gantigravity cli、grok 移动到外部工具",
+      "publishedAt": "2026-12-03T11:46:05.588Z",
+      "releaseId": "rel_5c0433ef-3a9"
     }
   ]
 }
