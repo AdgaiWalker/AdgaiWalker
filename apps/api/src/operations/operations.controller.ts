@@ -58,7 +58,10 @@ export class OperationsController {
   }
 
   @Post("guest-quota/reset")
-  async resetGuestQuotas() {
+  async resetGuestQuotas(@Body() body?: { confirm?: unknown }) {
+    if (body?.confirm !== true) {
+      throw validationError("清空访客额度需要显式确认（confirm: true）");
+    }
     await this.operations.resetAllGuestQuotas();
     return { ok: true, quota: getGuestQuota() };
   }

@@ -8,6 +8,7 @@ import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adap
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { storageUnavailable, validationError } from '../common/http-error';
 import { newId } from '../common/ids';
+import { recordUxEpisodeFromFeatureEvent } from './ux-episode-log';
 
 const EVENT_KINDS = ['expose', 'attempt', 'success', 'fail'] as const;
 const ACTOR_TYPES = ['guest', 'user', 'owner'] as const;
@@ -67,14 +68,16 @@ export class ObservabilityController {
   async recordEvent(@Body() body: unknown): Promise<{ recorded: true }> {
     const input = parseEventBody(body);
     if (!this.prisma.isWritable()) throw storageUnavailable();
+    const id = newId();
     await this.events.record({
-      id: newId(),
+      id,
       featureKey: input.featureKey,
       event: input.event,
       actorType: input.actorType,
       failCode: input.failCode ?? null,
       props: input.props ?? null,
     });
+    recordUxEpisodeFromFeatureEvent(id, input);
     return { recorded: true };
   }
 }

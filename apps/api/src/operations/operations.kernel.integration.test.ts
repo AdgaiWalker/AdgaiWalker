@@ -151,3 +151,47 @@ it("存储故障与空数据分开，能力不谎报可用", async () => {
   ).toBe("unavailable");
   vi.stubEnv("CONTENT_LOG_DIR", dir);
 });
+
+it("L3 清空访客额度缺少或非 true 的 confirm 被服务端 400 拦截，confirm: true 时放行", async () => {
+  const anonId = `reset-test-${randomUUID()}`;
+  await db.guestQuota.create({
+    data: {
+      anonId,
+      usedCount: 3,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
+
+  try {
+    const missingBody = await fetch(base + "/ops/guest-quota/reset", {
+      method: "POST",
+      headers,
+    });
+    expect(missingBody.status).toBe(400);
+    expect(await missingBody.json()).toMatchObject({ code: "validation-error" });
+
+    const falseConfirm = await fetch(base + "/ops/guest-quota/reset", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ confirm: false }),
+    });
+    expect(falseConfirm.status).toBe(400);
+    expect(await falseConfirm.json()).toMatchObject({ code: "validation-error" });
+
+    const stillThere = await db.guestQuota.findUnique({ where: { anonId } });
+    expect(stillThere?.usedCount).toBe(3);
+
+    const confirmed = await fetch(base + "/ops/guest-quota/reset", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ confirm: true }),
+    });
+    expect(confirmed.status).toBe(201);
+    expect(await confirmed.json()).toMatchObject({ ok: true });
+
+    const afterReset = await db.guestQuota.findUnique({ where: { anonId } });
+    expect(afterReset).toBeNull();
+  } finally {
+    await db.guestQuota.deleteMany({ where: { anonId } });
+  }
+});
