@@ -12,7 +12,7 @@ import { applySystemMetadata } from "../../shared/frontmatter-workflows";
 import { ContentEditorHeader } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
-import { LiveMarkdownEditor, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
+import { LiveMarkdownEditor, type EditorCursorState, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
 import { SeriesPopover } from "./SeriesPopover";
 import { WikiLinkSuggest } from "./WikiLinkSuggest";
 import { useContentDetailActions } from "./useContentDetailActions";
@@ -31,7 +31,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const [baseHash, setBaseHash] = useState(item.hash || "");
   const [rawYamlMode, setRawYamlMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [cursorState, setCursorState] = useState<{ cursor: number; coords: { top: number; left: number } | null }>({ cursor: 0, coords: null });
+  const [cursorState, setCursorState] = useState<EditorCursorState>({ cursor: 0, coords: null });
   const titleInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<LiveMarkdownEditorHandle>(null);
   const suggestKeyHandlerRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
@@ -142,12 +142,13 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
               />
             </div>
             <LiveMarkdownEditor
-              ref={editorRef} value={parsed.body} onChange={(body) => patchDoc({ body })} placeholder="正文…"
+              ref={editorRef} value={parsed.body} onChange={(body) => patchDoc({ body })}
               onCursorActivity={setCursorState} onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
             />
           </div>
           <WikiLinkSuggest
-            cursor={cursorState.cursor} coords={cursorState.coords} body={parsed.body} currentSlug={item.slug}
+            cursor={cursorState.cursor} text={cursorState.text} basePos={cursorState.basePos} coords={cursorState.coords}
+            body={parsed.body} currentSlug={item.slug}
             items={ledgerItems} bindKeyHandler={bindKeyHandler}
             onSelect={(from, to, linkText, nextCursor) => editorRef.current?.replaceRange(from, to, linkText, nextCursor)}
           />

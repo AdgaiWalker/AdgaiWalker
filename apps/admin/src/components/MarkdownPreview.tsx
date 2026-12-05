@@ -5,7 +5,7 @@ import { stripFrontmatterBlock } from "@walker/shared";
 /** 原始 HTML、事件属性、脚本协议与主动嵌入均不得进入预览。 */
 export function previewHtml(raw: string): string {
   const body = stripFrontmatterBlock(raw);
-  return DOMPurify.sanitize(marked.parse(body, { async: false }), {
+  return DOMPurify.sanitize(marked.parse(body, { async: false, gfm: true, breaks: true }), {
     USE_PROFILES: { html: true },
     FORBID_TAGS: [
       "img",

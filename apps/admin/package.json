@@ -21,6 +21,8 @@
     "vitest": "3.2.7"
   },
   "dependencies": {
+    "@milkdown/crepe": "7.23.1",
+    "@milkdown/kit": "7.23.1",
     "@tanstack/react-query": "5.81.5",
     "@walker/shared": "workspace:^",
     "dompurify": "3.4.12",

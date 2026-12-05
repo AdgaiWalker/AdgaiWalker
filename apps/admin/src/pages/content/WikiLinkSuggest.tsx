@@ -3,13 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 interface SuggestItem { slug: string; title: string; }
 interface MatchState { start: number; end: number; query: string; }
 
-function findOpenLink(body: string, cursor: number): MatchState | null {
-  const m = body.slice(0, cursor).match(/\[\[([^\]|\n]*)$/);
+function findOpenLink(source: string, cursor: number): MatchState | null {
+  const m = source.slice(0, cursor).match(/\[\[([^\]|\n\ufffc]*)$/);
   return m ? { start: cursor - m[0].length, end: cursor, query: m[1] } : null;
 }
 
-export function WikiLinkSuggest({ cursor, coords, body, currentSlug, items, onSelect, bindKeyHandler }: {
+export function WikiLinkSuggest({ cursor, text, basePos = 0, coords, body, currentSlug, items, onSelect, bindKeyHandler }: {
   cursor: number;
+  text?: string;
+  basePos?: number;
   coords: { top: number; left: number } | null;
   body: string;
   currentSlug: string;
@@ -17,17 +19,19 @@ export function WikiLinkSuggest({ cursor, coords, body, currentSlug, items, onSe
   onSelect: (from: number, to: number, linkText: string, nextCursor: number) => void;
   bindKeyHandler: (handler: (e: KeyboardEvent) => boolean) => void;
 }) {
-  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [activeIdx, setActiveIdx] = useState(0);
 
-  const match = useMemo(() => findOpenLink(body, cursor), [body, cursor]);
+  const source = text ?? body;
+  const match = useMemo(() => findOpenLink(source, cursor), [source, cursor]);
+  const matchKey = match ? `${basePos}:${match.start}` : null;
 
   useEffect(() => {
     setActiveIdx(0);
-    if (!match || match.start !== dismissedAt) setDismissedAt(null);
-  }, [match?.start, dismissedAt]);
+    if (!matchKey || matchKey !== dismissedKey) setDismissedKey(null);
+  }, [matchKey, dismissedKey]);
 
-  const open = Boolean(match && match.start !== dismissedAt);
+  const open = Boolean(match && matchKey !== dismissedKey);
   const candidates = useMemo(() => {
     if (!open || !match) return [];
     const q = match.query.trim().toLowerCase();
@@ -39,11 +43,13 @@ export function WikiLinkSuggest({ cursor, coords, body, currentSlug, items, onSe
   const apply = (picked: SuggestItem) => {
     if (!match) return;
     const link = `[[${picked.slug}]]`;
-    onSelect(match.start, match.end, link, match.start + link.length);
+    const from = basePos + match.start;
+    const to = basePos + match.end;
+    onSelect(from, to, link, from + link.length);
   };
 
-  const ref = useRef({ open, candidates, activeIdx, match, apply });
-  ref.current = { open, candidates, activeIdx, match, apply };
+  const ref = useRef({ open, candidates, activeIdx, matchKey, apply });
+  ref.current = { open, candidates, activeIdx, matchKey, apply };
 
   useEffect(() => {
     bindKeyHandler((e: KeyboardEvent) => {
@@ -51,7 +57,7 @@ export function WikiLinkSuggest({ cursor, coords, body, currentSlug, items, onSe
       if (!s.open) return false;
       if (e.key === "Escape") {
         e.preventDefault();
-        if (s.match) setDismissedAt(s.match.start);
+        if (s.matchKey) setDismissedKey(s.matchKey);
         return true;
       }
       if (!s.candidates.length) return false;

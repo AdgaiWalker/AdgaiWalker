@@ -31,5 +31,5 @@ export function renderArticleHtml(
     },
     { unresolvedHtml: true },
   );
-  return sanitizeHtml(marked.parse(expanded, { async: false }) as string);
+  return sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string);
 }

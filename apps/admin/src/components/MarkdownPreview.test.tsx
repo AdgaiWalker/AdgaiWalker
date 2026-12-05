@@ -16,3 +16,14 @@ it("保留 Markdown 正文，隔离脚本、HTML 事件、表单和远端图片"
     ),
   ).toBeNull();
 });
+
+it("单次回车渲染为 <br>，空一行分为独立段落", () => {
+  const { container } = render(
+    <MarkdownPreview raw={"---\ntitle: 换行\n---\n第一行\n第二行\n\n第三段"} />,
+  );
+  const paragraphs = container.querySelectorAll("p");
+  expect(paragraphs).toHaveLength(2);
+  expect(paragraphs[0]?.querySelector("br")).not.toBeNull();
+  expect(paragraphs[0]?.textContent).toBe("第一行第二行");
+  expect(paragraphs[1]?.textContent).toBe("第三段");
+});

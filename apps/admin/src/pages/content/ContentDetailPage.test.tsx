@@ -1,3 +1,4 @@
+import { forwardRef, useImperativeHandle, useRef } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +82,59 @@ vi.mock("../../api/queries", () => ({
   exportSeriesFile: makeExportSeriesMock(exportAdminContentMock, downloadTextFileMock),
   fetchContentVersionDetail: vi.fn(),
   fetchContentVersionDiff: vi.fn(),
+}));
+
+vi.mock("./LiveMarkdownEditor", () => ({
+  LiveMarkdownEditor: forwardRef(function MockEditor(
+    {
+      value,
+      onChange,
+      ariaLabel = "文章正文",
+      onCursorActivity,
+      onSuggestKeyDown,
+    }: {
+      value: string;
+      onChange: (v: string) => void;
+      ariaLabel?: string;
+      onCursorActivity?: (state: { cursor: number; coords: { top: number; left: number } | null }) => void;
+      onSuggestKeyDown?: (event: KeyboardEvent) => boolean;
+    },
+    ref: React.Ref<{ focus: () => void; replaceRange: (from: number, to: number, insert: string, nextCursor: number) => void }>,
+  ) {
+    const innerRef = useRef<HTMLTextAreaElement>(null);
+    const valRef = useRef(value);
+    valRef.current = value;
+    useImperativeHandle(
+      ref,
+      () => ({
+        focus: () => innerRef.current?.focus(),
+        replaceRange: (from, to, insert, nextCursor) => {
+          const cur = valRef.current;
+          onChange(cur.slice(0, from) + insert + cur.slice(to));
+          queueMicrotask(() => {
+            innerRef.current?.focus();
+            innerRef.current?.setSelectionRange(nextCursor, nextCursor);
+          });
+        },
+      }),
+      [onChange],
+    );
+    return (
+      <textarea
+        ref={innerRef}
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          const cursor = typeof e.target.selectionStart === "number" ? e.target.selectionStart : e.target.value.length;
+          onCursorActivity?.({ cursor, coords: null });
+        }}
+        onKeyDown={(e) => {
+          if (onSuggestKeyDown?.(e.nativeEvent)) e.preventDefault();
+        }}
+      />
+    );
+  }),
 }));
 
 const BASE_RAW = "---\ntitle: 测试文章\nsummary: 测试文章 · demo-post\nvisibility: draft\n---\n\n# 初始正文\n\n这是自动提炼的首段，谈论 #极简 与 #AI 。\n";

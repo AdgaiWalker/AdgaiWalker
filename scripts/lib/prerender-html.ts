@@ -112,7 +112,7 @@ export function createMarkdownRenderer(knownSlugs: ReadonlySet<string>): (markdo
     const expanded = expandWikiLinks(prepared, (slug) =>
       knownSlugs.has(slug) ? `/posts/${encodeURIComponent(slug)}` : undefined,
     );
-    const rendered = marked.parse(expanded, { gfm: true, breaks: false, renderer });
+    const rendered = marked.parse(expanded, { gfm: true, breaks: true, renderer });
     if (typeof rendered !== 'string') {
       throw new Error('Markdown renderer unexpectedly returned a Promise');
     }
