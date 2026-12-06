@@ -19,11 +19,22 @@ export default function setup(): void {
   }
   // 当前 Prisma 引擎无法从不存在的 SQLite 文件初始化；先创建空文件再建表。
   fs.closeSync(fs.openSync(dbFile, 'wx'));
-  const r = spawnSync(
-    'pnpm',
-    ['exec', 'prisma', 'db', 'push', '--schema', 'prisma/schema.prisma', '--skip-generate'],
-    { cwd: __dirname, stdio: 'inherit', shell: process.platform === 'win32' },
+  const localPrisma = path.resolve(
+    __dirname,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'prisma.cmd' : 'prisma',
   );
+  const useLocal = fs.existsSync(localPrisma);
+  const cmd = useLocal ? localPrisma : 'pnpm';
+  const args = useLocal
+    ? ['db', 'push', '--schema', 'prisma/schema.prisma', '--skip-generate']
+    : ['exec', 'prisma', 'db', 'push', '--schema', 'prisma/schema.prisma', '--skip-generate'];
+  const r = spawnSync(cmd, args, {
+    cwd: __dirname,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  });
   if ((r.status ?? 1) !== 0) {
     throw new Error(`测试库 schema 重建失败（prisma db push exit ${r.status}）`);
   }

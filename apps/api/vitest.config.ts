@@ -39,12 +39,67 @@ if (!process.env.WALKER_JEV_FAST_PATH_ENABLED) {
   process.env.WALKER_JEV_FAST_PATH_ENABLED = 'false';
 }
 
+const DB_SHARED_TEST_FILES = [
+  'src/adapters/prisma-conversation-query.repository.integration.test.ts',
+  'src/adapters/prisma-conversation.repository.test.ts',
+  'src/assistant/public-assistant.controller.integration.test.ts',
+  'src/content-admin/content-project-boundary.kernel.integration.test.ts',
+  'src/content-ledger/content-ledger.integration.test.ts',
+  'src/content-mutation/content-mutation-bypass-audit.kernel.integration.test.ts',
+  'src/content-release/article-version-history.kernel.integration.test.ts',
+  'src/content-release/content-release-cancel.kernel.integration.test.ts',
+  'src/content-release/content-release-lock.kernel.integration.test.ts',
+  'src/content-release/content-release-panel.kernel.integration.test.ts',
+  'src/content-release/content-release-preflight.kernel.integration.test.ts',
+  'src/content-release/content-release-reconcile.kernel.integration.test.ts',
+  'src/content-release/content-release-snapshot-sync.kernel.integration.test.ts',
+  'src/content-release/content-release-stages.kernel.integration.test.ts',
+  'src/content-release/content-release-verify.kernel.integration.test.ts',
+  'src/content-release/content-release.integration.test.ts',
+  'src/content-sync/content-sync.integration.test.ts',
+  'src/kernel.integration.test.ts',
+  'src/log-resources/conversation-deletion.kernel.integration.test.ts',
+  'src/log-resources/conversation-deletion.restore.integration.test.ts',
+  'src/log-resources/conversation-query.kernel.integration.test.ts',
+  'src/log-resources/deletion-manifest-replay.service.test.ts',
+  'src/log-resources/log-maintenance.cli.test.ts',
+  'src/log-resources/log-resource.kernel.integration.test.ts',
+  'src/log-resources/log-retention-cleanup.integration.test.ts',
+  'src/observability/runtime-monitor.integration.test.ts',
+  'src/operations/activity.integration.test.ts',
+  'src/operations/operations.kernel.integration.test.ts',
+  'src/recovery-order.g02.kernel.integration.test.ts',
+];
+
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
     testTimeout: 30000,
-    fileParallelism: false,
-    globalSetup: ['./vitest.global-setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'db-shared',
+          include: DB_SHARED_TEST_FILES,
+          fileParallelism: false,
+          globalSetup: ['./vitest.global-setup.ts'],
+          env: {
+            DATABASE_URL: testDbUrl,
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'unit-parallel',
+          include: ['src/**/*.test.ts'],
+          exclude: [...DB_SHARED_TEST_FILES, '**/node_modules/**', '**/dist/**'],
+          fileParallelism: true,
+          env: {
+            DATABASE_URL: testDbUrl,
+          },
+        },
+      },
+    ],
   },
 });

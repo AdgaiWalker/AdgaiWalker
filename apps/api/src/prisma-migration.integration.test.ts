@@ -1,42 +1,92 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { PrismaClient } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
+const execFileAsync = promisify(execFile);
 const root = path.resolve(__dirname, '../../..');
+const apiDir = path.join(root, 'apps/api');
 
-function command(name: 'db:migrate' | 'db:baseline', file: string) {
-  return spawnSync('pnpm', [name], {
-    cwd: root,
-    env: { ...process.env, DATABASE_URL: `file:${file}`, WALKER_DB_PROVIDER: 'sqlite' },
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-  });
+function resolveBin(name: 'prisma' | 'tsx'): { cmd: string; prefixArgs: string[] } {
+  const suffix = process.platform === 'win32' ? '.cmd' : '';
+  const apiBin = path.join(apiDir, 'node_modules/.bin', `${name}${suffix}`);
+  if (fs.existsSync(apiBin)) return { cmd: apiBin, prefixArgs: [] };
+  const rootBin = path.join(root, 'node_modules/.bin', `${name}${suffix}`);
+  if (fs.existsSync(rootBin)) return { cmd: rootBin, prefixArgs: [] };
+  return { cmd: 'pnpm', prefixArgs: ['exec', name] };
+}
+
+async function execAsync(
+  cmd: string,
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): Promise<{ status: number; stdout: string; stderr: string }> {
+  try {
+    const { stdout, stderr } = await execFileAsync(cmd, args, {
+      cwd,
+      env,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+    });
+    return { status: 0, stdout, stderr };
+  } catch (error: unknown) {
+    const err = error as { code?: number | string; stdout?: string; stderr?: string };
+    return {
+      status: typeof err.code === 'number' ? err.code : 1,
+      stdout: err.stdout ?? '',
+      stderr: err.stderr ?? String(error),
+    };
+  }
+}
+
+function runPrismaEnv(subcommand: 'migrate' | 'baseline', file: string) {
+  const tsx = resolveBin('tsx');
+  return execAsync(
+    tsx.cmd,
+    [...tsx.prefixArgs, path.join(root, 'scripts/prisma-env.ts'), subcommand],
+    root,
+    { ...process.env, DATABASE_URL: `file:${file}`, WALKER_DB_PROVIDER: 'sqlite' },
+  );
+}
+
+function runPrisma(args: string[], file: string) {
+  const prisma = resolveBin('prisma');
+  return execAsync(
+    prisma.cmd,
+    [...prisma.prefixArgs, ...args],
+    apiDir,
+    { ...process.env, DATABASE_URL: `file:${file}`, WALKER_DB_PROVIDER: 'sqlite' },
+  );
 }
 
 describe('SQLite 版本迁移', () => {
-  it('空库部署可重复，现有库保留数据后才能建立基线，漂移拒绝推进', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walker-migrate-test-'));
+  it.concurrent('空库部署可重复', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walker-migrate-fresh-'));
     const fresh = path.join(dir, 'fresh.db');
+    try {
+      expect((await runPrismaEnv('migrate', fresh)).status).toBe(0);
+      expect((await runPrisma(['migrate', 'deploy', '--schema', 'prisma/schema.prisma'], fresh)).status).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it.concurrent('现有库保留数据后才能建立基线，且全部约束保持有效', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walker-migrate-existing-'));
     const existing = path.join(dir, 'existing.db');
     let client: PrismaClient | undefined;
     try {
-      expect(command('db:migrate', fresh).status).toBe(0);
-      expect(command('db:migrate', fresh).status).toBe(0);
-
       fs.closeSync(fs.openSync(existing, 'wx'));
-      const pushed = spawnSync('pnpm', [
-        'exec', 'prisma', 'db', 'execute', '--url', `file:${existing}`,
+      const pushed = await runPrisma([
+        'db', 'execute', '--url', `file:${existing}`,
         '--file', 'prisma/migrations/20260922000000_sqlite_baseline/migration.sql',
-      ], {
-        cwd: path.join(root, 'apps/api'),
-        env: { ...process.env, DATABASE_URL: `file:${existing}` },
-        encoding: 'utf8',
-        shell: process.platform === 'win32',
-      });
+      ], existing);
       expect(pushed.status, pushed.stderr).toBe(0);
+
       client = new PrismaClient({ datasources: { db: { url: `file:${existing}` } } });
       await client.likeCounter.create({ data: { path: '/migration-evidence', count: 7 } });
       await client.$executeRawUnsafe(
@@ -60,9 +110,13 @@ describe('SQLite 版本迁移', () => {
       await client.$disconnect();
       client = undefined;
 
-      expect(command('db:migrate', existing).status).not.toBe(0);
-      expect(command('db:baseline', existing).status).toBe(0);
-      expect(command('db:baseline', existing).status).toBe(0);
+      expect((await runPrisma(['migrate', 'deploy', '--schema', 'prisma/schema.prisma'], existing)).status).not.toBe(0);
+      expect((await runPrisma([
+        'migrate', 'resolve', '--applied', '20260922000000_sqlite_baseline', '--schema', 'prisma/schema.prisma',
+      ], existing)).status).toBe(0);
+      expect((await runPrisma(['migrate', 'deploy', '--schema', 'prisma/schema.prisma'], existing)).status).toBe(0);
+      expect((await runPrisma(['migrate', 'deploy', '--schema', 'prisma/schema.prisma'], existing)).status).toBe(0);
+
       client = new PrismaClient({ datasources: { db: { url: `file:${existing}` } } });
       const contentLifecycleTables = await client.$queryRawUnsafe<Array<{ name: string }>>(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ContentChange', 'ContentRelease') ORDER BY name",
@@ -109,10 +163,25 @@ describe('SQLite 版本迁移', () => {
       await client.assistantRun.create({
         data: { id: 'assistant-run-legacy', sessionId: 's-legacy', question: '旧问题', answer: '旧答', citations: '[]', aiUsedFlag: false, elapsedMs: 1, source: 'assistant-panel' },
       });
+    } finally {
+      await client?.$disconnect();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it.concurrent('数据库结构漂移时拒绝推进', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walker-migrate-drift-'));
+    const drifted = path.join(dir, 'drifted.db');
+    let client: PrismaClient | undefined;
+    try {
+      fs.closeSync(fs.openSync(drifted, 'wx'));
+      expect((await runPrisma(['migrate', 'deploy', '--schema', 'prisma/schema.prisma'], drifted)).status).toBe(0);
+      client = new PrismaClient({ datasources: { db: { url: `file:${drifted}` } } });
       await client.$executeRawUnsafe('ALTER TABLE AgentUnit ADD COLUMN unexpected TEXT');
       await client.$disconnect();
       client = undefined;
-      const rejected = command('db:migrate', existing);
+
+      const rejected = await runPrismaEnv('migrate', drifted);
       expect(rejected.status).not.toBe(0);
       expect(rejected.stderr).toContain('拒绝修改数据库');
     } finally {

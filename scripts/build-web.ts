@@ -16,10 +16,14 @@ function runOrExit(cmd: string, args: string[]): void {
   if ((r.status ?? 1) !== 0) process.exit(r.status ?? 1);
 }
 
-runOrExit('pnpm', ['check:content-fields']);
-runOrExit('pnpm', ['content:gen']);
-// 结构体检门禁：排在 vite 之前，违规就别浪费时间打包
-runOrExit('pnpm', ['verify:architecture']);
+const skipPrechecks = process.argv.includes('--skip-prechecks');
+
+if (!skipPrechecks) {
+  runOrExit('pnpm', ['check:content-fields']);
+  runOrExit('pnpm', ['content:gen']);
+  // 结构体检门禁：排在 vite 之前，违规就别浪费时间打包
+  runOrExit('pnpm', ['verify:architecture']);
+}
 runOrExit('pnpm', ['--filter', '@walker/web', 'build']);
 runOrExit('pnpm', ['exec', 'tsx', 'scripts/prerender-web.ts']);
 runOrExit('pnpm', ['exec', 'tsx', 'scripts/emit-static-feeds.ts']);
