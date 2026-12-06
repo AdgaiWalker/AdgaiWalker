@@ -78,14 +78,54 @@ export function readPublicSnapshotEntries(root: string): LoadedKnowledgeSource {
   return { entries, collectionHash: snapshot.collectionHash, fingerprint: snapshot.collectionHash };
 }
 
-/** 撤销集合逐问重读：无文件=空集合；损坏/形状不符=全部撤销（fail-closed）。 */
-/** 撤销集合逐问重读：无文件=空集合；损坏/形状不符=全部撤销（fail-closed）。 */
+interface DenyCacheEntry {
+  mtimeMs: number;
+  ctimeMs: number;
+  size: number;
+  ino: number;
+  state: DenyState;
+}
+
+const denyCache = new Map<string, DenyCacheEntry>();
+
+/** 撤销集合逐问重读（stat 缓存）：无文件=空集合；损坏/形状不符=全部撤销（fail-closed）。 */
 export function readDenyState(snapshotDir: string | null): DenyState {
   if (!snapshotDir) return new Set();
-  const file = path.join(snapshotDir, 'deny.json');
-  if (!fs.existsSync(file)) return resolvePublicDenyStateFromRead({ found: false });
-  const raw = readJsonOrNull(file);
-  return raw === null
-    ? resolvePublicDenyStateFromRead({ found: true, error: true })
-    : resolvePublicDenyStateFromRead({ found: true, raw });
+  const file = path.resolve(snapshotDir, 'deny.json');
+  let stat: fs.Stats | undefined;
+  try {
+    stat = fs.statSync(file, { throwIfNoEntry: false });
+  } catch {
+    denyCache.delete(file);
+    return resolvePublicDenyStateFromRead({ found: true, error: true });
+  }
+  if (!stat) {
+    if (denyCache.size > 0) denyCache.delete(file);
+    return resolvePublicDenyStateFromRead({ found: false });
+  }
+  const cached = denyCache.get(file);
+  if (
+    cached &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.ctimeMs === stat.ctimeMs &&
+    cached.size === stat.size &&
+    cached.ino === stat.ino
+  ) {
+    return cached.state;
+  }
+  let state: DenyState;
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
+    state = resolvePublicDenyStateFromRead({ found: true, raw });
+  } catch {
+    state = resolvePublicDenyStateFromRead({ found: true, error: true });
+  }
+  denyCache.set(file, {
+    mtimeMs: stat.mtimeMs,
+    ctimeMs: stat.ctimeMs,
+    size: stat.size,
+    ino: stat.ino,
+    state,
+  });
+  return state;
 }

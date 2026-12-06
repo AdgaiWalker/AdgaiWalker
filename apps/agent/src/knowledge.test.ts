@@ -1,16 +1,18 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Context } from '@deepseek-ai/cordis';
 import { publicManifest, type PublicSnapshotSource } from '@walker/shared';
+import { readDenyState } from './plugins/knowledge-loader.js';
 import { KnowledgeService } from './plugins/knowledge.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const tempDirs: string[] = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
 
@@ -138,5 +140,64 @@ describe('MCP neighbors（沿正文互引导航）', () => {
     expect(one.edges.some((e) => e.source === 'note:a')).toBe(true);
     expect(svc.neighbors('不存在')).toBeNull();
     expect([svc.neighbors('a', 99)!.depth, svc.neighbors('a', 0)!.depth]).toEqual([5, 1]);
+  });
+});
+
+describe('性能优化契约：stat 缓存 deny.json 与预索引 search', () => {
+  it('readDenyState 缺失走单次 statSync(ENOENT)，命中缓存零重复 readFileSync，改写/损坏/删除即时失效', () => {
+    const dir = makeTempDir('walker-agent-deny-cache-');
+    const denyFile = path.join(dir, 'deny.json');
+    const statSpy = vi.spyOn(fs, 'statSync');
+    const readSpy = vi.spyOn(fs, 'readFileSync');
+
+    expect(readDenyState(dir)).toEqual(new Set());
+    expect(statSpy).toHaveBeenCalledTimes(1);
+    expect(readSpy).toHaveBeenCalledTimes(0);
+
+    writeFileSync(denyFile, JSON.stringify({ slugs: ['alpha'] }));
+    for (let i = 0; i < 5; i++) {
+      expect(readDenyState(dir)).toEqual(new Set(['alpha']));
+    }
+    expect(readSpy).toHaveBeenCalledTimes(1);
+
+    writeFileSync(denyFile, JSON.stringify({ slugs: ['alpha', 'beta'] }));
+    expect(readDenyState(dir)).toEqual(new Set(['alpha', 'beta']));
+    expect(readSpy).toHaveBeenCalledTimes(2);
+
+    writeFileSync(denyFile, '{ broken');
+    expect(readDenyState(dir)).toBe('deny-all');
+    expect(readDenyState(dir)).toBe('deny-all');
+    expect(readSpy).toHaveBeenCalledTimes(3);
+
+    rmSync(denyFile);
+    expect(readDenyState(dir)).toEqual(new Set());
+    expect(readSpy).toHaveBeenCalledTimes(3);
+
+    writeFileSync(denyFile, JSON.stringify({ slugs: ['gamma'] }));
+    expect(readDenyState(dir)).toEqual(new Set(['gamma']));
+    expect(readSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('search 使用预建小写索引（单次查询仅对 query 调用 1 次 toLowerCase），并在 reload 后刷新', () => {
+    const file = writeDevContent([
+      { slug: 'sys-1', title: 'Systems Latency Guide', summary: 'Caching & Throughput', tags: ['Perf', 'Node'], body: 'b', aiUsePolicy: { readable: true, citable: true } },
+      { slug: 'sys-2', title: 'Hidden Note', summary: 'Latency', tags: ['Perf'], body: 'b', aiUsePolicy: { readable: true, citable: false } },
+    ]);
+    const svc = new KnowledgeService(new Context(), { contentPath: file, watch: false });
+
+    const lowerSpy = vi.spyOn(String.prototype, 'toLowerCase');
+    const hits = svc.search('PERF');
+    expect(hits.map((h) => h.slug)).toEqual(['sys-1']);
+    expect(lowerSpy).toHaveBeenCalledTimes(1);
+    lowerSpy.mockRestore();
+
+    writeFileSync(file, JSON.stringify({
+      items: [
+        { slug: 'sys-1', title: 'Systems Latency Guide', summary: 'Caching', tags: ['Perf'], body: 'b', aiUsePolicy: { readable: true, citable: true } },
+        { slug: 'sys-3', title: 'Reloaded Kernel Note', summary: 'Fast index', tags: ['Kernel'], body: 'b', aiUsePolicy: { readable: true, citable: true } },
+      ],
+    }));
+    expect(svc.reload()).toBe(true);
+    expect(svc.search('kernel').map((h) => h.slug)).toEqual(['sys-3']);
   });
 });

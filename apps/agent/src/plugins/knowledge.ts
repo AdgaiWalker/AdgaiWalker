@@ -51,10 +51,27 @@ export type NeighborsResult = {
 const DEFAULT_WATCH_DEBOUNCE_MS = 60;
 const SEARCH_SCORE = { title: 3, tag: 2, summary: 1 } as const;
 
+interface PreparedEntry {
+  entry: KnowledgeEntry;
+  titleLower: string;
+  summaryLower: string;
+  tagsLower: string[];
+}
+
+function prepareEntries(entries: readonly KnowledgeEntry[]): PreparedEntry[] {
+  return entries.map((entry) => ({
+    entry,
+    titleLower: entry.title.toLowerCase(),
+    summaryLower: entry.summary.toLowerCase(),
+    tagsLower: entry.tags.map((tag) => tag.toLowerCase()),
+  }));
+}
+
 export class KnowledgeService extends Service {
   static readonly provide = 'knowledge';
 
   private entries: KnowledgeEntry[] = [];
+  private preparedEntries: PreparedEntry[] = [];
   private bySlug = new Map<string, KnowledgeEntry>();
   private graph!: KnowledgeGraph;
   private readonly snapshotDir: string | null = null;
@@ -77,13 +94,17 @@ export class KnowledgeService extends Service {
     this.watchEnabled = config.watch ?? true;
     this.watchDebounceMs = Math.max(0, config.watchDebounceMs ?? DEFAULT_WATCH_DEBOUNCE_MS);
 
-    const initial = this.loadState();
-    this.entries = initial.entries;
-    this.bySlug = new Map(initial.entries.map((entry) => [entry.slug, entry]));
-    this.graph = initial.graph;
-    this.collectionHash = initial.collectionHash;
-    this.fingerprint = initial.fingerprint;
-    this.revision = 1;
+    this.applyLoadedState(this.loadState());
+  }
+
+  private applyLoadedState(loaded: ReturnType<KnowledgeService['loadState']>): void {
+    this.entries = loaded.entries;
+    this.preparedEntries = prepareEntries(loaded.entries);
+    this.bySlug = new Map(loaded.entries.map((entry) => [entry.slug, entry]));
+    this.graph = loaded.graph;
+    this.collectionHash = loaded.collectionHash;
+    this.fingerprint = loaded.fingerprint;
+    this.revision += 1;
   }
 
   get isSnapshotMode(): boolean {
@@ -137,12 +158,7 @@ export class KnowledgeService extends Service {
     try {
       const next = this.loadState();
       if (next.fingerprint === this.fingerprint) return false;
-      this.entries = next.entries;
-      this.bySlug = new Map(next.entries.map((entry) => [entry.slug, entry]));
-      this.graph = next.graph;
-      this.collectionHash = next.collectionHash;
-      this.fingerprint = next.fingerprint;
-      this.revision += 1;
+      this.applyLoadedState(next);
       this.ctx.emit('knowledge/updated', { collectionHash: this.collectionHash, count: this.entries.length, revision: this.revision });
       return true;
     } catch (e) {
@@ -184,19 +200,22 @@ export class KnowledgeService extends Service {
   search(query: string, limit = 10): SearchHit[] {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return this.citablePool()
-      .map((e) => {
-        let score = 0;
-        const reasons: string[] = [];
-        if (e.title.toLowerCase().includes(q)) { score += SEARCH_SCORE.title; reasons.push('标题命中'); }
-        if (e.tags.some((t) => { const lt = t.toLowerCase(); return lt.includes(q) || q.includes(lt); })) { score += SEARCH_SCORE.tag; reasons.push('标签命中'); }
-        if (e.summary.toLowerCase().includes(q)) { score += SEARCH_SCORE.summary; reasons.push('摘要命中'); }
-        return { e, score, why: reasons.join('、') || '弱相关' };
-      })
-      .filter((s) => s.score > 0)
+    const denyState = readDenyState(this.snapshotDir);
+    const hits: Array<{ entry: KnowledgeEntry; score: number; why: string }> = [];
+    for (const item of this.preparedEntries) {
+      const { entry, titleLower, summaryLower, tagsLower } = item;
+      if (!entry.citable || isPublicSlugDenied(denyState, entry.slug)) continue;
+      let score = 0;
+      const reasons: string[] = [];
+      if (titleLower.includes(q)) { score += SEARCH_SCORE.title; reasons.push('标题命中'); }
+      if (tagsLower.some((lt) => lt.includes(q) || q.includes(lt))) { score += SEARCH_SCORE.tag; reasons.push('标签命中'); }
+      if (summaryLower.includes(q)) { score += SEARCH_SCORE.summary; reasons.push('摘要命中'); }
+      if (score > 0) hits.push({ entry, score, why: reasons.join('、') });
+    }
+    return hits
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
-      .map(({ e, why }) => ({ slug: e.slug, title: e.title, summary: e.summary, tags: e.tags, why }));
+      .map(({ entry, why }) => ({ slug: entry.slug, title: entry.title, summary: entry.summary, tags: entry.tags, why }));
   }
 
   get(slug: string): KnowledgeEntry | null {

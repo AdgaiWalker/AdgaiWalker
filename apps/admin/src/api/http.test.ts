@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ADMIN_API_ROUTES } from "@walker/shared";
+import { prefetchContentDetail } from "./content-queries";
 import { REQUEST_TIMEOUTS, requestJson, setAdminToken, onUnauthorized } from "./http";
 import {
   adminSession,
@@ -183,5 +185,15 @@ describe("单一 HTTP 客户端", () => {
     queryClient.setQueryData(["private"], 1);
     await adminSession.logout();
     expect(queryClient.getQueryData(["private"])).toBeUndefined();
+  });
+
+  it("prefetchContentDetail 使用与 useContentDetail 一致的 queryKey 预热缓存", async () => {
+    const fetcher = vi.fn().mockResolvedValue(json({ slug: "demo-post", title: "测试", raw: "# hi", hash: "h1", updatedAt: "2026-12-01" }));
+    vi.stubGlobal("fetch", fetcher);
+    await prefetchContentDetail("demo-post");
+    expect(fetcher).toHaveBeenCalledWith(`/api${ADMIN_API_ROUTES.contentDetail("demo-post")}`, expect.any(Object));
+    expect(queryClient.getQueryData(["content-detail", "demo-post"])).toEqual({
+      data: { id: "demo-post", slug: "demo-post", title: "测试", raw: "# hi", hash: "h1", updatedAt: "2026-12-01" },
+    });
   });
 });

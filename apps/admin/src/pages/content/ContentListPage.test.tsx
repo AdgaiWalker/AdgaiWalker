@@ -12,6 +12,7 @@ const {
   useContentSyncPullMock,
   useContentDraftBackupMock,
   useSaveContentMock,
+  prefetchContentDetailMock,
   exportAdminContentMock,
   downloadTextFileMock,
   navigateMock,
@@ -22,6 +23,7 @@ const {
   useContentSyncPullMock: vi.fn(),
   useContentDraftBackupMock: vi.fn(),
   useSaveContentMock: vi.fn(),
+  prefetchContentDetailMock: vi.fn(),
   exportAdminContentMock: vi.fn(),
   downloadTextFileMock: vi.fn(),
   navigateMock: vi.fn(),
@@ -39,6 +41,7 @@ vi.mock("../../api/queries", () => ({
   useContentSyncPull: useContentSyncPullMock,
   useContentDraftBackup: useContentDraftBackupMock,
   useSaveContent: useSaveContentMock,
+  prefetchContentDetail: prefetchContentDetailMock,
   exportAdminContent: exportAdminContentMock,
   downloadTextFile: downloadTextFileMock,
   exportSeriesFile: makeExportSeriesMock(exportAdminContentMock, downloadTextFileMock),
@@ -59,6 +62,7 @@ beforeEach(() => {
   useContentSyncPullMock.mockReturnValue(mockMutation(async () => ({ ok: true, message: "已同步" })));
   useContentDraftBackupMock.mockReturnValue(mockMutation(async () => ({ ok: true, message: "已备份到 drafts" })));
   useSaveContentMock.mockReturnValue(mockMutation(async ({ slug }: { slug: string }) => ({ slug, raw: "", hash: "h1" })));
+  prefetchContentDetailMock.mockResolvedValue(undefined);
   exportAdminContentMock.mockResolvedValue({
     format: "walker-series-markdown/v1",
     series: "设计思考",
@@ -88,15 +92,19 @@ describe("ContentListPage（极简零弹窗首页 + 系列筛选）", () => {
     expect(screen.getAllByText("待核验").length).toBe(1);
   });
 
-  it("支持按标题、slug 与系列名搜索，以及 3 态筛选与孤岛筛选", () => {
+  it("支持按标题、slug 与系列名搜索，以及 3 态筛选与孤岛筛选（默认跳过 /ops/graph，切到孤岛才启用）", () => {
     render(
       <MemoryRouter initialEntries={["/content"]}>
         <ContentListPage />
       </MemoryRouter>,
     );
+    expect(useGraphHealthMock).toHaveBeenCalledWith(false);
+    expect(useGraphHealthMock).not.toHaveBeenCalledWith(true);
+
     fireEvent.click(screen.getByRole("button", { name: "已公开" }));
     expect(screen.queryByText("草稿文章一")).toBeNull();
     expect(screen.getByText("已确证文章")).toBeTruthy();
+    expect(useGraphHealthMock).toHaveBeenLastCalledWith(false);
 
     fireEvent.click(screen.getByRole("button", { name: "全部" }));
     fireEvent.change(screen.getByLabelText("搜索文章"), { target: { value: "设计思考" } });
@@ -106,8 +114,30 @@ describe("ContentListPage（极简零弹窗首页 + 系列筛选）", () => {
 
     fireEvent.change(screen.getByLabelText("搜索文章"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "孤岛" }));
+    expect(useGraphHealthMock).toHaveBeenLastCalledWith(true);
     expect(screen.getByText("Git 新公开待索引文章")).toBeTruthy();
     expect(screen.queryByText("已确证文章")).toBeNull();
+  });
+
+  it("悬停或聚焦文章行时预取详情数据，并在 saveData=true 时跳过资源预热", () => {
+    const originalConnection = (navigator as Navigator & { connection?: unknown }).connection;
+    Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } });
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={["/content"]}>
+          <ContentListPage />
+        </MemoryRouter>,
+      );
+      const rows = container.querySelectorAll(".article-row");
+      expect(rows.length).toBeGreaterThan(1);
+      fireEvent.mouseEnter(rows[0]!);
+      expect(prefetchContentDetailMock).toHaveBeenCalledWith("post-draft");
+      const secondLink = rows[1]!.querySelector("a")!;
+      fireEvent.focus(secondLink);
+      expect(prefetchContentDetailMock).toHaveBeenCalledWith("post-live");
+    } finally {
+      Object.defineProperty(navigator, "connection", { configurable: true, value: originalConnection });
+    }
   });
 
   it("仅 dirtyCount > 0 不弹黄色警告条，只显示安静工具栏备份按钮；behind > 0 时才显示同步条", async () => {

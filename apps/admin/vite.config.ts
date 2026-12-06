@@ -54,15 +54,17 @@ export default defineConfig({
           if (vendor) return vendor;
           if (id.includes('node_modules/@tanstack/')) return 'vendor-query';
           if (
-            id.includes('node_modules/@milkdown/') ||
-            id.includes('node_modules/prosemirror-') ||
             id.includes('node_modules/@codemirror/') ||
             id.includes('node_modules/codemirror/') ||
-            id.includes('node_modules/@lezer/') ||
-            id.includes('node_modules/vue/') ||
-            id.includes('node_modules/@vue/')
+            id.includes('node_modules/@lezer/')
           ) {
-            return 'vendor-editor';
+            return 'vendor-editor-cm';
+          }
+          if (id.includes('node_modules/vue/') || id.includes('node_modules/@vue/')) {
+            return 'vendor-editor-ui';
+          }
+          if (id.includes('node_modules/@milkdown/') || id.includes('node_modules/prosemirror-')) {
+            return 'vendor-editor-core';
           }
           return undefined;
         },

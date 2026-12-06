@@ -39,11 +39,14 @@ export const useDeleteConversationLog = () => useAdminMutation(
   { invalidate: () => [["activity"], ["activity-counts"]] },
 );
 
-export const useGraphHealth = (options?: { enabled?: boolean }) => useQuery({
-  queryKey: ["graph-health"],
-  enabled: options?.enabled !== false,
-  queryFn: ({ signal }) => requestJson<GraphHealthView>(ADMIN_API_ROUTES.graphHealth, { signal }),
-});
+export const useGraphHealth = (enabledOrOptions: boolean | { enabled?: boolean } = true) => {
+  const enabled = typeof enabledOrOptions === "boolean" ? enabledOrOptions : enabledOrOptions.enabled !== false;
+  return useQuery({
+    queryKey: ["graph-health"],
+    enabled,
+    queryFn: ({ signal }) => requestJson<GraphHealthView>(ADMIN_API_ROUTES.graphHealth, { signal }),
+  });
+};
 
 export const useKnowledgeGraph = (options?: { enabled?: boolean }) => useQuery({
   queryKey: ["knowledge-graph"],

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { CloudUpload, Plus, RefreshCw, Search } from "lucide-react";
 import { isValidContentSlug, sortSeriesMembers } from "@walker/shared";
 import {
-  exportSeriesFile, useContent, useContentDraftBackup,
+  exportSeriesFile, prefetchContentDetail, useContent, useContentDraftBackup,
   useContentSyncPull, useContentSyncStatus, useGraphHealth, useSaveContent,
 } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
@@ -48,22 +48,42 @@ function resolveEmptyTitle(totalCount: number, hasSearch: boolean, filter: Filte
   return filter === "draft" ? "没有匹配的草稿" : "没有匹配的文章";
 }
 
+type NavigatorWithConnection = Navigator & { connection?: { saveData?: boolean } };
+type IdleWindow = Window & {
+  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  cancelIdleCallback?: (id: number) => void;
+};
+
+let editorAssetsPrefetched = false;
+
+function shouldSkipPrefetch(): boolean {
+  return typeof navigator !== "undefined" && Boolean((navigator as NavigatorWithConnection).connection?.saveData);
+}
+
+/** 预加载文章详情页与编辑器异步 chunk（saveData 开启时跳过，模块内去重）。 */
+export function prefetchEditorAssets(): void {
+  if (editorAssetsPrefetched || shouldSkipPrefetch()) return;
+  editorAssetsPrefetched = true;
+  void import("./ContentDetailPage").catch(() => {});
+  void import("./MilkdownCrepeCanvas").catch(() => {});
+}
+
 export function ContentListPage() {
+  const [params, setParams] = useSearchParams();
+  const rawFilter = params.get("filter");
+  const filter: FilterMode = rawFilter === "draft" || rawFilter === "live" || rawFilter === "orphan" ? rawFilter : "all";
+  const seriesFilter = params.get("series")?.trim() ?? "";
+
   const query = useContent();
-  const healthQuery = useGraphHealth();
+  const healthQuery = useGraphHealth(filter === "orphan");
   const syncQuery = useContentSyncStatus();
   const pullMutation = useContentSyncPull();
   const backupMutation = useContentDraftBackup();
   const saveMutation = useSaveContent();
   const navigate = useNavigate();
   const location = useLocation();
-  const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [syncNotice, setSyncNotice] = useState<string | null>(() => (location.state as { notice?: string } | null)?.notice ?? null);
-
-  const rawFilter = params.get("filter");
-  const filter: FilterMode = rawFilter === "draft" || rawFilter === "live" || rawFilter === "orphan" ? rawFilter : "all";
-  const seriesFilter = params.get("series")?.trim() ?? "";
 
   const updateParam = (key: string, value: string | null) => {
     const p = new URLSearchParams(params);
@@ -74,6 +94,44 @@ export function ContentListPage() {
   const items = query.data?.data ?? [];
   const existingSlugs = useMemo(() => new Set(items.map((i) => i.slug)), [items]);
   const orphanSlugs = useMemo(() => new Set((healthQuery.data?.issues ?? []).filter((i) => i.kind === "orphan").map((i) => i.slug)), [healthQuery.data]);
+  const preparedItems = useMemo(
+    () =>
+      items.map((item) => {
+        const badgeState = badgeOf(item);
+        const seriesName = item.series?.trim() ?? "";
+        return {
+          item,
+          slug: item.slug,
+          date: item.updatedAt,
+          seriesName,
+          seriesOrder: item.seriesOrder ?? null,
+          badgeState,
+          isPublic: badgeState === "verified" || badgeState === "indexed" || badgeState === "pending",
+          titleLower: item.title.toLowerCase(),
+          slugLower: item.slug.toLowerCase(),
+          seriesLower: seriesName.toLowerCase(),
+          updatedMs: Date.parse(item.updatedAt) || 0,
+        };
+      }),
+    [items],
+  );
+
+  useEffect(() => {
+    if (shouldSkipPrefetch()) return;
+    const win = typeof window !== "undefined" ? (window as IdleWindow) : undefined;
+    let idleId: number | undefined;
+    const timerId = window.setTimeout(() => {
+      if (win?.requestIdleCallback) {
+        idleId = win.requestIdleCallback(() => prefetchEditorAssets(), { timeout: 2000 });
+      } else {
+        prefetchEditorAssets();
+      }
+    }, 1500);
+    return () => {
+      window.clearTimeout(timerId);
+      if (idleId !== undefined && win?.cancelIdleCallback) win.cancelIdleCallback(idleId);
+    };
+  }, []);
 
   const createInstantDraft = async (opts?: { title?: string; slug?: string }) => {
     const today = new Date().toISOString().slice(0, 10);
@@ -107,18 +165,16 @@ export function ContentListPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const matched = items.flatMap((item) => {
-      const state = badgeOf(item);
-      const isPublic = state === "verified" || state === "indexed" || state === "pending";
-      if ((filter === "live" && !isPublic) || (filter === "draft" && isPublic)) return [];
-      if (filter === "orphan" && !orphanSlugs.has(item.slug)) return [];
-      if (seriesFilter && (item.series?.trim() ?? "") !== seriesFilter) return [];
-      if (q && !item.title.toLowerCase().includes(q) && !item.slug.toLowerCase().includes(q) && !(item.series ?? "").toLowerCase().includes(q)) return [];
-      return [{ item, state, slug: item.slug, date: item.updatedAt, seriesOrder: item.seriesOrder ?? null }];
+    const matched = preparedItems.filter((entry) => {
+      if ((filter === "live" && !entry.isPublic) || (filter === "draft" && entry.isPublic)) return false;
+      if (filter === "orphan" && !orphanSlugs.has(entry.slug)) return false;
+      if (seriesFilter && entry.seriesName !== seriesFilter) return false;
+      if (q && !entry.titleLower.includes(q) && !entry.slugLower.includes(q) && !entry.seriesLower.includes(q)) return false;
+      return true;
     });
     if (seriesFilter) return sortSeriesMembers(matched);
-    return matched.sort((a, b) => (Date.parse(b.item.updatedAt) || 0) - (Date.parse(a.item.updatedAt) || 0) || a.item.slug.localeCompare(b.item.slug));
-  }, [items, filter, seriesFilter, search, orphanSlugs]);
+    return [...matched].sort((a, b) => b.updatedMs - a.updatedMs || a.slug.localeCompare(b.slug));
+  }, [preparedItems, filter, seriesFilter, search, orphanSlugs]);
 
   const hasSearch = search.trim().length > 0;
   const emptyTitle = resolveEmptyTitle(items.length, hasSearch, filter, seriesFilter);
@@ -136,6 +192,11 @@ export function ContentListPage() {
     if (!seriesFilter) return;
     try { setSyncNotice(await exportSeriesFile(seriesFilter, format)); }
     catch (err) { setSyncNotice(err instanceof Error ? err.message : "导出失败"); }
+  };
+
+  const warmArticle = (slug: string) => {
+    prefetchEditorAssets();
+    void prefetchContentDetail(slug);
   };
 
   return (
@@ -194,11 +255,15 @@ export function ContentListPage() {
         </EmptyState>
       ) : (
         <div className="article-list">
-          {filtered.map(({ item, state }) => {
-            const m = BADGE_META[state];
-            const seriesName = item.series?.trim() ?? "";
+          {filtered.map(({ item, badgeState, seriesName }) => {
+            const m = BADGE_META[badgeState];
             return (
-              <div key={item.slug} className="article-row">
+              <div
+                key={item.slug}
+                className="article-row"
+                onMouseEnter={() => warmArticle(item.slug)}
+                onFocus={() => warmArticle(item.slug)}
+              >
                 <Link to={R.contentDetail(item.slug)} className="article-row-main">
                   <span className="article-row-title">{item.title || item.slug}</span>
                   <span className="article-row-meta"><span className="mono">{item.slug}</span><span>·</span><span>{timeLabel(item.updatedAt)}</span></span>

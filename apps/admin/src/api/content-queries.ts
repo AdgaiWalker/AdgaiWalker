@@ -8,7 +8,7 @@ import type {
 } from "@walker/shared";
 import { ADMIN_API_ROUTES } from "@walker/shared";
 import { ApiError, requestJson, REQUEST_TIMEOUTS } from "./http";
-import { useAdminMutation } from "./session";
+import { queryClient, useAdminMutation } from "./session";
 
 const enc = encodeURIComponent;
 
@@ -33,15 +33,24 @@ export function useContent(options?: { enabled?: boolean }) {
   });
 }
 
+const contentDetailQueryOptions = (slug: string) => ({
+  queryKey: ["content-detail", slug] as const,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const data = await requestJson<OpsContentDetail>(ADMIN_API_ROUTES.contentDetail(slug), { signal });
+    return { data: { ...data, id: data.slug } };
+  },
+});
+
 export function useContentDetail(slug: string) {
   return useQuery<{ data: OpsContentDetail & { id: string } }>({
-    queryKey: ["content-detail", slug],
+    ...contentDetailQueryOptions(slug),
     enabled: Boolean(slug),
-    queryFn: async ({ signal }) => {
-      const data = await requestJson<OpsContentDetail>(ADMIN_API_ROUTES.contentDetail(slug), { signal });
-      return { data: { ...data, id: data.slug } };
-    },
   });
+}
+
+export function prefetchContentDetail(slug: string): Promise<void> {
+  if (!slug) return Promise.resolve();
+  return queryClient.prefetchQuery(contentDetailQueryOptions(slug));
 }
 
 export const fetchContentDetail = (slug: string) =>
