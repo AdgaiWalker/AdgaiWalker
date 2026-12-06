@@ -39,10 +39,16 @@ describe('PrismaAdapter SQLite WAL 初始化', () => {
     const journal = await client.$queryRawUnsafe<Array<{ journal_mode: string }>>('PRAGMA journal_mode;');
     const sync = await client.$queryRawUnsafe<Array<{ synchronous: number }>>('PRAGMA synchronous;');
     const timeout = await client.$queryRawUnsafe<Array<{ timeout: number }>>('PRAGMA busy_timeout;');
+    const tempStore = await client.$queryRawUnsafe<Array<{ temp_store: number }>>('PRAGMA temp_store;');
+    const cacheSize = await client.$queryRawUnsafe<Array<{ cache_size: number }>>('PRAGMA cache_size;');
+    const mmapSize = await client.$queryRawUnsafe<Array<{ mmap_size: number }>>('PRAGMA mmap_size;');
 
     expect(journal[0]?.journal_mode?.toLowerCase()).toBe('wal');
     expect(Number(sync[0]?.synchronous)).toBe(1);
     expect(Number(timeout[0]?.timeout)).toBe(5000);
+    expect(Number(tempStore[0]?.temp_store)).toBe(2);
+    expect(Number(cacheSize[0]?.cache_size)).toBe(-16000);
+    expect(Number(mmapSize[0]?.mmap_size)).toBe(67108864);
   });
 
   it('未配置数据库或非 file: URL 时跳过 PRAGMA 且不报错', async () => {

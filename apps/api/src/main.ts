@@ -10,6 +10,7 @@ import { ConversationDeletionService } from './log-resources/conversation-deleti
 import { DeletionManifestReplayService } from './log-resources/deletion-manifest-replay.service';
 import { LogRetentionCleanupService } from './log-resources/log-retention-cleanup.service';
 import { resolveDeletionManifestPath } from './adapters/fs-deletion-manifest.store';
+import { httpCompressionMiddleware } from './common/http-compression.middleware';
 import { isRestoreGatePending, resolveRestoreGatePath, restoreGateMiddleware } from './runtime/restore-gate';
 
 async function bootstrap() {
@@ -37,6 +38,7 @@ async function bootstrap() {
     // 本地开发运行监控：Nest Logger 的终端输出照旧，同时留一份可查的进程内副本；
     // 同一次请求既打终端，也进环形缓冲供后台查询。fail-open，与后台日志 fail-closed 相反。
     installRuntimeMonitoring(app);
+    app.use(httpCompressionMiddleware());
     app.enableShutdownHooks();
 
     const manifestReplay = app.get(DeletionManifestReplayService);

@@ -159,4 +159,56 @@ describe('FsContentFileRepository', () => {
     expect(saved.hash).toBe(lfHash);
     expect(await fs.readFile(path.join(dir, 'saved-crlf.md'), 'utf8')).toBe(lfText);
   });
+
+  it('stat 匹配时命中缓存不重复读盘，并在编辑或删除后立即失效/驱逐', async () => {
+    const repo = new FsContentFileRepository();
+    const readSpy = vi.spyOn(fs, 'readFile');
+    try {
+      const firstList = await repo.listDocuments();
+      expect(firstList).toHaveLength(1);
+      expect(readSpy).toHaveBeenCalledTimes(1);
+
+      // 浅拷贝隔离：外部修改 frontmatter 不污染缓存
+      firstList[0]!.frontmatter.title = '被外部篡改';
+
+      const secondList = await repo.listDocuments();
+      const singleDoc = await repo.getDocument('hello-world');
+      expect(readSpy).toHaveBeenCalledTimes(1);
+      expect(secondList[0]!.frontmatter.title).toBe('你好');
+      expect(singleDoc?.frontmatter.title).toBe('你好');
+
+      // save() 更新磁盘并刷新缓存，无需额外 readFile 即可读到新内容
+      const saved = await repo.save(
+        'hello-world',
+        '---\ntitle: 缓存已更新\ntype: knowledge\n---\n\n新内容\n',
+        singleDoc!.hash,
+      );
+      expect(saved.title).toBe('缓存已更新');
+      const callsAfterSave = readSpy.mock.calls.length;
+      const afterSave = await repo.getDocument('hello-world');
+      expect(afterSave?.title).toBe('缓存已更新');
+      expect(readSpy).toHaveBeenCalledTimes(callsAfterSave);
+
+      // 外部写入改变文件大小/mtime 后缓存立即失效并重新读盘
+      await fs.writeFile(
+        path.join(dir, 'hello-world.md'),
+        '---\ntitle: 外部修改\ntype: knowledge\n---\n\n外部修改后的更长正文\n',
+        'utf8',
+      );
+      const afterExternalEdit = await repo.listDocuments();
+      expect(afterExternalEdit[0]?.title).toBe('外部修改');
+      expect(readSpy.mock.calls.length).toBeGreaterThan(callsAfterSave);
+
+      // delete() 驱逐缓存；外部删除也会在 listDocuments() 时修剪缓存
+      await repo.save('to-delete', '---\ntitle: 待删\ntype: knowledge\n---\n\n正文\n', null);
+      expect(await repo.delete('to-delete')).toBe(true);
+      expect(await repo.getDocument('to-delete')).toBeNull();
+
+      await fs.unlink(path.join(dir, 'hello-world.md'));
+      expect(await repo.listDocuments()).toEqual([]);
+      expect(await repo.getDocument('hello-world')).toBeNull();
+    } finally {
+      readSpy.mockRestore();
+    }
+  });
 });

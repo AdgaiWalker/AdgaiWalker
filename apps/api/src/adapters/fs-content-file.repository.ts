@@ -1,6 +1,7 @@
 /**
  * 文件系统内容仓储 — 读写 monorepo content/log（含台账所需的 frontmatter 解析读取）
  */
+import type { Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
@@ -34,6 +35,8 @@ export interface ContentLedgerSourceEntry {
   title: string;
   /** frontmatter.type 原值（knowledge/learn/idea/tool/project） */
   type: string;
+  /** 正文归一化后的 SHA-256，供台账侧缓存 publicHash 复用 */
+  hash?: string;
   /** 原始 frontmatter：门禁判空与可见性解析共用同一份数据 */
   frontmatter: Record<string, unknown>;
   /** 现有文件读取已获得正文；供公开投影 hash 计算复用。 */
@@ -101,29 +104,105 @@ function toLedgerSource(doc: ContentDocument): ContentLedgerSourceEntry {
     slug: doc.slug,
     title: doc.title,
     type: doc.type,
+    hash: doc.hash,
     frontmatter: doc.frontmatter,
     body: doc.body,
     updatedAt: doc.updatedAt,
   };
 }
 
+type CachedDocumentEntry = {
+  mtimeMs: number;
+  ctimeMs: number;
+  size: number;
+  ino: number;
+  doc: ContentDocument;
+};
+
+function statMatchesCache(entry: CachedDocumentEntry, st: Stats): boolean {
+  return (
+    entry.mtimeMs === st.mtimeMs &&
+    entry.ctimeMs === st.ctimeMs &&
+    entry.size === st.size &&
+    entry.ino === st.ino
+  );
+}
+
+function cloneDocument(doc: ContentDocument): ContentDocument {
+  return {
+    ...doc,
+    frontmatter: { ...doc.frontmatter },
+  };
+}
+
 @Injectable()
 export class FsContentFileRepository {
-  private async readAllDocuments(): Promise<ContentDocument[]> {
-    const dir = await resolveContentLogDir();
-    const names = await fs.readdir(dir);
-    const docs: ContentDocument[] = [];
-    for (const name of names) {
-      if (!/\.(md|mdx)$/i.test(name)) continue;
-      const full = path.join(dir, name);
-      const st = await fs.stat(full);
-      if (!st.isFile()) continue;
-      const raw = normalizeLf(await fs.readFile(full, 'utf8'));
-      const ext = name.toLowerCase().endsWith('.mdx') ? '.mdx' : '.md';
-      const slug = name.replace(/\.(md|mdx)$/i, '');
-      docs.push(buildDocument(slug, raw, sha256Hex(raw), ext, st.mtime));
+  private readonly docCache = new Map<string, CachedDocumentEntry>();
+
+  private evictSlug(dir: string, slug: string): void {
+    this.docCache.delete(path.resolve(dir, `${slug}.md`));
+    this.docCache.delete(path.resolve(dir, `${slug}.mdx`));
+  }
+
+  private async readOrReuseDocument(
+    fullPath: string,
+    slug: string,
+    ext: '.md' | '.mdx',
+    st: Stats,
+  ): Promise<ContentDocument> {
+    const resolved = path.resolve(fullPath);
+    const cached = this.docCache.get(resolved);
+    if (cached && statMatchesCache(cached, st)) {
+      return cloneDocument(cached.doc);
     }
-    return docs;
+    const raw = normalizeLf(await fs.readFile(resolved, 'utf8'));
+    const doc = buildDocument(slug, raw, sha256Hex(raw), ext, st.mtime);
+    this.docCache.set(resolved, {
+      mtimeMs: st.mtimeMs,
+      ctimeMs: st.ctimeMs,
+      size: st.size,
+      ino: st.ino,
+      doc,
+    });
+    return cloneDocument(doc);
+  }
+
+  private async readAllDocuments(): Promise<ContentDocument[]> {
+    const dir = path.resolve(await resolveContentLogDir());
+    const names = await fs.readdir(dir);
+    const candidateNames = names.filter((name) => /\.(md|mdx)$/i.test(name));
+    const seenPaths = new Set<string>();
+    const results = await Promise.all(
+      candidateNames.map(async (name): Promise<ContentDocument | null> => {
+        const fullPath = path.resolve(dir, name);
+        let st: Stats;
+        try {
+          st = await fs.stat(fullPath);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+          throw error;
+        }
+        if (!st.isFile()) return null;
+        seenPaths.add(fullPath);
+        const ext = name.toLowerCase().endsWith('.mdx') ? '.mdx' : '.md';
+        const slug = name.replace(/\.(md|mdx)$/i, '');
+        try {
+          return await this.readOrReuseDocument(fullPath, slug, ext, st);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            seenPaths.delete(fullPath);
+            return null;
+          }
+          throw error;
+        }
+      }),
+    );
+    for (const key of this.docCache.keys()) {
+      if (!seenPaths.has(key)) {
+        this.docCache.delete(key);
+      }
+    }
+    return results.filter((doc): doc is ContentDocument => doc !== null);
   }
 
   async listDocuments(): Promise<ContentDocument[]> {
@@ -133,12 +212,15 @@ export class FsContentFileRepository {
 
   async getDocument(slug: string): Promise<ContentDocument | null> {
     if (!isValidContentSlug(slug)) return null;
-    const dir = await resolveContentLogDir();
+    const dir = path.resolve(await resolveContentLogDir());
     const target = await existingTarget(dir, slug);
-    if (!target) return null;
-    const raw = normalizeLf(await fs.readFile(target.full, 'utf8'));
-    const stat = await fs.stat(target.full);
-    return buildDocument(slug, raw, sha256Hex(raw), target.ext, stat.mtime);
+    if (!target) {
+      this.evictSlug(dir, slug);
+      return null;
+    }
+    const fullPath = path.resolve(target.full);
+    const stat = await fs.stat(fullPath);
+    return this.readOrReuseDocument(fullPath, slug, target.ext, stat);
   }
 
   async list(): Promise<ContentFileMeta[]> {
@@ -157,8 +239,8 @@ export class FsContentFileRepository {
     const normalized = normalizeLf(raw);
     if (!normalized.trimStart().startsWith('---')) throw new ApiError('invalid-frontmatter', 400, '正文须以 YAML frontmatter --- 开头');
     if (expectedHash !== null && !isContentSha256(expectedHash)) throw validationError('expectedHash 必须是正文 SHA-256 或 null');
-    const dir = await resolveContentLogDir();
-    const lockKey = path.join(path.resolve(dir), slug);
+    const dir = path.resolve(await resolveContentLogDir());
+    const lockKey = path.join(dir, slug);
     return withContentLock(lockKey, async () => {
       const existing = await existingTarget(dir, slug);
       const previousText = existing ? normalizeLf(await fs.readFile(existing.full, 'utf8')) : null;
@@ -167,21 +249,34 @@ export class FsContentFileRepository {
         throw new ApiError('content-version-conflict', 409, '内容已变化，请重新读取后再保存');
       }
       const ext = existing?.ext ?? '.md';
-      const full = existing?.full ?? path.join(dir, `${slug}${ext}`);
+      const full = path.resolve(existing?.full ?? path.join(dir, `${slug}${ext}`));
       await atomicWriteFile(full, normalized, { mode: existing?.mode ?? 0o644 });
       const stat = await fs.stat(full);
-      return toFileDetail(buildDocument(slug, normalized, sha256Hex(normalized), ext, stat.mtime));
+      const doc = buildDocument(slug, normalized, sha256Hex(normalized), ext, stat.mtime);
+      this.docCache.set(full, {
+        mtimeMs: stat.mtimeMs,
+        ctimeMs: stat.ctimeMs,
+        size: stat.size,
+        ino: stat.ino,
+        doc,
+      });
+      return toFileDetail(cloneDocument(doc));
     });
   }
 
   async delete(slug: string): Promise<boolean> {
     if (!isValidContentSlug(slug)) return false;
-    const dir = await resolveContentLogDir();
-    const lockKey = path.join(path.resolve(dir), slug);
+    const dir = path.resolve(await resolveContentLogDir());
+    const lockKey = path.join(dir, slug);
     return withContentLock(lockKey, async () => {
       const existing = await existingTarget(dir, slug);
-      if (!existing) return false;
-      await fs.unlink(existing.full);
+      if (!existing) {
+        this.evictSlug(dir, slug);
+        return false;
+      }
+      const full = path.resolve(existing.full);
+      await fs.unlink(full);
+      this.docCache.delete(full);
       return true;
     });
   }

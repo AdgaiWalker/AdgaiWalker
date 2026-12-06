@@ -101,96 +101,67 @@ export class PrismaConversationQueryRepository {
     `);
   }
 
-  async listRecent(limit: number, retentionCutoff: Date): Promise<Omit<ConversationLogListItem, 'participants'>[]> {
-    const bounded = Math.min(Math.max(Math.floor(limit), 1), 100);
-    const rows = await this.db().$queryRaw<RawConversationRow[]>(Prisma.sql`
+  private async queryPagedRows(whereSql: Prisma.Sql, limit: number): Promise<RawConversationRow[]> {
+    return this.db().$queryRaw<RawConversationRow[]>(Prisma.sql`
+      WITH page AS (
+        SELECT
+          c."id",
+          c."placementKey",
+          c."scopeSlug",
+          c."createdAt",
+          c."updatedAt"
+        FROM "Conversation" c
+        WHERE ${whereSql}
+        ORDER BY c."updatedAt" DESC, c."id" DESC
+        LIMIT ${limit}
+      )
       SELECT
-        c."id" AS "conversationId",
-        c."placementKey" AS "placementKey",
-        c."scopeSlug" AS "contentSlug",
-        c."createdAt" AS "createdAt",
-        c."updatedAt" AS "lastActivityAt",
-        (SELECT COUNT(*) FROM "ConversationTurn" t WHERE t."conversationId" = c."id") AS "turnCount",
+        p."id" AS "conversationId",
+        p."placementKey" AS "placementKey",
+        p."scopeSlug" AS "contentSlug",
+        p."createdAt" AS "createdAt",
+        p."updatedAt" AS "lastActivityAt",
+        (SELECT COUNT(*) FROM "ConversationTurn" t WHERE t."conversationId" = p."id") AS "turnCount",
         (SELECT m."body" FROM "ConversationMessage" m
           JOIN "ConversationTurn" t ON t."id" = m."turnId"
-          WHERE t."conversationId" = c."id" AND m."role" = 'visitor'
+          WHERE t."conversationId" = p."id" AND m."role" = 'visitor'
           ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestQuestion",
         (SELECT m."delivery" FROM "ConversationMessage" m
           JOIN "ConversationTurn" t ON t."id" = m."turnId"
-          WHERE t."conversationId" = c."id" AND m."turnId" = (
+          WHERE t."conversationId" = p."id" AND m."turnId" = (
             SELECT latest."id" FROM "ConversationTurn" latest
-            WHERE latest."conversationId" = c."id" ORDER BY latest."seq" DESC LIMIT 1
+            WHERE latest."conversationId" = p."id" ORDER BY latest."seq" DESC LIMIT 1
           ) AND m."role" = 'assistant'
           ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestDelivery",
         (SELECT a."state" FROM "ConversationAttempt" a
           JOIN "ConversationTurn" t ON t."id" = a."turnId"
-          WHERE t."conversationId" = c."id" AND t."seq" = (
-            SELECT MAX(latest."seq") FROM "ConversationTurn" latest WHERE latest."conversationId" = c."id"
+          WHERE t."conversationId" = p."id" AND t."seq" = (
+            SELECT MAX(latest."seq") FROM "ConversationTurn" latest WHERE latest."conversationId" = p."id"
           ) ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1) AS "latestAttemptState"
-      FROM "Conversation" c
-      WHERE NOT EXISTS (SELECT 1 FROM "DeletionTombstone" d WHERE d."conversationId" = c."id")
-        AND c."createdAt" >= ${retentionCutoff}
-      ORDER BY c."updatedAt" DESC, c."id" DESC
-      LIMIT ${bounded}
+      FROM page p
+      ORDER BY p."updatedAt" DESC, p."id" DESC
     `);
-    return rows.map((row) => ({
-      conversationId: row.conversationId,
-      placementKey: row.placementKey,
-      contentSlug: row.contentSlug,
-      createdAt: iso(row.createdAt),
-      lastActivityAt: iso(row.lastActivityAt),
-      turnCount: Number(row.turnCount),
-      latestQuestion: row.latestQuestion,
-      latestDelivery: row.latestDelivery as ConversationLogListItem['latestDelivery'],
-      latestRunState: mapAttemptStateToRunState(row.latestAttemptState),
-    }));
+  }
+
+  async listRecent(limit: number, retentionCutoff: Date): Promise<Omit<ConversationLogListItem, 'participants'>[]> {
+    const bounded = Math.min(Math.max(Math.floor(limit), 1), 100);
+    const rows = await this.queryPagedRows(
+      Prisma.sql`NOT EXISTS (SELECT 1 FROM "DeletionTombstone" d WHERE d."conversationId" = c."id")
+        AND c."createdAt" >= ${retentionCutoff}`,
+      bounded,
+    );
+    return rows.map(mapRawConversationRow);
   }
 
   async list(input: ConversationQueryFilter): Promise<ConversationLogPage> {
     const where = this.listWhere(input);
-    const rows = await this.db().$queryRaw<RawConversationRow[]>(Prisma.sql`
-      SELECT
-        c."id" AS "conversationId",
-        c."placementKey" AS "placementKey",
-        c."scopeSlug" AS "contentSlug",
-        c."createdAt" AS "createdAt",
-        c."updatedAt" AS "lastActivityAt",
-        (SELECT COUNT(*) FROM "ConversationTurn" t WHERE t."conversationId" = c."id") AS "turnCount",
-        (SELECT m."body" FROM "ConversationMessage" m
-          JOIN "ConversationTurn" t ON t."id" = m."turnId"
-          WHERE t."conversationId" = c."id" AND m."role" = 'visitor'
-          ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestQuestion",
-        (SELECT m."delivery" FROM "ConversationMessage" m
-          JOIN "ConversationTurn" t ON t."id" = m."turnId"
-          WHERE t."conversationId" = c."id" AND m."turnId" = (
-            SELECT latest."id" FROM "ConversationTurn" latest
-            WHERE latest."conversationId" = c."id" ORDER BY latest."seq" DESC LIMIT 1
-          ) AND m."role" = 'assistant'
-          ORDER BY t."seq" DESC, m."createdAt" DESC, m."id" DESC LIMIT 1) AS "latestDelivery",
-        (SELECT a."state" FROM "ConversationAttempt" a
-          JOIN "ConversationTurn" t ON t."id" = a."turnId"
-          WHERE t."conversationId" = c."id" AND t."seq" = (
-            SELECT MAX(latest."seq") FROM "ConversationTurn" latest WHERE latest."conversationId" = c."id"
-          ) ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1) AS "latestAttemptState"
-      FROM "Conversation" c
-      WHERE ${Prisma.join(where, ' AND ')}
-      ORDER BY c."updatedAt" DESC, c."id" DESC
-      LIMIT ${input.limit + 1}
-    `);
+    const rows = await this.queryPagedRows(Prisma.join(where, ' AND '), input.limit + 1);
     const hasMore = rows.length > input.limit;
     const visible = rows.slice(0, input.limit);
     const ids = visible.map((row) => row.conversationId);
     const participants = await this.participants(ids);
     const items: ConversationLogListItem[] = visible.map((row) => ({
-      conversationId: row.conversationId,
-      placementKey: row.placementKey,
-      contentSlug: row.contentSlug,
-      createdAt: iso(row.createdAt),
-      lastActivityAt: iso(row.lastActivityAt),
-      turnCount: Number(row.turnCount),
-      latestQuestion: row.latestQuestion,
-      latestDelivery: row.latestDelivery as ConversationLogListItem['latestDelivery'],
-      latestRunState: mapAttemptStateToRunState(row.latestAttemptState),
+      ...mapRawConversationRow(row),
       participants: participants.get(row.conversationId) ?? [],
     }));
     const last = visible.at(-1);
@@ -383,6 +354,20 @@ export class PrismaConversationQueryRepository {
     }
     return result;
   }
+}
+
+function mapRawConversationRow(row: RawConversationRow): Omit<ConversationLogListItem, 'participants'> {
+  return {
+    conversationId: row.conversationId,
+    placementKey: row.placementKey,
+    contentSlug: row.contentSlug,
+    createdAt: iso(row.createdAt),
+    lastActivityAt: iso(row.lastActivityAt),
+    turnCount: Number(row.turnCount),
+    latestQuestion: row.latestQuestion,
+    latestDelivery: row.latestDelivery as ConversationLogListItem['latestDelivery'],
+    latestRunState: mapAttemptStateToRunState(row.latestAttemptState),
+  };
 }
 
 function encodeCursor(value: { updatedAt: string; id: string }): string {

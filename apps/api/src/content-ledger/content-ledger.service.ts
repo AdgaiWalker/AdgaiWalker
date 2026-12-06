@@ -32,8 +32,12 @@ import { NodeGitStatusRepository } from '../adapters/node-git-status.repository'
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 
+const MAX_PUBLIC_HASH_CACHE = 512;
+
 @Injectable()
 export class ContentLedgerService {
+  private readonly publicHashCache = new Map<string, string>();
+
   constructor(
     @Inject(FsContentFileRepository)
     private readonly files: FsContentFileRepository,
@@ -110,7 +114,26 @@ export class ContentLedgerService {
 
   private currentPublicHash(entry: ContentLedgerSourceEntry): string | null {
     if (entry.body === undefined) return null;
-    return computePublicItemHashSafe(entry.slug, entry.frontmatter, entry.body, sha256Hex);
+    if (!entry.hash) {
+      return computePublicItemHashSafe(entry.slug, entry.frontmatter, entry.body, sha256Hex);
+    }
+    const cacheKey = `${entry.slug}:${entry.hash}`;
+    const cached = this.publicHashCache.get(cacheKey);
+    if (cached !== undefined) {
+      this.publicHashCache.delete(cacheKey);
+      this.publicHashCache.set(cacheKey, cached);
+      return cached;
+    }
+    const computed = computePublicItemHashSafe(entry.slug, entry.frontmatter, entry.body, sha256Hex);
+    if (computed === null) return null;
+    if (this.publicHashCache.size >= MAX_PUBLIC_HASH_CACHE) {
+      const oldestKey = this.publicHashCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.publicHashCache.delete(oldestKey);
+      }
+    }
+    this.publicHashCache.set(cacheKey, computed);
+    return computed;
   }
 
   /** 单条：文件事实 + git 事实 → shared 判据 */

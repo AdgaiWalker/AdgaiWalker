@@ -105,4 +105,20 @@ describe('FsSiteContentIndex 公开内容撤销（deny.json）', () => {
     const items = await index.loadCitable();
     expect(items.some((item) => item.slug === 'not-readable')).toBe(false);
   });
+
+  it('snapshot 与 denyState 引用未变时复用构建产物，撤销变化时立即重建', async () => {
+    const index = new FsSiteContentIndex();
+    const firstPack = await index.loadCitableSnapshot();
+    const secondPack = await index.loadCitableSnapshot();
+    const firstList = await index.loadCitable();
+    const secondList = await index.loadCitable();
+
+    expect(secondPack).toBe(firstPack);
+    expect(secondList).toBe(firstList);
+
+    fs.writeFileSync(path.join(root, 'deny.json'), JSON.stringify({ slugs: ['revoke-me'] }));
+    const updatedPack = await index.loadCitableSnapshot();
+    expect(updatedPack).not.toBe(firstPack);
+    expect(updatedPack.entries.map((e) => e.slug)).toEqual(['keep-me']);
+  });
 });
