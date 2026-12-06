@@ -1,9 +1,9 @@
 /**
- * 内容查询门面 — 绑定 gen 产物，向页面暴露已发布内容与主题线查询。
- * 依赖：generated/content.json、shared/content-series 纯函数。
+ * 内容查询门面 — 绑定 gen 索引产物，向页面暴露已发布内容与主题线查询（不含正文）。
+ * 依赖：generated/content-index.json、shared/content-series 纯函数。
  */
 import { isBrowsePostType } from '@walker/shared';
-import data from './generated/content.json';
+import data from './generated/content-index.json';
 import {
   getContextualBacklinkItems,
   getItemsBySeries,
@@ -28,6 +28,7 @@ export interface ContentItem {
   status?: string;
   summary: string;
   body: string;
+  readingMinutes?: number;
   tags: string[];
   level?: string;
   emoji?: string;
@@ -93,12 +94,27 @@ export function getSeriesNeighborsForSlug(slug: string): SeriesNeighbors {
   return getSeriesNeighbors(getBrowseItems(), slug);
 }
 
+const hydratedBrowseCache = new WeakMap<Readonly<Record<string, string>>, ContentItem[]>();
+
+function getHydratedBrowseItems(bodies?: Readonly<Record<string, string>>): ContentItem[] {
+  if (!bodies) return browseItems;
+  let cached = hydratedBrowseCache.get(bodies);
+  if (!cached) {
+    cached = browseItems.map((item) =>
+      item.body ? item : { ...item, body: bodies[item.slug] ?? '' },
+    );
+    hydratedBrowseCache.set(bodies, cached);
+  }
+  return cached;
+}
+
 export function getBacklinksForPost(
   slug: string,
   excludeSlugs?: ReadonlyArray<string | null | undefined>,
+  bodies?: Readonly<Record<string, string>>,
 ): BacklinkEntry[] {
   return getContextualBacklinkItems(
-    getBrowseItems(),
+    getHydratedBrowseItems(bodies),
     slug,
     toExcludeSet(excludeSlugs),
   ).map(({ item, snippet }) => ({
@@ -110,9 +126,10 @@ export function getBacklinksForPost(
 export function getOutgoingRelatedPosts(
   slug: string,
   excludeSlugs?: ReadonlyArray<string | null | undefined>,
+  bodies?: Readonly<Record<string, string>>,
 ): ContentItem[] {
   return getOutgoingRelatedItems(
-    getBrowseItems(),
+    getHydratedBrowseItems(bodies),
     slug,
     toExcludeSet(excludeSlugs),
   ) as ContentItem[];

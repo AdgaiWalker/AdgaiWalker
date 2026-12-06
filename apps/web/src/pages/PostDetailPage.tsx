@@ -19,6 +19,7 @@ import {
   getSeriesNeighborsForSlug,
   type ContentItem,
 } from '../content';
+import { getAllPostBodies, getPostBodyBySlug } from '../content-bodies';
 import { ArticleEnd } from '../components/article/ArticleEnd';
 import { ArticleStrip } from '../components/article/ArticleStrip';
 import type { BrowseLocationState } from '../components/paper/EntryList';
@@ -63,10 +64,21 @@ function PostDetailBody({ post }: { post: ContentItem }) {
   const backHref = fromBrowse?.href ?? chapterHref;
   const backLabel = fromBrowse?.label ?? chapter.label;
   const backState = typeof fromBrowse?.scrollY === 'number' ? { restoreScrollY: fromBrowse.scrollY } : undefined;
+  const body = getPostBodyBySlug(post.slug) || post.body;
+  const readingMinutes = post.readingMinutes ?? estimateReadingMinutes(body);
   const neighbors = getSeriesNeighborsForSlug(post.slug);
   const excludeNeighbors = [neighbors.prev?.slug, neighbors.next?.slug];
-  const backlinks = getBacklinksForPost(post.slug, excludeNeighbors);
-  const outgoing = getOutgoingRelatedPosts(post.slug, excludeNeighbors);
+  const allBodies = getAllPostBodies();
+  const backlinks = useMemo(
+    () => getBacklinksForPost(post.slug, excludeNeighbors, allBodies),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [post.slug, neighbors.prev?.slug, neighbors.next?.slug, allBodies],
+  );
+  const outgoing = useMemo(
+    () => getOutgoingRelatedPosts(post.slug, excludeNeighbors, allBodies),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [post.slug, neighbors.prev?.slug, neighbors.next?.slug, allBodies],
+  );
   const seriesName = post.series?.trim() ?? '';
   const seriesItems = seriesName ? getPostsBySeries(seriesName) : [];
   const seriesIndex = seriesItems.findIndex((item) => item.slug === post.slug);
@@ -74,8 +86,8 @@ function PostDetailBody({ post }: { post: ContentItem }) {
   const statusLabel = post.status ? (STATUS_LABELS[post.status] ?? '') : '';
 
   const { html, toc } = useMemo(
-    () => buildArticleOutline(renderArticleHtml(post.body)),
-    [post.body],
+    () => buildArticleOutline(renderArticleHtml(body)),
+    [body],
   );
 
   const tocIds = useMemo(() => toc.map((t) => t.id), [toc]);
@@ -147,7 +159,7 @@ function PostDetailBody({ post }: { post: ContentItem }) {
               <div>
                 <dt>阅读</dt>
                 <dd>
-                  约 {estimateReadingMinutes(post.body)} 分钟{statusLabel ? ` · ${statusLabel}` : ''}
+                  约 {readingMinutes} 分钟{statusLabel ? ` · ${statusLabel}` : ''}
                 </dd>
               </div>
               <div>

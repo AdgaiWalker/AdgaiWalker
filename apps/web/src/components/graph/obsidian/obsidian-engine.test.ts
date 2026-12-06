@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ALPHA_DECAY, VELOCITY_DECAY } from './constants';
 import { attachGraphPointerController } from './pointer-controller';
-import { nodeSizeFor, textAlphaFor } from './renderer';
+import { DEFAULT_RENDER_PALETTE, nodeSizeFor, renderGraph, textAlphaFor, type RenderState } from './renderer';
 import { ForceSimulation, type SimNode } from './simulation';
 import { seedPositions } from './viewport';
 
@@ -21,6 +21,68 @@ describe('render formulas', () => {
     expect(nodeSizeFor(8, 1)).toBeCloseTo(9, 10);
     expect(nodeSizeFor(100, 1)).toBe(30);
     expect(nodeSizeFor(8, 2)).toBeCloseTo(18, 10);
+  });
+
+  it('renderGraph batches steady-state normal links into a single stroke call and caches fonts', () => {
+    const strokeCalls: number[] = [];
+    let currentMoveTo = 0;
+    const fontAssignments: string[] = [];
+    const ctx = {
+      clearRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(() => { currentMoveTo = 0; }),
+      moveTo: vi.fn(() => { currentMoveTo += 1; }),
+      lineTo: vi.fn(),
+      stroke: vi.fn(() => { strokeCalls.push(currentMoveTo); }),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      fillText: vi.fn(),
+      set font(value: string) { fontAssignments.push(value); },
+      get font() { return fontAssignments[fontAssignments.length - 1] ?? ''; },
+      globalAlpha: 1,
+      strokeStyle: '',
+      fillStyle: '',
+      lineWidth: 1,
+      textAlign: 'center',
+      textBaseline: 'top',
+    } as unknown as CanvasRenderingContext2D;
+
+    const nodes = Array.from({ length: 10 }, (_, i) => ({
+      x: i * 10,
+      y: (i % 3) * 10,
+      weight: 1,
+      color: '#888',
+      label: `n${i}`,
+      fadeAlpha: 1,
+      moveText: 0,
+    }));
+    const links = Array.from({ length: 15 }, (_, i) => ({
+      source: i % 10,
+      target: (i + 1) % 10,
+      suppressed: false,
+      alpha: 1,
+    }));
+    const state: RenderState = {
+      nodes,
+      links,
+      selected: -1,
+      related: new Uint8Array(10).fill(1),
+      scale: 1,
+      panX: 200,
+      panY: 200,
+      palette: DEFAULT_RENDER_PALETTE,
+      nodeSizes: Array(10).fill(8),
+      width: 800,
+      height: 600,
+    };
+
+    const animating = renderGraph(ctx, 800, 600, state);
+    expect(animating).toBe(false);
+    expect(strokeCalls).toEqual([15]);
+    expect(fontAssignments).toHaveLength(1);
   });
 });
 

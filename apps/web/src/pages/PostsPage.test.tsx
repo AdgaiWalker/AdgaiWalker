@@ -43,9 +43,9 @@ describe('PostsPage 文章目录（Wiki 索引）', () => {
     expect(screen.getByRole('link', { name: '脉络' })).toHaveAttribute('href', WEB_ROUTES.graph);
   });
 
-  it('支持 ?q= 全文检索 Wiki 正文，且切换章节链接保留当前检索词', () => {
+  it('支持 ?q= 全文检索 Wiki 正文，且切换章节链接保留当前检索词', async () => {
     renderAt('/posts?q=烧烤架散热');
-    expect(screen.getByRole('link', { name: /我的生产力装备/ })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /我的生产力装备/ })).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     const tabs = within(screen.getByRole('navigation', { name: '章节' }));
     expect(tabs.getByRole('link', { name: /用好/ })).toHaveAttribute(
@@ -63,6 +63,7 @@ describe('PostsPage 文章目录（Wiki 索引）', () => {
     const spy = vi.spyOn(publicApi, 'searchMiss').mockResolvedValue({ ok: true });
 
     const first = renderAt('/posts?q=%E7%BC%BA%E5%A4%B1%E8%AF%8D%E6%9D%A1%E4%B8%80');
+    await act(async () => {});
     expect(spy).not.toHaveBeenCalled();
 
     await act(async () => {

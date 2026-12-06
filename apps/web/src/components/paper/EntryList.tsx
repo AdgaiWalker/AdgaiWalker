@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { isSubstantiallyRevised, resolveEffectivePostDay } from '@walker/shared';
 import { dualEntry } from '../../shared/dual-entry';
 import { parseIsoDate } from '../../shared/format';
+import { prefetchProps } from '../../lib/prefetch-routes';
 
 export type BrowseReturnTarget = { href: string; label: string };
 export type BrowseLocationState = {
@@ -39,6 +40,7 @@ export function BrowseLink({
       to={to}
       className={className}
       onClick={handleClick}
+      {...prefetchProps(to)}
     >
       {children}
     </Link>

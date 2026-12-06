@@ -18,7 +18,35 @@ import {
 } from './constants';
 
 const ANIMATION_EPSILON = 0.001;
+const TWO_PI = Math.PI * 2;
+const FONT_CACHE_MAX = 256;
 const LABEL_FONT_STACK = 'ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Microsoft YaHei Light", sans-serif';
+
+const fontCache = new Map<number, string>();
+const dimSegments: number[] = [];
+const hiSegments: number[] = [];
+const animSegments: number[] = [];
+const animHiSegments: number[] = [];
+const opaqueNodesByColor = new Map<string, number[]>();
+
+function getLabelFont(fontSize: number): string {
+  let font = fontCache.get(fontSize);
+  if (font === undefined) {
+    if (fontCache.size >= FONT_CACHE_MAX) fontCache.clear();
+    font = `${fontSize}px ${LABEL_FONT_STACK}`;
+    fontCache.set(fontSize, font);
+  }
+  return font;
+}
+
+function strokeSegmentBatch(ctx: CanvasRenderingContext2D, segments: readonly number[]): void {
+  ctx.beginPath();
+  for (let i = 0; i < segments.length; i += 4) {
+    ctx.moveTo(segments[i]!, segments[i + 1]!);
+    ctx.lineTo(segments[i + 2]!, segments[i + 3]!);
+  }
+  ctx.stroke();
+}
 
 const lerp = (from: number, to: number, keep = 0.9) => from * keep + to * (1 - keep);
 export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -111,7 +139,16 @@ export function renderGraph(
 
   // Links
   const lineWidth = LINE_SIZE_MULTIPLIER / scale;
-  for (const link of links) {
+  ctx.lineWidth = lineWidth;
+  dimSegments.length = 0;
+  hiSegments.length = 0;
+  animSegments.length = 0;
+  animHiSegments.length = 0;
+  let hasNormalOpaque = false;
+  ctx.beginPath();
+
+  for (let i = 0; i < links.length; i += 1) {
+    const link = links[i]!;
     const a = nodes[link.source]!;
     const b = nodes[link.target]!;
     const incident = hasHighlight && (link.source === selected || link.target === selected);
@@ -122,20 +159,91 @@ export function renderGraph(
 
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy) || 1;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
     const ar = nodeSizes[link.source]! * nodeScale;
     const br = nodeSizes[link.target]! * nodeScale;
     if (!segmentInViewport(state, a.x, a.y, b.x, b.y, Math.max(ar, br) + 1)) continue;
-    ctx.globalAlpha = link.alpha;
-    ctx.strokeStyle = incident ? palette.lineHighlight : palette.line;
-    ctx.lineWidth = lineWidth;
-    ctx.beginPath();
-    ctx.moveTo(a.x + (dx * ar) / len, a.y + (dy * ar) / len);
-    ctx.lineTo(b.x - (dx * br) / len, b.y - (dy * br) / len);
+
+    const ax = a.x + (dx * ar) / len;
+    const ay = a.y + (dy * ar) / len;
+    const bx = b.x - (dx * br) / len;
+    const by = b.y - (dy * br) / len;
+
+    if (!incident && nextAlpha === 1) {
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      hasNormalOpaque = true;
+    } else if (!incident && Math.abs(nextAlpha - DIM_ALPHA) <= ANIMATION_EPSILON) {
+      dimSegments.push(ax, ay, bx, by);
+    } else if (incident && nextAlpha === 1) {
+      hiSegments.push(ax, ay, bx, by);
+    } else if (incident) {
+      animHiSegments.push(ax, ay, bx, by, nextAlpha);
+    } else {
+      animSegments.push(ax, ay, bx, by, nextAlpha);
+    }
+  }
+
+  let lastAlpha = -1;
+  if (hasNormalOpaque) {
+    ctx.globalAlpha = 1;
+    lastAlpha = 1;
+    ctx.strokeStyle = palette.line;
     ctx.stroke();
+  }
+  if (dimSegments.length > 0) {
+    ctx.globalAlpha = DIM_ALPHA;
+    lastAlpha = DIM_ALPHA;
+    ctx.strokeStyle = palette.line;
+    strokeSegmentBatch(ctx, dimSegments);
+  }
+  if (animSegments.length > 0) {
+    ctx.strokeStyle = palette.line;
+    for (let i = 0; i < animSegments.length; i += 5) {
+      const alpha = animSegments[i + 4]!;
+      if (alpha !== lastAlpha) {
+        ctx.globalAlpha = alpha;
+        lastAlpha = alpha;
+      }
+      ctx.beginPath();
+      ctx.moveTo(animSegments[i]!, animSegments[i + 1]!);
+      ctx.lineTo(animSegments[i + 2]!, animSegments[i + 3]!);
+      ctx.stroke();
+    }
+  }
+  if (animHiSegments.length > 0) {
+    ctx.strokeStyle = palette.lineHighlight;
+    for (let i = 0; i < animHiSegments.length; i += 5) {
+      const alpha = animHiSegments[i + 4]!;
+      if (alpha !== lastAlpha) {
+        ctx.globalAlpha = alpha;
+        lastAlpha = alpha;
+      }
+      ctx.beginPath();
+      ctx.moveTo(animHiSegments[i]!, animHiSegments[i + 1]!);
+      ctx.lineTo(animHiSegments[i + 2]!, animHiSegments[i + 3]!);
+      ctx.stroke();
+    }
+  }
+  if (hiSegments.length > 0) {
+    if (lastAlpha !== 1) {
+      ctx.globalAlpha = 1;
+      lastAlpha = 1;
+    }
+    ctx.strokeStyle = palette.lineHighlight;
+    strokeSegmentBatch(ctx, hiSegments);
   }
 
   // Nodes
+  for (const bucket of opaqueNodesByColor.values()) {
+    bucket.length = 0;
+  }
+  let lastFill = '';
+  let selectedX = 0;
+  let selectedY = 0;
+  let selectedSize = 0;
+  let hasSelectedDraw = false;
+
   for (let i = 0; i < nodes.length; i += 1) {
     const node = nodes[i]!;
     const isSelected = i === selected;
@@ -145,25 +253,83 @@ export function renderGraph(
 
     const size = nodeSizes[i]! * nodeScale;
     if (!isSelected && !inViewport(state, node.x, node.y, size + 1)) continue;
-    ctx.globalAlpha = node.fadeAlpha;
-    ctx.fillStyle = isSelected ? palette.fillHighlight : node.color;
-    ctx.beginPath();
-    ctx.arc(node.x, node.y, size, 0, Math.PI * 2);
-    ctx.fill();
 
     if (isSelected) {
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = palette.circle;
-      ctx.lineWidth = Math.max(1, 1 / scale);
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, size + 2 / scale, 0, Math.PI * 2);
-      ctx.stroke();
+      selectedX = node.x;
+      selectedY = node.y;
+      selectedSize = size;
+      hasSelectedDraw = true;
+      continue;
     }
+
+    if (nextFade === 1) {
+      let bucket = opaqueNodesByColor.get(node.color);
+      if (!bucket) {
+        bucket = [];
+        opaqueNodesByColor.set(node.color, bucket);
+      }
+      bucket.push(node.x, node.y, size);
+    } else {
+      if (nextFade !== lastAlpha) {
+        ctx.globalAlpha = nextFade;
+        lastAlpha = nextFade;
+      }
+      if (node.color !== lastFill) {
+        ctx.fillStyle = node.color;
+        lastFill = node.color;
+      }
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, size, 0, TWO_PI);
+      ctx.fill();
+    }
+  }
+
+  for (const [color, coords] of opaqueNodesByColor) {
+    if (coords.length === 0) continue;
+    if (lastAlpha !== 1) {
+      ctx.globalAlpha = 1;
+      lastAlpha = 1;
+    }
+    if (color !== lastFill) {
+      ctx.fillStyle = color;
+      lastFill = color;
+    }
+    ctx.beginPath();
+    for (let i = 0; i < coords.length; i += 3) {
+      const x = coords[i]!;
+      const y = coords[i + 1]!;
+      const r = coords[i + 2]!;
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, TWO_PI);
+    }
+    ctx.fill();
+  }
+
+  if (hasSelectedDraw) {
+    if (lastAlpha !== 1) {
+      ctx.globalAlpha = 1;
+      lastAlpha = 1;
+    }
+    if (palette.fillHighlight !== lastFill) {
+      ctx.fillStyle = palette.fillHighlight;
+      lastFill = palette.fillHighlight;
+    }
+    ctx.beginPath();
+    ctx.arc(selectedX, selectedY, selectedSize, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.strokeStyle = palette.circle;
+    ctx.lineWidth = Math.max(1, 1 / scale);
+    ctx.beginPath();
+    ctx.arc(selectedX, selectedY, selectedSize + 2 / scale, 0, TWO_PI);
+    ctx.stroke();
   }
 
   // Labels
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
+  ctx.fillStyle = palette.text;
+  let lastFont = '';
   for (let i = 0; i < nodes.length; i += 1) {
     const node = nodes[i]!;
     if (!node.label) continue;
@@ -179,9 +345,15 @@ export function renderGraph(
     const fontSize = (LABEL_FONT_BASE + worldSize / LABEL_FONT_SIZE_DIVISOR) * fontScale;
     if (!isSelected && !inViewport(state, node.x, node.y, worldSize * nodeScale + fontSize * 3)) continue;
 
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = palette.text;
-    ctx.font = `${fontSize}px ${LABEL_FONT_STACK}`;
+    if (alpha !== lastAlpha) {
+      ctx.globalAlpha = alpha;
+      lastAlpha = alpha;
+    }
+    const font = getLabelFont(fontSize);
+    if (font !== lastFont) {
+      ctx.font = font;
+      lastFont = font;
+    }
     ctx.fillText(node.label, node.x, node.y + (worldSize + LABEL_OFFSET_PADDING) * nodeScale + nextMove / scale);
   }
 

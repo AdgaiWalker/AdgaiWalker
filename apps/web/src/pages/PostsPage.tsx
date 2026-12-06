@@ -2,7 +2,7 @@
  * 文章目录（/posts）— Wiki 检索 + 三章筛选 + 按年归档；右上角进入脉络。
  * 章节与检索词都放在 URL（?c=see|use|make&q=...），单入口 navigate(replace) 同步，可分享可回退。
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHAPTERS, chapterById, chapterOf, comparePostsByActivityDesc, parseChapterId } from '@walker/shared';
 import { publicApi } from '../api/public-api';
@@ -14,6 +14,7 @@ import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';
 
 const reportedSearchMisses = new Set<string>();
 const SEARCH_MISS_DEBOUNCE_MS = 600;
+let cachedBodies: Record<string, string> | null = null;
 
 export function PostsPage() {
   const [params] = useSearchParams();
@@ -22,6 +23,20 @@ export function PostsPage() {
   const active = parseChapterId(params.get(CHAPTER_QUERY_KEY));
   const query = params.get('q') ?? '';
   const needle = query.trim().toLowerCase();
+  const [bodies, setBodies] = useState<Record<string, string> | null>(() => cachedBodies);
+
+  useEffect(() => {
+    if (!needle || bodies) return;
+    let cancelled = false;
+    void import('../content-bodies').then(({ getAllPostBodies }) => {
+      const next = getAllPostBodies();
+      cachedBodies = next;
+      if (!cancelled) setBodies(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needle, bodies]);
 
   const all = useMemo(
     () => [...getBrowseItems()].sort(comparePostsByActivityDesc),
@@ -36,16 +51,17 @@ export function PostsPage() {
     const byChapter = active ? all.filter((item) => chapterOf(item) === active) : all;
     if (!needle) return byChapter;
     return byChapter.filter((item) => {
-      const haystack = `${item.title} ${item.summary} ${item.series ?? ''} ${(item.tags ?? []).join(' ')} ${item.body}`.toLowerCase();
+      const body = item.body || bodies?.[item.slug] || '';
+      const haystack = `${item.title} ${item.summary} ${item.series ?? ''} ${(item.tags ?? []).join(' ')} ${body}`.toLowerCase();
       return haystack.includes(needle);
     });
-  }, [all, active, needle, seriesParam]);
+  }, [all, active, bodies, needle, seriesParam]);
   const byYear = useMemo(() => groupPostsByYear(visible), [visible]);
 
   useEffect(() => {
     if (seriesParam) return;
     const term = query.trim();
-    if (term.length < 2 || visible.length > 0) return;
+    if (term.length < 2 || visible.length > 0 || (needle && !bodies)) return;
     const dedupKey = term.toLowerCase();
     if (reportedSearchMisses.has(dedupKey)) return;
     const timer = window.setTimeout(() => {
@@ -55,7 +71,7 @@ export function PostsPage() {
       });
     }, SEARCH_MISS_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [query, seriesParam, visible.length]);
+  }, [query, needle, bodies, seriesParam, visible.length]);
 
   if (seriesParam) {
     return (

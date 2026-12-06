@@ -143,10 +143,25 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
     }
   };
 
-  const fallbackHits = useMemo(
-    () => (error && lastAsked ? searchContentItems(getBrowseItems(), lastAsked, 4, 'full') : []),
-    [error, lastAsked],
-  );
+  const [fallbackBodies, setFallbackBodies] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    if (!error || !lastAsked || fallbackBodies) return;
+    let cancelled = false;
+    void import('../../content-bodies').then(({ getAllPostBodies }) => {
+      if (!cancelled) setFallbackBodies(getAllPostBodies());
+    });
+    return () => { cancelled = true; };
+  }, [error, lastAsked, fallbackBodies]);
+
+  const fallbackHits = useMemo(() => {
+    if (!error || !lastAsked) return [];
+    const items = getBrowseItems();
+    if (!fallbackBodies) return searchContentItems(items, lastAsked, 4, 'title-summary');
+    const hydrated = items.map((item) =>
+      item.body ? item : { ...item, body: fallbackBodies[item.slug] ?? '' },
+    );
+    return searchContentItems(hydrated, lastAsked, 4, 'full');
+  }, [error, lastAsked, fallbackBodies]);
   const canAsk = isValidAssistantBody(query);
 
   return (

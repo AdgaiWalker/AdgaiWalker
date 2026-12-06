@@ -7,16 +7,31 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { RouteMetadata } from './components/RouteMetadata';
+import { registerRoutePreloaders } from './lib/prefetch-routes';
 import { HomePage } from './pages/HomePage';
 import { LEGACY_REDIRECTS, WEB_ROUTES } from './shared/routes';
 
-const PostsPage = lazy(() => import('./pages/PostsPage').then((m) => ({ default: m.PostsPage })));
-const PostDetailPage = lazy(() => import('./pages/PostDetailPage').then((m) => ({ default: m.PostDetailPage })));
+const loadPostsPage = () => import('./pages/PostsPage').then((m) => ({ default: m.PostsPage }));
+const loadPostDetailPage = () => import('./pages/PostDetailPage').then((m) => ({ default: m.PostDetailPage }));
+const loadGraphPage = () => import('./pages/GraphPage').then((m) => ({ default: m.GraphPage }));
+const loadToolsPage = () => import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage }));
+const loadMePage = () => import('./pages/MePage').then((m) => ({ default: m.MePage }));
+
+registerRoutePreloaders({
+  posts: loadPostsPage,
+  'post-detail': loadPostDetailPage,
+  graph: loadGraphPage,
+  tools: loadToolsPage,
+  me: loadMePage,
+});
+
+const PostsPage = lazy(loadPostsPage);
+const PostDetailPage = lazy(loadPostDetailPage);
 const PostVersionPage = lazy(() => import('./pages/PostVersionPage').then((m) => ({ default: m.PostVersionPage })));
 const PostHistoryPage = lazy(() => import('./pages/PostHistoryPage').then((m) => ({ default: m.PostHistoryPage })));
-const GraphPage = lazy(() => import('./pages/GraphPage').then((m) => ({ default: m.GraphPage })));
-const ToolsPage = lazy(() => import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage })));
-const MePage = lazy(() => import('./pages/MePage').then((m) => ({ default: m.MePage })));
+const GraphPage = lazy(loadGraphPage);
+const ToolsPage = lazy(loadToolsPage);
+const MePage = lazy(loadMePage);
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 function strip(path: string): string {

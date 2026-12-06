@@ -10,6 +10,7 @@ import { BrowseLink, EntryList, postHref } from '../components/paper/EntryList';
 import { OnlineSection } from '../components/paper/OnlineSection';
 import { groupPostsByYear } from '../shared/posts-timeline';
 import { WEB_ROUTES } from '../shared/routes';
+import { prefetchProps } from '../lib/prefetch-routes';
 
 const INITIAL_POSTS = 8;
 const HOME_BROWSE_RETURN = { href: WEB_ROUTES.home, label: '首页' } as const;
@@ -67,7 +68,7 @@ export function HomePage() {
         {PROFILE.intro.map((line) => (
           <p key={line} className="hero-dek">{line}</p>
         ))}
-        <Link to={WEB_ROUTES.me} className="hero-more">更多关于我</Link>
+        <Link to={WEB_ROUTES.me} className="hero-more" {...prefetchProps(WEB_ROUTES.me)}>更多关于我</Link>
       </section>
 
       <section id="work" className="home-section" aria-labelledby="sec-work">
@@ -84,7 +85,7 @@ export function HomePage() {
       <section id="posts" className="home-section" aria-labelledby="sec-posts">
         <div className="section-head">
           <h2 id="sec-posts" className="section-title">文章</h2>
-          <Link to={WEB_ROUTES.browse} className="section-aux">全部</Link>
+          <Link to={WEB_ROUTES.browse} className="section-aux" {...prefetchProps(WEB_ROUTES.browse)}>全部</Link>
         </div>
 
         <div className="year-group">

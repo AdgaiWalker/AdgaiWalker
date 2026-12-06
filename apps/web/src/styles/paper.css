@@ -26,6 +26,7 @@
 .section-aux:hover { color: var(--ink); text-decoration-color: currentColor; }
 
 .work-list, .online-list, .entry-list { margin: 0; padding: 0; list-style: none; }
+.entry-list > li { content-visibility: auto; contain-intrinsic-size: auto 72px; }
 .work-item { padding-block: 0.82rem; border-bottom: 1px solid var(--rule); }
 .work-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .work-title { font: 500 1.2rem/1.32 var(--serif); color: var(--ink); text-decoration: none; }

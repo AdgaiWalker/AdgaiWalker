@@ -80,28 +80,34 @@ export class ForceSimulation {
     });
   }
 
-  private jiggle = () => 1e-6 * (this.random() - 0.5);
+  private jiggle(): number {
+    return 1e-6 * (this.random() - 0.5);
+  }
 
   tick(): void {
     this.alpha += (this.alphaTarget - this.alpha) * this.alphaDecay;
     const a = this.alpha;
     const nodes = this.nodes;
+    const links = this.links;
     const n = nodes.length;
 
     // forceX + forceY
+    const centerK = DEFAULT_CENTER_STRENGTH * a;
     for (let i = 0; i < n; i += 1) {
       const node = nodes[i]!;
-      node.vx += -node.x * DEFAULT_CENTER_STRENGTH * a;
-      node.vy += -node.y * DEFAULT_CENTER_STRENGTH * a;
+      node.vx += -node.x * centerK;
+      node.vy += -node.y * centerK;
     }
 
     // forceLink
-    for (const link of this.links) {
+    const linkStrengthA = a * DEFAULT_LINK_STRENGTH;
+    for (let i = 0; i < links.length; i += 1) {
+      const link = links[i]!;
       const { source, target, bias, weight } = link;
       let x = target.x + target.vx - source.x - source.vx || this.jiggle();
       let y = target.y + target.vy - source.y - source.vy || this.jiggle();
       let l = Math.sqrt(x * x + y * y) || 1e-6;
-      l = ((l - DEFAULT_LINK_DISTANCE) / l) * a * (DEFAULT_LINK_STRENGTH * weight);
+      l = ((l - DEFAULT_LINK_DISTANCE) / l) * (linkStrengthA * weight);
       x *= l;
       y *= l;
       target.vx -= x * bias;
@@ -113,32 +119,41 @@ export class ForceSimulation {
 
     // forceManyBody (exact pairwise with distanceMin clamping)
     const min2 = MANY_BODY_DISTANCE_MIN * MANY_BODY_DISTANCE_MIN;
-    const strength = -DEFAULT_REPEL_STRENGTH;
+    const strengthA = -DEFAULT_REPEL_STRENGTH * a;
     for (let i = 0; i < n; i += 1) {
       const ni = nodes[i]!;
+      const nix = ni.x;
+      const niy = ni.y;
+      let nivx = ni.vx;
+      let nivy = ni.vy;
       for (let j = i + 1; j < n; j += 1) {
         const nj = nodes[j]!;
-        let dx = nj.x - ni.x;
-        let dy = nj.y - ni.y;
+        let dx = nj.x - nix;
+        let dy = nj.y - niy;
         let l = dx * dx + dy * dy;
         if (dx === 0) { dx = this.jiggle(); l += dx * dx; }
         if (dy === 0) { dy = this.jiggle(); l += dy * dy; }
         if (l < min2) l = Math.sqrt(min2 * l);
-        const w = (strength * a) / l;
-        ni.vx += dx * w;
-        ni.vy += dy * w;
+        const w = strengthA / l;
+        nivx += dx * w;
+        nivy += dy * w;
         nj.vx -= dx * w;
         nj.vy -= dy * w;
       }
+      ni.vx = nivx;
+      ni.vy = nivy;
     }
 
     // forceCollide
     const r = COLLIDE_RADIUS * 2;
     const r2 = r * r;
+    const collideK = COLLIDE_STRENGTH * 0.5;
     for (let i = 0; i < n; i += 1) {
       const ni = nodes[i]!;
       const xi = ni.x + ni.vx;
       const yi = ni.y + ni.vy;
+      let nivx = ni.vx;
+      let nivy = ni.vy;
       for (let j = i + 1; j < n; j += 1) {
         const nj = nodes[j]!;
         let x = xi - nj.x - nj.vx;
@@ -147,21 +162,24 @@ export class ForceSimulation {
         if (l < r2) {
           if (x === 0) { x = this.jiggle(); l += x * x; }
           if (y === 0) { y = this.jiggle(); l += y * y; }
-          l = ((r - (l = Math.sqrt(l))) / l) * COLLIDE_STRENGTH * 0.5;
-          ni.vx += x * l;
-          ni.vy += y * l;
+          l = ((r - (l = Math.sqrt(l))) / l) * collideK;
+          nivx += x * l;
+          nivy += y * l;
           nj.vx -= x * l;
           nj.vy -= y * l;
         }
       }
+      ni.vx = nivx;
+      ni.vy = nivy;
     }
 
     // integrate
+    const decay = this.velocityDecay;
     for (let i = 0; i < n; i += 1) {
       const node = nodes[i]!;
-      if (node.fx === null) node.x += (node.vx *= this.velocityDecay);
+      if (node.fx === null) node.x += (node.vx *= decay);
       else { node.x = node.fx; node.vx = 0; }
-      if (node.fy === null) node.y += (node.vy *= this.velocityDecay);
+      if (node.fy === null) node.y += (node.vy *= decay);
       else { node.y = node.fy; node.vy = 0; }
     }
   }

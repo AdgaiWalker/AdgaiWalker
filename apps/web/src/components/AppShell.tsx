@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useSearchHotkey } from '../hooks/useSearchHotkey';
 import { applySiteTheme } from '../lib/theme';
+import { prefetchProps } from '../lib/prefetch-routes';
 import { SITE_LINKS } from '../shared/constants';
 import { dualEntry } from '../shared/dual-entry';
 import { footerNavItems } from '../shared/nav';
@@ -75,12 +76,12 @@ export function AppShell() {
         <div className="wrap site-footer-row">
           <nav className="site-footer-nav" aria-label="页脚">
             {footerNavItems.map((item) => (
-              <Link key={item.label} to={item.href}>{item.label}</Link>
+              <Link key={item.label} to={item.href} {...prefetchProps(item.href)}>{item.label}</Link>
             ))}
             <a href={SITE_LINKS.rss}>RSS</a>
             <a href={SITE_LINKS.llms}>llms.txt</a>
           </nav>
-          <Link to={dualEntry.ask.path} className="header-pill">{dualEntry.ask.cta}</Link>
+          <Link to={dualEntry.ask.path} className="header-pill" {...prefetchProps(dualEntry.ask.path)}>{dualEntry.ask.cta}</Link>
         </div>
       </footer>
       <VersionDriftNotice />

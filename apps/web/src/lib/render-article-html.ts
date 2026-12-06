@@ -18,10 +18,21 @@ export function safeDecodeSlug(raw: string): string {
   }
 }
 
+const HTML_CACHE_MAX_ENTRIES = 64;
+const htmlCache = new Map<string, string>();
+
 export function renderArticleHtml(
   markdown: string,
   options: { stripFrontmatter?: boolean } = {},
 ): string {
+  const key = `${options.stripFrontmatter ? '1' : '0'}:${markdown}`;
+  const cached = htmlCache.get(key);
+  if (cached !== undefined) {
+    htmlCache.delete(key);
+    htmlCache.set(key, cached);
+    return cached;
+  }
+
   const body = options.stripFrontmatter ? stripFrontmatterBlock(markdown) : markdown;
   const expanded = expandWikiLinks(
     body,
@@ -31,5 +42,12 @@ export function renderArticleHtml(
     },
     { unresolvedHtml: true },
   );
-  return sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string);
+  const html = sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string);
+
+  if (htmlCache.size >= HTML_CACHE_MAX_ENTRIES) {
+    const oldestKey = htmlCache.keys().next().value;
+    if (oldestKey !== undefined) htmlCache.delete(oldestKey);
+  }
+  htmlCache.set(key, html);
+  return html;
 }

@@ -15,6 +15,7 @@ export type PagefindApi = {
 
 const SNAPSHOT_PATH_RE = /\/history$|\/v\/\d+$/;
 let pagefindLoad: Promise<PagefindApi | null> | null = null;
+let cachedHydratedBrowse: import('../content').ContentItem[] | null = null;
 
 export function normalizePagefindUrl(rawUrl: string): string {
   const withLeading = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
@@ -46,8 +47,17 @@ async function tryLoadPagefind(): Promise<PagefindApi | null> {
 function localBackend(): SearchBackend {
   return {
     async search(query: string, limit = 10) {
-      const { getBrowseItems } = await import('../content');
-      return searchContentItems(getBrowseItems(), query, limit, 'full');
+      if (!cachedHydratedBrowse) {
+        const [{ getBrowseItems }, { getAllPostBodies }] = await Promise.all([
+          import('../content'),
+          import('../content-bodies'),
+        ]);
+        const bodies = getAllPostBodies();
+        cachedHydratedBrowse = getBrowseItems().map((item) =>
+          item.body ? item : { ...item, body: bodies[item.slug] ?? '' },
+        );
+      }
+      return searchContentItems(cachedHydratedBrowse, query, limit, 'full');
     },
   };
 }
@@ -81,4 +91,5 @@ export async function resolveSearchBackend(overridePagefind?: PagefindApi | null
 
 export function resetSearchBackendForTest(): void {
   pagefindLoad = null;
+  cachedHydratedBrowse = null;
 }

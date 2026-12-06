@@ -14,6 +14,29 @@ export type SearchableItem = {
 
 export type SearchScope = 'title-summary' | 'full';
 
+type PreparedSearchItem = {
+  item: SearchableItem;
+  titleLower: string;
+  summaryLower: string;
+  bodyLower: string;
+};
+
+const preparedIndexCache = new WeakMap<readonly SearchableItem[], PreparedSearchItem[]>();
+
+function getPreparedItems(items: readonly SearchableItem[]): PreparedSearchItem[] {
+  let cached = preparedIndexCache.get(items);
+  if (!cached) {
+    cached = items.map((item) => ({
+      item,
+      titleLower: item.title.toLowerCase(),
+      summaryLower: item.summary.toLowerCase(),
+      bodyLower: item.body.toLowerCase(),
+    }));
+    preparedIndexCache.set(items, cached);
+  }
+  return cached;
+}
+
 const STOP_ZH = /[的了是在我你他她它这那有和与或把被从到去来不没怎么什么哪儿里吗呢吧啊]/g;
 
 function extractTokens(query: string): string[] {
@@ -51,38 +74,43 @@ export function searchContentItems(
   scope: SearchScope = 'title-summary',
 ): SearchHit[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [];
+  if (!q || limit <= 0) return [];
 
-  const exact = items
-    .filter((i) => {
-      if (i.title.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q)) {
-        return true;
-      }
-      if (scope === 'full' && i.body.toLowerCase().includes(q)) return true;
-      return false;
-    })
-    .slice(0, limit)
-    .map(toHit);
+  const prepared = getPreparedItems(items);
+  const isFull = scope === 'full';
+  const exact: SearchHit[] = [];
+
+  for (let i = 0; i < prepared.length; i += 1) {
+    const entry = prepared[i]!;
+    if (
+      entry.titleLower.includes(q) ||
+      entry.summaryLower.includes(q) ||
+      (isFull && entry.bodyLower.includes(q))
+    ) {
+      exact.push(toHit(entry.item));
+      if (exact.length >= limit) return exact;
+    }
+  }
 
   if (exact.length > 0 || q.length < 4) return exact;
 
   const tokens = extractTokens(q);
   if (tokens.length === 0) return [];
 
-  return items
-    .map((item) => {
-      const title = item.title.toLowerCase();
-      const summary = item.summary.toLowerCase();
-      const body = scope === 'full' ? item.body.toLowerCase() : '';
-      let score = 0;
-      for (const token of tokens) {
-        if (title.includes(token)) score += 3;
-        else if (summary.includes(token)) score += 1;
-        else if (body && body.includes(token)) score += 1;
-      }
-      return { item, score };
-    })
-    .filter((entry) => entry.score >= 2)
+  const scored: Array<{ item: SearchableItem; score: number }> = [];
+  for (let i = 0; i < prepared.length; i += 1) {
+    const entry = prepared[i]!;
+    let score = 0;
+    for (let t = 0; t < tokens.length; t += 1) {
+      const token = tokens[t]!;
+      if (entry.titleLower.includes(token)) score += 3;
+      else if (entry.summaryLower.includes(token)) score += 1;
+      else if (isFull && entry.bodyLower && entry.bodyLower.includes(token)) score += 1;
+    }
+    if (score >= 2) scored.push({ item: entry.item, score });
+  }
+
+  return scored
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((entry) => toHit(entry.item));

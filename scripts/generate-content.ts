@@ -26,6 +26,8 @@ import { writeArticleVersionsProjection } from './lib/article-versions-projectio
 import { loadContentCreatedDates, readRepoHeadCommit } from './lib/git-created';
 import { writeJsonIfChanged } from './lib/json-artifact';
 import {
+  contentBodiesJsonPath,
+  contentIndexJsonPath,
   contentJsonPath,
   contentLogDir,
   graphJsonPath,
@@ -167,15 +169,47 @@ if (fs.existsSync(contentLogDir)) {
 
 docs.sort(comparePostsByActivityDesc);
 
+const generatedAt = new Date().toISOString();
 const contentWritten = writeJsonIfChanged(
   contentJsonPath,
-  { generatedAt: new Date().toISOString(), items: docs },
+  { generatedAt, items: docs },
   (value) => (value as { items?: unknown }).items,
 );
 if (contentWritten) {
-  console.log(`wrote ${docs.length} items → ${contentJsonPath}`);
+  console.log(`wrote ${docs.length} items -> ${contentJsonPath}`);
 } else {
   console.log(`content unchanged (${docs.length} items); keep existing content.json`);
+}
+
+const indexItems = docs.map(({ body, ...meta }) => ({
+  ...meta,
+  body: '',
+  readingMinutes: Math.max(1, Math.ceil(body.replace(/\s+/g, '').length / 400)),
+}));
+const indexWritten = writeJsonIfChanged(
+  contentIndexJsonPath,
+  { generatedAt, items: indexItems },
+  (value) => (value as { items?: unknown }).items,
+);
+if (indexWritten) {
+  console.log(`wrote ${indexItems.length} index items -> ${contentIndexJsonPath}`);
+} else {
+  console.log(`content-index unchanged (${indexItems.length} items); keep existing content-index.json`);
+}
+
+const bodiesBySlug: Record<string, string> = {};
+for (const doc of docs) {
+  bodiesBySlug[doc.slug] = doc.body;
+}
+const bodiesWritten = writeJsonIfChanged(
+  contentBodiesJsonPath,
+  { generatedAt, bodies: bodiesBySlug },
+  (value) => (value as { bodies?: unknown }).bodies,
+);
+if (bodiesWritten) {
+  console.log(`wrote ${docs.length} bodies -> ${contentBodiesJsonPath}`);
+} else {
+  console.log(`content-bodies unchanged (${docs.length} bodies); keep existing content-bodies.json`);
 }
 
 const gitCommit = readRepoHeadCommit();

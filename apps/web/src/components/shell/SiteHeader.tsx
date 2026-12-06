@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { SITE_NAME } from '@walker/shared';
 import { cycleThemePreference, getThemePreference, type ThemePreference } from '../../lib/theme';
+import { prefetchProps } from '../../lib/prefetch-routes';
 import { dualEntry } from '../../shared/dual-entry';
 import { primaryNavItems } from '../../shared/nav';
 import { WEB_ROUTES } from '../../shared/routes';
@@ -39,6 +40,7 @@ export function SiteHeader({ onOpenSearch }: { onOpenSearch?: (trigger: HTMLElem
               to={item.href}
               className="site-nav-link"
               aria-current={isActivePrefix(pathname, item.matchPrefix) ? 'page' : undefined}
+              {...prefetchProps(item.href)}
             >
               {item.label}
             </Link>
@@ -60,6 +62,7 @@ export function SiteHeader({ onOpenSearch }: { onOpenSearch?: (trigger: HTMLElem
             to={dualEntry.ask.path}
             className="header-pill"
             aria-current={isActivePrefix(pathname, dualEntry.ask.path) ? 'page' : undefined}
+            {...prefetchProps(dualEntry.ask.path)}
           >
             {dualEntry.ask.label}
           </Link>

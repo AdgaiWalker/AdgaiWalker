@@ -5,7 +5,7 @@
  */
 import type { KnowledgeGraph } from '@walker/shared';
 import graphData from './generated/graph.json';
-import { getAllItems } from './content';
+import { getAllPostBodies } from './content-bodies';
 
 const graph = graphData as unknown as KnowledgeGraph;
 
@@ -13,13 +13,7 @@ export function getKnowledgeGraph(): KnowledgeGraph {
   return graph;
 }
 
-let bodiesCache: Record<string, string> | null = null;
-
-/** slug → 正文：查询语法的 content/line/block/section/task 需要正文才能求值（首次构建后缓存） */
+/** slug -> 正文：查询语法的 content/line/block/section/task 需要正文才能求值 */
 export function getGraphBodies(): Record<string, string> {
-  if (bodiesCache) return bodiesCache;
-  const bodies: Record<string, string> = {};
-  for (const item of getAllItems()) bodies[item.slug] = item.body;
-  bodiesCache = bodies;
-  return bodies;
+  return getAllPostBodies();
 }

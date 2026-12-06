@@ -130,6 +130,8 @@ export default defineConfig({
           if (id.includes('node_modules/marked') || id.includes('node_modules/dompurify')) {
             return 'vendor-markdown';
           }
+          if (id.includes('/src/generated/content-index.json')) return 'data-content-index';
+          if (id.includes('/src/generated/content-bodies.json')) return 'data-content-bodies';
           if (id.includes('/src/generated/content.json')) return 'data-content';
           if (id.includes('/src/generated/article-versions.json')) return 'data-versions';
           return undefined;
