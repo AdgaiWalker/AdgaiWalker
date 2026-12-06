@@ -53,11 +53,13 @@ describe('log-maintenance snapshot', () => {
     expect(backupMeta.expiresAt).toBe(new Date(Date.parse(backupMeta.createdAt) + 30 * 24 * 60 * 60 * 1_000).toISOString());
     expect(backupMeta.databaseSha256).toBe(backupHash);
     expect(backupMeta.deletionManifestSha256).toHaveLength(64);
-    const manifest = JSON.parse(recoveryManifest) as { version: number; entries: Array<{ tombstoneId: string; conversationId: string }> };
+    const manifest = JSON.parse(recoveryManifest) as { version: number; entries: Array<{ tombstoneId: string; conversationId: string; requestedAt: string }> };
     expect(manifest.version).toBe(1);
     expect(manifest.entries).toHaveLength(tombstones.length);
     expect(manifest.entries).toEqual(expect.arrayContaining(tombstones.map((entry) => ({
-      tombstoneId: entry.id, conversationId: entry.conversationId,
+      tombstoneId: entry.id,
+      conversationId: entry.conversationId,
+      requestedAt: entry.requestedAt.toISOString(),
     }))));
   });
 });

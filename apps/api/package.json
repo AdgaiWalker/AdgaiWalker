@@ -13,7 +13,7 @@
     "prisma:baseline": "tsx ../../scripts/prisma-env.ts baseline",
     "prisma:deploy": "tsx ../../scripts/prisma-env.ts migrate",
     "log:maintenance": "tsx src/log-resources/log-maintenance.cli.ts",
-    "test": "vitest run"
+    "test": "vitest run --project db-shared --no-file-parallelism && vitest run --project unit-parallel"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.0.2",
