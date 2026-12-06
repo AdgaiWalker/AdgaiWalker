@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory = $true)]
   [string]$PublicApiHost,
   [string]$Root = "C:\Walker\app",

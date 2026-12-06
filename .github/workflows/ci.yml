@@ -77,6 +77,9 @@ jobs:
       - name: 架构边界门禁
         run: pnpm verify:architecture
 
+      - name: 工程与 UX 不变量门禁
+        run: pnpm verify:invariants
+
       - name: 构建 web（含 content:gen / 预渲染 / pagefind）
         run: pnpm build:web
 

@@ -38,6 +38,7 @@
     "check:content-dirty": "tsx scripts/check-uncommitted-content.ts",
     "verify:geo": "tsx scripts/verify-geo.ts",
     "verify:architecture": "tsx scripts/verify-architecture.ts",
+    "verify:invariants": "tsx scripts/verify-invariants.ts",
     "verify:integration": "tsx scripts/verify-integration.ts",
     "verify:docs": "tsx scripts/verify-doc-links.ts",
     "verify:deploy": "tsx scripts/verify-deploy-readiness.ts",

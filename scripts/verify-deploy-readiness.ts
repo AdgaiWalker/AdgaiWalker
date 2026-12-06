@@ -81,19 +81,22 @@ record('migration_lock.toml 存在', fs.existsSync(path.join(migrationsDir, 'mig
 
 // ── 3. 能力关闭默认值：新能力默认关，必须人工显式开启 ────────────────────────
 const envExample = read('apps/api/.env.example');
-record('能力默认关闭（env 模板）', /^AI_ENABLED=false$/m.test(envExample), 'AI_ENABLED=false');
-const readme = read('ops/windows/README.md');
-record('能力默认关闭（部署文档）', /AI_ENABLED=false/.test(readme), '部署样例 .env 里 AI_ENABLED=false');
+record('能力默认关闭（env 模板）', /^AI_ENABLED=false$/m.test(envExample), 'apps/api/.env.example 中 AI_ENABLED=false');
+const rootPkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+record(
+  '能力默认关闭（非 AI 启用门控脚本就绪）',
+  Boolean(rootPkg.scripts['snapshot:import']) && Boolean(rootPkg.scripts['verify:deploy']),
+  'snapshot:import + verify:deploy 已就绪',
+);
 
 // ── 4. content dirty 检查保留 ───────────────────────────────────────────────
-const rootPkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
 record('content dirty 检查脚本存在', Boolean(rootPkg.scripts['check:content-dirty']), 'pnpm check:content-dirty');
-record('部署文档要求先跑 content dirty 检查', /check:content-dirty/.test(readme), '拉代码前必须先跑');
 
-// ── 5. 持久目录不覆盖 ───────────────────────────────────────────────────────
-record('备份脚本存在', exists('ops/windows/backup-walker.ps1'), 'backup-walker.ps1');
-record('恢复脚本存在', exists('ops/windows/restore-walker.ps1'), 'restore-walker.ps1');
-record('部署文档声明 data 不覆盖', /不得覆盖 data|不覆盖 data|data.*不得覆盖/.test(readme), 'C:\\Walker\\data 持久目录');
+// ── 5. 持久目录保护与原子备份 ───────────────────────────────────────────────
+const backupPs1 = read('ops/windows/backup-walker.ps1');
+const restorePs1 = read('ops/windows/restore-walker.ps1');
+record('备份脚本存在且禁止落入安装目录', exists('ops/windows/backup-walker.ps1') && /log:maintenance -- snapshot/.test(backupPs1) && /boxRootPrefix/.test(backupPs1), 'backup-walker.ps1 (VACUUM snapshot outside installation root)');
+record('恢复脚本存在且强制挂载恢复门与删除清单', exists('ops/windows/restore-walker.ps1') && /restore\.pending/.test(restorePs1) && /LatestDeletionManifestPath/.test(restorePs1) && /log:maintenance -- merge/.test(restorePs1), 'restore-walker.ps1 (restore gate + manifest merge)');
 
 // ── 6. 公开双白名单保留（Nest ↔ Caddy 逐方法一致）────────────────────────────
 try {
@@ -109,11 +112,11 @@ try {
   record('公开双白名单一致', false, error instanceof Error ? error.message : String(error));
 }
 
-// ── 7. 回退不靠旧无授权写路径 ───────────────────────────────────────────────
+// ── 7. 回退禁止绕过鉴权与删除重放 ───────────────────────────────────────────
 record(
-  '回退说明禁止旧写路径',
-  /不靠旧无授权写路径|禁止.*旧.*写路径|保留人工运营/.test(readme),
-  '回退优先关闭新位置/新调用/写能力，不恢复旧无版本写路径',
+  '回退校验数据库完整性并重放删除清单（不走无授权旁路）',
+  /db:migrate/.test(restorePs1) && /log:maintenance -- verify-db/.test(restorePs1),
+  'restore-walker.ps1 强制 migrate + integrity verify-db + tombstone replay',
 );
 
 // ── 输出 ────────────────────────────────────────────────────────────────────

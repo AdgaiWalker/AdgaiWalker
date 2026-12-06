@@ -158,6 +158,13 @@ async function main(): Promise<void> {
       commands: [{ cmd: tsxBin, args: ['scripts/verify-architecture.ts'] }],
     },
     {
+      name: 'verify:invariants',
+      commands: [
+        { cmd: tsxBin, args: ['scripts/verify-invariants.ts'] },
+        { cmd: tsxBin, args: ['--test', 'scripts/verify-invariants.test.ts'] },
+      ],
+    },
+    {
       name: 'test:shared',
       commands: [{ cmd: 'pnpm', args: ['--filter', '@walker/shared', 'test'] }],
     },

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADMIN_UI_EVENT_NAMES,
+  formatAdminUiEventLine,
+  isAdminUiEventName,
+} from './runtime-log.js';
+import {
   RUNTIME_LOG_LINE_MAX_BYTES,
   RUNTIME_REQUEST_PAGE_LIMIT_MAX,
   RUNTIME_UNMATCHED_ROUTE,
@@ -143,5 +148,21 @@ describe('运行监控：请求结果、指标与参数', () => {
 
   it('parseRuntimeFlag 只认 1/true', () => {
     expect([parseRuntimeFlag('1'), parseRuntimeFlag('true'), parseRuntimeFlag('0'), parseRuntimeFlag(undefined)]).toEqual([true, true, false, false]);
+  });
+
+  it('锁定 Admin UI 埋点事件白名单（8 项）并裁剪标量载荷', () => {
+    expect([...ADMIN_UI_EVENT_NAMES]).toEqual([
+      'admin.page_view',
+      'editor.save_completed',
+      'publish.flow_started',
+      'publish.flow_completed',
+      'publish.flow_abandoned',
+      'drawer.opened',
+      'ai.silent_degraded',
+      'app.version_drift_refreshed',
+    ]);
+    expect(isAdminUiEventName('admin.page_view')).toBe(true);
+    expect(isAdminUiEventName('unknown.event')).toBe(false);
+    expect(formatAdminUiEventLine('drawer.opened', { section: 'meta', nested: { bad: true } })).toBe('[ui] drawer.opened section=meta');
   });
 });

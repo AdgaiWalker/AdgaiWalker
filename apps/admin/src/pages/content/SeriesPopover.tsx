@@ -153,7 +153,7 @@ export function SeriesPopover(props: SeriesPopoverProps) {
                 ))}
               </ul>
               {renaming ? (
-                <form className="inline-popover-form" onSubmit={handleRename}>
+                <form className="inline-popover-form" noValidate onSubmit={handleRename}>
                   <input type="text" autoFocus aria-label="新系列名称" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} />
                   <button type="submit" className="btn btn-primary" disabled={seriesMut.isPending}>确定</button>
                 </form>

@@ -190,4 +190,11 @@ export const publicApi = {
       body: JSON.stringify({ query, hadResults: false }),
     });
   },
+
+  async deployedVersion(): Promise<string | null> {
+    const res = await fetch('/version.json', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { version?: unknown };
+    return typeof data.version === 'string' && data.version.trim() ? data.version.trim() : null;
+  },
 };

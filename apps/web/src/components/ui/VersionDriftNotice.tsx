@@ -3,6 +3,7 @@
  */
 import { useEffect, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
+import { publicApi } from '../../api/public-api';
 import { getWebBuildVersion } from '../../lib/web-telemetry';
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -24,11 +25,9 @@ export function VersionDriftNotice() {
       if (now - lastCheck < CHECK_INTERVAL_MS) return;
       lastCheck = now;
       try {
-        const res = await fetch('/version.json', { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = (await res.json()) as { version?: string };
-        if (!cancelled && data.version && data.version !== current) {
-          setNextVersion(data.version);
+        const version = await publicApi.deployedVersion();
+        if (!cancelled && version && version !== current) {
+          setNextVersion(version);
           setDismissed(false);
         }
       } catch {

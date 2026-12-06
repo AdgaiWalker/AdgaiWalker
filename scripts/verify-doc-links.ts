@@ -157,7 +157,7 @@ function verifySingleActiveTodo(): TodoError[] {
   return errors;
 }
 
-// 检查 docs/ARCHITECTURE.md 不包含已退役架构术语，防止权威文档再次漂移
+// 检查现存核心文档不包含已退役架构术语，防止权威文档再次漂移
 function verifyNoStaleArchitectureTerms(): TodoError[] {
   const archPath = path.join(repoRoot, 'docs/ARCHITECTURE.md');
   if (!existsSync(archPath)) return [];
