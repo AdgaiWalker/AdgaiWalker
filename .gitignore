@@ -88,6 +88,8 @@ public/pagefind/
 public/public-manifest.json
 apps/web/src/generated/public-manifest.json
 apps/web/src/generated/content.json
+apps/web/src/generated/content-index.json
+apps/web/src/generated/content-bodies.json
 apps/web/src/generated/graph.json
 apps/web/src/generated/article-versions.json
 
