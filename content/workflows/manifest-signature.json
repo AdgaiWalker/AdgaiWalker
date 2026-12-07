@@ -14,23 +14,33 @@
       "since": "2026-12-07"
     }
   ],
-  "updatedAt": "2026-12-07T06:00:00Z",
+  "updatedAt": "2026-12-07T14:30:00Z",
   "workflows": {
+    "daily-noise-distiller": {
+      "version": "1.0.0",
+      "canonicalSha256": "sha256:fecb138bde94e59eb4afaa4407aa097e56d2131e7e5b63640b9e204e8252cc10",
+      "updatedAt": "2026-12-07T14:30:00Z"
+    },
     "decision-redteam-audit": {
       "version": "1.0.0",
       "canonicalSha256": "sha256:22862a36bfbb6f68adfae936e2842a7aa30c00a4828e8084df744418b7c9cb9d",
       "updatedAt": "2026-12-07T06:00:00Z"
     },
     "evidence-matrix-from-sources": {
+      "version": "1.0.1",
+      "canonicalSha256": "sha256:50ca81b79a7c5a08249840f90cfbb627c58ed01e9db6d382d588cf6f53f82b07",
+      "updatedAt": "2026-12-07T14:30:00Z"
+    },
+    "periodic-source-watch": {
       "version": "1.0.0",
-      "canonicalSha256": "sha256:7f69cb6dcc06687b9ef18fad0c6e54841c620cdc905119e6f972dd24a48d4ec9",
-      "updatedAt": "2026-12-07T06:00:00Z"
+      "canonicalSha256": "sha256:0b0a405ace747eefd68d0856c95acaaa3a19a6b9ca9634886b610c6bf52237ee",
+      "updatedAt": "2026-12-07T14:30:00Z"
     }
   },
   "signature": {
     "keyId": "iwalk-2026-main",
     "algorithm": "Ed25519",
     "canonicalization": "rfc8785",
-    "value": "s5jha8XfwJz3qxnIKsYuN85B7cx8WLBxhoHmuGFQvvcO75IE7eXJXh4XvR9jui8DXfidqDP3QWgbERbLrVISBw"
+    "value": "VVPSDlP0amhWbQkIrHGeTXZLdVnC-zmAPJ9e3EQnLQDbIqFUVF93JTZXhPqI1fLWHRlppdWbMuJ5hy8m4kSrCw"
   }
 }
