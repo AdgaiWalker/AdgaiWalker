@@ -21,6 +21,7 @@ import {
   SITE_NAME,
   SITE_ORIGIN,
 } from './lib/site';
+import { buildAndVerifySignedNodeManifest } from './lib/workflows';
 
 function articlePath(item: GeneratedContentItem): string {
   return articleCurrentPath(item.slug);
@@ -79,18 +80,23 @@ function markdownDocument(item: GeneratedContentItem): string {
     .join('\n');
 }
 
-if (!fs.existsSync(contentJsonPath)) {
-  console.error('content.json missing; run content:gen first');
-  process.exit(1);
-}
+async function main(): Promise<void> {
+  if (!fs.existsSync(contentJsonPath)) {
+    console.error('content.json missing; run content:gen first');
+    process.exit(1);
+  }
 
-const raw = JSON.parse(
-  fs.readFileSync(contentJsonPath, 'utf8'),
-) as GeneratedContent;
-const browseItems = getBrowseItems(raw.items ?? []);
-const llmItems = browseItems.filter((item) => item.aiUsePolicy.readable);
+  const raw = JSON.parse(
+    fs.readFileSync(contentJsonPath, 'utf8'),
+  ) as GeneratedContent;
+  const browseItems = getBrowseItems(raw.items ?? []);
+  const llmItems = browseItems.filter((item) => item.aiUsePolicy.readable);
 
-fs.mkdirSync(webDistDir, { recursive: true });
+  // 构建期只读验签：基于仓库内公钥与 manifest-signature.json 校验 content/workflows/*.md，失败即阻断构建
+  const { packs: workflowPacks, manifest: botNodeManifest } =
+    await buildAndVerifySignedNodeManifest();
+
+  fs.mkdirSync(webDistDir, { recursive: true });
 
 // RSS 与 JSON Feed 的条目契约 = 全部 browse 条目（verify-geo 按此双侧校验），不设上限
 const rssItems = browseItems
@@ -187,71 +193,100 @@ for (const item of llmItems) {
   );
 }
 
-const citableItems = llmItems.filter((item) => item.aiUsePolicy.citable);
-const backgroundItems = llmItems.filter((item) => !item.aiUsePolicy.citable);
-const llms = [
-  `# ${SITE_NAME} (iwalk.pro)`,
-  '',
-  `> ${SITE_DESCRIPTION}`,
-  '',
-  `作者主体是 [${AUTHOR.name}](${AUTHOR.url})；${SITE_NAME} 是站名。内容来自真实实践，并由 Git 中的 Markdown 维护。`,
-  '',
-  '## 主要入口',
-  '',
-  `- [首页](${SITE_ORIGIN}/): 站点入口`,
-  `- [文章](${absoluteUrl('/posts')}): 教程、探索与札记`,
-  `- [关于 ${AUTHOR.name}](${AUTHOR.url}): 作者身份`,
-  `- [RSS](${absoluteUrl('/rss.xml')})`,
-  `- [JSON Feed](${absoluteUrl('/feed.json')})`,
-  `- [完整 AI 阅读包](${absoluteUrl('/llms-full.txt')})`,
-  '',
-  '## 可引用内容',
-  '',
-  ...citableItems.map(
-    (item) =>
-      `- [${item.title}](${absoluteUrl(articleMarkdownPath(item))}): ${item.summary}`,
-  ),
-  ...(backgroundItems.length
-    ? [
-        '',
-        '## 仅供背景阅读，不应引用',
-        '',
-        ...backgroundItems.map(
-          (item) =>
-            `- [${item.title}](${absoluteUrl(articleMarkdownPath(item))}): ${item.aiUsePolicy.reason || item.summary}`,
-        ),
-      ]
-    : []),
-  '',
-  '## 使用边界',
-  '',
-  '- 每篇机器可读稿都标注自己的 AI 使用边界；以单篇标注为准。',
-  '- 价格、产品、软件与渠道信息可能随时间变化，引用前请核验文章更新时间和原始来源。',
-  '- 个人经历与观点不应被改写为普遍事实。',
-  '',
-].join('\n');
-fs.writeFileSync(path.join(webDistDir, 'llms.txt'), llms, 'utf8');
+  for (const pack of workflowPacks) {
+    const workflowDir = path.join(webDistDir, 'workflows', pack.entry.id);
+    fs.mkdirSync(workflowDir, { recursive: true });
+    fs.writeFileSync(path.join(workflowDir, 'index.md'), pack.canonical, 'utf8');
+  }
 
-const llmsFull = [
-  `# ${SITE_NAME} 完整 AI 阅读包`,
-  '',
-  `> ${SITE_DESCRIPTION}`,
-  '',
-  `本文件包含 ${llmItems.length} 篇公开且允许 AI 读取的内容。每篇的引用边界独立标注。`,
-  '',
-  ...llmItems.flatMap((item) => [
-    '---',
-    '',
-    markdownDocument(item).trim(),
-    '',
-  ]),
-].join('\n');
-fs.writeFileSync(
-  path.join(webDistDir, 'llms-full.txt'),
-  `${llmsFull.trim()}\n`,
-  'utf8',
-);
+  const wellKnownDir = path.join(webDistDir, '.well-known');
+  fs.mkdirSync(wellKnownDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(wellKnownDir, 'bot-node.json'),
+    `${JSON.stringify(botNodeManifest, null, 2)}\n`,
+    'utf8',
+  );
 
-console.log(
-  `wrote sitemap.xml, rss.xml, feed.json, llms.txt, llms-full.txt + ${llmItems.length} Markdown alternates`,
-);
+  const citableItems = llmItems.filter((item) => item.aiUsePolicy.citable);
+  const backgroundItems = llmItems.filter((item) => !item.aiUsePolicy.citable);
+  const llms = [
+    `# ${SITE_NAME} (iwalk.pro)`,
+    '',
+    `> ${SITE_DESCRIPTION}`,
+    '',
+    `作者主体是 [${AUTHOR.name}](${AUTHOR.url})；${SITE_NAME} 是站名。内容来自真实实践，并由 Git 中的 Markdown 维护。`,
+    '',
+    '## 主要入口',
+    '',
+    `- [首页](${SITE_ORIGIN}/): 站点入口`,
+    `- [文章](${absoluteUrl('/posts')}): 教程、探索与札记`,
+    `- [关于 ${AUTHOR.name}](${AUTHOR.url}): 作者身份`,
+    `- [RSS](${absoluteUrl('/rss.xml')})`,
+    `- [JSON Feed](${absoluteUrl('/feed.json')})`,
+    `- [完整 AI 阅读包](${absoluteUrl('/llms-full.txt')})`,
+    `- [Bot 主权节点清单](${absoluteUrl('/.well-known/bot-node.json')})`,
+    '',
+    '## 可直接执行的本地工作流模块',
+    '',
+    `- [节点发现与签名清单 (/.well-known/bot-node.json)](${absoluteUrl('/.well-known/bot-node.json')}): Bot Workflow Pack v0.1 清单与 Ed25519 公钥身份锚点`,
+    ...workflowPacks.map((pack) => {
+      const { capabilities } = pack.frontmatter;
+      return `- [${pack.entry.title}](${pack.entry.rawUrl}): ${pack.frontmatter.summary}（权限: ${capabilities.fsMode} · network: ${capabilities.network} · shell: ${String(capabilities.shell)} · ${pack.canonicalSha256}）`;
+    }),
+    '',
+    '## 可引用内容',
+    '',
+    ...citableItems.map(
+      (item) =>
+        `- [${item.title}](${absoluteUrl(articleMarkdownPath(item))}): ${item.summary}`,
+    ),
+    ...(backgroundItems.length
+      ? [
+          '',
+          '## 仅供背景阅读，不应引用',
+          '',
+          ...backgroundItems.map(
+            (item) =>
+              `- [${item.title}](${absoluteUrl(articleMarkdownPath(item))}): ${item.aiUsePolicy.reason || item.summary}`,
+          ),
+        ]
+      : []),
+    '',
+    '## 使用边界',
+    '',
+    '- 每篇机器可读稿都标注自己的 AI 使用边界；以单篇标注为准。',
+    '- 价格、产品、软件与渠道信息可能随时间变化，引用前请核验文章更新时间和原始来源。',
+    '- 个人经历与观点不应被改写为普遍事实。',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(webDistDir, 'llms.txt'), llms, 'utf8');
+
+  const llmsFull = [
+    `# ${SITE_NAME} 完整 AI 阅读包`,
+    '',
+    `> ${SITE_DESCRIPTION}`,
+    '',
+    `本文件包含 ${llmItems.length} 篇公开且允许 AI 读取的内容。每篇的引用边界独立标注。`,
+    '',
+    ...llmItems.flatMap((item) => [
+      '---',
+      '',
+      markdownDocument(item).trim(),
+      '',
+    ]),
+  ].join('\n');
+  fs.writeFileSync(
+    path.join(webDistDir, 'llms-full.txt'),
+    `${llmsFull.trim()}\n`,
+    'utf8',
+  );
+
+  console.log(
+    `wrote sitemap.xml, rss.xml, feed.json, llms.txt, llms-full.txt, .well-known/bot-node.json + ${llmItems.length} Markdown alternates + ${workflowPacks.length} workflow packs`,
+  );
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});

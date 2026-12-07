@@ -3,16 +3,21 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import matter from 'gray-matter';
 import {
   auditSeriesContinuity,
+  canonicalizeWorkflowMarkdown,
   comparePostsByActivityDesc,
   getBrowseItems,
   PUBLIC_SUMMARY_PLACEHOLDER,
+  validateBotNodeManifest,
+  validateWorkflowPackParts,
   type GeneratedContent,
 } from '@walker/shared';
-import { contentJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
-import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SPA_SHELL_ROUTES } from './lib/site';
+import { contentJsonPath, repoRoot, webDistDir, webGeneratedDir } from './lib/paths';
+import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SITE_ORIGIN, SPA_SHELL_ROUTES } from './lib/site';
 import { HOMEPAGE_HEADLINE } from './lib/prerender-pages';
+import { buildAndVerifySignedNodeManifest } from './lib/workflows';
 
 function fail(message: string): never {
   throw new Error(`GEO verification failed: ${message}`);
@@ -267,6 +272,107 @@ for (const [slug, versions] of Object.entries(versionArticles)) {
   }
 }
 
-console.log(
-  `GEO & I1 verified: ${manifest.items.length} manifest HTML pages (${browseItems.length} indexable), ${readableItems.length} Markdown alternates, ${Object.keys(versionArticles).length} versioned articles (${totalVersionPages} snapshots), sitemap + RSS + JSON Feed + JSON-LD`,
-);
+async function verifyBotWorkflowNode(): Promise<number> {
+  // 1) 校验源文件与 manifest-signature.json 的只读 Ed25519 签名一致
+  const expected = await buildAndVerifySignedNodeManifest();
+
+  // 2) 校验构建产物 .well-known/bot-node.json 合法、同源且 Ed25519 验签通过
+  const botNodeRaw = read('.well-known/bot-node.json');
+  assert(!/<html/i.test(botNodeRaw), '.well-known/bot-node.json is an HTML shell');
+  const botNodeParsed: unknown = JSON.parse(botNodeRaw);
+  const manifestCheck = await validateBotNodeManifest(botNodeParsed, {
+    expectedOrigin: SITE_ORIGIN,
+    anchoredPublicKey: expected.manifest.identity.publicKey,
+  });
+  assert(
+    manifestCheck.ok,
+    `.well-known/bot-node.json invalid: ${
+      manifestCheck.ok ? '' : manifestCheck.issues.map((i) => `[${i.code}] ${i.message}`).join('; ')
+    }`,
+  );
+  const botNode = manifestCheck.manifest;
+  assert(
+    botNode.workflows.length === expected.manifest.workflows.length,
+    'emitted bot-node.json workflow count diverges from content/workflows',
+  );
+
+  // 3) 校验每个工作流 rawUrl 对应的构建文件存在、通过协议校验且 SHA-256 逐字节一致
+  assert(
+    llms.includes('## 可直接执行的本地工作流模块'),
+    'llms.txt missing "## 可直接执行的本地工作流模块" section',
+  );
+  assert(
+    llms.includes(absoluteUrl('/.well-known/bot-node.json')),
+    'llms.txt missing /.well-known/bot-node.json link',
+  );
+
+  for (const wf of botNode.workflows) {
+    const rawPathname = new URL(wf.rawUrl).pathname.replace(/^\//, '');
+    const emittedAbs = path.join(webDistDir, rawPathname);
+    assert(fs.existsSync(emittedAbs), `missing workflow artifact ${rawPathname}`);
+    const rawBytes = new Uint8Array(fs.readFileSync(emittedAbs));
+    const canonicalSource = canonicalizeWorkflowMarkdown(rawBytes);
+    const parsed = matter(canonicalSource);
+    const packCheck = await validateWorkflowPackParts({
+      rawInput: rawBytes,
+      frontmatter: (parsed.data ?? {}) as Record<string, unknown>,
+      body: parsed.content,
+    });
+    assert(
+      packCheck.ok,
+      `emitted workflow ${wf.id} failed pack validation: ${
+        packCheck.ok ? '' : packCheck.issues.map((i) => `[${i.code}] ${i.message}`).join('; ')
+      }`,
+    );
+    assert(
+      packCheck.canonicalSha256 === wf.canonicalSha256,
+      `workflow ${wf.id} SHA-256 mismatch: emitted=${packCheck.canonicalSha256}, manifest=${wf.canonicalSha256}`,
+    );
+    assert(
+      Buffer.from(rawBytes).toString('utf8') === packCheck.canonical,
+      `emitted workflow ${wf.id} bytes are not normalized canonical markdown`,
+    );
+    assert(llms.includes(wf.rawUrl), `llms.txt omits workflow rawUrl ${wf.rawUrl}`);
+  }
+
+  // 4) 校验 vercel.json 为 bot-node.json 与 workflows 提供 UTF-8 Content-Type 与 CORS 头
+  const vercelConfig = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'vercel.json'), 'utf8'),
+  ) as { headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }> };
+  const findHeader = (source: string, key: string): string | undefined =>
+    vercelConfig.headers
+      ?.find((rule) => rule.source === source)
+      ?.headers.find((h) => h.key.toLowerCase() === key.toLowerCase())?.value;
+
+  assert(
+    findHeader('/.well-known/bot-node.json', 'Content-Type') === 'application/json; charset=utf-8',
+    'vercel.json missing UTF-8 Content-Type for /.well-known/bot-node.json',
+  );
+  assert(
+    findHeader('/.well-known/bot-node.json', 'Access-Control-Allow-Origin') === '*',
+    'vercel.json missing CORS header for /.well-known/bot-node.json',
+  );
+  assert(
+    findHeader('/workflows/:slug/index.md', 'Content-Type') === 'text/markdown; charset=utf-8',
+    'vercel.json missing UTF-8 Content-Type for /workflows/:slug/index.md',
+  );
+  assert(
+    findHeader('/workflows/:slug/index.md', 'Access-Control-Allow-Origin') === '*',
+    'vercel.json missing CORS header for /workflows/:slug/index.md',
+  );
+
+  return botNode.workflows.length;
+}
+
+const manifestItemCount = manifest.items.length;
+
+verifyBotWorkflowNode()
+  .then((workflowCount) => {
+    console.log(
+      `GEO & I1 verified: ${manifestItemCount} manifest HTML pages (${browseItems.length} indexable), ${readableItems.length} Markdown alternates, ${workflowCount} signed Bot Workflow Packs, ${Object.keys(versionArticles).length} versioned articles (${totalVersionPages} snapshots), sitemap + RSS + JSON Feed + JSON-LD + bot-node.json`,
+    );
+  })
+  .catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });

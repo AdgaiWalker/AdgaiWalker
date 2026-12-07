@@ -1,0 +1,36 @@
+{
+  "specVersion": "0.1",
+  "origin": "https://www.iwalk.pro",
+  "identity": {
+    "keyId": "iwalk-2026-main",
+    "algorithm": "Ed25519",
+    "publicKey": "UGEyzP4koIdf-d2-9HtnuqUZT9xdXmh8TiEU35zfVtc"
+  },
+  "endorsements": [
+    {
+      "origin": "https://goodloop.si",
+      "publicKey": "7BRLEtpE3dEPp5BMho5B7pxag5vU12WsHuvywPY4tuI",
+      "reason": "1 号异构节点（Docusaurus 3 / DIYBOT 工作手册），与 0 号节点共同遵循 Bot Workflow Pack v0.1 开放协议",
+      "since": "2026-12-07"
+    }
+  ],
+  "updatedAt": "2026-12-07T06:00:00Z",
+  "workflows": {
+    "decision-redteam-audit": {
+      "version": "1.0.0",
+      "canonicalSha256": "sha256:22862a36bfbb6f68adfae936e2842a7aa30c00a4828e8084df744418b7c9cb9d",
+      "updatedAt": "2026-12-07T06:00:00Z"
+    },
+    "evidence-matrix-from-sources": {
+      "version": "1.0.0",
+      "canonicalSha256": "sha256:7f69cb6dcc06687b9ef18fad0c6e54841c620cdc905119e6f972dd24a48d4ec9",
+      "updatedAt": "2026-12-07T06:00:00Z"
+    }
+  },
+  "signature": {
+    "keyId": "iwalk-2026-main",
+    "algorithm": "Ed25519",
+    "canonicalization": "rfc8785",
+    "value": "s5jha8XfwJz3qxnIKsYuN85B7cx8WLBxhoHmuGFQvvcO75IE7eXJXh4XvR9jui8DXfidqDP3QWgbERbLrVISBw"
+  }
+}

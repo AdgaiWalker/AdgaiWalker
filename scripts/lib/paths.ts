@@ -14,6 +14,11 @@ export const repoRoot = path.resolve(
 );
 
 export const contentLogDir = path.join(repoRoot, 'content/log');
+export const contentWorkflowsDir = path.join(repoRoot, 'content/workflows');
+export const workflowManifestSignaturePath = path.join(
+  contentWorkflowsDir,
+  'manifest-signature.json',
+);
 export const webGeneratedDir = path.join(repoRoot, 'apps/web/src/generated');
 export const contentJsonPath = path.join(webGeneratedDir, 'content.json');
 export const contentIndexJsonPath = path.join(webGeneratedDir, 'content-index.json');

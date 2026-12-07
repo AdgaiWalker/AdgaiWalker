@@ -42,6 +42,7 @@
     "verify:integration": "tsx scripts/verify-integration.ts",
     "verify:docs": "tsx scripts/verify-doc-links.ts",
     "verify:deploy": "tsx scripts/verify-deploy-readiness.ts",
+    "workflows:sign": "tsx scripts/sign-workflows.ts",
     "probe:runtime": "tsx scripts/probe-runtime.ts"
   },
   "devDependencies": {
