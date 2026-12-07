@@ -18,6 +18,8 @@ aiUsePolicy:
   readable: true
   citable: true
   actionable: false
+series: "bot"
+seriesOrder: 1
 ---
 
 我认为 bot 的精华在于物理环境，不在管理方式。一台不关机的 bot，带着手机走在路上随想随做。
