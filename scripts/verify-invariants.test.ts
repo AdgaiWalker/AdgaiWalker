@@ -23,11 +23,16 @@ test('verify-invariants catches raw fetch, missing noValidate, and banned deps i
       'export function Page() { return <form onSubmit={() => {}} />; }\n',
     );
 
+    fs.mkdirSync(path.join(tmp, '.agents/skills/bloat-skill'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'AGENTS.md'), 'x'.repeat(5000));
+    fs.writeFileSync(path.join(tmp, '.agents/skills/bloat-skill/SKILL.md'), '# bloat\n');
+
     const violations = collectInvariantViolations(tmp);
     const rules = new Set(violations.map((v) => v.rule));
     assert.equal(rules.has('banned-dependencies'), true);
     assert.equal(rules.has('frontend-http-facade'), true);
     assert.equal(rules.has('ux-css-tombstones'), true);
+    assert.equal(rules.has('agent-text-budget'), true);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

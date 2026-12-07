@@ -298,6 +298,33 @@ function checkUxAndCssTombstones(rootDir: string, out: InvariantViolation[]): vo
   }
 }
 
+const MAX_AGENTS_MD_BYTES = 4096;
+
+function checkAgentTextBudget(rootDir: string, out: InvariantViolation[]): void {
+  const agentsPath = path.join(rootDir, 'AGENTS.md');
+  if (fs.existsSync(agentsPath)) {
+    const bytes = fs.statSync(agentsPath).size;
+    if (bytes > MAX_AGENTS_MD_BYTES) {
+      out.push({
+        rule: 'agent-text-budget',
+        file: 'AGENTS.md',
+        detail: `AGENTS.md (${bytes} B) 超过 ${MAX_AGENTS_MD_BYTES} B 上下文预算；可机械校验的规则必须进入 lint/test`,
+      });
+    }
+  }
+  const skillsDir = path.join(rootDir, '.agents/skills');
+  if (fs.existsSync(skillsDir)) {
+    const entries = fs.readdirSync(skillsDir);
+    if (entries.length > 0) {
+      out.push({
+        rule: 'agent-text-budget',
+        file: '.agents/skills',
+        detail: `禁止在仓库内堆积 .agents/skills（发现 ${entries.length} 项），避免污染系统提示并挤占工具预算`,
+      });
+    }
+  }
+}
+
 export function collectInvariantViolations(rootDir = repoRoot): InvariantViolation[] {
   const out: InvariantViolation[] = [];
   checkBannedDependencies(rootDir, out);
@@ -309,6 +336,7 @@ export function collectInvariantViolations(rootDir = repoRoot): InvariantViolati
   checkNoShellInjection(rootDir, out);
   checkOpsWindowsHygiene(rootDir, out);
   checkUxAndCssTombstones(rootDir, out);
+  checkAgentTextBudget(rootDir, out);
   return out;
 }
 
@@ -319,5 +347,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const v of violations) console.error(`  - [${v.rule}] ${v.file}: ${v.detail}`);
     process.exit(1);
   }
-  console.log('[verify:invariants] ALL PASSED (9 invariant suites, 0 violations)');
+  console.log('[verify:invariants] ALL PASSED (10 invariant suites, 0 violations)');
 }
