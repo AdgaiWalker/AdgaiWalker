@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   appendArticleVersion,
   isArticleVersionIndex,
+  isValidContentSlug,
   normalizeLf,
   removeArticleVersionTag,
   upsertCurrentArticleVersion,

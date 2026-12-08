@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FileText, MessageSquare, Search, Settings, Terminal } from "lucide-react";
+import { FileText, Globe, MessageSquare, Search, Settings, Terminal } from "lucide-react";
 import { useContent } from "../api/queries";
 import { ADMIN_ROUTES as R } from "../shared/routes";
 import { useImeEnterGuard } from "../shared/useUxGuard";
@@ -16,6 +16,7 @@ interface PaletteItem {
 
 const STATIC_ITEMS: PaletteItem[] = [
   { id: "nav-content", label: "文章列表", hint: "写作与发布", to: R.content, icon: FileText },
+  { id: "nav-goodloop", label: "Goodloop 目录树", hint: "调顺序 · 换格子 · 移出", to: R.goodloop, icon: Globe },
   { id: "nav-signals", label: "访客与反馈", hint: "提问与读者反馈", to: R.records, icon: MessageSquare },
   { id: "nav-settings", label: "系统设置", hint: "模型 · 额度 · 密码", to: R.settings, icon: Settings },
   { id: "nav-diag", label: "运行诊断日志", hint: "进程内指标与日志", to: `${R.settings}#diagnostics`, icon: Terminal },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { FileText, LockKeyhole, MessageSquare, RefreshCw, Search, Settings } from "lucide-react";
+import { FileText, Globe, LockKeyhole, MessageSquare, RefreshCw, Search, Settings } from "lucide-react";
 import { ADMIN_ROUTES as R } from "../shared/routes";
 import { useActivityCounts, useCapabilities, useDeployedAdminVersion } from "../api/queries";
 import { trackAdminUiEvent } from "../api/telemetry";
@@ -12,8 +12,9 @@ export { useCapabilities };
 
 const DEFAULT_BUILD_VERSION = typeof __ADMIN_BUILD_VERSION__ === "string" ? __ADMIN_BUILD_VERSION__ : "dev";
 
-function surfaceFromPath(pathname: string): "content" | "editor" | "signals" | "settings" {
+function surfaceFromPath(pathname: string): "content" | "editor" | "goodloop" | "signals" | "settings" {
   if (pathname.startsWith("/content/") && pathname.length > "/content/".length) return "editor";
+  if (pathname.startsWith(R.goodloop)) return "goodloop";
   if (pathname.startsWith(R.records)) return "signals";
   if (pathname.startsWith(R.settings)) return "settings";
   return "content";
@@ -64,6 +65,7 @@ export function AdminShell({ buildVersion = DEFAULT_BUILD_VERSION }: { buildVers
           </NavLink>
           <nav className="top-nav" aria-label="主导航">
             <NavLink to={R.content}><FileText size={16} aria-hidden="true" /><span>文章</span></NavLink>
+            <NavLink to={R.goodloop}><Globe size={16} aria-hidden="true" /><span>Goodloop</span></NavLink>
             <NavLink to={R.records}>
               <MessageSquare size={16} aria-hidden="true" /><span>访客</span>
               {attentionCount > 0 ? <span className="nav-dot" aria-label={`${attentionCount} 项需关注`}>{attentionCount > 9 ? "9+" : attentionCount}</span> : null}
@@ -92,6 +94,7 @@ export function AdminShell({ buildVersion = DEFAULT_BUILD_VERSION }: { buildVers
       </main>
       <nav className="mobile-tabbar" aria-label="移动端主导航">
         <NavLink to={R.content}><FileText size={18} aria-hidden="true" /><span>文章</span></NavLink>
+        <NavLink to={R.goodloop}><Globe size={18} aria-hidden="true" /><span>Goodloop</span></NavLink>
         <NavLink to={R.records}><MessageSquare size={18} aria-hidden="true" /><span>访客{attentionCount > 0 ? ` (${attentionCount})` : ""}</span></NavLink>
         <NavLink to={R.settings}><Settings size={18} aria-hidden="true" /><span>系统</span></NavLink>
       </nav>

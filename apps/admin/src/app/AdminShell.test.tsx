@@ -44,6 +44,7 @@ describe("AdminShell 与兜底三件套（混沌验证）", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("CONTENT_OK")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Goodloop" }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/上线状态尚未核验/)).toBeNull();
     expect(screen.queryByText("概览")).toBeNull();
     expect(screen.queryByText("Agent")).toBeNull();

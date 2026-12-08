@@ -25,6 +25,10 @@ const {
   useContentVersionHistoryMock,
   useGraphHealthMock,
   useKnowledgeGraphMock,
+  useGoodloopTreeMock,
+  usePublishToGoodloopMock,
+  useReconcileGoodloopPageMock,
+  previewGoodloopPublishMock,
   fetchContentDetailMock,
   exportAdminContentMock,
   downloadTextFileMock,
@@ -47,6 +51,10 @@ const {
   useContentVersionHistoryMock: vi.fn(),
   useGraphHealthMock: vi.fn(),
   useKnowledgeGraphMock: vi.fn(),
+  useGoodloopTreeMock: vi.fn(),
+  usePublishToGoodloopMock: vi.fn(),
+  useReconcileGoodloopPageMock: vi.fn(),
+  previewGoodloopPublishMock: vi.fn(),
   fetchContentDetailMock: vi.fn(),
   exportAdminContentMock: vi.fn(),
   downloadTextFileMock: vi.fn(),
@@ -83,6 +91,17 @@ vi.mock("../../api/queries", () => ({
   fetchContentVersionDetail: vi.fn(),
   fetchContentVersionDiff: vi.fn(),
 }));
+
+vi.mock("../../api/goodloop", async (orig) => {
+  const actual = await orig<typeof import("../../api/goodloop")>();
+  return {
+    ...actual,
+    useGoodloopTree: useGoodloopTreeMock,
+    usePublishToGoodloop: usePublishToGoodloopMock,
+    useReconcileGoodloopPage: useReconcileGoodloopPageMock,
+    previewGoodloopPublish: previewGoodloopPublishMock,
+  };
+});
 
 vi.mock("./LiveMarkdownEditor", () => ({
   LiveMarkdownEditor: forwardRef(function MockEditor(
@@ -176,6 +195,22 @@ beforeEach(() => {
   useContentVersionMock.mockReturnValue({ data: { workingHash: "hash-1", publishedHash: null, indexedHash: null }, refetch: vi.fn() });
   useContentVersionHistoryMock.mockReturnValue(mockQuery({ slug: "demo-post", versions: [] }));
   useGraphHealthMock.mockReturnValue(mockQuery({ issues: [], hubs: [], totals: { notes: 2, linkEdges: 1, isolatedNotes: 0 } }));
+  useGoodloopTreeMock.mockReturnValue(
+    mockQuery({
+      enabled: false,
+      goodloopOrigin: "https://goodloop.si",
+      tree: null,
+      containers: [],
+      pageTitles: {},
+      pages: [],
+      locationsBySlug: {},
+      recordsByDoc: {},
+      recordsBySlug: {},
+    }),
+  );
+  usePublishToGoodloopMock.mockReturnValue(mockMutation());
+  useReconcileGoodloopPageMock.mockReturnValue(mockMutation());
+  previewGoodloopPublishMock.mockReset();
   useKnowledgeGraphMock.mockReturnValue({
     isPending: false,
     isError: false,
@@ -462,5 +497,215 @@ describe("ContentDetailPage（极简画布 + 统一更新弹窗 + 系列生命�
     fireEvent.click(unlockedBtn);
     await waitFor(() => expect(prepareMutate).toHaveBeenCalledTimes(1));
     expect(triggerMutate).not.toHaveBeenCalled();
+  });
+
+  it("Goodloop 独立发布流：草稿/私密文章也可发到 Goodloop；已在 Goodloop 的文章点「更新」顺带更新且支持未生效重试", async () => {
+    const sampleTree = {
+      id: "goodloop",
+      parentId: null,
+      children: [
+        { id: "home", title: "DIYBOT 工作手册", kind: "home" as const, route: "/" },
+        {
+          id: "prompt-handbook",
+          title: "Prompt 手册",
+          kind: "section" as const,
+          children: [
+            {
+              id: "beginner",
+              title: "入门",
+              kind: "group" as const,
+              pages: [{ doc: "first-task", title: "对照三份资料，做一个决定" }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const sampleContainers = [
+      {
+        id: "beginner",
+        title: "入门",
+        pathTitles: ["Prompt 手册", "入门"],
+        kind: "group" as const,
+        pages: [{ doc: "first-task" }],
+      },
+    ];
+    const samplePages = [
+      {
+        doc: "first-task",
+        title: "对照三份资料，做一个决定",
+        groupId: "beginner",
+        groupTitle: "入门",
+        groupPath: ["Prompt 手册", "入门"],
+        index: 0,
+        sourceKind: "native" as const,
+        sourceSlug: null,
+        url: "https://goodloop.si/start/first-task",
+        hasMdxComponents: true,
+      },
+    ];
+
+    // 1. 草稿/私密文章同样显示「同时发到 Goodloop」入口（iwalk 与 Goodloop 两个独立开关）
+    useGoodloopTreeMock.mockReturnValue(
+      mockQuery({
+        enabled: true,
+        goodloopOrigin: "https://goodloop.si",
+        tree: sampleTree,
+        containers: sampleContainers,
+        pageTitles: { "first-task": "对照三份资料，做一个决定" },
+        pages: samplePages,
+        locationsBySlug: {},
+        recordsByDoc: {},
+        recordsBySlug: {},
+      }),
+    );
+    previewGoodloopPublishMock.mockResolvedValue({
+      slug: "demo-post",
+      title: "测试文章",
+      doc: "demo-post",
+      url: "https://goodloop.si/start/demo-post",
+      mode: "insert",
+      targetGroupId: "beginner",
+      targetGroupTitle: "入门",
+      markdown: "---\ntitle: 测试文章\n---\n\n正文\n",
+      existingMarkdown: null,
+      diff: { addedCount: 5, removedCount: 0, unchangedCount: 0, hasChanges: true, lines: [] },
+      referencedAnchors: [],
+      unresolvedWikiLinks: [],
+      resolvedWikiLinks: [],
+      replacedHasComponents: false,
+      existingLocation: null,
+      warnings: [],
+    });
+    const publishGoodloopMutate = vi.fn(async () => ({
+      record: {
+        doc: "demo-post",
+        slug: "demo-post",
+        action: "publish" as const,
+        state: "VERIFYING" as const,
+        idempotencyKey: "k1",
+        commit: "c1",
+        expectedTitle: "测试文章",
+        expectedSnippet: null,
+        url: "https://goodloop.si/start/demo-post",
+        lastErrorCode: null,
+        lastErrorMessage: null,
+        updatedAt: "2026-12-08T19:00:00Z",
+      },
+      tree: sampleTree,
+    }));
+    usePublishToGoodloopMock.mockReturnValue({ isPending: false, mutateAsync: publishGoodloopMutate });
+
+    const draftRender = renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: "同时发到 Goodloop" }));
+    expect(await screen.findByText("https://goodloop.si/start/demo-post")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("选择位置"), { target: { value: "first" } });
+    await waitFor(() =>
+      expect(previewGoodloopPublishMock).toHaveBeenLastCalledWith(
+        { slug: "demo-post", target: { mode: "insert", groupId: "beginner", position: "first" } },
+        expect.any(Object),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "确认发到 Goodloop" }));
+    await waitFor(() =>
+      expect(publishGoodloopMutate).toHaveBeenCalledWith({
+        slug: "demo-post",
+        target: { mode: "insert", groupId: "beginner", position: "first" },
+        confirm: true,
+      }),
+    );
+    expect(await screen.findByText(/等待 goodloop\.si 线上生效/)).toBeTruthy();
+    draftRender.unmount();
+
+    // 2. 已在 Goodloop 的文章点「更新」弹出顺带更新勾选，提交后联动更新 Goodloop；未生效态支持一键重试核对
+    const pubRaw = "---\ntitle: 测试文章\nupdated: 2026-12-08\nsummary: 已有摘要\nvisibility: public\n---\n\n正文\n";
+    useContentDetailMock.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { data: { id: "demo-post", slug: "demo-post", title: "测试文章", type: "knowledge", raw: pubRaw, hash: "hash-1", updatedAt: "2026-12-08T10:00:00.000Z" } },
+      refetch: vi.fn(),
+    });
+    useContentVersionMock.mockReturnValue({
+      data: { workingHash: "hash-1", currentPublicHash: "hash-pub", publishedHash: "hash-pub", indexedHash: "hash-pub" },
+      refetch: vi.fn(),
+    });
+    publishGoodloopMutate.mockClear();
+    const reconcileMutate = vi.fn(async () => ({
+      record: {
+        doc: "first-task",
+        slug: "demo-post",
+        action: "publish" as const,
+        state: "LIVE" as const,
+        idempotencyKey: "k1",
+        commit: "c1",
+        expectedTitle: "测试文章",
+        expectedSnippet: null,
+        url: "https://goodloop.si/start/first-task",
+        lastErrorCode: null,
+        lastErrorMessage: null,
+        updatedAt: "2026-12-08T19:01:00Z",
+      },
+      tree: sampleTree,
+    }));
+    useReconcileGoodloopPageMock.mockReturnValue({ isPending: false, mutateAsync: reconcileMutate });
+    useGoodloopTreeMock.mockReturnValue(
+      mockQuery({
+        enabled: true,
+        goodloopOrigin: "https://goodloop.si",
+        tree: sampleTree,
+        containers: sampleContainers,
+        pageTitles: { "first-task": "对照三份资料，做一个决定" },
+        pages: samplePages,
+        locationsBySlug: {
+          "demo-post": {
+            slug: "demo-post",
+            doc: "first-task",
+            title: "对照三份资料，做一个决定",
+            groupId: "beginner",
+            groupTitle: "入门",
+            groupPath: ["Prompt 手册", "入门"],
+            index: 0,
+            url: "https://goodloop.si/start/first-task",
+          },
+        },
+        recordsByDoc: {
+          "first-task": {
+            doc: "first-task",
+            slug: "demo-post",
+            action: "publish",
+            state: "VERIFY_TIMEOUT",
+            idempotencyKey: "k1",
+            commit: "c1",
+            expectedTitle: "测试文章",
+            expectedSnippet: null,
+            url: "https://goodloop.si/start/first-task",
+            lastErrorCode: null,
+            lastErrorMessage: null,
+            updatedAt: "2026-12-08T19:00:00Z",
+          },
+        },
+        recordsBySlug: {},
+      }),
+    );
+
+    renderDetail();
+    expect(screen.getByText(/Goodloop · 入门/)).toBeTruthy();
+    expect(screen.getByText("Goodloop 未生效，可重试")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "重试核对" }));
+    await waitFor(() => expect(reconcileMutate).toHaveBeenCalledWith("first-task"));
+    expect(await screen.findByText("Goodloop 已上线")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "更新" }));
+    expect(screen.getByText(/顺带更新 Goodloop 上这一页（入门）/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确定" }));
+    await waitFor(() =>
+      expect(publishGoodloopMutate).toHaveBeenCalledWith({
+        slug: "demo-post",
+        target: { mode: "replace", doc: "first-task" },
+        confirm: true,
+      }),
+    );
   });
 });

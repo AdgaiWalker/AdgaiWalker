@@ -2,12 +2,50 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft, Check, Code2, Copy, Download, ExternalLink, Eye, EyeOff,
-  MoreHorizontal, RefreshCw, RotateCcw, Save, Trash2, UploadCloud,
+  Globe, MoreHorizontal, RefreshCw, RotateCcw, Save, Trash2, UploadCloud,
 } from "lucide-react";
-import { buildXShareIntentUrl, getPublicPostUrl, type ContentVisibility } from "@walker/shared";
+import {
+  buildXShareIntentUrl,
+  getPublicPostUrl,
+  type ContentVisibility,
+  type GoodloopPublishRecord,
+  type GoodloopSlugLocation,
+} from "@walker/shared";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 
 export interface ReleaseStripView { show: boolean; tone: "" | "ok" | "warn" | "err"; text: string; }
+
+export interface GoodloopHeaderState {
+  enabled: boolean;
+  location: GoodloopSlugLocation | null;
+  record: GoodloopPublishRecord | null;
+  inFlight: boolean;
+  showLiveConfirm: boolean;
+  reconciling: boolean;
+  actionError: string | null;
+  onOpenDialog: () => void;
+  onReconcile: () => void;
+}
+
+export function resolveGoodloopStripView(goodloop?: GoodloopHeaderState): ReleaseStripView {
+  if (!goodloop?.enabled) return { show: false, tone: "", text: "" };
+  if (goodloop.actionError) return { show: true, tone: "err", text: `Goodloop：${goodloop.actionError}` };
+  const state = goodloop.record?.state;
+  if (state === "COMMITTING") return { show: true, tone: "", text: "Goodloop：正在推送到 GitHub…" };
+  if (state === "VERIFYING") return { show: true, tone: "", text: "Goodloop：等待 goodloop.si 线上生效…" };
+  if (state === "LIVE" && goodloop.showLiveConfirm) return { show: true, tone: "ok", text: "Goodloop 已上线" };
+  if (state === "VERIFY_TIMEOUT") return { show: true, tone: "warn", text: "Goodloop 未生效，可重试" };
+  if (state === "FAILED") {
+    return {
+      show: true,
+      tone: "err",
+      text: goodloop.record?.lastErrorMessage
+        ? `Goodloop 未生效：${goodloop.record.lastErrorMessage}`
+        : "Goodloop 未生效，可重试",
+    };
+  }
+  return { show: false, tone: "", text: "" };
+}
 
 export function resolveReleaseStripView(input: {
   errorMessage: string | null; statusMessage: string | null; stage?: string; errorCode?: string | null;
@@ -38,8 +76,9 @@ export function ContentEditorHeader(props: {
   elapsedSec: number; publishing: boolean; savingPending: boolean; deletePending: boolean;
   reconcileOrVerifyPending: boolean; cancelPending: boolean; copiedShare: boolean; rawYamlMode: boolean;
   showPublishedConfirm: boolean; stage?: string; hasRelease: boolean; strip: ReleaseStripView;
+  goodloop?: GoodloopHeaderState;
   conflict: { remoteRaw: string; remoteHash: string } | null; draft: string;
-  onSave: () => void; onPublish: (note?: string) => void; onCopyShare: () => void; onShareX: () => void;
+  onSave: () => void; onPublish: (note?: string, options?: { alsoUpdateGoodloop?: boolean }) => void; onCopyShare: () => void; onShareX: () => void;
   onOpenHistory: () => void; onTogglePrivacy: () => void; onToggleRawMode: () => void;
   onExportMarkdown: () => void; onDiscardDraft: () => void; onOpenDelete: () => void;
   onCheckRelease: () => void; onCancelRelease: () => void;
@@ -50,6 +89,7 @@ export function ContentEditorHeader(props: {
   const noteInputRef = useRef<HTMLInputElement>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [updateNote, setUpdateNote] = useState("");
+  const [alsoUpdateGoodloop, setAlsoUpdateGoodloop] = useState(true);
   const closeMenu = () => { if (menuRef.current) menuRef.current.open = false; };
 
   useEffect(() => {
@@ -69,22 +109,29 @@ export function ContentEditorHeader(props: {
   const {
     slug, displayTitle, visibility, versionCount, isDirty, isLive, isTrackedOnSite, isReleaseInFlight, isStaleVerifying, elapsedSec, publishing,
     savingPending, deletePending, reconcileOrVerifyPending, cancelPending, copiedShare, rawYamlMode,
-    showPublishedConfirm, stage, hasRelease, strip, conflict, draft,
+    showPublishedConfirm, stage, hasRelease, strip, goodloop, conflict, draft,
   } = props;
 
   const isUpdateMode = isTrackedOnSite || versionCount > 0;
   const publishLabel = publishing ? "上线中…" : stage === "VERIFYING" && isReleaseInFlight ? "上线核验中…" : isReleaseInFlight ? "上线中…" : isUpdateMode ? "更新" : "发布";
+  const goodloopEnabled = Boolean(goodloop?.enabled);
+  const goodloopLocation = goodloopEnabled ? goodloop?.location ?? null : null;
+  const goodloopStrip = resolveGoodloopStripView(goodloop);
+  const goodloopState = goodloop?.record?.state;
 
   const handlePublishClick = () => {
     if (!isUpdateMode || visibility === "private") { setUpdateOpen(false); props.onPublish(); return; }
-    setUpdateNote(""); setUpdateOpen((v) => !v);
+    setUpdateNote("");
+    setAlsoUpdateGoodloop(Boolean(goodloopLocation));
+    setUpdateOpen((v) => !v);
   };
 
   const handleUpdateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const note = updateNote.trim();
+    const syncGoodloop = Boolean(goodloopLocation && alsoUpdateGoodloop);
     setUpdateOpen(false); setUpdateNote("");
-    props.onPublish(note || undefined);
+    props.onPublish(note || undefined, syncGoodloop ? { alsoUpdateGoodloop: true } : undefined);
   };
 
   return (
@@ -95,6 +142,17 @@ export function ContentEditorHeader(props: {
           <span className="muted mono">{slug}</span>
           {visibility === "draft" ? <span className="badge amber">草稿</span> : visibility === "private" ? <span className="badge">私密</span> : null}
           {versionCount > 0 ? <button type="button" className="badge" onClick={props.onOpenHistory} title="版本历史">v{versionCount}</button> : null}
+          {goodloopLocation ? (
+            <a
+              className="badge green"
+              href={goodloopLocation.url}
+              target="_blank"
+              rel="noreferrer"
+              title={`Goodloop：${goodloopLocation.groupPath.join(" / ")}（/start/${goodloopLocation.doc}）`}
+            >
+              <span className="status-dot live" aria-hidden="true" />Goodloop · {goodloopLocation.groupTitle}
+            </a>
+          ) : null}
         </div>
         <div className="editor-bar-right">
           {isDirty ? (
@@ -112,6 +170,17 @@ export function ContentEditorHeader(props: {
               {copiedShare ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copiedShare ? "已复制" : "分享"}
             </button>
           ) : null}
+          {goodloopEnabled && goodloop ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={goodloop.inFlight}
+              onClick={goodloop.onOpenDialog}
+            >
+              <Globe size={14} aria-hidden="true" />
+              {goodloop.inFlight ? "Goodloop 推送中…" : goodloopLocation ? "更新 Goodloop" : "同时发到 Goodloop"}
+            </button>
+          ) : null}
           <div className="popover-anchor" ref={updateRef}>
             <button
               type="button" className={isLive && !isDirty ? "btn" : "btn btn-primary"}
@@ -121,9 +190,21 @@ export function ContentEditorHeader(props: {
             </button>
             {updateOpen && isUpdateMode ? (
               <div className="inline-popover inline-popover-right" role="dialog" aria-label="更新文章">
-                <form noValidate className="inline-popover-form" onSubmit={handleUpdateSubmit}>
-                  <input ref={noteInputRef} type="text" autoFocus placeholder="修订说明（留空静默修字，填写封存版本并排回首页）" value={updateNote} onChange={(e) => setUpdateNote(e.target.value)} />
-                  <button type="submit" className="btn btn-primary" disabled={isReleaseInFlight || publishing}>确定</button>
+                <form noValidate className="stack" style={{ gap: 8 }} onSubmit={handleUpdateSubmit}>
+                  <div className="inline-popover-form">
+                    <input ref={noteInputRef} type="text" autoFocus placeholder="修订说明（留空静默修字，填写封存版本并排回首页）" value={updateNote} onChange={(e) => setUpdateNote(e.target.value)} />
+                    <button type="submit" className="btn btn-primary" disabled={isReleaseInFlight || publishing}>确定</button>
+                  </div>
+                  {goodloopLocation ? (
+                    <label className="action-row" style={{ gap: 6, fontSize: 12.5, cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={alsoUpdateGoodloop}
+                        onChange={(e) => setAlsoUpdateGoodloop(e.target.checked)}
+                      />
+                      <span>顺带更新 Goodloop 上这一页（{goodloopLocation.groupTitle}）</span>
+                    </label>
+                  ) : null}
                 </form>
               </div>
             ) : null}
@@ -165,6 +246,34 @@ export function ContentEditorHeader(props: {
             ) : null}
             {hasRelease && (stage === "PREPARED" || stage === "UNKNOWN") ? (
               <button type="button" className="btn btn-ghost" disabled={cancelPending} onClick={props.onCancelRelease}>取消发布单</button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {goodloopStrip.show && goodloop ? (
+        <div className={`release-strip ${goodloopStrip.tone}`.trim()} role={goodloopStrip.tone === "err" ? "alert" : "status"} data-slot="goodloop-strip">
+          <span>{goodloopStrip.text}</span>
+          <div className="action-row">
+            {goodloopState === "LIVE" && goodloop.record?.url ? (
+              <a className="btn btn-ghost" href={goodloop.record.url} target="_blank" rel="noreferrer">
+                <ExternalLink size={13} aria-hidden="true" />打开 Goodloop
+              </a>
+            ) : null}
+            {goodloop.inFlight ? (
+              <button type="button" className="btn btn-ghost" disabled={goodloop.reconciling} onClick={goodloop.onReconcile}>
+                <RefreshCw size={13} aria-hidden="true" />{goodloop.reconciling ? "核对中…" : "立即核对"}
+              </button>
+            ) : null}
+            {goodloopState === "VERIFY_TIMEOUT" || goodloopState === "FAILED" ? (
+              <>
+                <button type="button" className="btn btn-ghost" disabled={goodloop.reconciling} onClick={goodloop.onReconcile}>
+                  <RefreshCw size={13} aria-hidden="true" />{goodloop.reconciling ? "核对中…" : "重试核对"}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={goodloop.onOpenDialog}>
+                  重新发布
+                </button>
+              </>
             ) : null}
           </div>
         </div>

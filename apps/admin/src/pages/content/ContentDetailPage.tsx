@@ -12,6 +12,7 @@ import { applySystemMetadata } from "../../shared/frontmatter-workflows";
 import { ContentEditorHeader } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
+import { GoodloopSyncDialog } from "./GoodloopSyncDialog";
 import { LiveMarkdownEditor, type EditorCursorState, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
 import { SeriesPopover } from "./SeriesPopover";
 import { WikiLinkSuggest } from "./WikiLinkSuggest";
@@ -45,6 +46,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const actions = useContentDetailActions({
     item, draft, savedRaw, baseHash, rawYamlMode, parsed, displayTitle, setDraft, setSavedRaw, setBaseHash,
   });
+  actions.bindEnsureSavedForGoodloop(() => (actions.isDirty ? actions.performSave(applyMeta) : Promise.resolve(true)));
 
   useEffect(() => {
     if (!parsed.title.trim()) titleInputRef.current?.focus();
@@ -107,7 +109,18 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
         reconcileOrVerifyPending={actions.reconcileOrVerifyPending} cancelPending={actions.cancelPending}
         copiedShare={actions.copiedShare} rawYamlMode={rawYamlMode} showPublishedConfirm={actions.showPublishedConfirm}
         stage={actions.stage} hasRelease={Boolean(actions.release)} strip={actions.strip} conflict={actions.conflict} draft={draft}
-        onSave={() => void actions.performSave(applyMeta)} onPublish={(note) => void actions.dispatchPublish(applyMeta, note)}
+        goodloop={{
+          enabled: actions.goodloop.enabled,
+          location: actions.goodloop.location,
+          record: actions.goodloop.record,
+          inFlight: actions.goodloop.inFlight,
+          showLiveConfirm: actions.goodloop.showLiveConfirm,
+          reconciling: actions.goodloop.reconciling,
+          actionError: actions.goodloop.actionError,
+          onOpenDialog: actions.goodloop.openDialog,
+          onReconcile: () => void actions.goodloop.reconcile(),
+        }}
+        onSave={() => void actions.performSave(applyMeta)} onPublish={(note, opts) => void actions.dispatchPublish(applyMeta, note, opts)}
         onCopyShare={() => void actions.handleCopyShare()} onShareX={actions.onShareX}
         onOpenHistory={() => { setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}
         onTogglePrivacy={actions.togglePrivacy} onToggleRawMode={() => setRawYamlMode((v) => !v)}
@@ -195,6 +208,20 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
       <Dialog open={historyOpen} variant="drawer" title="版本历史" onClose={() => setHistoryOpen(false)}>
         <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setHistoryOpen(false); actions.setStatusMessage(`已载入 v${v} 为草稿`); }} />
       </Dialog>
+
+      <GoodloopSyncDialog
+        open={actions.goodloop.dialogOpen}
+        slug={item.slug}
+        containers={actions.goodloop.containers}
+        pages={actions.goodloop.pages}
+        pageTitles={actions.goodloop.pageTitles}
+        currentLocation={actions.goodloop.location}
+        submitting={actions.goodloop.submitting}
+        errorMessage={actions.goodloop.dialogError}
+        onClose={actions.goodloop.closeDialog}
+        onRequestPreview={actions.goodloop.requestPreview}
+        onConfirmPublish={actions.goodloop.confirmPublish}
+      />
     </>
   );
 }

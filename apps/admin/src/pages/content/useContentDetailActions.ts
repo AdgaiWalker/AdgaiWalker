@@ -11,6 +11,7 @@ import { trackAdminUiEvent } from "../../api/telemetry";
 import { promoteDraftForPublish, togglePrivacyMode } from "../../shared/frontmatter-workflows";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 import { resolveReleaseStripView } from "./ContentEditorHeader";
+import { useGoodloopEditorSync } from "./useGoodloopEditorSync";
 
 const RELEASE_POLL_INTERVAL_MS = 5_000;
 const VERIFYING_FRESH_WINDOW_MS = 10 * 60_000;
@@ -52,6 +53,10 @@ export function useContentDetailActions(options: {
   const latestRelease = useLatestContentRelease(item.slug, { refetchInterval: pollActive ? RELEASE_POLL_INTERVAL_MS : false });
   const versionQuery = useContentVersion(item.slug, { refetchInterval: pollActive ? RELEASE_POLL_INTERVAL_MS : false });
   const historyQuery = useContentVersionHistory(item.slug);
+  const ensureSavedRef = useRef<() => Promise<boolean>>(async () => true);
+  const goodloop = useGoodloopEditorSync(item.slug, {
+    ensureSaved: () => ensureSavedRef.current(),
+  });
 
   const release = latestRelease.data;
   const stage = release?.stage;
@@ -121,7 +126,11 @@ export function useContentDetailActions(options: {
     }
   };
 
-  const dispatchPublish = async (applySystemMeta: (raw: string) => string, milestoneNote?: string) => {
+  const dispatchPublish = async (
+    applySystemMeta: (raw: string) => string,
+    milestoneNote?: string,
+    publishOptions?: { alsoUpdateGoodloop?: boolean },
+  ) => {
     trackAdminUiEvent("publish.flow_started", { slug: item.slug, dirty: isDirty });
     if (parsed.visibility === "private") {
       setErrorMessage("当前为私密文章，请先在更多操作中转为公开");
@@ -156,6 +165,9 @@ export function useContentDetailActions(options: {
       void latestRelease.refetch();
       void versionQuery.refetch();
       void historyQuery.refetch();
+      if (publishOptions?.alsoUpdateGoodloop && goodloop.location) {
+        await goodloop.updateExisting();
+      }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "发布失败");
       trackAdminUiEvent("publish.flow_abandoned", { slug: item.slug, reason: "error" });
@@ -241,6 +253,7 @@ export function useContentDetailActions(options: {
   return {
     release, stage, isDirty, isLive, isTrackedOnSite, isReleaseInFlight, isStaleVerifying, elapsedSec,
     versionCount, publishing, deleteOpen, setDeleteOpen, discardOpen, setDiscardOpen, copiedShare, conflict, setConflict, showPublishedConfirm, strip,
+    goodloop,
     savingPending: saveMutation.isPending,
     deletePending: deleteMutation.isPending,
     reconcileOrVerifyPending: reconcileMutation.isPending || verifyMutation.isPending,
@@ -251,5 +264,6 @@ export function useContentDetailActions(options: {
     onShareX: () => void recordShareMutation.mutateAsync({ channel: "x", angle: "overview" }).catch(() => undefined),
     performSave, dispatchPublish, handleCopyShare, handleCheckRelease, handleCancelRelease,
     handleExportMarkdown, handleDiscardDraft, handleDelete,
+    bindEnsureSavedForGoodloop: (fn: () => Promise<boolean>) => { ensureSavedRef.current = fn; },
   };
 }

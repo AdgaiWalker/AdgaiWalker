@@ -8,6 +8,9 @@ import { LoadingState } from "../components/States";
 const ContentDetailPage = lazy(() =>
   import("../pages/content/ContentDetailPage").then((m) => ({ default: m.ContentDetailPage })),
 );
+const GoodloopPage = lazy(() =>
+  import("../pages/goodloop/GoodloopPage").then((m) => ({ default: m.GoodloopPage })),
+);
 const ActivityStreamPanel = lazy(() =>
   import("../pages/records/ActivityStreamPanel").then((m) => ({ default: m.ActivityStreamPanel })),
 );
@@ -36,6 +39,7 @@ export function AppRoutes() {
 
         <Route path={R.content} element={<ContentListPage />} />
         <Route path={R.contentPattern} element={<Lazy><ContentDetailPage /></Lazy>} />
+        <Route path={R.goodloop} element={<Lazy><GoodloopPage /></Lazy>} />
 
         <Route path={R.records} element={<Lazy><ActivityStreamPanel /></Lazy>} />
         <Route path={R.conversationPattern} element={<Lazy><ConversationLogDetailPage /></Lazy>} />

@@ -1,10 +1,126 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { CrepeBuilder } from "@milkdown/crepe/builder";
 import { placeholder } from "@milkdown/crepe/feature/placeholder";
 import { replaceAll } from "@milkdown/kit/utils";
+import { validateWorkflowPackParts } from "@walker/shared";
 import { describe, expect, it } from "vitest";
-import { normalizeMilkdownMarkdown } from "./milkdown-markdown";
+import {
+  normalizeMilkdownMarkdown,
+  protectInlineWorkspacePaths,
+  unescapeTaskListMarker,
+} from "./milkdown-markdown";
 
-describe("milkdown-markdown（Crepe 往返归一化与双链保护）", () => {
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const REAL_WORKFLOW_SLUGS = [
+  "evidence-matrix-from-sources",
+  "decision-redteam-audit",
+  "daily-noise-distiller",
+  "periodic-source-watch",
+] as const;
+
+function parseYamlScalar(raw: string): unknown {
+  const s = raw.trim();
+  if (s === "true") return true;
+  if (s === "false") return false;
+  if (s === "[]") return [];
+  if (/^-?\d+$/.test(s)) return Number(s);
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.startsWith('"') ? JSON.parse(s) : s.slice(1, -1).replace(/''/g, "'");
+  }
+  return s;
+}
+
+/** 轻量确定性 YAML 子集解析器（覆盖 Bot Workflow Pack v0.1 全部嵌套对象与对象数组字段，零额外依赖）。 */
+function parseWorkflowFrontmatterYaml(yamlText: string): Record<string, unknown> {
+  const lines = yamlText
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((l) => l.trim().length > 0 && !l.trim().startsWith("#"));
+
+  function indentOf(line: string): number {
+    return line.match(/^ */)?.[0].length ?? 0;
+  }
+
+  function parseBlock(startIdx: number, minIndent: number): { value: unknown; nextIdx: number } {
+    if (startIdx >= lines.length) return { value: {}, nextIdx: startIdx };
+    const first = lines[startIdx]!;
+    if (first.slice(minIndent).startsWith("- ")) {
+      const arr: unknown[] = [];
+      let i = startIdx;
+      while (i < lines.length && indentOf(lines[i]!) === minIndent && lines[i]!.slice(minIndent).startsWith("- ")) {
+        const rest = lines[i]!.slice(minIndent + 2);
+        const kvMatch = rest.match(/^([A-Za-z0-9_]+):(.*)$/);
+        if (!kvMatch) {
+          arr.push(parseYamlScalar(rest));
+          i += 1;
+          continue;
+        }
+        const item: Record<string, unknown> = {};
+        const key = kvMatch[1]!;
+        const valStr = kvMatch[2]!.trim();
+        i += 1;
+        if (valStr) {
+          item[key] = parseYamlScalar(valStr);
+        } else if (i < lines.length && indentOf(lines[i]!) > minIndent + 2) {
+          const nested = parseBlock(i, indentOf(lines[i]!));
+          item[key] = nested.value;
+          i = nested.nextIdx;
+        }
+        while (i < lines.length && indentOf(lines[i]!) >= minIndent + 2) {
+          const propIndent = indentOf(lines[i]!);
+          const propLine = lines[i]!.slice(propIndent);
+          const propMatch = propLine.match(/^([A-Za-z0-9_]+):(.*)$/);
+          if (!propMatch) break;
+          const pKey = propMatch[1]!;
+          const pVal = propMatch[2]!.trim();
+          i += 1;
+          if (pVal) {
+            item[pKey] = parseYamlScalar(pVal);
+          } else if (i < lines.length && indentOf(lines[i]!) > propIndent) {
+            const nested = parseBlock(i, indentOf(lines[i]!));
+            item[pKey] = nested.value;
+            i = nested.nextIdx;
+          }
+        }
+        arr.push(item);
+      }
+      return { value: arr, nextIdx: i };
+    }
+
+    const obj: Record<string, unknown> = {};
+    let i = startIdx;
+    while (i < lines.length && indentOf(lines[i]!) === minIndent) {
+      const content = lines[i]!.slice(minIndent);
+      const match = content.match(/^([A-Za-z0-9_]+):(.*)$/);
+      if (!match) break;
+      const key = match[1]!;
+      const valStr = match[2]!.trim();
+      i += 1;
+      if (valStr) {
+        obj[key] = parseYamlScalar(valStr);
+      } else if (i < lines.length && indentOf(lines[i]!) > minIndent) {
+        const nested = parseBlock(i, indentOf(lines[i]!));
+        obj[key] = nested.value;
+        i = nested.nextIdx;
+      }
+    }
+    return { value: obj, nextIdx: i };
+  }
+
+  return parseBlock(0, 0).value as Record<string, unknown>;
+}
+
+function splitFrontmatterAndBody(raw: string): { yaml: string; frontmatter: Record<string, unknown>; body: string } {
+  const norm = raw.replace(/\r\n?/g, "\n");
+  const match = norm.match(/^---\n([\s\S]*?)\n---\n+([\s\S]*)$/);
+  if (!match) throw new Error("Missing workflow frontmatter");
+  const yaml = match[1]!;
+  return { yaml, frontmatter: parseWorkflowFrontmatterYaml(yaml), body: match[2]! };
+}
+
+describe("milkdown-markdown（Crepe 往返归一化、双链与 G6-3g 工作流保真护栏）", () => {
   it("还原 remark-stringify 对 [[wikilink]] 与 [[slug|别名]] 的反斜杠转义，同时保留代码块内原样", () => {
     const input = [
       "承接自 \\\\[\\\\[design-for-people|设计为人与内容搭桥\\\\]\\\\] 与 \\\\[\\\\[design-principles]]。",
@@ -48,5 +164,81 @@ describe("milkdown-markdown（Crepe 往返归一化与双链保护）", () => {
 
     await crepe.destroy();
     host.remove();
+  });
+
+  it("还原任务清单 - [ ] / - [x] 的反斜杠转义，同时保持围栏代码块内原样", () => {
+    expect(unescapeTaskListMarker("- \\[ \\] 检查输入目录")).toBe("- [ ] 检查输入目录");
+    expect(unescapeTaskListMarker("  * \\[x] 核对输出文件")).toBe("  * [x] 核对输出文件");
+
+    const input = [
+      "## 脱敏试跑基线与人工验收清单",
+      "",
+      "- \\[ \\] 核对 `./inputs/sources/*.md` 只读未改写",
+      "- \\[X\\] 抽检摘要输出符合预期",
+      "",
+      "```md",
+      "- \\[ \\] 围栏内保持原样",
+      "```",
+      "",
+    ].join("\n");
+
+    const normalized = normalizeMilkdownMarkdown(input);
+    expect(normalized).toContain("- [ ] 核对 `./inputs/sources/*.md` 只读未改写");
+    expect(normalized).toContain("- [X] 抽检摘要输出符合预期");
+    expect(normalized).toContain("```md\n- \\[ \\] 围栏内保持原样\n```");
+  });
+
+  it("G6-3g：投影期本地路径反引号护栏保护下划线/星号路径，豁免已包裹代码、父目录 ../ 路径、Markdown 链接与围栏", () => {
+    const input = [
+      "读取 ./inputs/raw\\_data\\_2026/\\*.md 并输出到 ./outputs/briefs/daily\\_report.md。",
+      "已有反引号 `./inputs/keep_me/*.md` 与链接 [说明](./inputs/readme_v1.md) 均不重复包裹。",
+      "禁止访问 ../inputs/foo.md 与 ../../.ssh/id_ed25519。",
+      "加粗 **./inputs/bold_file.md** 不吞掉加粗星号。",
+      "",
+      "```text",
+      "./inputs/in_fence_raw.md",
+      "```",
+      "",
+    ].join("\n");
+
+    const protectedMd = protectInlineWorkspacePaths(input);
+    expect(protectedMd).toContain("读取 `./inputs/raw_data_2026/*.md` 并输出到 `./outputs/briefs/daily_report.md`。");
+    expect(protectedMd).toContain("已有反引号 `./inputs/keep_me/*.md` 与链接 [说明](./inputs/readme_v1.md) 均不重复包裹。");
+    expect(protectedMd).toContain("禁止访问 ../inputs/foo.md 与 ../../.ssh/id_ed25519。");
+    expect(protectedMd).toContain("加粗 **`./inputs/bold_file.md`** 不吞掉加粗星号。");
+    expect(protectedMd).toContain("```text\n./inputs/in_fence_raw.md\n```");
+  });
+
+  it("G6-3g：4 份真实生产工作流经 CrepeBuilder + normalizeMilkdownMarkdown 往返后 100% 通过 @walker/shared 校验", async () => {
+    const workflowsDir = path.join(REPO_ROOT, "content/workflows");
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+
+    try {
+      for (const slug of REAL_WORKFLOW_SLUGS) {
+        const filePath = path.join(workflowsDir, `${slug}.md`);
+        const rawFile = fs.readFileSync(filePath, "utf8");
+        const { yaml, frontmatter, body } = splitFrontmatterAndBody(rawFile);
+
+        const crepe = new CrepeBuilder({ root: host, defaultValue: body }).addFeature(placeholder, { text: "开始写作…" });
+        await crepe.create();
+        const roundTrippedBody = protectInlineWorkspacePaths(normalizeMilkdownMarkdown(crepe.getMarkdown()));
+        await crepe.destroy();
+
+        // 验收清单任务项必须保持合法 `- [ ]` 语法（不被转义为 `- \[ \]`）
+        expect(roundTrippedBody).not.toMatch(/^\s*[-*+]\s+\\\[/m);
+        expect(roundTrippedBody.match(/^\s*[-*+]\s+\[[ xX]\]\s+\S/gm)?.length ?? 0).toBeGreaterThanOrEqual(2);
+
+        const rebuilt = `---\n${yaml}\n---\n\n${roundTrippedBody}`;
+        const validation = await validateWorkflowPackParts({
+          rawInput: rebuilt,
+          frontmatter,
+          body: roundTrippedBody,
+        });
+        expect(validation, `工作流 ${slug} 往返后校验失败`).toMatchObject({ ok: true });
+      }
+    } finally {
+      host.remove();
+    }
   });
 });

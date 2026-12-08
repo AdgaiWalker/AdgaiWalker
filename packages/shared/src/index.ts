@@ -28,4 +28,5 @@ export * from './post-chrono.js';
 export * from './series.js';
 export * from './activity.js';
 export * from './workflow-pack.js';
+export * from './goodloop-sync.js';
 export type { ParseResult } from './guards.js';
