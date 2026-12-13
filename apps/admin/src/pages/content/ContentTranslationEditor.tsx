@@ -23,7 +23,9 @@ import { Dialog } from "../../components/Dialog";
 import { ErrorState, LoadingState } from "../../components/States";
 import { parseDocFrontmatter, sanitizeMarkdownBody } from "../../shared/frontmatter-core";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
-import { LiveMarkdownEditor } from "./LiveMarkdownEditor";
+import { EditorMediaStatusBar, MediaPickerButton } from "./EditorMediaStatusBar";
+import { LiveMarkdownEditor, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
+import { useEditorMediaUpload } from "./useEditorMediaUpload";
 
 interface Props {
   slug: string;
@@ -64,6 +66,16 @@ export function ContentTranslationEditor({
 
   const hydratedKeyRef = useRef<string>("");
   const isDirtyRef = useRef(false);
+  const trEditorRef = useRef<LiveMarkdownEditorHandle>(null);
+
+  const insertMediaMarkdown = useCallback((snippet: string) => {
+    if (trEditorRef.current) {
+      trEditorRef.current.insertMarkdown(snippet);
+      return;
+    }
+    setBody((prev) => `${prev.replace(/\s+$/, "")}\n\n${snippet}\n`);
+  }, []);
+  const mediaUpload = useEditorMediaUpload(insertMediaMarkdown);
 
   const detail = query.data;
 
@@ -361,11 +373,20 @@ export function ContentTranslationEditor({
               value={summary}
               onChange={(e) => { setSummary(e.target.value); setNotice(null); }}
             />
+            <MediaPickerButton disabled={mediaUpload.uploading} onSelectFiles={(files) => void mediaUpload.handleFiles(files)} />
           </div>
+          <EditorMediaStatusBar
+            status={mediaUpload.status}
+            onCancel={mediaUpload.cancelUpload}
+            onDismiss={mediaUpload.clearStatus}
+          />
           <LiveMarkdownEditor
+            ref={trEditorRef}
             key={`${slug}:${locale}`}
             value={body}
             onChange={(nextBody) => { setBody(nextBody); setNotice(null); }}
+            onMediaFiles={(files) => void mediaUpload.handleFiles(files)}
+            onUploadImage={mediaUpload.uploadForMilkdownBlock}
           />
         </div>
       )}

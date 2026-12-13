@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   appendArticleVersion,
+  extractLocalMediaFiles,
   isArticleVersionIndex,
   isSecondaryLocale,
   isValidContentSlug,
@@ -183,6 +184,33 @@ export async function isTranslationTrackedInHead(
   return (await gitTry(repoRoot, ['rev-parse', '--verify', `HEAD:content/log/${locale}/${slug}.md`])) !== null;
 }
 
+async function collectReferencedLocalMediaForCommit(
+  repoRoot: string,
+  remoteTip: string,
+  normRaw: string,
+): Promise<{ ok: true; files: Array<{ relPath: string; content: Buffer }> } | { ok: false; missing: string }> {
+  const filenames = extractLocalMediaFiles(normRaw);
+  const files: Array<{ relPath: string; content: Buffer }> = [];
+  for (const filename of filenames) {
+    const relPath = `public/uploads/media/${filename}`;
+    const absPath = path.join(repoRoot, relPath);
+    const remoteBlob = await gitTry(repoRoot, ['rev-parse', `${remoteTip}:${relPath}`]);
+    try {
+      const bytes = await fs.readFile(absPath);
+      if (remoteBlob !== gitBlobSha1(bytes)) {
+        files.push({ relPath, content: bytes });
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (!remoteBlob) return { ok: false, missing: filename };
+        continue;
+      }
+      throw err;
+    }
+  }
+  return { ok: true, files };
+}
+
 export function publishSingleTranslation(input: {
   repoRoot: string;
   slug: string;
@@ -222,11 +250,22 @@ export function publishSingleTranslation(input: {
           },
         };
       }
+      const mediaBundle = await collectReferencedLocalMediaForCommit(input.repoRoot, remoteTip, normRaw);
+      if (!mediaBundle.ok) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            error: `译文引用的本地图片不存在：/uploads/media/${mediaBundle.missing}`,
+          },
+        };
+      }
+      const staged = [{ relPath: targetRel, content: targetBytes }, ...mediaBundle.files];
       return {
         kind: 'commit',
-        upsert: [{ relPath: targetRel, content: targetBytes }],
+        upsert: staged,
         message: `content(${input.locale}): 发布 ${input.slug} 译文`,
-        skipSyncPaths: new Set([targetRel]),
+        skipSyncPaths: new Set(staged.map((f) => f.relPath)),
         onCommitted: async ({ commit, noop }) => {
           await atomicWrite(path.join(input.repoRoot, targetRel), targetBytes);
           return { ok: true, commit, noop };
@@ -328,6 +367,17 @@ export function publishSingleArticle(input: PublishSingleArticleInput): Promise<
         };
       }
 
+      const mediaBundle = await collectReferencedLocalMediaForCommit(input.repoRoot, remoteTip, normRaw);
+      if (!mediaBundle.ok) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            error: `正文引用的本地图片不存在：/uploads/media/${mediaBundle.missing}`,
+          },
+        };
+      }
+
       const idxRel = `content/versions/${input.slug}/index.json`;
       const existingIdx = (await readRemoteVersionIndex(input.repoRoot, remoteTip, idxRel)).index ?? { slug: input.slug, versions: [] };
 
@@ -335,7 +385,10 @@ export function publishSingleArticle(input: PublishSingleArticleInput): Promise<
       const nextIdx = trimmedNote
         ? appendArticleVersion(existingIdx, { contentHash, note: trimmedNote, publishedAt, releaseId: input.releaseId })
         : upsertCurrentArticleVersion(existingIdx, { contentHash, publishedAt, releaseId: input.releaseId });
-      const staged: Array<{ relPath: string; content: Buffer }> = [{ relPath: targetRel, content: targetBytes }];
+      const staged: Array<{ relPath: string; content: Buffer }> = [
+        { relPath: targetRel, content: targetBytes },
+        ...mediaBundle.files,
+      ];
       const blobRel = nextIdx ? `content/versions/blobs/${contentHash}.md` : null;
       const idxBytes = nextIdx ? Buffer.from(`${JSON.stringify(nextIdx, null, 2)}\n`, 'utf8') : null;
       if (blobRel && idxBytes) staged.push({ relPath: idxRel, content: idxBytes }, { relPath: blobRel, content: targetBytes });

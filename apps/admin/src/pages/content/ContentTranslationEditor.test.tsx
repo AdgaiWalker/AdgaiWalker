@@ -22,6 +22,7 @@ vi.mock("../../api/queries", () => ({
   useSaveContentTranslation: useSaveContentTranslationMock,
   usePublishContentTranslation: usePublishContentTranslationMock,
   useDeleteContentTranslation: useDeleteContentTranslationMock,
+  useMediaStorageConfig: () => mockQuery({ mode: "local" }),
 }));
 
 vi.mock("./LiveMarkdownEditor", () => ({

@@ -13,8 +13,10 @@ import { ContentReleaseController } from '../content-release/content-release.con
 import { ContentReleaseService } from '../content-release/content-release.service';
 import { ContentSyncController, GithubWebhookController } from '../content-sync/content-sync.controller';
 import { ContentSyncService } from '../content-sync/content-sync.service';
+import { MediaController } from '../media/media.controller';
+import { MediaService } from '../media/media.service';
 
-/** 内容工作台、双端同步、单篇原子发布与不可变版本演进 */
+/** 内容工作台、双端同步、单篇原子发布、富媒体上传与不可变版本演进 */
 @Module({
   controllers: [
     // 路由顺序约束：sync 必须在 ContentAdminController 之前注册 ——
@@ -23,6 +25,7 @@ import { ContentSyncService } from '../content-sync/content-sync.service';
     GithubWebhookController,
     ContentAdminController,
     ContentReleaseController,
+    MediaController,
   ],
   providers: [
     ContentSyncService,
@@ -36,6 +39,7 @@ import { ContentSyncService } from '../content-sync/content-sync.service';
     GitPlumbingContentReleaseRunner,
     ContentAdminService,
     HttpWebsiteDeploymentVerifier,
+    MediaService,
   ],
   exports: [
     ContentLedgerService,
@@ -49,6 +53,7 @@ import { ContentSyncService } from '../content-sync/content-sync.service';
     FsArticleVersionStore,
     GitPlumbingContentReleaseRunner,
     HttpWebsiteDeploymentVerifier,
+    MediaService,
   ],
 })
 export class ContentModule {}

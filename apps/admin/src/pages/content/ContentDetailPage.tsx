@@ -13,11 +13,13 @@ import { ContentEditorHeader } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
 import { ContentTranslationEditor } from "./ContentTranslationEditor";
+import { EditorMediaStatusBar, MediaPickerButton } from "./EditorMediaStatusBar";
 import { GoodloopSyncDialog } from "./GoodloopSyncDialog";
 import { LiveMarkdownEditor, type EditorCursorState, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
 import { SeriesPopover } from "./SeriesPopover";
 import { WikiLinkSuggest } from "./WikiLinkSuggest";
 import { useContentDetailActions } from "./useContentDetailActions";
+import { useEditorMediaUpload } from "./useEditorMediaUpload";
 
 export function ContentDetailPage() {
   const { slug = "" } = useParams();
@@ -100,6 +102,14 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     setDraft((prev) => updateDocFrontmatter(prev, patch));
     actions.clearTransientFeedback();
   };
+  const insertMediaMarkdown = useCallback((snippet: string) => {
+    if (editorRef.current) {
+      editorRef.current.insertMarkdown(snippet);
+      return;
+    }
+    setDraft((prev) => `${prev.replace(/\s+$/, "")}\n\n${snippet}\n`);
+  }, []);
+  const mediaUpload = useEditorMediaUpload(insertMediaMarkdown);
   const handleSeriesMutated = (series: string, seriesOrder: number | null) => {
     setDraft((prev) => updateDocFrontmatter(prev, { series, seriesOrder }));
     if (!actions.isDirty) setSavedRaw((prev) => updateDocFrontmatter(prev, { series, seriesOrder }));
@@ -172,6 +182,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
                 ledgerItems={ledgerItems} existingSeries={existingSeries} existingSlugs={existingSlugs}
                 onCommitSeries={(series, seriesOrder) => patchDoc({ series, seriesOrder })} onSeriesMutated={handleSeriesMutated} onStatus={actions.setStatusMessage}
               />
+              <MediaPickerButton disabled={mediaUpload.uploading} onSelectFiles={(files) => void mediaUpload.handleFiles(files)} />
               <div className="locale-switch locale-switch-inline" role="group" aria-label="编辑语言切换">
                 <button type="button" className="locale-switch-btn is-active" aria-pressed="true">
                   中文
@@ -188,9 +199,16 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
                 </button>
               </div>
             </div>
+            <EditorMediaStatusBar
+              status={mediaUpload.status}
+              onCancel={mediaUpload.cancelUpload}
+              onDismiss={mediaUpload.clearStatus}
+            />
             <LiveMarkdownEditor
               ref={editorRef} value={parsed.body} onChange={(body) => patchDoc({ body })}
               onCursorActivity={setCursorState} onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
+              onMediaFiles={(files) => void mediaUpload.handleFiles(files)}
+              onUploadImage={mediaUpload.uploadForMilkdownBlock}
             />
           </div>
           <WikiLinkSuggest

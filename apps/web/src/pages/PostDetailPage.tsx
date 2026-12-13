@@ -24,6 +24,7 @@ import {
 } from '../content';
 import { getAllPostBodies, getPostBodyBySlug } from '../content-bodies';
 import { ArticleEnd } from '../components/article/ArticleEnd';
+import { ArticleMediaEnhancer } from '../components/article/ArticleMediaEnhancer';
 import { ArticleStrip } from '../components/article/ArticleStrip';
 import type { BrowseLocationState } from '../components/paper/EntryList';
 import { useCodeCopyButtons } from '../hooks/useCodeCopyButtons';
@@ -244,6 +245,7 @@ function PostDetailBody({ post }: { post: ContentItem }) {
             lang={isFallbackToPrimary ? LOCALE_META[DEFAULT_LOCALE].htmlLang : undefined}
             dangerouslySetInnerHTML={{ __html: html }}
           />
+          <ArticleMediaEnhancer containerRef={bodyRef} html={html} />
 
           {post.resources?.length ? (
             <section className="article-resources" aria-labelledby="res-label">

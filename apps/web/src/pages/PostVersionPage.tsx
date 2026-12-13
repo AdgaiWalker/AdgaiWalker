@@ -6,7 +6,7 @@
  * - 页面明示永久保留承诺。
  * - 数据只来自构建期投影（article-versions.json），无直连查询。
  */
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ARTICLE_VERSION_OUTDATED_NOTE,
@@ -18,6 +18,7 @@ import {
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { getArticleVersion, getArticleVersionCount } from '../article-versions';
+import { ArticleMediaEnhancer } from '../components/article/ArticleMediaEnhancer';
 import { useI18n } from '../i18n/context';
 import { renderArticleHtml, safeDecodeSlug } from '../lib/render-article-html';
 import { formatDateLocale, parseIsoDate } from '../shared/format';
@@ -26,6 +27,7 @@ import { WEB_ROUTES } from '../shared/routes';
 export function PostVersionPage() {
   const { slug = '', version = '' } = useParams();
   const { locale, path } = useI18n();
+  const bodyRef = useRef<HTMLDivElement>(null);
   const isEn = locale === 'en';
   const decodedSlug = safeDecodeSlug(slug);
   const n = Number(version);
@@ -88,10 +90,12 @@ export function PostVersionPage() {
       </header>
 
       <div
+        ref={bodyRef}
         className="prose"
         lang={isEn ? LOCALE_META[DEFAULT_LOCALE].htmlLang : undefined}
         dangerouslySetInnerHTML={{ __html: html }}
       />
+      <ArticleMediaEnhancer containerRef={bodyRef} html={html} />
 
       <footer className="article-end">
         <p className="meta">

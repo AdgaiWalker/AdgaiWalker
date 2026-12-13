@@ -1,6 +1,7 @@
 export interface LiveMarkdownEditorHandle {
   focus: () => void;
   replaceRange: (from: number, to: number, insert: string, nextCursor: number) => void;
+  insertMarkdown: (markdown: string) => void;
 }
 
 export interface EditorCursorState {
@@ -17,4 +18,6 @@ export interface LiveMarkdownEditorProps {
   ariaLabel?: string;
   onCursorActivity?: (state: EditorCursorState) => void;
   onSuggestKeyDown?: (event: KeyboardEvent) => boolean;
+  onMediaFiles?: (files: File[]) => void;
+  onUploadImage?: (file: File) => Promise<string>;
 }

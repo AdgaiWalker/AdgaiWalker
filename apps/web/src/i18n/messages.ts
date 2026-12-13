@@ -100,6 +100,8 @@ export interface WebMessages {
     expanding: string;
     backlinksTitle: string;
     relatedTitle: string;
+    lightboxAria: string;
+    lightboxClose: string;
     statusLabels: Record<string, string>;
   };
   feedback: {
@@ -302,6 +304,8 @@ const ZH_MESSAGES: WebMessages = {
     expanding: '正在展开…',
     backlinksTitle: '被谁引用',
     relatedTitle: '延伸阅读',
+    lightboxAria: '查看原图',
+    lightboxClose: '关闭',
     statusLabels: {
       exploring: '探索中',
       'in-progress': '进行中',
@@ -515,6 +519,8 @@ const EN_MESSAGES: WebMessages = {
     expanding: 'Expanding…',
     backlinksTitle: 'Cited by',
     relatedTitle: 'Further reading',
+    lightboxAria: 'Image preview',
+    lightboxClose: 'Close',
     statusLabels: {
       exploring: 'Exploring',
       'in-progress': 'In progress',

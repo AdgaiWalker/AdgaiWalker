@@ -180,7 +180,18 @@ input.editor-title-input:focus { border-color: var(--line); }
 textarea.editor-canvas { width: 100%; min-height: calc(100dvh - 260px); padding: 18px 26px; border: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--surface); font-family: var(--mono); font-size: 14px; line-height: 1.75; resize: vertical; }
 textarea.editor-canvas-body { font-family: inherit; font-size: 15px; line-height: 1.8; }
 .editor-loading { width: 100%; min-height: calc(100dvh - 280px); padding: 18px 26px; background: var(--surface); border-radius: 0 0 var(--radius) var(--radius); }
-.walker-crepe { position: relative; min-height: calc(100dvh - 280px); }
+.walker-crepe { position: relative; min-height: calc(100dvh - 280px); transition: box-shadow var(--t-micro) var(--ease); }
+.walker-crepe.is-drop-active { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 0 0 var(--radius) var(--radius); }
+.sr-only-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+.editor-media-strip { display: flex; align-items: center; gap: 10px; padding: 7px 26px; border-bottom: var(--ux-stroke-w) solid var(--line); background: var(--subtle); font-size: 12.5px; color: var(--muted); }
+.editor-media-strip.ok { background: var(--green-bg); color: var(--green); }
+.editor-media-strip.warn { background: var(--amber-bg); color: var(--amber); }
+.editor-media-strip.err { background: var(--red-bg); color: var(--red); }
+.editor-media-strip-text { flex: 1; min-width: 0; }
+.editor-media-progress { width: 96px; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; flex-shrink: 0; }
+.editor-media-progress-bar { display: block; height: 100%; background: var(--accent); transition: width var(--t-micro) var(--ease); }
+.media-form-row { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+@media (max-width: 640px) { .media-form-row { grid-template-columns: 1fr; } }
 .walker-crepe .milkdown {
   --crepe-color-background: var(--surface);
   --crepe-color-on-background: var(--ink);

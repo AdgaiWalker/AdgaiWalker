@@ -166,6 +166,23 @@ describe("milkdown-markdown（Crepe 往返归一化、双链与 G6-3g 工作流�
     host.remove();
   });
 
+  it("富媒体标准 Markdown 语法（#w=&h=&d=&poster=）经 CrepeBuilder + normalizeMilkdownMarkdown 往返不丢元信息", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const imgUrl = "/uploads/media/0123456789abcdef01234567.webp#w=1200&h=800";
+    const videoUrl = "https://media.iwalk.pro/media/videos/abcdef0123456789abcdef01.mp4#w=1920&h=1080&d=32&poster=https%3A%2F%2Fmedia.iwalk.pro%2Fmedia%2Fposters%2F11223344556677889900aabb.webp";
+    const source = `![构图说明](${imgUrl})\n\n![演示录像](${videoUrl})\n`;
+
+    const crepe = new CrepeBuilder({ root: host, defaultValue: source }).addFeature(placeholder, { text: "开始写作…" });
+    await crepe.create();
+    const exported = normalizeMilkdownMarkdown(crepe.getMarkdown());
+    expect(exported).toContain(`![构图说明](${imgUrl})`);
+    expect(exported).toContain(`![演示录像](${videoUrl})`);
+
+    await crepe.destroy();
+    host.remove();
+  });
+
   it("还原任务清单 - [ ] / - [x] 的反斜杠转义，同时保持围栏代码块内原样", () => {
     expect(unescapeTaskListMarker("- \\[ \\] 检查输入目录")).toBe("- [ ] 检查输入目录");
     expect(unescapeTaskListMarker("  * \\[x] 核对输出文件")).toBe("  * [x] 核对输出文件");

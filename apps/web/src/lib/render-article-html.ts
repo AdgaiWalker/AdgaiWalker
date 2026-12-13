@@ -5,6 +5,7 @@ import { marked } from 'marked';
 import {
   articleCurrentPath,
   DEFAULT_LOCALE,
+  enhanceArticleMediaHtml,
   expandWikiLinks,
   localizePath,
   stripFrontmatterBlock,
@@ -46,7 +47,8 @@ export function renderArticleHtml(
     },
     { unresolvedHtml: true },
   );
-  const html = sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string);
+  const sanitized = sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string);
+  const html = enhanceArticleMediaHtml(sanitized, { locale });
 
   if (htmlCache.size >= HTML_CACHE_MAX_ENTRIES) {
     const oldestKey = htmlCache.keys().next().value;

@@ -6,6 +6,7 @@ import { useChangeAdminPassword } from "../../api/queries";
 import { LoadingState } from "../../components/States";
 
 const ModelConfigPanel = lazy(() => import("./ModelConfigPanel").then((m) => ({ default: m.ModelConfigPanel })));
+const MediaStoragePanel = lazy(() => import("./MediaStoragePanel").then((m) => ({ default: m.MediaStoragePanel })));
 const GuestQuotaPanel = lazy(() => import("./GuestQuotaPanel").then((m) => ({ default: m.GuestQuotaPanel })));
 const RuntimeMonitorPanel = lazy(() => import("../records/RuntimeMonitorPanel").then((m) => ({ default: m.RuntimeMonitorPanel })));
 const AdminAuditLogPanel = lazy(() => import("./AdminAuditLogPanel").then((m) => ({ default: m.AdminAuditLogPanel })));
@@ -121,6 +122,9 @@ export function SettingsPage() {
     <section className="sys-accordion" aria-label="系统与低频配置">
       <LazyAccordionItem id="model" title="模型连接" summaryMeta="API 与默认模型" defaultOpen={hash === "model"} navKey={location.key}>
         <ModelConfigPanel />
+      </LazyAccordionItem>
+      <LazyAccordionItem id="media-storage" title="媒体存储" summaryMeta="图片本地 / 视频 R2 直传" defaultOpen={hash === "media-storage"} navKey={location.key}>
+        <MediaStoragePanel />
       </LazyAccordionItem>
       <LazyAccordionItem id="quota" title="访客额度" summaryMeta="每日问答限额" defaultOpen={hash === "quota"} navKey={location.key}>
         <GuestQuotaPanel />

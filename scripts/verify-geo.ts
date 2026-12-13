@@ -8,6 +8,7 @@ import {
   auditSeriesContinuity,
   canonicalizeWorkflowMarkdown,
   comparePostsByActivityDesc,
+  extractLocalMediaFiles,
   getBrowseItems,
   LOCALE_META,
   localizePath,
@@ -150,6 +151,13 @@ for (const item of browseItems) {
   assert(/<script type="module"[^>]+src="\/assets\//.test(html), `${item.slug} lost Vite JS`);
   assert(/<link rel="stylesheet"[^>]+href="\/assets\//.test(html), `${item.slug} lost Vite CSS`);
 
+  for (const mediaFile of extractLocalMediaFiles(item.body)) {
+    assert(
+      fs.existsSync(path.join(webDistDir, 'uploads', 'media', mediaFile)),
+      `${item.slug} references missing local media /uploads/media/${mediaFile}`,
+    );
+  }
+
   const schema = extractJsonLd(html, item.slug) as {
     '@graph'?: Array<{ '@type'?: string }>;
   };
@@ -190,7 +198,15 @@ for (const locale of SECONDARY_LOCALES) {
   const trSlugs = new Set<string>();
   if (fs.existsSync(trPath)) {
     const bundle = JSON.parse(fs.readFileSync(trPath, 'utf8')) as GeneratedTranslationsBundle;
-    for (const item of bundle.items ?? []) trSlugs.add(item.slug);
+    for (const item of bundle.items ?? []) {
+      trSlugs.add(item.slug);
+      for (const mediaFile of extractLocalMediaFiles(item.body)) {
+        assert(
+          fs.existsSync(path.join(webDistDir, 'uploads', 'media', mediaFile)),
+          `${locale}/${item.slug} references missing local media /uploads/media/${mediaFile}`,
+        );
+      }
+    }
   }
   for (const item of browseItems) {
     const basePath = `/posts/${encodeURIComponent(item.slug)}`;

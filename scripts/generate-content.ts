@@ -11,6 +11,7 @@ import {
   asDateString,
   buildKnowledgeGraph,
   comparePostsByActivityDesc,
+  extractFirstMediaPreview,
   extractSummaryFromRaw,
   extractTranslationMeta,
   GRAPH_DEFAULT_BROWSE_PATH,
@@ -107,12 +108,6 @@ function asResources(value: unknown): ContentResource[] {
   });
 }
 
-/** 旧 Astro/MDX 展示组件降级：实现只有一份，在 packages/shared（构建与 API 版本证明共用）。 */
-function firstMarkdownImage(body: string): string {
-  const match = body.match(/!\[[^\]]*\]\(([^\s)]+)(?:\s+['"][^)]*['"])?\)/);
-  return match?.[1]?.trim() ?? '';
-}
-
 fs.mkdirSync(webGeneratedDir, { recursive: true });
 const versionsProjection = writeArticleVersionsProjection();
 
@@ -152,7 +147,7 @@ if (fs.existsSync(contentLogDir)) {
       image:
         typeof data.image === 'string' && data.image.trim()
           ? data.image.trim()
-          : firstMarkdownImage(body),
+          : extractFirstMediaPreview(body),
       url: typeof data.url === 'string' ? data.url.trim() : '',
       visibility,
       published: true,

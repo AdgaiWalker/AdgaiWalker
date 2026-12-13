@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
   DEFAULT_LOCALE,
+  enhanceArticleMediaHtml,
   expandWikiLinks,
   LOCALE_META,
   localizePath,
@@ -129,7 +130,7 @@ export function createMarkdownRenderer(
     for (let i = 0; i < unresolvedPlaceholders.length; i += 1) {
       html = html.replace(`WALKERUNRESOLVED${nonce}N${i}END`, () => unresolvedPlaceholders[i]!);
     }
-    return html;
+    return enhanceArticleMediaHtml(html, { locale });
   };
 }
 

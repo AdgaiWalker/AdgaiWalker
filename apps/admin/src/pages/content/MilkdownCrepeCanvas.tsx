@@ -1,8 +1,9 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { CrepeBuilder } from "@milkdown/crepe/builder";
 import { blockEdit } from "@milkdown/crepe/feature/block-edit";
 import { codeMirror } from "@milkdown/crepe/feature/code-mirror";
 import { cursor } from "@milkdown/crepe/feature/cursor";
+import { imageBlock } from "@milkdown/crepe/feature/image-block";
 import { linkTooltip } from "@milkdown/crepe/feature/link-tooltip";
 import { listItem } from "@milkdown/crepe/feature/list-item";
 import { placeholder as placeholderFeature } from "@milkdown/crepe/feature/placeholder";
@@ -13,6 +14,7 @@ import "@milkdown/crepe/theme/common/reset.css";
 import "@milkdown/crepe/theme/common/block-edit.css";
 import "@milkdown/crepe/theme/common/code-mirror.css";
 import "@milkdown/crepe/theme/common/cursor.css";
+import "@milkdown/crepe/theme/common/image-block.css";
 import "@milkdown/crepe/theme/common/link-tooltip.css";
 import "@milkdown/crepe/theme/common/list-item.css";
 import "@milkdown/crepe/theme/common/placeholder.css";
@@ -21,15 +23,47 @@ import "@milkdown/crepe/theme/common/toolbar.css";
 import "@milkdown/crepe/theme/frame.css";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
-import { replaceAll } from "@milkdown/kit/utils";
+import { insert as insertMarkdownMacro, replaceAll } from "@milkdown/kit/utils";
+import { resolveMediaPreviewUrl } from "../../api/media";
 import { useImeEnterGuard } from "../../shared/useUxGuard";
 import type { LiveMarkdownEditorHandle, LiveMarkdownEditorProps } from "./editor-contract";
 import { normalizeMilkdownMarkdown } from "./milkdown-markdown";
 
-const DEFAULT_PLACEHOLDER = "开始写作，输入 / 插入格式，输入 [[ 链接站内文章…";
+const DEFAULT_PLACEHOLDER = "开始写作，输入 / 插入格式，输入 [[ 链接站内文章，直接粘贴或拖入图片与视频…";
+const MEDIA_FILE_EXT_RE = /\.(?:png|jpe?g|webp|gif|avif|mp4|webm|mov|m4v)$/i;
+
+function extractMediaFiles(list: DataTransfer | null): File[] {
+  if (!list) return [];
+  const files: File[] = [];
+  if (list.files && list.files.length > 0) {
+    for (const file of Array.from(list.files)) {
+      if (file.type.startsWith("image/") || file.type.startsWith("video/") || MEDIA_FILE_EXT_RE.test(file.name)) {
+        files.push(file);
+      }
+    }
+  } else if (list.items && list.items.length > 0) {
+    for (const item of Array.from(list.items)) {
+      if (item.kind !== "file") continue;
+      const file = item.getAsFile();
+      if (file && (file.type.startsWith("image/") || file.type.startsWith("video/") || MEDIA_FILE_EXT_RE.test(file.name))) {
+        files.push(file);
+      }
+    }
+  }
+  return files;
+}
 
 export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMarkdownEditorProps>(function MilkdownCrepeCanvas(
-  { value, onChange, placeholder = DEFAULT_PLACEHOLDER, ariaLabel = "文章正文", onCursorActivity, onSuggestKeyDown },
+  {
+    value,
+    onChange,
+    placeholder = DEFAULT_PLACEHOLDER,
+    ariaLabel = "文章正文",
+    onCursorActivity,
+    onSuggestKeyDown,
+    onMediaFiles,
+    onUploadImage,
+  },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -45,9 +79,15 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
   onCursorActivityRef.current = onCursorActivity;
   const onSuggestKeyDownRef = useRef(onSuggestKeyDown);
   onSuggestKeyDownRef.current = onSuggestKeyDown;
+  const onMediaFilesRef = useRef(onMediaFiles);
+  onMediaFilesRef.current = onMediaFiles;
+  const onUploadImageRef = useRef(onUploadImage);
+  onUploadImageRef.current = onUploadImage;
   const ariaLabelRef = useRef(ariaLabel);
   ariaLabelRef.current = ariaLabel;
 
+  const [dropActive, setDropActive] = useState(false);
+  const dragDepthRef = useRef(0);
   const { compositionProps, isImeEnter } = useImeEnterGuard();
 
   useEffect(() => {
@@ -89,6 +129,19 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
     })
       .addFeature(cursor)
       .addFeature(listItem)
+      .addFeature(imageBlock, {
+        inlineUploadButton: "上传图片",
+        inlineUploadPlaceholderText: "或粘贴图片链接",
+        blockUploadButton: "上传图片或视频",
+        blockUploadPlaceholderText: "或粘贴链接",
+        blockCaptionPlaceholderText: "添加图注说明（可选）",
+        blockConfirmButton: "确认",
+        onUpload: async (file: File) => {
+          if (onUploadImageRef.current) return onUploadImageRef.current(file);
+          return URL.createObjectURL(file);
+        },
+        proxyDomURL: (url: string) => resolveMediaPreviewUrl(url),
+      })
       .addFeature(linkTooltip, {
         inputPlaceholder: "输入或粘贴链接…",
         editButton: "编辑",
@@ -185,14 +238,22 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
           ctx.get(editorViewCtx).focus();
         });
       },
-      replaceRange: (from, to, insert) => {
+      replaceRange: (from, to, insertText) => {
         const crepe = crepeRef.current;
         if (!crepe || !readyRef.current) return;
         crepe.editor.action((ctx) => {
           const view = ctx.get(editorViewCtx);
-          const tr = view.state.tr.insertText(insert, from, to);
+          const tr = view.state.tr.insertText(insertText, from, to);
           view.dispatch(tr);
           view.focus();
+        });
+      },
+      insertMarkdown: (markdown) => {
+        const crepe = crepeRef.current;
+        if (!crepe || !readyRef.current) return;
+        crepe.editor.action((ctx) => {
+          insertMarkdownMacro(markdown, false)(ctx);
+          ctx.get(editorViewCtx).focus();
         });
       },
     }),
@@ -202,8 +263,43 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
   return (
     <div
       ref={hostRef}
-      className="walker-crepe"
+      className={`walker-crepe${dropActive ? " is-drop-active" : ""}`}
       {...compositionProps}
+      onPasteCapture={(e) => {
+        if (!onMediaFilesRef.current) return;
+        const files = extractMediaFiles(e.clipboardData);
+        if (files.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onMediaFilesRef.current(files);
+      }}
+      onDragEnterCapture={(e) => {
+        if (!onMediaFilesRef.current) return;
+        if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes("Files")) {
+          dragDepthRef.current += 1;
+          setDropActive(true);
+        }
+      }}
+      onDragOverCapture={(e) => {
+        if (!onMediaFilesRef.current) return;
+        if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes("Files")) {
+          e.preventDefault();
+        }
+      }}
+      onDragLeaveCapture={() => {
+        if (dragDepthRef.current > 0) dragDepthRef.current -= 1;
+        if (dragDepthRef.current === 0) setDropActive(false);
+      }}
+      onDropCapture={(e) => {
+        dragDepthRef.current = 0;
+        setDropActive(false);
+        if (!onMediaFilesRef.current) return;
+        const files = extractMediaFiles(e.dataTransfer);
+        if (files.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onMediaFilesRef.current(files);
+      }}
       onKeyDownCapture={(e) => {
         if (e.key === "Enter" && isImeEnter(e)) return;
         if (onSuggestKeyDownRef.current?.(e.nativeEvent)) {

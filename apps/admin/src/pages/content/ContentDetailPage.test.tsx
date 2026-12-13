@@ -95,6 +95,7 @@ vi.mock("../../api/queries", () => ({
   useSaveContentTranslation: () => mockMutation(),
   usePublishContentTranslation: () => mockMutation(),
   useDeleteContentTranslation: () => mockMutation(),
+  useMediaStorageConfig: () => mockQuery({ mode: "local" }),
 }));
 
 vi.mock("../../api/goodloop", async (orig) => {
@@ -123,7 +124,7 @@ vi.mock("./LiveMarkdownEditor", () => ({
       onCursorActivity?: (state: { cursor: number; coords: { top: number; left: number } | null }) => void;
       onSuggestKeyDown?: (event: KeyboardEvent) => boolean;
     },
-    ref: React.Ref<{ focus: () => void; replaceRange: (from: number, to: number, insert: string, nextCursor: number) => void }>,
+    ref: React.Ref<{ focus: () => void; replaceRange: (from: number, to: number, insert: string, nextCursor: number) => void; insertMarkdown: (markdown: string) => void }>,
   ) {
     const innerRef = useRef<HTMLTextAreaElement>(null);
     const valRef = useRef(value);
@@ -139,6 +140,10 @@ vi.mock("./LiveMarkdownEditor", () => ({
             innerRef.current?.focus();
             innerRef.current?.setSelectionRange(nextCursor, nextCursor);
           });
+        },
+        insertMarkdown: (markdown) => {
+          const cur = valRef.current;
+          onChange(`${cur.replace(/\s+$/, "")}\n\n${markdown}\n`);
         },
       }),
       [onChange],

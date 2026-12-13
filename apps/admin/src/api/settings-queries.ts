@@ -1,5 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { GuestQuotaView, ModelConfigView, ModelTestResult } from "@walker/shared";
+import type {
+  GuestQuotaView,
+  MediaStorageConfigInput,
+  MediaStorageConfigView,
+  MediaStorageTestResult,
+  ModelConfigView,
+  ModelTestResult,
+} from "@walker/shared";
 import { ADMIN_API_ROUTES } from "@walker/shared";
 import { requestJson, REQUEST_TIMEOUTS, setAdminToken } from "./http";
 import { useAdminMutation } from "./session";
@@ -42,4 +49,37 @@ export const useChangeAdminPassword = () => useAdminMutation(
     requestJson<{ ok: boolean }>(ADMIN_API_ROUTES.adminPassword, {
       method: "PUT", body: { currentPassword, newPassword }, timeoutMs: REQUEST_TIMEOUTS.write,
     }).then((res) => { setAdminToken(newPassword, username); return res; }),
+);
+
+export const useMediaStorageConfig = () => useQuery({
+  queryKey: ["media-storage"],
+  queryFn: ({ signal }) => requestJson<MediaStorageConfigView>(ADMIN_API_ROUTES.mediaStorage, { signal }),
+});
+
+export const useSaveMediaStorageConfig = () => useAdminMutation(
+  (body: MediaStorageConfigInput) =>
+    requestJson<MediaStorageConfigView>(ADMIN_API_ROUTES.mediaStorage, {
+      method: "PUT",
+      body,
+      timeoutMs: REQUEST_TIMEOUTS.write,
+    }),
+  { invalidate: () => [["media-storage"]] },
+);
+
+export const useClearMediaStorageConfig = () => useAdminMutation(
+  () =>
+    requestJson<MediaStorageConfigView>(ADMIN_API_ROUTES.mediaStorage, {
+      method: "DELETE",
+      body: { confirm: true },
+      timeoutMs: REQUEST_TIMEOUTS.write,
+    }),
+  { invalidate: () => [["media-storage"]] },
+);
+
+export const useTestMediaStorage = () => useAdminMutation(
+  () =>
+    requestJson<MediaStorageTestResult>(ADMIN_API_ROUTES.mediaStorageTest, {
+      method: "POST",
+      timeoutMs: REQUEST_TIMEOUTS.write,
+    }),
 );
