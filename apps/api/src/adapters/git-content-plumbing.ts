@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   appendArticleVersion,
   isArticleVersionIndex,
+  isSecondaryLocale,
   isValidContentSlug,
   normalizeLf,
   removeArticleVersionTag,
@@ -14,6 +15,7 @@ import {
   type ArticleVersionIndex,
   type ContentDraftBackupResult,
   type ContentSyncPullResult,
+  type SecondaryLocale,
 } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 import {
@@ -170,6 +172,124 @@ export function removeRemoteVersionTag(input: {
 
 export async function isTrackedInHead(repoRoot: string, slug: string, ext: '.md' | '.mdx'): Promise<boolean> {
   return (await gitTry(repoRoot, ['rev-parse', '--verify', `HEAD:content/log/${slug}${ext}`])) !== null;
+}
+
+export async function isTranslationTrackedInHead(
+  repoRoot: string,
+  slug: string,
+  locale: SecondaryLocale,
+): Promise<boolean> {
+  if (!isValidContentSlug(slug) || !isSecondaryLocale(locale)) return false;
+  return (await gitTry(repoRoot, ['rev-parse', '--verify', `HEAD:content/log/${locale}/${slug}.md`])) !== null;
+}
+
+export function publishSingleTranslation(input: {
+  repoRoot: string;
+  slug: string;
+  locale: SecondaryLocale;
+  rawContent: string;
+  remote?: string;
+  branch?: string;
+}): Promise<PublishSingleArticleResult> {
+  if (!isValidContentSlug(input.slug) || !isSecondaryLocale(input.locale)) {
+    return Promise.resolve({ ok: false, error: '译文目标路径非法' });
+  }
+  const targetRel = `content/log/${input.locale}/${input.slug}.md`;
+  const normRaw = normalizeLf(input.rawContent);
+  const targetBytes = Buffer.from(normRaw, 'utf8');
+  const localTargetBlob = gitBlobSha1(targetBytes);
+
+  return runRemoteTreeMutation<PublishSingleArticleResult>({
+    repoRoot: input.repoRoot,
+    remote: input.remote,
+    branch: input.branch,
+    prepare: async ({ remoteTip, localHead }) => {
+      const conflict = await checkRemotePathConflict({
+        repoRoot: input.repoRoot,
+        localHead,
+        remoteTip,
+        relPath: targetRel,
+        localTargetBlob,
+      });
+      if (conflict.conflicted) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            conflict: true,
+            remoteContent: conflict.remoteContent,
+            error: `远端已修改 ${targetRel}，请先同步核对后再发布（未覆盖远端版本）`,
+          },
+        };
+      }
+      return {
+        kind: 'commit',
+        upsert: [{ relPath: targetRel, content: targetBytes }],
+        message: `content(${input.locale}): 发布 ${input.slug} 译文`,
+        skipSyncPaths: new Set([targetRel]),
+        onCommitted: async ({ commit, noop }) => {
+          await atomicWrite(path.join(input.repoRoot, targetRel), targetBytes);
+          return { ok: true, commit, noop };
+        },
+      };
+    },
+    onError: mapRemoteTreeError,
+  });
+}
+
+export function deleteSingleTranslation(input: {
+  repoRoot: string;
+  slug: string;
+  locale: SecondaryLocale;
+  remote?: string;
+  branch?: string;
+}): Promise<DeleteSingleArticleResult> {
+  if (!isValidContentSlug(input.slug) || !isSecondaryLocale(input.locale)) {
+    return Promise.resolve({ ok: false, scope: 'local-draft', error: '译文目标路径非法' });
+  }
+  const targetRel = `content/log/${input.locale}/${input.slug}.md`;
+  const targetAbs = path.join(input.repoRoot, targetRel);
+
+  return runRemoteTreeMutation<DeleteSingleArticleResult>({
+    repoRoot: input.repoRoot,
+    remote: input.remote,
+    branch: input.branch,
+    prepare: async ({ remoteTip, localHead }) => {
+      const conflict = await checkRemotePathConflict({
+        repoRoot: input.repoRoot,
+        localHead,
+        remoteTip,
+        relPath: targetRel,
+      });
+      if (conflict.conflicted) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            scope: 'remote',
+            conflict: true,
+            remoteContent: conflict.remoteContent,
+            error: `远端已修改 ${targetRel}，请先同步核对后再删除`,
+          },
+        };
+      }
+      if (conflict.baseBlob === null && conflict.remoteBlob === null) {
+        await fs.rm(targetAbs, { force: true });
+        return { kind: 'done', result: { ok: true, scope: 'local-draft' } };
+      }
+      return {
+        kind: 'commit',
+        remove: [targetRel],
+        message: `content(${input.locale}): 删除 ${input.slug} 译文`,
+        skipSyncPaths: new Set([targetRel]),
+        onCommitted: async ({ commit }) => {
+          await fs.rm(targetAbs, { force: true });
+          return { ok: true, scope: 'remote', commit };
+        },
+      };
+    },
+    onError: (stage, detail) => ({ ...mapRemoteTreeError(stage, detail, '删除'), scope: 'remote' }),
+  });
 }
 
 export async function discardLocalDraft(input: { repoRoot: string; slug: string; ext: '.md' | '.mdx' }): Promise<DiscardLocalDraftResult> {

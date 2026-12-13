@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { SecondaryLocale } from '@walker/shared';
 
 /** scripts/lib → 仓库根 */
 export const repoRoot = path.resolve(
@@ -23,6 +24,12 @@ export const webGeneratedDir = path.join(repoRoot, 'apps/web/src/generated');
 export const contentJsonPath = path.join(webGeneratedDir, 'content.json');
 export const contentIndexJsonPath = path.join(webGeneratedDir, 'content-index.json');
 export const contentBodiesJsonPath = path.join(webGeneratedDir, 'content-bodies.json');
+export function contentTranslationsJsonPath(locale: SecondaryLocale): string {
+  return path.join(webGeneratedDir, `content-i18n-${locale}.json`);
+}
+export function contentTranslationDir(locale: SecondaryLocale): string {
+  return path.join(contentLogDir, locale);
+}
 /** 知识图谱产物（PRD-KNOWLEDGE-GRAPH §5.1）：web / api / agent 共读一份 */
 export const graphJsonPath = path.join(webGeneratedDir, 'graph.json');
 export const webDistDir = path.join(repoRoot, 'apps/web/dist');

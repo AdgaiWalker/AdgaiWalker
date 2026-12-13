@@ -3,12 +3,13 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
+import { useI18n, useSyncDocumentLang } from '../i18n/context';
 import { useSearchHotkey } from '../hooks/useSearchHotkey';
 import { applySiteTheme } from '../lib/theme';
 import { prefetchProps } from '../lib/prefetch-routes';
 import { SITE_LINKS } from '../shared/constants';
 import { dualEntry } from '../shared/dual-entry';
-import { footerNavItems } from '../shared/nav';
+import { getFooterNavItems } from '../shared/nav';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { BrowseLocationState } from './paper/EntryList';
 import { SiteHeader } from './shell/SiteHeader';
@@ -21,6 +22,10 @@ const OmniBarModal = lazy(() =>
 export function AppShell() {
   const location = useLocation();
   const { pathname, hash } = location;
+  const { locale, t, path } = useI18n();
+  useSyncDocumentLang(locale);
+  const footerNav = getFooterNavItems(locale);
+  const askHref = path(dualEntry.ask.path);
   const restoreScrollY = (location.state as BrowseLocationState | null)?.restoreScrollY;
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchMounted, setSearchMounted] = useState(false);
@@ -65,7 +70,7 @@ export function AppShell() {
 
   return (
     <div className="site">
-      <a className="skip-link" href="#main">跳到正文</a>
+      <a className="skip-link" href="#main">{t.nav.skipToMain}</a>
       <SiteHeader onOpenSearch={(el) => openSearch(el)} />
       <main id="main" className="site-main">
         <ErrorBoundary key={pathname}>
@@ -74,14 +79,14 @@ export function AppShell() {
       </main>
       <footer className="site-footer">
         <div className="wrap site-footer-row">
-          <nav className="site-footer-nav" aria-label="页脚">
-            {footerNavItems.map((item) => (
-              <Link key={item.label} to={item.href} {...prefetchProps(item.href)}>{item.label}</Link>
+          <nav className="site-footer-nav" aria-label={t.nav.footerNavLabel}>
+            {footerNav.map((item) => (
+              <Link key={item.href} to={item.href} {...prefetchProps(item.href)}>{item.label}</Link>
             ))}
             <a href={SITE_LINKS.rss}>RSS</a>
             <a href={SITE_LINKS.llms}>llms.txt</a>
           </nav>
-          <Link to={dualEntry.ask.path} className="header-pill" {...prefetchProps(dualEntry.ask.path)}>{dualEntry.ask.cta}</Link>
+          <Link to={askHref} className="header-pill" {...prefetchProps(askHref)}>{t.nav.askCta}</Link>
         </div>
       </footer>
       <VersionDriftNotice />

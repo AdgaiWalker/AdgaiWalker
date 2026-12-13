@@ -5,18 +5,24 @@ import {
   articleHistorySummary,
   articleVersionListPath,
   articleVersionPath,
+  buildAlternateLinks,
   buildBlogPostingJsonLdGraph,
   buildCommonJsonLdNodes,
+  DEFAULT_LOCALE,
   deriveRelatedSlugs,
   getBrowseItems,
   isBrowsePostType,
   isSubstantiallyRevised,
+  LOCALE_META,
+  localizePath,
   resolveSiteAssetUrl,
+  SECONDARY_LOCALES,
   sortSeriesMembers,
   stripFrontmatterBlock,
   wrapJsonLdGraph,
   type GeneratedContentItem,
   type ProjectedArticleVersion,
+  type SiteLocale,
 } from '@walker/shared';
 import { AUTHOR } from './site';
 import {
@@ -41,6 +47,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
     viteTemplate,
     publicItems,
     allBySlug,
+    translationsByLocale,
     articleVersions,
     buildId,
     gitCommit,
@@ -100,10 +107,19 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
     </article>
   </main>`;
 
+    const availableLocales: SiteLocale[] = [DEFAULT_LOCALE];
+    for (const secLocale of SECONDARY_LOCALES) {
+      if (translationsByLocale.get(secLocale)?.has(doc.slug)) {
+        availableLocales.push(secLocale);
+      }
+    }
+    const alternates = availableLocales.length > 1 ? buildAlternateLinks(pathname, availableLocales) : [];
+
     writeHtmlRoute(
       distDir,
       pathname,
       renderHtmlPage(viteTemplate, {
+        htmlLang: LOCALE_META[DEFAULT_LOCALE].htmlLang,
         head: renderMetaTags({
           title: `${doc.title} · Walker`,
           description: doc.summary,
@@ -118,6 +134,8 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
           contentHash,
           buildId,
           gitCommit,
+          locale: DEFAULT_LOCALE,
+          alternates,
         }),
         body: articleBody,
         schema: buildBlogPostingJsonLdGraph({
@@ -131,9 +149,83 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
           image,
           section: doc.series || doc.domain || doc.type,
           tags: doc.tags,
+          locale: DEFAULT_LOCALE,
         }),
       }),
     );
+
+    // 次级语言文章页预渲染：有译文则独立可索引 + hreflang；无译文则回退中文并把 canonical 指回主文防重复收录
+    for (const secLocale of SECONDARY_LOCALES) {
+      const trMap = translationsByLocale.get(secLocale);
+      const tr = trMap?.get(doc.slug);
+      const hasTranslation = Boolean(tr);
+      const locPath = localizePath(pathname, secLocale);
+      const locBrowse = localizePath('/posts', secLocale);
+      const locTitle = tr?.title || doc.title;
+      const locSummary = tr?.summary || doc.summary;
+      const locModified = safeDate(tr?.updated || doc.revisedAt || doc.updated || doc.date) || published;
+      const locArticleHtml = hasTranslation
+        ? renderMarkdown(tr!.body, secLocale)
+        : articleHtml;
+      const fallbackBanner = hasTranslation
+        ? ''
+        : `<aside class="translation-fallback" aria-label="Language notice"><p>This essay has not been translated into English yet. Showing the original Chinese below.</p></aside>`;
+      const proseAttr = hasTranslation ? 'class="prose-md"' : `class="prose-md" lang="${LOCALE_META[DEFAULT_LOCALE].htmlLang}"`;
+      const locBody = `<main${hasTranslation ? ' data-pagefind-body' : ''}>
+    <nav aria-label="Breadcrumb"><a href="${localizePath('/', secLocale)}">Walker</a> / <a href="${locBrowse}">Essays</a></nav>
+    <article>
+      <header data-content-hash="${escapeHtml(contentHash)}">
+        <h1>${escapeHtml(locTitle)}</h1>
+        <p>By <a href="${localizePath('/me', secLocale)}">${escapeHtml(authorName)}</a> · <time datetime="${escapeHtml(published)}">${escapeHtml(displayDate(doc.date))}</time></p>
+        <p>${escapeHtml(locSummary)}</p>
+      </header>
+      ${fallbackBanner}
+      <div ${proseAttr}>${locArticleHtml}</div>
+      ${related.length ? `<section><h2>Related</h2><ul>${related.map((item) => `<li><a href="${localizePath(`/posts/${encodeURIComponent(item.slug)}`, secLocale)}">${escapeHtml(trMap?.get(item.slug)?.title || item.title)}</a></li>`).join('')}</ul></section>` : ''}
+    </article>
+  </main>`;
+
+      writeHtmlRoute(
+        distDir,
+        locPath,
+        renderHtmlPage(viteTemplate, {
+          htmlLang: LOCALE_META[secLocale].htmlLang,
+          head: renderMetaTags({
+            title: `${locTitle} · Walker`,
+            description: locSummary,
+            pathname: locPath,
+            canonicalPath: hasTranslation ? locPath : pathname,
+            type: 'article',
+            image,
+            published,
+            modified: locModified,
+            tags: doc.tags,
+            indexable: hasTranslation && isBrowse,
+            contentHash,
+            buildId,
+            gitCommit,
+            locale: secLocale,
+            alternates: hasTranslation ? alternates : [],
+          }),
+          body: locBody,
+          schema: buildBlogPostingJsonLdGraph({
+            pathname: hasTranslation ? locPath : pathname,
+            browsePath: locBrowse,
+            browseLabel: 'Essays',
+            title: locTitle,
+            summary: locSummary,
+            published,
+            modified: locModified,
+            authorName,
+            image,
+            section: doc.series || doc.domain || doc.type,
+            tags: doc.tags,
+            locale: secLocale,
+            contentLanguage: hasTranslation ? LOCALE_META[secLocale].htmlLang : LOCALE_META[DEFAULT_LOCALE].htmlLang,
+          }),
+        }),
+      );
+    }
   }
 }
 

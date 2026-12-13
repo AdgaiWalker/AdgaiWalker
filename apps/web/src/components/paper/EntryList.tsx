@@ -3,7 +3,14 @@
  */
 import type { MouseEvent, ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { isSubstantiallyRevised, resolveEffectivePostDay } from '@walker/shared';
+import {
+  DEFAULT_LOCALE,
+  isSubstantiallyRevised,
+  localizePath,
+  resolveEffectivePostDay,
+  type SiteLocale,
+} from '@walker/shared';
+import { useI18n } from '../../i18n/context';
 import { dualEntry } from '../../shared/dual-entry';
 import { parseIsoDate } from '../../shared/format';
 import { prefetchProps } from '../../lib/prefetch-routes';
@@ -68,11 +75,12 @@ export function shortDate(iso: string): string {
   return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function postHref(slug: string): string {
-  return `${dualEntry.browse.path}/${encodeURIComponent(slug)}`;
+export function postHref(slug: string, locale: SiteLocale = DEFAULT_LOCALE): string {
+  return localizePath(`${dualEntry.browse.path}/${encodeURIComponent(slug)}`, locale);
 }
 
 export function EntryList<T extends Entry>({ items, withSummary = false, meta, label, fromBrowse }: Props<T>) {
+  const { locale, t } = useI18n();
   if (items.length === 0) return null;
 
   return (
@@ -82,7 +90,7 @@ export function EntryList<T extends Entry>({ items, withSummary = false, meta, l
         const revised = isSubstantiallyRevised(item);
         return (
           <li key={item.slug}>
-            <BrowseLink to={postHref(item.slug)} fromBrowse={fromBrowse} className="entry">
+            <BrowseLink to={postHref(item.slug, locale)} fromBrowse={fromBrowse} className="entry">
               <span className="entry-title">{item.title}</span>
               <span className="entry-meta">
                 {meta ? (
@@ -92,9 +100,9 @@ export function EntryList<T extends Entry>({ items, withSummary = false, meta, l
                     {revised ? (
                       <span
                         className="entry-revised"
-                        title={`首发 ${item.date.slice(0, 10)} · 修订 ${item.revisedAt?.slice(0, 10)}`}
+                        title={t.posts.revisedTooltip(item.date.slice(0, 10), item.revisedAt?.slice(0, 10) ?? '')}
                       >
-                        修订
+                        {t.posts.revisedBadge}
                       </span>
                     ) : null}
                     {effectiveDate}

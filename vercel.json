@@ -423,6 +423,14 @@
     {
       "source": "/api/:path*",
       "destination": "https://api.iwalk.pro/:path*"
+    },
+    {
+      "source": "/en/posts/:slug/history",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/en/posts/:slug/v/:version",
+      "destination": "/index.html"
     }
   ]
 }

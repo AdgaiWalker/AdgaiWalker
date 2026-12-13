@@ -50,6 +50,10 @@
 .article-md-link:hover { color: var(--ink); }
 
 .version-notice { margin: 1rem 0 0; padding-left: 0.75rem; border-left: 2px solid var(--accent); font-size: 0.9rem; color: var(--muted); }
+.translation-fallback { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem 1rem; margin: 0 0 1.65rem; padding: 0.55rem 0 0.55rem 0.8rem; border-left: 2px solid var(--rule-strong); font: 400 0.85rem/1.55 var(--sans); color: var(--muted); }
+.translation-fallback p { margin: 0; }
+.translation-fallback a { flex: none; font: 400 0.78rem/1.4 var(--mono); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.translation-fallback a:hover { text-decoration-color: var(--accent); }
 .version-item { border-bottom: 1px solid var(--rule); }
 .version-item .entry { border-bottom: 0; }
 .version-diff { margin: 0 0 0.75rem; }

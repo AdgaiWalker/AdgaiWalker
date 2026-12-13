@@ -7,12 +7,14 @@ import { useNavigate } from 'react-router-dom';
 import { Mail } from 'lucide-react';
 import { isValidClueBody } from '@walker/shared';
 import { useImeEnterGuard } from '../../hooks/useUxGuard';
+import { useI18n } from '../../i18n/context';
 import { dualEntry } from '../../shared/dual-entry';
 
 export type AskNavigationState = { ask?: string };
 
 export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}) {
   const navigate = useNavigate();
+  const { t, path } = useI18n();
   const fieldId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -23,7 +25,7 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
 
   const send = () => {
     if (!ok) {
-      setHint('请先写下你的问题');
+      setHint(t.ask.postcardEmptyHint);
       inputRef.current?.focus();
       return;
     }
@@ -34,11 +36,11 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
       return;
     }
     const state: AskNavigationState = { ask: text };
-    navigate(dualEntry.ask.path, { state });
+    navigate(path(dualEntry.ask.path), { state });
   };
 
   return (
-    <section className="postcard" aria-label="提问回邮卡">
+    <section className="postcard" aria-label={t.ask.postcardAria}>
       <form
         noValidate
         className="postcard-face"
@@ -51,7 +53,7 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
           <Mail size={16} strokeWidth={1.8} />
         </span>
         <label htmlFor={fieldId} className="sr-only">
-          写下你卡在哪
+          {t.ask.postcardLabel}
         </label>
         <textarea
           ref={inputRef}
@@ -59,7 +61,7 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
           className="postcard-input"
           rows={2}
           value={draft}
-          placeholder="写下你卡在哪…"
+          placeholder={t.ask.postcardPlaceholder}
           aria-invalid={hint ? 'true' : undefined}
           aria-describedby={hint ? hintId : undefined}
           {...compositionProps}
@@ -81,7 +83,7 @@ export function AskPostcard({ onSend }: { onSend?: (text: string) => void } = {}
             </p>
           ) : null}
           <button type="submit" className="postcard-send">
-            寄出
+            {t.ask.postcardSend}
           </button>
         </div>
       </form>

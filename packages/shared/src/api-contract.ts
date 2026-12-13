@@ -207,6 +207,11 @@ export const ADMIN_API_ROUTES = {
   contentImport: '/admin/content/import',
   contentSeries: '/admin/content/series',
   contentHistory: (slug: string) => `/admin/content/${encodeURIComponent(slug)}/history`,
+  contentTranslations: (slug: string) => `/admin/content/${encodeURIComponent(slug)}/translations`,
+  contentTranslation: (slug: string, locale: string) =>
+    `/admin/content/${encodeURIComponent(slug)}/translations/${encodeURIComponent(locale)}`,
+  contentTranslationPublish: (slug: string, locale: string) =>
+    `/admin/content/${encodeURIComponent(slug)}/translations/${encodeURIComponent(locale)}/publish`,
   contentSyncStatus: '/admin/content/sync/status',
   contentSyncPull: '/admin/content/sync/pull',
   contentBackupDrafts: '/admin/content/sync/backup-drafts',

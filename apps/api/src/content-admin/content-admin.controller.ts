@@ -106,6 +106,54 @@ export class ContentAdminController {
     return this.content.recordSocialShare(slug, body ?? {});
   }
 
+  @Get(':slug/translations')
+  listTranslations(@Param('slug') slug: string) {
+    return this.content.listTranslations(slug);
+  }
+
+  @Get(':slug/translations/:locale')
+  getTranslation(@Param('slug') slug: string, @Param('locale') locale: string) {
+    return this.content.getTranslation(slug, locale);
+  }
+
+  @Put(':slug/translations/:locale')
+  saveTranslation(
+    @Param('slug') slug: string,
+    @Param('locale') locale: string,
+    @Body() body: { raw?: string; expectedHash?: unknown },
+  ) {
+    if (
+      !Object.prototype.hasOwnProperty.call(body ?? {}, 'expectedHash') ||
+      (body.expectedHash !== null && typeof body.expectedHash !== 'string')
+    ) {
+      throw validationError('保存译文必须提供 expectedHash；新建时传 null');
+    }
+    return this.content.saveTranslation(
+      slug,
+      locale,
+      typeof body.raw === 'string' ? body.raw : '',
+      body.expectedHash as string | null,
+    );
+  }
+
+  @Post(':slug/translations/:locale/publish')
+  publishTranslation(
+    @Param('slug') slug: string,
+    @Param('locale') locale: string,
+    @Body() body: { confirm?: unknown },
+  ) {
+    return this.content.publishTranslation(slug, locale, body);
+  }
+
+  @Delete(':slug/translations/:locale')
+  deleteTranslation(
+    @Param('slug') slug: string,
+    @Param('locale') locale: string,
+    @Body() body: { confirm?: unknown },
+  ) {
+    return this.content.deleteTranslation(slug, locale, body);
+  }
+
   @Get(':slug')
   get(@Param('slug') slug: string) {
     return this.content.get(slug);

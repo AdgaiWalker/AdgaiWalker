@@ -4,6 +4,7 @@
 import { ArrowUp, Square } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useImeEnterGuard } from '../../../hooks/useUxGuard';
+import { useI18n } from '../../../i18n/context';
 
 export type IntakeComposerProps = {
   draft: string;
@@ -26,6 +27,7 @@ export function IntakeComposer({
   onSend,
   onStop,
 }: IntakeComposerProps) {
+  const { t } = useI18n();
   const localInputRef = useRef<HTMLTextAreaElement | null>(null);
   const textareaRef = externalInputRef ?? localInputRef;
   const hintId = useId();
@@ -39,7 +41,7 @@ export function IntakeComposer({
   const trySend = () => {
     if (loading) return;
     if (!draftOk) {
-      setHint('请先写下你的问题');
+      setHint(t.ask.composerEmptyHint);
       textareaRef.current?.focus();
       return;
     }
@@ -57,7 +59,7 @@ export function IntakeComposer({
       }}
     >
       <label htmlFor="need" className="sr-only">
-        描述你的卡点
+        {t.ask.composerLabel}
       </label>
       <textarea
         id="need"
@@ -70,10 +72,10 @@ export function IntakeComposer({
         aria-describedby={hint ? hintId : undefined}
         placeholder={
           loading
-            ? '正在拆解下一步…'
+            ? t.ask.composerLoadingPlaceholder
             : hasTurns
-              ? '接着追问，或换个卡点…'
-              : '把具体场景或卡住的那一步写下来…'
+              ? t.ask.composerFollowUpPlaceholder
+              : t.ask.composerInitialPlaceholder
         }
         {...compositionProps}
         onChange={(event) => {
@@ -106,7 +108,7 @@ export function IntakeComposer({
             onClick={onStop}
           >
             <Square size={12} aria-hidden />
-            <span>停止</span>
+            <span>{t.ask.stop}</span>
           </button>
         ) : (
           <button
@@ -114,7 +116,7 @@ export function IntakeComposer({
             className="btn-primary ask-send-btn"
           >
             <ArrowUp size={15} aria-hidden />
-            <span>发送</span>
+            <span>{t.ask.send}</span>
           </button>
         )}
       </div>

@@ -7,6 +7,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import matter from 'gray-matter';
 import {
+  isSecondaryLocale,
   missingPublishedPostFields,
   PUBLISHED_POST_REQUIRED_FIELDS,
 } from '@walker/shared';
@@ -14,13 +15,15 @@ import { contentLogDir, repoRoot } from './lib/paths';
 
 const REQUIRED_FIELDS = PUBLISHED_POST_REQUIRED_FIELDS;
 
-async function collectMarkdownFiles(dir: string): Promise<string[]> {
+async function collectMarkdownFiles(dir: string, isRoot = true): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   const files: string[] = [];
   for (const entry of entries) {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
-      files.push(...(await collectMarkdownFiles(fullPath)));
+      // 多语言译文目录（如 content/log/en/）严格继承主文元数据，不按主文章必填字段校验
+      if (isRoot && isSecondaryLocale(entry.name)) continue;
+      files.push(...(await collectMarkdownFiles(fullPath, false)));
     } else if (entry.isFile() && /\.(md|mdx)$/i.test(entry.name)) {
       files.push(fullPath);
     }

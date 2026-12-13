@@ -4,8 +4,11 @@
 import { marked } from 'marked';
 import {
   articleCurrentPath,
+  DEFAULT_LOCALE,
   expandWikiLinks,
+  localizePath,
   stripFrontmatterBlock,
+  type SiteLocale,
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { sanitizeHtml } from '../components/ui/SafeMarkdown';
@@ -23,9 +26,10 @@ const htmlCache = new Map<string, string>();
 
 export function renderArticleHtml(
   markdown: string,
-  options: { stripFrontmatter?: boolean } = {},
+  options: { stripFrontmatter?: boolean; locale?: SiteLocale } = {},
 ): string {
-  const key = `${options.stripFrontmatter ? '1' : '0'}:${markdown}`;
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const key = `${locale}:${options.stripFrontmatter ? '1' : '0'}:${markdown}`;
   const cached = htmlCache.get(key);
   if (cached !== undefined) {
     htmlCache.delete(key);
@@ -38,7 +42,7 @@ export function renderArticleHtml(
     body,
     (target) => {
       const hit = getPostBySlug(target);
-      return hit ? articleCurrentPath(hit.slug) : undefined;
+      return hit ? localizePath(articleCurrentPath(hit.slug), locale) : undefined;
     },
     { unresolvedHtml: true },
   );

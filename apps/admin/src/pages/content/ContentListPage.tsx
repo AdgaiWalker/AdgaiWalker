@@ -274,6 +274,11 @@ export function ContentListPage() {
                       {seriesName}{item.seriesOrder != null ? ` #${item.seriesOrder}` : ""}
                     </button>
                   ) : null}
+                  {item.translations?.en === "synced" ? (
+                    <span className="badge" title="已有英文译文，与中文原文同步">EN</span>
+                  ) : item.translations?.en === "stale" ? (
+                    <span className="badge amber" title="中文原文已更新，英文译文待同步">EN 待更</span>
+                  ) : null}
                   <span className={m.cls} title={m.tip}><span className={m.dot} aria-hidden="true" />{m.text}</span>
                 </div>
               </div>

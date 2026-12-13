@@ -9,12 +9,16 @@ import {
   canonicalizeWorkflowMarkdown,
   comparePostsByActivityDesc,
   getBrowseItems,
+  LOCALE_META,
+  localizePath,
   PUBLIC_SUMMARY_PLACEHOLDER,
+  SECONDARY_LOCALES,
   validateBotNodeManifest,
   validateWorkflowPackParts,
   type GeneratedContent,
+  type GeneratedTranslationsBundle,
 } from '@walker/shared';
-import { contentJsonPath, repoRoot, webDistDir, webGeneratedDir } from './lib/paths';
+import { contentJsonPath, contentTranslationsJsonPath, repoRoot, webDistDir, webGeneratedDir } from './lib/paths';
 import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SITE_ORIGIN, SPA_SHELL_ROUTES } from './lib/site';
 import { HOMEPAGE_HEADLINE } from './lib/prerender-pages';
 import { buildAndVerifySignedNodeManifest } from './lib/workflows';
@@ -165,6 +169,48 @@ for (const item of browseItems) {
   }
 }
 
+const secondarySitemapLocs: string[] = [];
+for (const locale of SECONDARY_LOCALES) {
+  const htmlLang = LOCALE_META[locale].htmlLang;
+  const ogLocale = LOCALE_META[locale].ogLocale;
+  for (const route of INDEXABLE_STATIC_ROUTES) {
+    const localizedRoute = localizePath(route, locale);
+    const relativePath = path.join(localizedRoute.replace(/^\//, ''), 'index.html');
+    const html = read(relativePath);
+    const canonical = absoluteUrl(localizedRoute);
+    assert(html.includes(`<html lang="${htmlLang}">`), `${relativePath} missing lang=${htmlLang}`);
+    assert(html.includes(`rel="canonical" href="${canonical}"`), `${relativePath} canonical mismatch`);
+    assert(html.includes(`property="og:locale" content="${ogLocale}"`), `${relativePath} og:locale mismatch`);
+    assert(html.includes(`hreflang="${htmlLang}"`), `${relativePath} missing hreflang`);
+    assert(html.includes('name="robots" content="index, follow"'), `${relativePath} is not indexable`);
+    extractJsonLd(html, relativePath);
+    secondarySitemapLocs.push(canonical);
+  }
+  const trPath = contentTranslationsJsonPath(locale);
+  const trSlugs = new Set<string>();
+  if (fs.existsSync(trPath)) {
+    const bundle = JSON.parse(fs.readFileSync(trPath, 'utf8')) as GeneratedTranslationsBundle;
+    for (const item of bundle.items ?? []) trSlugs.add(item.slug);
+  }
+  for (const item of browseItems) {
+    const basePath = `/posts/${encodeURIComponent(item.slug)}`;
+    const localizedRoute = localizePath(basePath, locale);
+    const relativePath = path.join(localizedRoute.replace(/^\//, ''), 'index.html');
+    const html = read(relativePath);
+    assert(html.includes(`<html lang="${htmlLang}">`), `${relativePath} missing lang=${htmlLang}`);
+    if (trSlugs.has(item.slug)) {
+      const canonical = absoluteUrl(localizedRoute);
+      assert(html.includes(`rel="canonical" href="${canonical}"`), `${relativePath} translated canonical mismatch`);
+      assert(html.includes('name="robots" content="index, follow"'), `${relativePath} translated article not indexable`);
+      secondarySitemapLocs.push(canonical);
+    } else {
+      const zhCanonical = absoluteUrl(basePath);
+      assert(html.includes(`rel="canonical" href="${zhCanonical}"`), `${relativePath} fallback canonical must point to primary article`);
+      assert(html.includes('name="robots" content="noindex, follow"'), `${relativePath} fallback article must be noindex`);
+    }
+  }
+}
+
 const sitemap = read('sitemap.xml');
 assert(sitemap.startsWith('<?xml'), 'sitemap is not XML');
 assert(sitemap.includes('<urlset'), 'sitemap has no urlset');
@@ -177,6 +223,7 @@ const expectedLocs = [
   ...browseItems.map((item) =>
     absoluteUrl(`/posts/${encodeURIComponent(item.slug)}`),
   ),
+  ...secondarySitemapLocs,
 ];
 assert(
   JSON.stringify(sitemapLocs) === JSON.stringify(expectedLocs),

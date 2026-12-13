@@ -53,6 +53,14 @@ export class ContentLedgerService {
       this.files.listLedger(),
       this.git.snapshot(),
     ]);
+    const sourceHashBySlug = new Map<string, string>();
+    for (const entry of entries) {
+      if (entry.hash) sourceHashBySlug.set(entry.slug, entry.hash);
+    }
+    const translationsBySlug =
+      typeof this.files.listTranslationStatusesBySlug === 'function'
+        ? await this.files.listTranslationStatusesBySlug(sourceHashBySlug).catch(() => new Map())
+        : new Map();
     let publicationAvailable = Boolean(this.releases);
     let latestAttemptBySlug = new Map<string, string>();
     let latestPublishedBySlug = new Map<string, { verifiedHash: string | null; verifiedAt: string | null }>();
@@ -96,6 +104,10 @@ export class ContentLedgerService {
     return {
       items: entries.map((entry) => {
         const item = this.toItem(entry, dirtyFiles, git.available);
+        const translations = translationsBySlug.get(entry.slug);
+        if (translations && Object.keys(translations).length > 0) {
+          item.translations = translations;
+        }
         const published = latestPublishedBySlug.get(entry.slug);
         item.publication = {
           currentPublicHash: this.currentPublicHash(entry),

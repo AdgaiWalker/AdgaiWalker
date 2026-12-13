@@ -1,5 +1,5 @@
 /** 站主资料（SSOT）：首页与 /me 共用。 */
-import { SITE_DESCRIPTION } from '@walker/shared';
+import { SITE_DESCRIPTIONS, type SiteLocale } from '@walker/shared';
 
 export type WorkEntry = {
   name: string;
@@ -16,6 +16,16 @@ export const STARTER_POSTS = [
   { slug: 'ideas-beyond-time', title: '点子是不分时空的资产' },
 ] as const;
 
+export const STARTER_POSTS_EN = [
+  { slug: 'fear-as-fuel', title: 'My Fear Is Also My Fuel' },
+  { slug: '419a2f', title: 'Turning the Fear of Starting Into a Next Step' },
+  { slug: 'ideas-beyond-time', title: 'Ideas Are Assets Beyond Time and Space' },
+] as const;
+
+export function getStarterPosts(locale: SiteLocale) {
+  return locale === 'en' ? STARTER_POSTS_EN : STARTER_POSTS;
+}
+
 export const STUDIO_SITE_URL = 'https://cuspnow.com';
 export const DIY_BOT_WIKI_URL = 'https://goodloop.si';
 export const WORDS_SITE_URL = 'https://usd.goodloop.si';
@@ -23,7 +33,7 @@ export const WORDS_SITE_URL = 'https://usd.goodloop.si';
 export const PROFILE = {
   greeting: '你好，我是 Dora。',
   intro: [
-    `05 年生，黑河学院 24 级艺术生，AI 实践主义者。${SITE_DESCRIPTION}`,
+    `05 年生，黑河学院 24 级艺术生，AI 实践主义者。${SITE_DESCRIPTIONS['zh-CN']}`,
     '吃美食、指挥 AI 干活、出海赚钱、预测未来。这是我的公开笔记本：学说人话，记下人生余下 29 年。',
   ] as readonly string[],
   aboutLead: [
@@ -131,3 +141,122 @@ export const PROFILE = {
     { platform: '邮件', href: 'mailto:praxiswalker@outlook.com', handle: 'praxiswalker@outlook.com' },
   ] as ReadonlyArray<{ platform: string; href?: string; copyValue?: string; handle: string }>,
 };
+
+export const PROFILE_EN: typeof PROFILE = {
+  greeting: "Hi, I'm Dora.",
+  intro: [
+    `Born in 2005, class of '24 art student at Heihe University, and an AI practitioner. ${SITE_DESCRIPTIONS.en}`,
+    'Good food, directing AI agents, shipping global products, and thinking about what comes next. This is my public notebook: learning to speak plainly and documenting the next 29 years.',
+  ] as readonly string[],
+  aboutLead: [
+    'Walker is a state of motion: carrying a goal of your own, getting ready to set out, already on the road, pausing for breath, then heading out again. Aviation studies gave me time, philosophy gave me a method, and AI gave me a road.',
+  ] as readonly string[],
+  aboutLink: {
+    slug: 'bot-physical-body',
+    title: 'The Essence of a Bot Lies in Its Physical Environment, Not Management Style',
+  },
+  did: [
+    'In November 2026, I got an always-on bot setup running cleanly on a Linux box — handing off daily task breakdown, execution, and cross-checks to machines.',
+    'In October 2026, I distilled public indie-maker essays into a global-launch agent on GitHub and X that could even draft posts and reply to comments. Soon I realized I could no longer judge the quality of what it wrote — followers grew, revenue did not. Protect attention first, then spend it.',
+    'That same month I tried handing everyday choices to a probabilistic decision model (Jev): which slogan to pick, whether to revise an animation. On the animation it returned 0.54 — basically a coin flip. Small calls can go to probability; uncertain or directional calls belong to a human.',
+    'In March 2026, I did a remote writing internship hoping to lighten the workload for a mentor, realized I was adding overhead instead, and stepped away cleanly. Earlier I had tried building resource sites, livestreaming AI on Douyin, and running study groups — now I would rather leave a clean public notebook of tested practices than stand on a podium.',
+    'I started coding with AI in summer 2025, launched my first solo site xyzidea.com that November, and started this site (iwalk.pro) in May 2026 — still writing here today.',
+  ] as readonly string[],
+  work: [
+    {
+      name: 'CuspNow Studio',
+      years: '2026–',
+      story: 'CuspNow AI Studio: exploring the frontier of AI with curiosity, building practical agents, and helping people put AI to work.',
+      link: STUDIO_SITE_URL,
+    },
+    {
+      name: 'DeepSeek Bot Starter Guide',
+      years: '2026–',
+      story: 'A personal AI assistant field manual starting from DeepSeek Bot installation: setup, dispatching work, and verifying outputs.',
+      link: DIY_BOT_WIKI_URL,
+    },
+    {
+      name: 'Daily New Words',
+      years: '2026–',
+      story: 'Scans overseas search trends automatically every morning to surface fresh needs ordinary builders can ship for.',
+      link: WORDS_SITE_URL,
+    },
+    {
+      name: 'xyzidea.com',
+      years: '2025',
+      story: 'My first website launched in sophomore year: describe your problem in plain language and get pointed to the right tool.',
+      link: 'https://www.xyzidea.com',
+    },
+  ] as readonly WorkEntry[],
+  projects: [
+    {
+      name: 'DoraZoom',
+      years: '2026',
+      slug: 'dorazoom',
+      link: 'https://dorazoom.iwalk.pro/',
+      story: 'Hit a shortcut during demos or screen sharing to zoom right where you point, then circle, annotate, and capture.',
+    },
+    {
+      name: 'dsh-id',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/dsh-id',
+      story: 'Lets AI sign into websites for you while keeping passwords strictly isolated outside the prompt.',
+    },
+    {
+      name: 'dsh-mail',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/dsh-mail',
+      story: 'No more tab-switching to dig up verification codes — AI reads the inbox code and fills it in.',
+    },
+    {
+      name: 'OwnLine',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/VPN-OwnLine',
+      story: 'Spin up a dedicated line on your own cloud server in two minutes, with automatic cutoff on quota limits.',
+    },
+    {
+      name: 'Jevify',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/jevify',
+      story: 'A lightweight gatekeeper in front of LLMs that stops chitchat and spam before they burn tokens.',
+    },
+    {
+      name: 'Minimal UX',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
+      story: 'My interface self-check ruler: strip needless explanations; if you cannot tell what to do in 3 seconds, rework it.',
+    },
+    {
+      name: 'Gefei Agent',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/gefei-agent',
+      story: 'Evaluates whether a keyword is worth building for, grounded in real global indie-site case studies.',
+    },
+    {
+      name: 'poteto-lens',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/poteto-lens',
+      story: 'An engineering judgment skill distilled from Lauren (@poteto)’s public engineering notes, with every rule traceable to its source.',
+    },
+  ] as readonly WorkEntry[],
+  thanks: 'Grateful to everyone who helped along the way — Qiuzhi who opened the door, Haige who helped me grow, and the friends tinkering alongside me.',
+  online: [
+    { platform: 'X', href: 'https://x.com/praxiswalker', handle: '@praxiswalker' },
+    { platform: 'GitHub', href: 'https://github.com/AdgaiWalker', handle: 'AdgaiWalker' },
+    { platform: 'Bilibili', href: 'https://space.bilibili.com/1029612512', handle: 'space.bilibili.com/1029612512' },
+    { platform: 'Xiaohongshu', href: 'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e', handle: 'Dora' },
+    { platform: 'WeChat', copyValue: 'wrjy2049', handle: 'wrjy2049' },
+    { platform: 'Email', href: 'mailto:praxiswalker@outlook.com', handle: 'praxiswalker@outlook.com' },
+  ] as ReadonlyArray<{ platform: string; href?: string; copyValue?: string; handle: string }>,
+};
+
+export function getProfile(locale: SiteLocale): typeof PROFILE {
+  return locale === 'en' ? PROFILE_EN : PROFILE;
+}

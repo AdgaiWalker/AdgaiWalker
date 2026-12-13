@@ -4,11 +4,18 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CHAPTERS, chapterById, chapterOf, comparePostsByActivityDesc, parseChapterId } from '@walker/shared';
+import {
+  chapterOf,
+  comparePostsByActivityDesc,
+  getChapterById,
+  getChapters,
+  parseChapterId,
+} from '@walker/shared';
 import { publicApi } from '../api/public-api';
 import { getBrowseItems, getPostsBySeries } from '../content';
 import { EntryList } from '../components/paper/EntryList';
-import { dualEntry } from '../shared/dual-entry';
+import { useI18n } from '../i18n/context';
+import { applyTranslationToEntry, useLocaleTranslations } from '../i18n/translations';
 import { groupPostsByYear } from '../shared/posts-timeline';
 import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';
 
@@ -19,6 +26,11 @@ let cachedBodies: Record<string, string> | null = null;
 export function PostsPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const { locale, t, path } = useI18n();
+  const translations = useLocaleTranslations(locale);
+  const chapters = getChapters(locale);
+  const browsePath = path(WEB_ROUTES.browse);
+  const graphPath = path(WEB_ROUTES.graph);
   const seriesParam = (params.get('series') ?? '').trim();
   const active = parseChapterId(params.get(CHAPTER_QUERY_KEY));
   const query = params.get('q') ?? '';
@@ -39,23 +51,30 @@ export function PostsPage() {
   }, [needle, bodies]);
 
   const all = useMemo(
-    () => [...getBrowseItems()].sort(comparePostsByActivityDesc),
-    [],
+    () =>
+      [...getBrowseItems()]
+        .sort(comparePostsByActivityDesc)
+        .map((item) => applyTranslationToEntry(item, translations)),
+    [translations],
   );
   const seriesItems = useMemo(
-    () => (seriesParam ? getPostsBySeries(seriesParam) : []),
-    [seriesParam],
+    () =>
+      (seriesParam ? getPostsBySeries(seriesParam) : []).map((item) =>
+        applyTranslationToEntry(item, translations),
+      ),
+    [seriesParam, translations],
   );
   const visible = useMemo(() => {
     if (seriesParam) return [];
     const byChapter = active ? all.filter((item) => chapterOf(item) === active) : all;
     if (!needle) return byChapter;
     return byChapter.filter((item) => {
-      const body = item.body || bodies?.[item.slug] || '';
+      const tr = translations.get(item.slug);
+      const body = tr?.body || item.body || bodies?.[item.slug] || '';
       const haystack = `${item.title} ${item.summary} ${item.series ?? ''} ${(item.tags ?? []).join(' ')} ${body}`.toLowerCase();
       return haystack.includes(needle);
     });
-  }, [all, active, bodies, needle, seriesParam]);
+  }, [all, active, bodies, needle, seriesParam, translations]);
   const byYear = useMemo(() => groupPostsByYear(visible), [visible]);
 
   useEffect(() => {
@@ -79,21 +98,21 @@ export function PostsPage() {
         <header className="page-head">
           <div className="page-head-row">
             <h1 className="page-title">
-              {seriesParam} · {seriesItems.length} 篇
+              {t.posts.seriesTitle(seriesParam, seriesItems.length)}
             </h1>
-            <Link to={WEB_ROUTES.browse} className="section-aux">
-              全部文章
+            <Link to={browsePath} className="section-aux">
+              {t.posts.allArticles}
             </Link>
           </div>
         </header>
 
         {seriesItems.length === 0 ? (
-          <p className="empty-note">没有找到这个系列。</p>
+          <p className="empty-note">{t.posts.seriesNotFound}</p>
         ) : (
           <EntryList
             items={seriesItems}
             fromBrowse={{
-              href: `${WEB_ROUTES.browse}?series=${encodeURIComponent(seriesParam)}`,
+              href: `${browsePath}?series=${encodeURIComponent(seriesParam)}`,
               label: seriesParam,
             }}
           />
@@ -107,7 +126,7 @@ export function PostsPage() {
     if (nextChapter) next.set(CHAPTER_QUERY_KEY, nextChapter);
     if (nextQ.trim()) next.set('q', nextQ);
     const search = next.toString();
-    return search ? `${WEB_ROUTES.browse}?${search}` : WEB_ROUTES.browse;
+    return search ? `${browsePath}?${search}` : browsePath;
   };
 
   const updateQuery = (nextQ: string) => {
@@ -115,30 +134,32 @@ export function PostsPage() {
     if (active) next.set(CHAPTER_QUERY_KEY, active);
     if (nextQ.trim()) next.set('q', nextQ);
     const search = next.toString();
-    navigate({ pathname: WEB_ROUTES.browse, search: search ? `?${search}` : '' }, { replace: true });
+    navigate({ pathname: browsePath, search: search ? `?${search}` : '' }, { replace: true });
   };
+
+  const activeChapter = active ? getChapterById(active, locale) : null;
 
   return (
     <div className="measure">
       <header className="page-head">
-        <h1 className="page-title">{dualEntry.browse.title}</h1>
-        {active ? <p className="page-dek">{chapterById(active).dek}</p> : null}
+        <h1 className="page-title">{t.posts.title}</h1>
+        {activeChapter ? <p className="page-dek">{activeChapter.dek}</p> : null}
       </header>
 
       <input
         type="search"
         className="wiki-filter"
-        aria-label="检索 Wiki 条目"
-        placeholder="搜索…"
+        aria-label={t.posts.searchAria}
+        placeholder={t.posts.searchPlaceholder}
         value={query}
         onChange={(event) => updateQuery(event.target.value)}
       />
 
-      <nav className="tabs" aria-label="章节">
+      <nav className="tabs" aria-label={t.posts.chaptersNavLabel}>
         <Link to={buildBrowseHref()} className="tab" aria-current={active ? undefined : 'page'}>
-          全部
+          {t.posts.allTab}
         </Link>
-        {CHAPTERS.map((chapter) => (
+        {chapters.map((chapter) => (
           <Link
             key={chapter.id}
             to={buildBrowseHref(chapter.id)}
@@ -149,22 +170,22 @@ export function PostsPage() {
             {chapter.label}
           </Link>
         ))}
-        <Link to={WEB_ROUTES.graph} className="tab tab-aside">
-          脉络
+        <Link to={graphPath} className="tab tab-aside">
+          {t.posts.graphTab}
         </Link>
       </nav>
 
       {byYear.length === 0 ? (
-        <p className="empty-note">{needle ? '没有匹配的条目。' : '这一章还没有文章。'}</p>
+        <p className="empty-note">{needle ? t.posts.emptySearch : t.posts.emptyChapter}</p>
       ) : (
         byYear.map(({ year, items }) => (
-          <section key={year || 'unknown'} className="year-group" aria-label={`${year} 年`}>
+          <section key={year || 'unknown'} className="year-group" aria-label={t.posts.yearSectionAria(year)}>
             <h2 className="year-label">{year > 0 ? year : '—'}</h2>
             <EntryList
               items={items}
               fromBrowse={{
                 href: buildBrowseHref(active ?? undefined, query),
-                label: active ? chapterById(active).label : dualEntry.browse.title,
+                label: activeChapter ? activeChapter.label : t.posts.title,
               }}
             />
           </section>

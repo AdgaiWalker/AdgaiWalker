@@ -90,6 +90,11 @@ vi.mock("../../api/queries", () => ({
   exportSeriesFile: makeExportSeriesMock(exportAdminContentMock, downloadTextFileMock),
   fetchContentVersionDetail: vi.fn(),
   fetchContentVersionDiff: vi.fn(),
+  useContentTranslations: () => mockQuery({ slug: "demo", sourceHash: "", items: [] }),
+  useContentTranslation: () => mockQuery(undefined),
+  useSaveContentTranslation: () => mockMutation(),
+  usePublishContentTranslation: () => mockMutation(),
+  useDeleteContentTranslation: () => mockMutation(),
 }));
 
 vi.mock("../../api/goodloop", async (orig) => {

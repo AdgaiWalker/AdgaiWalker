@@ -3,6 +3,7 @@
  */
 import type { ContentVisibility, PublishedPostRequiredField } from './content.js';
 import type { ContentReleaseStage } from './content-change.js';
+import type { ContentTranslationStatus, SecondaryLocale } from './i18n.js';
 
 export const CONTENT_STAGES = ['draft', 'review', 'ready', 'live'] as const;
 export type ContentStage = (typeof CONTENT_STAGES)[number];
@@ -60,6 +61,7 @@ export interface ContentLedgerEntry {
   dirty: boolean;
   series?: string;
   seriesOrder?: number | null;
+  translations?: Partial<Record<SecondaryLocale, ContentTranslationStatus>>;
   publication: {
     currentPublicHash: string | null;
     publishedHash: string | null;

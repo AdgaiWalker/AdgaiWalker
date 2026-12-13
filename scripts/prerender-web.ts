@@ -6,10 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   getBrowseItems,
+  SECONDARY_LOCALES,
   type GeneratedContent,
+  type GeneratedTranslationItem,
+  type GeneratedTranslationsBundle,
   type ProjectedArticleVersion,
+  type SecondaryLocale,
 } from '@walker/shared';
-import { contentJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
+import { contentJsonPath, contentTranslationsJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
 import { INDEXABLE_STATIC_ROUTES, SPA_SHELL_ROUTES } from './lib/site';
 import {
   createMarkdownRenderer,
@@ -49,12 +53,26 @@ for (const item of manifestData.items ?? []) {
   if (item.slug && item.hash) contentHashesBySlug.set(item.slug, item.hash);
 }
 
+const translationsByLocale = new Map<SecondaryLocale, Map<string, GeneratedTranslationItem>>();
+for (const locale of SECONDARY_LOCALES) {
+  const trPath = contentTranslationsJsonPath(locale);
+  const bySlug = new Map<string, GeneratedTranslationItem>();
+  if (fs.existsSync(trPath)) {
+    const bundle = JSON.parse(fs.readFileSync(trPath, 'utf8')) as GeneratedTranslationsBundle;
+    for (const item of bundle.items ?? []) {
+      if (item.slug && allBySlug.has(item.slug)) bySlug.set(item.slug, item);
+    }
+  }
+  translationsByLocale.set(locale, bySlug);
+}
+
 const ctx: PrerenderContext = {
   distDir: webDistDir,
   viteTemplate: fs.readFileSync(path.join(webDistDir, 'index.html'), 'utf8'),
   publicItems,
   docs,
   allBySlug,
+  translationsByLocale,
   articleVersions,
   buildId: manifestData.buildId || '',
   gitCommit: manifestData.gitCommit || '',

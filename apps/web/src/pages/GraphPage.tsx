@@ -9,30 +9,53 @@ import { getPostBySlug } from '../content';
 import { getGraphBodies, getKnowledgeGraph } from '../graph';
 import { KnowledgeGraph } from '../components/graph/KnowledgeGraph';
 import { postHref } from '../components/paper/EntryList';
+import { useI18n } from '../i18n/context';
+import { useLocaleTranslations } from '../i18n/translations';
 import { buildGraphOutline } from '../shared/graph-outline';
 import { WEB_ROUTES } from '../shared/routes';
 
 export function GraphPage() {
   const [params] = useSearchParams();
+  const { locale, t, path } = useI18n();
+  const translations = useLocaleTranslations(locale);
   const focus = getPostBySlug(params.get('focus') ?? '');
-  const graph = useMemo(() => getKnowledgeGraph(), []);
+  const rawGraph = useMemo(() => getKnowledgeGraph(), []);
+  // 复用同一套正文双链拓扑，仅在有译文时本地化节点标题与摘要
+  const graph = useMemo(() => {
+    if (translations.size === 0) return rawGraph;
+    return {
+      ...rawGraph,
+      nodes: rawGraph.nodes.map((node) => {
+        if (node.kind !== 'note' || !node.slug) return node;
+        const tr = translations.get(node.slug);
+        if (!tr) return node;
+        return {
+          ...node,
+          title: tr.title || node.title,
+          summary: tr.summary || node.summary,
+        };
+      }),
+    };
+  }, [rawGraph, translations]);
   const bodies = useMemo(() => getGraphBodies(), []);
   const outline = useMemo(() => buildGraphOutline(graph), [graph]);
+  const focusTitle = focus ? (translations.get(focus.slug)?.title || focus.title) : '';
+  const focusCopy = t.graph.focusSummary(focusTitle);
 
   return (
     <div className="graph-page">
       <header className="measure page-head">
-        <h1 className="page-title">脉络</h1>
+        <h1 className="page-title">{t.graph.title}</h1>
         <p className="page-dek">
           {focus ? (
             <>
-              《<Link to={postHref(focus.slug)}>{focus.title}</Link>》和它连着的文章 ·{' '}
-              <Link to={WEB_ROUTES.graph}>看全部</Link>
+              {focusCopy.prefix}
+              <Link to={postHref(focus.slug, locale)}>{focusTitle}</Link>
+              {focusCopy.suffix}
+              <Link to={path(WEB_ROUTES.graph)}>{t.graph.showAll}</Link>
             </>
           ) : (
-            <>
-              {outline.entries.length} 篇文章 · {outline.linkCount} 条正文互引 · {outline.isolated.length} 篇还没连上
-            </>
+            <>{t.graph.stats(outline.entries.length, outline.linkCount, outline.isolated.length)}</>
           )}
         </p>
       </header>
@@ -49,18 +72,18 @@ export function GraphPage() {
       </div>
 
       <details className="measure graph-outline">
-        <summary>文字版（{outline.entries.length} 篇）</summary>
+        <summary>{t.graph.textVersion(outline.entries.length)}</summary>
         <ul className="graph-outline-list">
           {outline.entries.map((entry) => (
             <li key={entry.slug}>
-              <Link to={postHref(entry.slug)}>{entry.title}</Link>
+              <Link to={postHref(entry.slug, locale)}>{entry.title}</Link>
               {entry.links.length > 0 ? (
                 <span className="meta">
                   {' → '}
                   {entry.links.map((link, index) => (
                     <span key={link.slug}>
-                      {index > 0 ? '、' : ''}
-                      {link.resolved ? <Link to={postHref(link.slug)}>{link.title}</Link> : `${link.slug}（未成篇）`}
+                      {index > 0 ? t.graph.listJoin : ''}
+                      {link.resolved ? <Link to={postHref(link.slug, locale)}>{link.title}</Link> : t.graph.unresolved(link.slug)}
                     </span>
                   ))}
                 </span>

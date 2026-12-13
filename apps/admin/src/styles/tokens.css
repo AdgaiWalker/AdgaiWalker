@@ -265,6 +265,21 @@ dialog::backdrop { background: rgba(24, 24, 27, 0.36); overflow: hidden; overscr
 
 /* Wiki link autocomplete & graph drawer */
 .wiki-suggest { position: absolute; z-index: 15; width: min(380px, calc(100% - 32px)); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.1); padding: 4px; display: grid; gap: 2px; max-height: 240px; overflow-y: auto; animation: suggest-in var(--t-micro) var(--ease) both; }
+/* Multilingual translation switcher & editor */
+.locale-switch { display: inline-flex; align-items: center; padding: 2px; border: var(--ux-stroke-w) solid var(--line); border-radius: 6px; background: var(--subtle); gap: 2px; }
+.locale-switch-inline { margin-left: auto; }
+.locale-switch-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; transition: background var(--t-micro) var(--ease), color var(--t-micro) var(--ease); }
+.locale-switch-btn:hover { color: var(--ink); }
+.locale-switch-btn.is-active { background: var(--surface); color: var(--ink); font-weight: 600; }
+.tr-summary-input { flex: 1; min-width: 220px; border: 0; border-radius: 0; background: transparent; padding: 4px 0; font-size: 13px; color: var(--ink); }
+.tr-summary-input:focus { border-color: transparent; outline: none; }
+.tr-source-ref { border: var(--ux-stroke-w) solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 0 14px; }
+.tr-source-ref summary { list-style: none; padding: 10px 0; font-size: 13px; color: var(--muted); cursor: pointer; }
+.tr-source-ref summary::-webkit-details-marker { display: none; }
+.tr-source-ref summary:hover { color: var(--ink); }
+.tr-source-ref-body { padding: 10px 0 14px; border-top: var(--ux-stroke-w) solid var(--line); }
+.tr-source-title { margin: 0; font-weight: 600; font-size: 14px; }
+.tr-source-pre { margin: 0; max-height: 220px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 13px; color: var(--muted); line-height: 1.65; }
 .graph-link-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .graph-link-list a { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .graph-link-list a:hover { background: var(--subtle); }

@@ -11,6 +11,7 @@ import fsSync, { type Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
+import { SECONDARY_LOCALES } from '@walker/shared';
 import { resolveContentRepoRoot } from './content-log-dir';
 import { gitExec, parseGitPorcelainPaths } from './git-plumbing-core';
 
@@ -97,6 +98,26 @@ export async function computeRepoFingerprint(repoRoot: string): Promise<string |
     return null;
   }
 
+  const localeSubTags = await Promise.all(
+    SECONDARY_LOCALES.map(async (locale): Promise<string[]> => {
+      const subDir = path.join(contentLogDir, locale);
+      let subNames: string[];
+      try {
+        subNames = (await fs.readdir(subDir)).sort();
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        return [];
+      }
+      const tags = await Promise.all(
+        subNames.map(async (name) => {
+          const tag = await statTag(path.join(subDir, name), true);
+          return `${locale}/${name}=${tag ?? 'err'}`;
+        }),
+      );
+      return tags;
+    }),
+  );
+
   return [
     headRaw,
     headTag,
@@ -105,6 +126,7 @@ export async function computeRepoFingerprint(repoRoot: string): Promise<string |
     indexTag,
     `${logDirStat.mtimeMs}:${logDirStat.ctimeMs}:${logDirStat.size}:${logDirStat.ino}`,
     ...entryTags,
+    ...localeSubTags.flat(),
   ].join('|');
 }
 

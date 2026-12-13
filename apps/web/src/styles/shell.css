@@ -12,6 +12,8 @@
 .header-pill { padding: 0.16rem 0.55rem; border: 1px solid var(--rule); border-radius: var(--radius); font: 400 0.82rem/1.4 var(--mono); letter-spacing: 0.04em; color: var(--muted); text-decoration: none; }
 .header-pill:hover { color: var(--ink); border-color: var(--rule-strong); }
 .header-pill[aria-current="page"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.lang-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 1.8rem; min-height: 1.8rem; padding: 0.16rem 0.45rem; border: 1px solid var(--rule); border-radius: var(--radius); font: 400 0.78rem/1.4 var(--mono); letter-spacing: 0.04em; color: var(--muted); text-decoration: none; transition: color var(--t-micro) var(--ease), border-color var(--t-micro) var(--ease); }
+.lang-toggle:hover { color: var(--ink); border-color: var(--rule-strong); }
 .theme-toggle { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); background: transparent; color: var(--muted); }
 .theme-toggle:hover { color: var(--ink); border-color: var(--rule-strong); }
 @media (max-width: 40rem) {

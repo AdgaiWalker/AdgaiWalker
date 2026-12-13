@@ -2,6 +2,7 @@
  * 三章骨架与写作栏目（SSOT）：看见 → 用好 → 造物。
  * 纯函数，只读/写现有 frontmatter（type / hall），不新增内容字段。
  */
+import type { SiteLocale } from './i18n.js';
 
 export type ChapterId = 'see' | 'use' | 'make';
 
@@ -19,6 +20,21 @@ export const CHAPTERS: readonly ChapterDef[] = [
   { id: 'use', no: '02', label: '用好', dek: '上手、省钱、避坑：把 AI 和工具真正用顺。' },
   { id: 'make', no: '03', label: '造物', dek: '用更少的注意力，做出来的点子和项目。' },
 ];
+
+export const CHAPTERS_EN: readonly ChapterDef[] = [
+  { id: 'see', no: '01', label: 'See', dek: 'Why attention is the scarcest resource, and how I think about humans and AI.' },
+  { id: 'use', no: '02', label: 'Use', dek: 'Getting started, cutting cost, avoiding pitfalls: putting AI and tools to work.' },
+  { id: 'make', no: '03', label: 'Make', dek: 'Ideas and small tools built with less attention.' },
+];
+
+export function getChapters(locale: SiteLocale): readonly ChapterDef[] {
+  return locale === 'en' ? CHAPTERS_EN : CHAPTERS;
+}
+
+export function getChapterById(id: ChapterId, locale: SiteLocale): ChapterDef {
+  const list = getChapters(locale);
+  return list.find((c) => c.id === id) ?? list[0]!;
+}
 
 export const CHAPTER_IDS: readonly ChapterId[] = CHAPTERS.map((c) => c.id);
 

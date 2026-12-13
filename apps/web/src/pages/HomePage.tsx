@@ -3,27 +3,33 @@
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { comparePostsByActivityDesc } from '@walker/shared';
+import { comparePostsByActivityDesc, type SiteLocale } from '@walker/shared';
 import { getBrowseItems } from '../content';
-import { PROFILE, STARTER_POSTS, type WorkEntry } from '../data/profile';
+import { getProfile, getStarterPosts, type WorkEntry } from '../data/profile';
 import { BrowseLink, EntryList, postHref } from '../components/paper/EntryList';
 import { OnlineSection } from '../components/paper/OnlineSection';
+import { useI18n } from '../i18n/context';
+import { applyTranslationToEntry, useLocaleTranslations } from '../i18n/translations';
 import { groupPostsByYear } from '../shared/posts-timeline';
 import { WEB_ROUTES } from '../shared/routes';
 import { prefetchProps } from '../lib/prefetch-routes';
 
 const INITIAL_POSTS = 8;
-const HOME_BROWSE_RETURN = { href: WEB_ROUTES.home, label: '首页' } as const;
-const FEATURED_WORK_ORDER = ['今日新词', 'xyzidea.com', '未然界域', 'DeepSeek Bot 新手指南'] as const;
+const FEATURED_WORK_LINKS = [
+  'https://usd.goodloop.si',
+  'https://www.xyzidea.com',
+  'https://cuspnow.com',
+  'https://goodloop.si',
+] as const;
 
-function WorkRows({ entries }: { entries: readonly WorkEntry[] }) {
+function WorkRows({ entries, locale }: { entries: readonly WorkEntry[]; locale: SiteLocale }) {
   return (
     <ul className="work-list">
       {entries.map((entry) => (
         <li key={entry.name} className="work-item">
           <div className="work-head">
             {entry.slug ? (
-              <Link to={postHref(entry.slug)} className="work-title">{entry.name}</Link>
+              <Link to={postHref(entry.slug, locale)} className="work-title">{entry.name}</Link>
             ) : entry.link ? (
               <a href={entry.link} className="work-title" target="_blank" rel="noopener noreferrer">
                 {entry.name}
@@ -41,74 +47,92 @@ function WorkRows({ entries }: { entries: readonly WorkEntry[] }) {
 }
 
 export function HomePage() {
+  const { locale, t, path } = useI18n();
+  const profile = getProfile(locale);
+  const starterPosts = getStarterPosts(locale);
+  const translations = useLocaleTranslations(locale);
   const [showOlder, setShowOlder] = useState(false);
 
-  const featuredWork = useMemo<WorkEntry[]>(() => [
-    ...PROFILE.projects.filter((p) => !p.devOnly),
-    ...FEATURED_WORK_ORDER
-      .map((name) => PROFILE.work.find((w) => w.name === name))
-      .filter((w): w is WorkEntry => Boolean(w)),
-  ], []);
+  const homeBrowseReturn = useMemo(
+    () => ({ href: path(WEB_ROUTES.home), label: t.home.homeLabel }),
+    [path, t.home.homeLabel],
+  );
 
-  const devGadgets = useMemo(() => PROFILE.projects.filter((p) => p.devOnly), []);
+  const featuredWork = useMemo<WorkEntry[]>(() => [
+    ...profile.projects.filter((p) => !p.devOnly),
+    ...FEATURED_WORK_LINKS
+      .map((link) => profile.work.find((w) => w.link === link))
+      .filter((w): w is WorkEntry => Boolean(w)),
+  ], [profile]);
+
+  const devGadgets = useMemo(() => profile.projects.filter((p) => p.devOnly), [profile]);
 
   const essays = useMemo(
-    () => [...getBrowseItems()].filter((item) => item.type !== 'project' && item.type !== 'idea').sort(comparePostsByActivityDesc),
-    [],
+    () =>
+      [...getBrowseItems()]
+        .filter((item) => item.type !== 'project' && item.type !== 'idea')
+        .sort(comparePostsByActivityDesc)
+        .map((item) => applyTranslationToEntry(item, translations)),
+    [translations],
   );
 
   const visibleEssays = useMemo(() => (showOlder ? essays : essays.slice(0, INITIAL_POSTS)), [essays, showOlder]);
   const byYear = useMemo(() => groupPostsByYear(visibleEssays), [visibleEssays]);
   const hiddenCount = Math.max(0, essays.length - INITIAL_POSTS);
+  const meHref = path(WEB_ROUTES.me);
+  const browseHref = path(WEB_ROUTES.browse);
 
   return (
     <div className="measure home">
       <section className="hero">
-        <h1 className="hero-title">{PROFILE.greeting}</h1>
-        {PROFILE.intro.map((line) => (
+        <h1 className="hero-title">{profile.greeting}</h1>
+        {profile.intro.map((line) => (
           <p key={line} className="hero-dek">{line}</p>
         ))}
-        <Link to={WEB_ROUTES.me} className="hero-more" {...prefetchProps(WEB_ROUTES.me)}>更多关于我</Link>
+        <Link to={meHref} className="hero-more" {...prefetchProps(meHref)}>{t.home.moreAboutMe}</Link>
       </section>
 
       <section id="work" className="home-section" aria-labelledby="sec-work">
-        <h2 id="sec-work" className="section-title">作品</h2>
-        <WorkRows entries={featuredWork} />
+        <h2 id="sec-work" className="section-title">{t.home.workHeading}</h2>
+        <WorkRows entries={featuredWork} locale={locale} />
         {devGadgets.length > 0 ? (
           <details className="gadgets-fold">
-            <summary className="gadgets-summary">开源小工具（{devGadgets.length}）</summary>
-            <WorkRows entries={devGadgets} />
+            <summary className="gadgets-summary">{t.home.openSourceTools(devGadgets.length)}</summary>
+            <WorkRows entries={devGadgets} locale={locale} />
           </details>
         ) : null}
       </section>
 
       <section id="posts" className="home-section" aria-labelledby="sec-posts">
         <div className="section-head">
-          <h2 id="sec-posts" className="section-title">文章</h2>
-          <Link to={WEB_ROUTES.browse} className="section-aux" {...prefetchProps(WEB_ROUTES.browse)}>全部</Link>
+          <h2 id="sec-posts" className="section-title">{t.home.postsHeading}</h2>
+          <Link to={browseHref} className="section-aux" {...prefetchProps(browseHref)}>{t.home.allPosts}</Link>
         </div>
 
         <div className="year-group">
-          <span className="year-label">先读</span>
+          <span className="year-label">{t.home.starterLabel}</span>
           <div className="entry-list">
-            {STARTER_POSTS.map((post) => (
-              <BrowseLink key={post.slug} to={postHref(post.slug)} fromBrowse={HOME_BROWSE_RETURN} className="entry">
-                <span className="entry-title">{post.title}</span>
-              </BrowseLink>
-            ))}
+            {starterPosts.map((post) => {
+              const title = translations.get(post.slug)?.title || post.title;
+              return (
+                <BrowseLink key={post.slug} to={postHref(post.slug, locale)} fromBrowse={homeBrowseReturn} className="entry">
+                  <span className="entry-title">{title}</span>
+                </BrowseLink>
+              );
+            })}
           </div>
         </div>
 
         {byYear.map(({ year, items }) => (
           <div key={year || 'unknown'} className="year-group">
             <span className="year-label">{year > 0 ? year : '—'}</span>
-            <EntryList items={items} fromBrowse={HOME_BROWSE_RETURN} />
+            <EntryList items={items} fromBrowse={homeBrowseReturn} />
           </div>
         ))}
 
         {!showOlder && hiddenCount > 0 ? (
           <button type="button" className="older-posts-btn" onClick={() => setShowOlder(true)}>
-            展开其余 {hiddenCount} 篇
+            {t.home.showOlder(hiddenCount)}
           </button>
         ) : null}
       </section>
