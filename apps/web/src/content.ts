@@ -2,6 +2,7 @@
  * 内容查询门面 — 绑定 gen 索引产物，向页面暴露已发布内容与主题线查询（不含正文）。
  * 依赖：generated/content-index.json、shared/content-series 纯函数。
  */
+import { useSyncExternalStore } from 'react';
 import { isBrowsePostType } from '@walker/shared';
 import data from './generated/content-index.json';
 import {
@@ -62,9 +63,47 @@ export interface BacklinkEntry {
 }
 
 const raw = data as { items?: ContentItem[] };
-const items: ContentItem[] = raw.items ?? [];
-const browseItems: ContentItem[] = items.filter((d) => isBrowsePostType(d.type));
-const itemsBySlug = new Map<string, ContentItem>(items.map((d) => [d.slug, d]));
+const staticItems: ContentItem[] = raw.items ?? [];
+let items: ContentItem[] = staticItems;
+let browseItems: ContentItem[] = staticItems.filter((d) => isBrowsePostType(d.type));
+let itemsBySlug = new Map<string, ContentItem>(staticItems.map((d) => [d.slug, d]));
+let contentRevision = 0;
+let hydratedBrowseCache = new WeakMap<Readonly<Record<string, string>>, ContentItem[]>();
+const listeners = new Set<() => void>();
+
+function emitContentChange(): void {
+  contentRevision += 1;
+  for (const listener of listeners) listener();
+}
+
+export function subscribeContentRevision(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getContentRevision(): number {
+  return contentRevision;
+}
+
+export function useContentRevision(): number {
+  return useSyncExternalStore(subscribeContentRevision, getContentRevision, getContentRevision);
+}
+
+/** 接入 R2 实时索引快照后原地替换只读索引并通知前台组件无刷新更新。 */
+export function applyLiveContentIndex(nextItems: readonly ContentItem[]): void {
+  items = [...nextItems];
+  browseItems = items.filter((d) => isBrowsePostType(d.type));
+  itemsBySlug = new Map<string, ContentItem>(items.map((d) => [d.slug, d]));
+  hydratedBrowseCache = new WeakMap<Readonly<Record<string, string>>, ContentItem[]>();
+  emitContentChange();
+}
+
+/** 仅用于测试重置回静态打包基线。 */
+export function resetContentIndexToStatic(): void {
+  applyLiveContentIndex(staticItems);
+}
 
 function toExcludeSet(
   excludeSlugs?: ReadonlyArray<string | null | undefined>,
@@ -93,8 +132,6 @@ export function getPostsBySeries(series: string): ContentItem[] {
 export function getSeriesNeighborsForSlug(slug: string): SeriesNeighbors {
   return getSeriesNeighbors(getBrowseItems(), slug);
 }
-
-const hydratedBrowseCache = new WeakMap<Readonly<Record<string, string>>, ContentItem[]>();
 
 function getHydratedBrowseItems(bodies?: Readonly<Record<string, string>>): ContentItem[] {
   if (!bodies) return browseItems;

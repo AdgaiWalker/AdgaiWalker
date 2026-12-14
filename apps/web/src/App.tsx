@@ -8,6 +8,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LOCALE_META, SECONDARY_LOCALES } from '@walker/shared';
 import { AppShell } from './components/AppShell';
 import { RouteMetadata } from './components/RouteMetadata';
+import { LiveContentSync } from './lib/live-content';
 import { registerRoutePreloaders } from './lib/prefetch-routes';
 import { HomePage } from './pages/HomePage';
 import { LEGACY_REDIRECTS, WEB_ROUTES } from './shared/routes';
@@ -52,6 +53,7 @@ function LazyRoute({ children }: { children: React.ReactNode }) {
 export function App() {
   return (
     <BrowserRouter>
+      <LiveContentSync />
       <RouteMetadata />
       <Routes>
         <Route element={<AppShell />}>

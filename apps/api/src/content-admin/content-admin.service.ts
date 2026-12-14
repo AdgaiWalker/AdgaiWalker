@@ -29,6 +29,7 @@ import { FsContentLock } from '../adapters/fs-content-lock';
 import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
+import { R2LiveContentPublisher } from '../adapters/r2-live-content.publisher';
 import {
   exportContentBundle,
   importContentBundle,
@@ -71,6 +72,8 @@ export class ContentAdminService {
     private readonly contentLock?: FsContentLock,
     @Optional() @Inject(ContentSyncService)
     private readonly syncService?: ContentSyncService,
+    @Optional() @Inject(R2LiveContentPublisher)
+    private readonly livePublisher?: R2LiveContentPublisher,
   ) {}
 
   async get(slug: string) {
@@ -162,7 +165,10 @@ export class ContentAdminService {
         throw new ApiError('content-delete-remote-failed', HttpStatus.BAD_GATEWAY, res.error || '远端下架删除失败');
       }
       await this.writeAudit('content.delete', slug, res.scope === 'remote' ? 'deleted-remote' : 'deleted', doc.hash, res.commit ?? null);
-      if (res.scope === 'remote') this.syncService?.scheduleSnapshotSync();
+      if (res.scope === 'remote') {
+        if (res.commit) await this.livePublisher?.publishFromCommit(res.commit, repoRoot!);
+        this.syncService?.scheduleSnapshotSync();
+      }
       return {
         ok: true,
         slug,
@@ -245,6 +251,7 @@ export class ContentAdminService {
         }
         commit = res.commit ?? null;
         publishedRemote = true;
+        if (commit) await this.livePublisher?.publishFromCommit(commit, repoRoot);
         this.syncService?.scheduleSnapshotSync();
       }
 
@@ -392,6 +399,7 @@ export class ContentAdminService {
       writeAudit: (action, targetId, outcome, beforeHash, afterHash) =>
         this.writeAudit(action, targetId, outcome, beforeHash, afterHash),
       scheduleSnapshotSync: () => this.syncService?.scheduleSnapshotSync(),
+      publishLiveFromCommit: (commit, repoRoot) => this.livePublisher?.publishFromCommit(commit, repoRoot),
     };
   }
 

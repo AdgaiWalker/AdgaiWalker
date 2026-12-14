@@ -16,6 +16,27 @@ type TranslationMap = ReadonlyMap<string, GeneratedTranslationItem>;
 const EMPTY_MAP: TranslationMap = new Map();
 const loadedBundles = new Map<SecondaryLocale, TranslationMap>();
 const inflightLoads = new Map<SecondaryLocale, Promise<TranslationMap>>();
+const translationListeners = new Set<() => void>();
+
+function emitTranslationChange(): void {
+  for (const listener of translationListeners) listener();
+}
+
+export function applyLiveTranslations(
+  locale: SecondaryLocale,
+  items: readonly GeneratedTranslationItem[],
+): void {
+  const map = new Map<string, GeneratedTranslationItem>();
+  for (const item of items) {
+    if (item.slug) map.set(item.slug, item);
+  }
+  loadedBundles.set(locale, map);
+  emitTranslationChange();
+}
+
+export function hasLoadedTranslations(locale: SecondaryLocale): boolean {
+  return loadedBundles.has(locale);
+}
 
 async function importLocaleBundle(locale: SecondaryLocale): Promise<GeneratedTranslationsBundle | null> {
   if (locale === 'en') {
@@ -54,7 +75,7 @@ export function loadTranslations(locale: SiteLocale): Promise<TranslationMap> {
   return promise;
 }
 
-/** 订阅当前语言译文包：中文立返空 Map，英文按需加载并在就绪后刷新组件。 */
+/** 订阅当前语言译文包：中文立返空 Map，英文按需加载并在就绪或 R2 实时更新后刷新组件。 */
 export function useLocaleTranslations(locale: SiteLocale): TranslationMap {
   const [map, setMap] = useState<TranslationMap>(() => getCachedTranslations(locale));
 
@@ -63,17 +84,26 @@ export function useLocaleTranslations(locale: SiteLocale): TranslationMap {
       setMap(EMPTY_MAP);
       return;
     }
+    const onUpdate = () => {
+      const next = loadedBundles.get(locale);
+      if (next) setMap(next);
+    };
+    translationListeners.add(onUpdate);
     const cached = loadedBundles.get(locale);
     if (cached) {
       setMap(cached);
-      return;
+    } else {
+      let cancelled = false;
+      void loadTranslations(locale).then((next) => {
+        if (!cancelled) setMap(next);
+      });
+      return () => {
+        cancelled = true;
+        translationListeners.delete(onUpdate);
+      };
     }
-    let cancelled = false;
-    void loadTranslations(locale).then((next) => {
-      if (!cancelled) setMap(next);
-    });
     return () => {
-      cancelled = true;
+      translationListeners.delete(onUpdate);
     };
   }, [locale]);
 

@@ -33,10 +33,23 @@ export interface SignedHeadRequest {
   headers: Record<string, string>;
 }
 
+export interface SignedPutObjectInput {
+  key: string;
+  body: Buffer | string;
+  contentType: string;
+  cacheControl?: string;
+  now?: Date;
+}
+
+export interface SignedPutObjectRequest {
+  url: string;
+  headers: Record<string, string>;
+}
+
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
-function sha256Hex(value: string): string {
-  return createHash('sha256').update(value, 'utf8').digest('hex');
+function sha256Hex(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
 }
 
 function hmacBuf(key: string | Buffer, data: string): Buffer {
@@ -192,4 +205,60 @@ export function createSignedHeadObjectRequest(
   now: Date = new Date(),
 ): SignedHeadRequest {
   return createSignedHeadPathRequest(config, key, now);
+}
+
+/** 生成服务端直传 PUT Object 的 SigV4 签名请求（用于向 R2 推送公开内容实时快照 JSON）。 */
+export function createSignedPutObjectRequest(
+  config: S3ConnectionConfig,
+  input: SignedPutObjectInput,
+): SignedPutObjectRequest {
+  const endpointUrl = new URL(config.endpoint);
+  const { amzDate, dateStamp } = formatAmzDate(input.now ?? new Date());
+  const region = config.region || 'auto';
+  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
+  const canonicalUri = buildCanonicalPath(endpointUrl, config.bucket, input.key);
+  const host = endpointUrl.host;
+  const payloadHash = sha256Hex(typeof input.body === 'string' ? Buffer.from(input.body, 'utf8') : input.body);
+
+  const headerPairs: Array<[string, string]> = [];
+  if (input.cacheControl) headerPairs.push(['cache-control', input.cacheControl]);
+  headerPairs.push(
+    ['content-type', input.contentType],
+    ['host', host],
+    ['x-amz-content-sha256', payloadHash],
+    ['x-amz-date', amzDate],
+  );
+  headerPairs.sort(([a], [b]) => a.localeCompare(b));
+
+  const signedHeaders = headerPairs.map(([k]) => k).join(';');
+  const canonicalHeaders = `${headerPairs.map(([k, v]) => `${k}:${v}`).join('\n')}\n`;
+  const canonicalRequest = [
+    'PUT',
+    canonicalUri,
+    '',
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n');
+
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const signingKey = deriveSigningKey(config.secretAccessKey, dateStamp, region);
+  const signature = hmacHex(signingKey, stringToSign);
+
+  return {
+    url: `${endpointUrl.origin}${canonicalUri}`,
+    headers: {
+      'Content-Type': input.contentType,
+      ...(input.cacheControl ? { 'Cache-Control': input.cacheControl } : {}),
+      'x-amz-date': amzDate,
+      'x-amz-content-sha256': payloadHash,
+      Authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    },
+  };
 }

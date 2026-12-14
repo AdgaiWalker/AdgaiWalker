@@ -11,7 +11,8 @@ import {
 import { ArrowLeft, CornerDownLeft, MessageCircle, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { isValidAssistantBody } from '@walker/shared';
-import { getBrowseItems } from '../../content';
+import { getBrowseItems, useContentRevision } from '../../content';
+import { useBodiesRevision } from '../../lib/content-events';
 import { useAssistant } from '../../hooks/useAssistant';
 import { useContentSearch } from '../../hooks/useContentSearch';
 import { useImeEnterGuard } from '../../hooks/useUxGuard';
@@ -146,14 +147,16 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   const [fallbackBodies, setFallbackBodies] = useState<Record<string, string> | null>(null);
+  const contentRev = useContentRevision();
+  const bodiesRev = useBodiesRevision();
   useEffect(() => {
-    if (!error || !lastAsked || fallbackBodies) return;
+    if (!error || !lastAsked) return;
     let cancelled = false;
     void import('../../content-bodies').then(({ getAllPostBodies }) => {
       if (!cancelled) setFallbackBodies(getAllPostBodies());
     });
     return () => { cancelled = true; };
-  }, [error, lastAsked, fallbackBodies]);
+  }, [error, lastAsked, bodiesRev]);
 
   const fallbackHits = useMemo(() => {
     if (!error || !lastAsked) return [];
@@ -163,7 +166,8 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
       item.body ? item : { ...item, body: fallbackBodies[item.slug] ?? '' },
     );
     return searchContentItems(hydrated, lastAsked, 4, 'full');
-  }, [error, lastAsked, fallbackBodies]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error, lastAsked, fallbackBodies, contentRev]);
   const canAsk = isValidAssistantBody(query);
 
   return (

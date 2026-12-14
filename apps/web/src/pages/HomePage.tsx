@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { comparePostsByActivityDesc, type SiteLocale } from '@walker/shared';
-import { getBrowseItems } from '../content';
+import { getBrowseItems, useContentRevision } from '../content';
 import { getProfile, getStarterPosts, type WorkEntry } from '../data/profile';
 import { BrowseLink, EntryList, postHref } from '../components/paper/EntryList';
 import { OnlineSection } from '../components/paper/OnlineSection';
@@ -51,6 +51,7 @@ export function HomePage() {
   const profile = getProfile(locale);
   const starterPosts = getStarterPosts(locale);
   const translations = useLocaleTranslations(locale);
+  const contentRev = useContentRevision();
   const [showOlder, setShowOlder] = useState(false);
 
   const homeBrowseReturn = useMemo(
@@ -73,7 +74,8 @@ export function HomePage() {
         .filter((item) => item.type !== 'project' && item.type !== 'idea')
         .sort(comparePostsByActivityDesc)
         .map((item) => applyTranslationToEntry(item, translations)),
-    [translations],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [translations, contentRev],
   );
 
   const visibleEssays = useMemo(() => (showOlder ? essays : essays.slice(0, INITIAL_POSTS)), [essays, showOlder]);

@@ -59,7 +59,7 @@ export function resolveReleaseStripView(input: {
   let text = errorMessage ?? "";
   if (!text) {
     if (isGitBusy) text = `正在推送正文改动（${elapsedSec}s）`;
-    else if (verifyingActive) text = `等待线上生效（${elapsedSec}s）· 仅推送了文字改动，视频与图片免重传，可继续编辑或离开`;
+    else if (verifyingActive) text = `实时内容已推送，等待线上生效（${elapsedSec}s）· 可直接去前台刷新查看或离开`;
     else if (showPublishedConfirm) text = "已在线上确证";
     else if (statusMessage) text = statusMessage;
     else if (stage === "PREPARED") text = "有待推送发布单";

@@ -8,28 +8,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
 import {
-  asDateString,
   buildKnowledgeGraph,
   comparePostsByActivityDesc,
-  extractFirstMediaPreview,
   extractSummaryFromRaw,
   extractTranslationMeta,
   GRAPH_DEFAULT_BROWSE_PATH,
   normalizeLegacyBody,
+  projectPublicContentItem,
   publicManifest,
-  resolveMilestoneRevisedAt,
-  resolveVisibility,
   SECONDARY_LOCALES,
-  SITE_AUTHOR,
-  type AiUsePolicy,
-  type ContentResource,
+  toLiveIndexItem,
   type GeneratedContentItem,
   type GeneratedTranslationItem,
 } from '@walker/shared';
 import { writeArticleVersionsProjection } from './lib/article-versions-projection';
-import { loadContentCreatedDates, readRepoHeadCommit } from './lib/git-created';
+import { loadContentCreatedDates, readRepoHeadCommit, readRepoHeadCommitTimestamp } from './lib/git-created';
 import { writeJsonIfChanged } from './lib/json-artifact';
 import {
+  buildMetaJsonPath,
   contentBodiesJsonPath,
   contentIndexJsonPath,
   contentJsonPath,
@@ -41,72 +37,7 @@ import {
   webGeneratedDir,
 } from './lib/paths';
 
-const HALL_IDS = new Set(['condition', 'kit', 'lab', 'showcase', 'exchange']);
-
-function inferContentHall(input: { hall?: string; type?: string; form?: string; series?: string }): string {
-  const explicit = (input.hall ?? '').trim();
-  if (HALL_IDS.has(explicit)) return explicit;
-  const type = (input.type ?? '').trim();
-  const form = (input.form ?? '').trim();
-  if (type === 'idea' || type === 'project') return 'showcase';
-  if (type === 'learn' || type === 'tool') return 'kit';
-  if (form === 'tutorial') return 'condition';
-  if (form === 'resource') return 'kit';
-  return 'lab';
-}
-
 export type ContentItem = GeneratedContentItem;
-
-function asStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((x): x is string => typeof x === 'string')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-function asSeriesOrder(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const n = Number(value);
-    if (Number.isFinite(n)) return n;
-  }
-  return null;
-}
-
-function asAiUsePolicy(value: unknown): AiUsePolicy {
-  const policy =
-    value && typeof value === 'object'
-      ? (value as Record<string, unknown>)
-      : {};
-  return {
-    level: typeof policy.level === 'string' ? policy.level.trim() : '',
-    readable: policy.readable === true,
-    citable: policy.citable === true,
-    actionable: policy.actionable === true,
-    reason: typeof policy.reason === 'string' ? policy.reason.trim() : '',
-  };
-}
-
-function asResources(value: unknown): ContentResource[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object') return [];
-    const resource = entry as Record<string, unknown>;
-    if (typeof resource.name !== 'string' || typeof resource.url !== 'string') {
-      return [];
-    }
-    return [{
-      name: resource.name.trim(),
-      url: resource.url.trim(),
-      type: typeof resource.type === 'string' ? resource.type.trim() : '',
-      description:
-        typeof resource.description === 'string'
-          ? resource.description.trim()
-          : '',
-    }];
-  });
-}
 
 fs.mkdirSync(webGeneratedDir, { recursive: true });
 const versionsProjection = writeArticleVersionsProjection();
@@ -119,52 +50,15 @@ if (fs.existsSync(contentLogDir)) {
     const raw = fs.readFileSync(path.join(contentLogDir, file), 'utf8');
     const { data, content } = matter(raw);
     const slug = file.replace(/\.(md|mdx)$/i, '');
-    const visibility = resolveVisibility(data as Record<string, unknown>);
-    if (visibility !== 'public') continue;
-    const body = normalizeLegacyBody(content);
     const versions = versionsProjection.articles[slug] ?? [];
-    docs.push({
+    const projected = projectPublicContentItem({
       slug,
-      title: typeof data.title === 'string' ? data.title : slug,
-      date: asDateString(data.date) || asDateString(data.updated),
-      updated: asDateString(data.updated) || asDateString(data.date),
-      author:
-        typeof data.author === 'string' && data.author.trim()
-          ? data.author.trim()
-          : SITE_AUTHOR.name,
-      type: String(data.type || 'knowledge'),
-      form: typeof data.form === 'string' ? data.form.trim() : '',
-      domain: typeof data.domain === 'string' ? data.domain.trim() : '',
-      intent: typeof data.intent === 'string' ? data.intent.trim() : '',
-      valueMode:
-        typeof data.valueMode === 'string' ? data.valueMode.trim() : '',
-      status: data.status ? String(data.status) : '',
-      summary: String(data.summary || data.description || '').trim() || extractSummaryFromRaw(raw),
-      body,
-      tags: asStringArray(data.tags),
-      level: data.level ? String(data.level) : '',
-      emoji: data.emoji ? String(data.emoji) : '',
-      image:
-        typeof data.image === 'string' && data.image.trim()
-          ? data.image.trim()
-          : extractFirstMediaPreview(body),
-      url: typeof data.url === 'string' ? data.url.trim() : '',
-      visibility,
-      published: true,
-      versionCount: versions.length,
-      revisedAt: resolveMilestoneRevisedAt(versions),
-      hall: inferContentHall({
-        hall: typeof data.hall === 'string' ? data.hall : undefined,
-        type: String(data.type || 'knowledge'),
-        form: typeof data.form === 'string' ? data.form : undefined,
-        series: data.series ? String(data.series).trim() : undefined,
-      }),
-      series: data.series ? String(data.series).trim() : '',
-      seriesOrder: asSeriesOrder(data.seriesOrder),
-      related: asStringArray(data.related),
-      aiUsePolicy: asAiUsePolicy(data.aiUsePolicy),
-      resources: asResources(data.resources),
+      raw,
+      data: (data ?? {}) as Record<string, unknown>,
+      content,
+      versions,
     });
+    if (projected) docs.push(projected);
   }
 }
 
@@ -182,11 +76,7 @@ if (contentWritten) {
   console.log(`content unchanged (${docs.length} items); keep existing content.json`);
 }
 
-const indexItems = docs.map(({ body, ...meta }) => ({
-  ...meta,
-  body: '',
-  readingMinutes: Math.max(1, Math.ceil(body.replace(/\s+/g, '').length / 400)),
-}));
+const indexItems = docs.map(toLiveIndexItem);
 const indexWritten = writeJsonIfChanged(
   contentIndexJsonPath,
   { generatedAt, items: indexItems },
@@ -253,6 +143,7 @@ for (const locale of SECONDARY_LOCALES) {
 }
 
 const gitCommit = readRepoHeadCommit();
+const commitAt = readRepoHeadCommitTimestamp();
 const rawManifest = publicManifest(docs, (text) => createHash('sha256').update(text).digest('hex'));
 const manifest = {
   ...rawManifest,
@@ -261,6 +152,14 @@ const manifest = {
 fs.writeFileSync(path.join(webGeneratedDir, 'public-manifest.json'), JSON.stringify(manifest));
 // Serve the exact manifest from the deployed web build so snapshot import can verify provenance.
 fs.writeFileSync(path.join(repoRoot, 'public/public-manifest.json'), JSON.stringify(manifest));
+writeJsonIfChanged(
+  buildMetaJsonPath,
+  { gitCommit, commitAt, generatedAt },
+  (value) => {
+    const v = value as { gitCommit?: unknown; commitAt?: unknown };
+    return { gitCommit: v.gitCommit, commitAt: v.commitAt };
+  },
+);
 console.log(`wrote public manifest ${manifest.items.length} items (commit: ${gitCommit ?? 'unknown'})`);
 
 // ---- 知识图谱产物（PRD-KNOWLEDGE-GRAPH §5）----

@@ -5,6 +5,7 @@ import { GitPlumbingContentReleaseRunner } from '../adapters/git-plumbing-conten
 import { HttpWebsiteDeploymentVerifier } from '../adapters/http-website-deployment-verifier';
 import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
+import { R2LiveContentPublisher } from '../adapters/r2-live-content.publisher';
 import { ContentAdminController } from '../content-admin/content-admin.controller';
 import { ContentAdminService } from '../content-admin/content-admin.service';
 import { ContentLedgerService } from '../content-ledger/content-ledger.service';
@@ -39,6 +40,7 @@ import { MediaService } from '../media/media.service';
     GitPlumbingContentReleaseRunner,
     ContentAdminService,
     HttpWebsiteDeploymentVerifier,
+    R2LiveContentPublisher,
     MediaService,
   ],
   exports: [
@@ -53,6 +55,7 @@ import { MediaService } from '../media/media.service';
     FsArticleVersionStore,
     GitPlumbingContentReleaseRunner,
     HttpWebsiteDeploymentVerifier,
+    R2LiveContentPublisher,
     MediaService,
   ],
 })

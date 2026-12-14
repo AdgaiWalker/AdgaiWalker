@@ -36,6 +36,7 @@ export interface TranslationServiceDeps {
     afterHash?: string | null,
   ) => Promise<void>;
   scheduleSnapshotSync?: () => void;
+  publishLiveFromCommit?: (commit: string | null | undefined, repoRoot?: string) => Promise<unknown> | undefined;
 }
 
 function assertLocale(raw: string): SecondaryLocale {
@@ -167,6 +168,7 @@ export async function publishArticleTranslation(
       throw new ApiError('content-publish-failed', HttpStatus.BAD_GATEWAY, res.error || '发布译文失败');
     }
     await deps.writeAudit(`content.translation.publish.${locale}`, slug, res.noop ? 'noop' : 'published', tr.hash, res.commit ?? null);
+    if (res.commit) await deps.publishLiveFromCommit?.(res.commit, repoRoot);
     deps.scheduleSnapshotSync?.();
     return {
       ok: true,
@@ -213,7 +215,10 @@ export async function deleteArticleTranslation(
       throw new ApiError('content-delete-remote-failed', HttpStatus.BAD_GATEWAY, res.error || '删除远端译文失败');
     }
     await deps.writeAudit(`content.translation.delete.${locale}`, slug, res.scope === 'remote' ? 'deleted-remote' : 'deleted-local', tr.hash, res.commit ?? null);
-    if (res.scope === 'remote') deps.scheduleSnapshotSync?.();
+    if (res.scope === 'remote') {
+      if (res.commit) await deps.publishLiveFromCommit?.(res.commit, repoRoot);
+      deps.scheduleSnapshotSync?.();
+    }
     return { ok: true, slug, locale, scope: res.scope, commit: res.commit };
   });
 }

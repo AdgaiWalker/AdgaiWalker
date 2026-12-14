@@ -23,7 +23,7 @@ import {
   wrapJsonLdGraph,
   type SiteLocale,
 } from '@walker/shared';
-import { getBrowseItems, getPostBySlug, type ContentItem } from '../content';
+import { getBrowseItems, getPostBySlug, useContentRevision, type ContentItem } from '../content';
 import { getMessages } from '../i18n/messages';
 import { useLocaleTranslations } from '../i18n/translations';
 import { WEB_ROUTES } from '../shared/routes';
@@ -186,6 +186,7 @@ export function RouteMetadata() {
   const { pathname } = useLocation();
   const locale = resolveLocaleFromPath(pathname);
   const translations = useLocaleTranslations(locale);
+  const contentRev = useContentRevision();
 
   useEffect(() => {
     const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
@@ -282,7 +283,7 @@ export function RouteMetadata() {
       undefined,
       translations,
     );
-  }, [pathname, locale, translations]);
+  }, [pathname, locale, translations, contentRev]);
 
   return null;
 }

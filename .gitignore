@@ -93,6 +93,7 @@ apps/web/src/generated/content-bodies.json
 apps/web/src/generated/content-i18n-*.json
 apps/web/src/generated/graph.json
 apps/web/src/generated/article-versions.json
+apps/web/src/generated/build-meta.json
 
 .vercel
 .idea/

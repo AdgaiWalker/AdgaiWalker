@@ -12,7 +12,8 @@ import {
   parseChapterId,
 } from '@walker/shared';
 import { publicApi } from '../api/public-api';
-import { getBrowseItems, getPostsBySeries } from '../content';
+import { getBrowseItems, getPostsBySeries, useContentRevision } from '../content';
+import { useBodiesRevision } from '../lib/content-events';
 import { EntryList } from '../components/paper/EntryList';
 import { useI18n } from '../i18n/context';
 import { applyTranslationToEntry, useLocaleTranslations } from '../i18n/translations';
@@ -28,6 +29,8 @@ export function PostsPage() {
   const navigate = useNavigate();
   const { locale, t, path } = useI18n();
   const translations = useLocaleTranslations(locale);
+  const contentRev = useContentRevision();
+  const bodiesRev = useBodiesRevision();
   const chapters = getChapters(locale);
   const browsePath = path(WEB_ROUTES.browse);
   const graphPath = path(WEB_ROUTES.graph);
@@ -38,7 +41,7 @@ export function PostsPage() {
   const [bodies, setBodies] = useState<Record<string, string> | null>(() => cachedBodies);
 
   useEffect(() => {
-    if (!needle || bodies) return;
+    if (!needle && !bodies) return;
     let cancelled = false;
     void import('../content-bodies').then(({ getAllPostBodies }) => {
       const next = getAllPostBodies();
@@ -48,21 +51,23 @@ export function PostsPage() {
     return () => {
       cancelled = true;
     };
-  }, [needle, bodies]);
+  }, [needle, bodiesRev]);
 
   const all = useMemo(
     () =>
       [...getBrowseItems()]
         .sort(comparePostsByActivityDesc)
         .map((item) => applyTranslationToEntry(item, translations)),
-    [translations],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [translations, contentRev],
   );
   const seriesItems = useMemo(
     () =>
       (seriesParam ? getPostsBySeries(seriesParam) : []).map((item) =>
         applyTranslationToEntry(item, translations),
       ),
-    [seriesParam, translations],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [seriesParam, translations, contentRev],
   );
   const visible = useMemo(() => {
     if (seriesParam) return [];

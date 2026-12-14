@@ -24,6 +24,7 @@ export const webGeneratedDir = path.join(repoRoot, 'apps/web/src/generated');
 export const contentJsonPath = path.join(webGeneratedDir, 'content.json');
 export const contentIndexJsonPath = path.join(webGeneratedDir, 'content-index.json');
 export const contentBodiesJsonPath = path.join(webGeneratedDir, 'content-bodies.json');
+export const buildMetaJsonPath = path.join(webGeneratedDir, 'build-meta.json');
 export function contentTranslationsJsonPath(locale: SecondaryLocale): string {
   return path.join(webGeneratedDir, `content-i18n-${locale}.json`);
 }

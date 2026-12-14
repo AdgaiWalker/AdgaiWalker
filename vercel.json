@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "pnpm install",
+  "installCommand": "pnpm install --filter @walker/web... --filter adgai-walker",
   "buildCommand": "pnpm build:web",
   "outputDirectory": "apps/web/dist",
   "trailingSlash": false,
@@ -443,6 +443,14 @@
     },
     {
       "source": "/en/posts/:slug/v/:version",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/posts/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/en/posts/:slug",
       "destination": "/index.html"
     }
   ]

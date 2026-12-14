@@ -29,6 +29,7 @@ import { PrismaContentReleaseRepository } from '../adapters/prisma-content-relea
 import { NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
+import { R2LiveContentPublisher } from '../adapters/r2-live-content.publisher';
 import {
   HttpWebsiteDeploymentVerifier,
   type VerifyWebsiteDeploymentResult,
@@ -38,8 +39,8 @@ import { commitReleaseDispatch, prepareContentRelease, type PrepareReleaseInput 
 import { cancelContentRelease, reconcileContentRelease, type RunningReleaseHandle } from './release-reconcile';
 import { verifyContentRelease } from './release-verification';
 
-/** 推送后退避核验窗口（最多 6 轮共 ~4.5 分钟），耗尽仍未确证则持久化 errorCode 并落 FAILED */
-const AUTO_VERIFY_RETRY_DELAYS_MS = [20_000, 30_000, 45_000, 60_000, 60_000, 60_000] as const;
+/** 推送后退避核验窗口（前段更密更快转绿，最多 6 轮共 ~3.1 分钟），耗尽仍未确证则持久化 errorCode 并落 FAILED */
+const AUTO_VERIFY_RETRY_DELAYS_MS = [8_000, 12_000, 18_000, 30_000, 60_000, 60_000] as const;
 const MAX_VERIFY_ERROR_CODE_LEN = 120;
 
 export type {
@@ -84,6 +85,8 @@ export class ContentReleaseService implements OnModuleDestroy {
     private readonly journal?: PrismaOperationsJournal,
     @Optional() @Inject(FsArticleVersionStore)
     private readonly articleVersions?: FsArticleVersionStore,
+    @Optional() @Inject(R2LiveContentPublisher)
+    private readonly livePublisher?: R2LiveContentPublisher,
   ) {}
 
   preflight(slug: string): Promise<ReleasePreflightResult> {
@@ -276,6 +279,9 @@ export class ContentReleaseService implements OnModuleDestroy {
       }
 
       const gitCommit = result.gitCommit ?? (await this.git?.snapshot())?.headCommit ?? null;
+      if (gitCommit) {
+        await this.livePublisher?.publishFromCommit(gitCommit);
+      }
       if (this.releasesRepo) {
         await this.releasesRepo.updateStage({ id: releaseId, stage: 'PUSHED', gitCommit, manifestHash: initialPreflight.manifest?.manifestHash });
         await this.releasesRepo.updateStage({ id: releaseId, stage: 'VERIFYING' });

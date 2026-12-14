@@ -20,9 +20,11 @@ import {
   getPostBySlug,
   getPostsBySeries,
   getSeriesNeighborsForSlug,
+  useContentRevision,
   type ContentItem,
 } from '../content';
 import { getAllPostBodies, getPostBodyBySlug } from '../content-bodies';
+import { useBodiesRevision } from '../lib/content-events';
 import { ArticleEnd } from '../components/article/ArticleEnd';
 import { ArticleMediaEnhancer } from '../components/article/ArticleMediaEnhancer';
 import { ArticleStrip } from '../components/article/ArticleStrip';
@@ -31,6 +33,7 @@ import { useCodeCopyButtons } from '../hooks/useCodeCopyButtons';
 import { useTocActive } from '../hooks/useTocActive';
 import { useI18n } from '../i18n/context';
 import { useLocaleTranslations } from '../i18n/translations';
+import { useLiveSyncPending } from '../lib/live-content';
 import { renderArticleHtml, safeDecodeSlug } from '../lib/render-article-html';
 import { buildArticleOutline } from '../shared/article-outline';
 import { dualEntry } from '../shared/dual-entry';
@@ -48,9 +51,14 @@ function estimateReadingMinutes(body: string, isEnglish: boolean): number {
 export function PostDetailPage() {
   const { slug = '' } = useParams();
   const { t, path } = useI18n();
+  useContentRevision();
+  const liveSyncPending = useLiveSyncPending();
   const post = getPostBySlug(safeDecodeSlug(slug));
 
   if (!post) {
+    if (liveSyncPending) {
+      return <div className="page-loading" aria-busy="true" />;
+    }
     return (
       <div className="measure page-head">
         <h1 className="page-title">{t.post.notFoundTitle}</h1>
@@ -67,6 +75,8 @@ export function PostDetailPage() {
 function PostDetailBody({ post }: { post: ContentItem }) {
   const location = useLocation();
   const { locale, t, path } = useI18n();
+  useContentRevision();
+  useBodiesRevision();
   const translations = useLocaleTranslations(locale);
   const translation = locale === DEFAULT_LOCALE ? undefined : translations.get(post.slug);
   const isFallbackToPrimary = locale !== DEFAULT_LOCALE && !translation;

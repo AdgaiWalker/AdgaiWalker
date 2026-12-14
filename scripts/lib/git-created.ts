@@ -75,3 +75,17 @@ export function readRepoHeadCommit(): string | null {
     return null;
   }
 }
+
+/** 读取仓库根当前 HEAD commit 的 ISO-8601 提交时间；非 Git 环境返回 null。 */
+export function readRepoHeadCommitTimestamp(): string | null {
+  try {
+    const ts = execFileSync('git', ['show', '-s', '--format=%cI', 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      windowsHide: true,
+    }).trim();
+    return ts || null;
+  } catch {
+    return null;
+  }
+}

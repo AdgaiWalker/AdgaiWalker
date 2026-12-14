@@ -12,6 +12,7 @@ import type {
   } from '@walker/shared';
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
+import { R2LiveContentPublisher } from '../adapters/r2-live-content.publisher';
 import { resolveContentRepoRoot } from '../adapters/content-log-dir';
 import {
   backupDraftsToBranch,
@@ -50,6 +51,9 @@ export class ContentSyncService implements OnModuleDestroy {
     @Optional()
     @Inject(FsPublicSnapshotRepository)
     private readonly snapshots?: FsPublicSnapshotRepository,
+    @Optional()
+    @Inject(R2LiveContentPublisher)
+    private readonly livePublisher?: R2LiveContentPublisher,
   ) {}
 
   onModuleDestroy(): void {
@@ -204,7 +208,10 @@ export class ContentSyncService implements OnModuleDestroy {
         this.lastConflicts = (result.conflicts ?? []).map((c) => path.basename(c.path));
         this.snapshotEpoch++;
         this.cachedStatus = null;
-        await this.buildSnapshot(cwd);
+        const snap = await this.buildSnapshot(cwd);
+        if (result.ok && result.pulledCommits > 0 && snap.headCommit) {
+          void this.livePublisher?.publishFromCommit(snap.headCommit, cwd);
+        }
         return result;
       },
       { checkIsLockedFirst: true },
