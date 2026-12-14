@@ -77,10 +77,23 @@ function unescapeMediaFragmentOutsideInlineCode(line: string): string {
   return parts.join("");
 }
 
-/** 清理 Milkdown Crepe 导出的 Markdown，保护 [[wikilink]]、任务清单 `- [ ]`、富媒体片段 `&` 与标准换行格式。 */
+function unescapeBareUrlsOutsideInlineCode(line: string): string {
+  const parts = line.split(/(`+[^`]*`+)/g);
+  for (let i = 0; i < parts.length; i += 2) {
+    parts[i] = parts[i]!.replace(
+      /\bhttps?\\:\/\/[^\s<>)[\]"']+/g,
+      (rawUrl: string) => rawUrl.replace(/\\([:._&~?=/-])/g, "$1"),
+    );
+  }
+  return parts.join("");
+}
+
+/** 清理 Milkdown Crepe 导出的 Markdown，保护 [[wikilink]]、任务清单 `- [ ]`、富媒体片段 `&`、裸 URL 与标准换行格式。 */
 export function normalizeMilkdownMarkdown(raw: string): string {
   return mapNonFencedLines(raw, (line) =>
-    unescapeMediaFragmentOutsideInlineCode(unescapeWikiLinksOutsideInlineCode(unescapeTaskListMarker(line))),
+    unescapeBareUrlsOutsideInlineCode(
+      unescapeMediaFragmentOutsideInlineCode(unescapeWikiLinksOutsideInlineCode(unescapeTaskListMarker(line))),
+    ),
   );
 }
 

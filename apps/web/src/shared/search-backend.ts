@@ -29,6 +29,7 @@ export function cleanPagefindTitle(rawTitle: string | undefined, url: string): s
 
 async function tryLoadPagefind(): Promise<PagefindApi | null> {
   if (typeof window === 'undefined') return null;
+  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return null;
   const w = window as unknown as { pagefind?: PagefindApi };
   if (w.pagefind) return w.pagefind;
   try {

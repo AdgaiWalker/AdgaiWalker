@@ -33,17 +33,6 @@ export function Dialog({
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
     }
-    return () => {
-      if (dialog.open) {
-        if (typeof dialog.close === "function") dialog.close();
-        else dialog.removeAttribute("open");
-      }
-    };
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!open || !dialog) return;
     let pressedOutside = false;
     const isOutside = (e: PointerEvent) => {
       const target = isDrawer ? sheetRef.current : dialog;
@@ -52,7 +41,12 @@ export function Dialog({
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
     const supportsClosedBy = !isDrawer && typeof HTMLDialogElement !== "undefined" && "closedBy" in HTMLDialogElement.prototype;
-    const handleClose = () => { dialog.returnValue = ""; onCloseRef.current(); };
+    const handleClose = () => {
+      // 忽略程序性 close / StrictMode 重挂载遗留的异步 close 事件（此时 dialog 已重新处于 open 状态）
+      if (dialog.open) return;
+      dialog.returnValue = "";
+      onCloseRef.current();
+    };
     const handleCancel = (e: Event) => { e.preventDefault(); if (dismissible) onCloseRef.current(); };
     const onPointerDown = (e: PointerEvent) => { if (dismissible && !supportsClosedBy) pressedOutside = isOutside(e); };
     const onPointerUp = (e: PointerEvent) => {
@@ -70,6 +64,10 @@ export function Dialog({
       dialog.removeEventListener("cancel", handleCancel);
       dialog.removeEventListener("pointerdown", onPointerDown);
       dialog.removeEventListener("pointerup", onPointerUp);
+      if (dialog.open) {
+        if (typeof dialog.close === "function") dialog.close();
+        else dialog.removeAttribute("open");
+      }
     };
   }, [open, dismissible, isDrawer]);
 

@@ -229,7 +229,7 @@ export function GoodloopSyncDialog({
           </div>
         ) : null}
 
-        {preview ? (
+        {!previewing && preview ? (
           <div className="stack" data-slot="goodloop-preview-result">
             <div className="notice" style={{ marginBottom: 0 }}>
               <span className="muted">目标网址</span>

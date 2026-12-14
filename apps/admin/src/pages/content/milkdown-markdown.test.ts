@@ -340,4 +340,20 @@ describe("milkdown-markdown（Crepe 往返归一化、双链与 G6-3g 工作流�
       host.remove();
     }
   });
+
+  it("restores remark-stringify backslash-escaped bare URLs outside code fences and inline code", () => {
+    const raw = [
+      "https\\://www\\.bilibili.com/video/BV193JS62EPF/?spm\\_id\\_from=333\\.1007\\&vd\\_source=1",
+      "",
+      "行内代码保持原样：`https\\://www\\.example.com/`",
+      "",
+      "```md",
+      "https\\://www\\.example.com/in-fence",
+      "```",
+    ].join("\n");
+    const out = normalizeMilkdownMarkdown(raw);
+    expect(out).toContain("https://www.bilibili.com/video/BV193JS62EPF/?spm_id_from=333.1007&vd_source=1");
+    expect(out).toContain("`https\\://www\\.example.com/`");
+    expect(out).toContain("https\\://www\\.example.com/in-fence");
+  });
 });
