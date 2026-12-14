@@ -30,8 +30,12 @@ function assertValidPath(path: string) {
   if (!path.startsWith("/") || path.startsWith("//")) throw new ApiError("invalid-path", "接口地址不正确");
 }
 
-function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return { ...extra, ...(token ? { "x-admin-token": token } : {}), ...(username ? { "x-admin-username": username } : {}) };
+}
+
+export function notifyUnauthorized(): void {
+  authListeners.forEach((fn) => fn());
 }
 
 export async function requestJson<T>(

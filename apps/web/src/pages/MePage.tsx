@@ -5,36 +5,41 @@
 import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { postHref } from '../components/paper/EntryList';
-import { PROFILE } from '../data/profile';
+import { getProfile } from '../data/profile';
+import { useI18n } from '../i18n/context';
 import { SITE_LINKS } from '../shared/constants';
 
 export function MePage() {
-  const activeWork = PROFILE.work.filter((item) => item.years?.endsWith('–'));
+  const { locale, t } = useI18n();
+  const profile = getProfile(locale);
+  const activeWork = profile.work.filter((item) => item.years?.endsWith('–'));
 
   return (
     <div className="measure me-page">
       <header className="page-head">
-        <h1 className="page-title">关于我</h1>
+        <h1 className="page-title">{t.me.title}</h1>
       </header>
 
       <div className="prose">
-        {PROFILE.aboutLead.map((line) => (
+        {profile.aboutLead.map((line) => (
           <p key={line}>{line}</p>
         ))}
         <p>
-          我是个 AI 实践主义者，拿 AI 解决真实问题。日常在用的硬件和渠道记在
-          <Link to={postHref('dora-gear')}>生产力装备</Link>与
-          <Link to={postHref('idea-cocreate')}>点子共促</Link>里。
+          {t.me.practicePrefix}
+          <Link to={postHref('dora-gear', locale)}>{t.me.gearLink}</Link>
+          {t.me.practiceMid}
+          <Link to={postHref('idea-cocreate', locale)}>{t.me.ideaLink}</Link>
+          {t.me.practiceSuffix}
         </p>
 
-        <h2>我做的事</h2>
+        <h2>{t.me.whatIDoHeading}</h2>
         <p>
-          我致力于探索如何把人的注意力从重复步骤里解放出来：人只定方向、做整体结果的验证，其余交给一台不关机的
-          <Link to={postHref(PROFILE.aboutLink.slug)}>物理 Bot</Link>
-          。目前在主理
+          {t.me.whatIDoPrefix}
+          <Link to={postHref(profile.aboutLink.slug, locale)}>{t.me.physicalBotLink}</Link>
+          {t.me.whatIDoMid}
           {activeWork.map((item, index) => (
             <Fragment key={item.name}>
-              {index > 0 ? (index === activeWork.length - 1 ? '和' : '、') : null}
+              {index > 0 ? (index === activeWork.length - 1 ? t.me.andJoin : t.me.listJoin) : null}
               {item.link ? (
                 <a href={item.link} target="_blank" rel="noopener noreferrer">
                   {item.name}
@@ -44,15 +49,15 @@ export function MePage() {
               )}
             </Fragment>
           ))}
-          。
+          {t.me.whatIDoSuffix}
         </p>
         <p>
-          我也维护着一串顺手造的开源小工具——
-          {PROFILE.projects.map((project, index) => (
+          {t.me.projectsPrefix}
+          {profile.projects.map((project, index) => (
             <Fragment key={project.name}>
-              {index > 0 ? '、' : null}
+              {index > 0 ? t.me.listJoin : null}
               {project.slug ? (
-                <Link to={postHref(project.slug)}>{project.name}</Link>
+                <Link to={postHref(project.slug, locale)}>{project.name}</Link>
               ) : project.link ? (
                 <a href={project.link} target="_blank" rel="noopener noreferrer">
                   {project.name}
@@ -62,18 +67,18 @@ export function MePage() {
               )}
             </Fragment>
           ))}
-          ，完整列表在{' '}
+          {t.me.projectsSuffix}
           <a href={SITE_LINKS.github} target="_blank" rel="noopener noreferrer">
             GitHub
           </a>
-          {' '}上。
+          {t.me.projectsTail}
         </p>
 
-        <h2>我做过的事</h2>
-        {PROFILE.did.map((paragraph) => (
+        <h2>{t.me.whatIDidHeading}</h2>
+        {profile.did.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
-        {PROFILE.thanks ? <p>{PROFILE.thanks}</p> : null}
+        {profile.thanks ? <p>{profile.thanks}</p> : null}
       </div>
     </div>
   );

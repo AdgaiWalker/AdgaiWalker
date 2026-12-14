@@ -1,15 +1,18 @@
 /**
  * 文章详情（页）— 纸页阅读：左侧吸顶目录 + 660px 正文 + 文末收口。
  * 章节归属（看见 / 用好 / 造物）与系列位置写在标题上方，随时可退回所在章。
+ * 非默认语言无译文时，保留英文壳层并在正文上方给出轻提示、正文标注 lang="zh-CN"。
  */
 import { useMemo, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
-  articleHistoryLabel,
   articleVersionListPath,
-  chapterById,
   chapterOf,
+  DEFAULT_LOCALE,
+  getChapterById,
   isSubstantiallyRevised,
+  LOCALE_META,
+  localizePath,
 } from '@walker/shared';
 import {
   getBacklinksForPost,
@@ -21,31 +24,39 @@ import {
 } from '../content';
 import { getAllPostBodies, getPostBodyBySlug } from '../content-bodies';
 import { ArticleEnd } from '../components/article/ArticleEnd';
+import { ArticleMediaEnhancer } from '../components/article/ArticleMediaEnhancer';
 import { ArticleStrip } from '../components/article/ArticleStrip';
 import type { BrowseLocationState } from '../components/paper/EntryList';
 import { useCodeCopyButtons } from '../hooks/useCodeCopyButtons';
 import { useTocActive } from '../hooks/useTocActive';
+import { useI18n } from '../i18n/context';
+import { useLocaleTranslations } from '../i18n/translations';
 import { renderArticleHtml, safeDecodeSlug } from '../lib/render-article-html';
 import { buildArticleOutline } from '../shared/article-outline';
-import { STATUS_LABELS } from '../shared/constants';
 import { dualEntry } from '../shared/dual-entry';
 import { formatIsoDay } from '../shared/format';
 import { CHAPTER_QUERY_KEY, WEB_ROUTES } from '../shared/routes';
 
-function estimateReadingMinutes(body: string): number {
+function estimateReadingMinutes(body: string, isEnglish: boolean): number {
+  if (isEnglish) {
+    const words = body.trim().split(/\s+/).filter(Boolean).length;
+    return Math.max(1, Math.ceil(words / 220));
+  }
   return Math.max(1, Math.ceil(body.replace(/\s+/g, '').length / 400));
 }
 
 export function PostDetailPage() {
   const { slug = '' } = useParams();
+  const { t, path } = useI18n();
   const post = getPostBySlug(safeDecodeSlug(slug));
 
   if (!post) {
     return (
       <div className="measure page-head">
-        <h1 className="page-title">没有这篇</h1>
+        <h1 className="page-title">{t.post.notFoundTitle}</h1>
         <p className="page-dek">
-          链接可能已改名。<Link to={dualEntry.browse.path}>回到文章目录</Link>
+          {t.post.notFoundDescPrefix}
+          <Link to={path(dualEntry.browse.path)}>{t.post.backToPosts}</Link>
         </p>
       </div>
     );
@@ -55,17 +66,25 @@ export function PostDetailPage() {
 
 function PostDetailBody({ post }: { post: ContentItem }) {
   const location = useLocation();
+  const { locale, t, path } = useI18n();
+  const translations = useLocaleTranslations(locale);
+  const translation = locale === DEFAULT_LOCALE ? undefined : translations.get(post.slug);
+  const isFallbackToPrimary = locale !== DEFAULT_LOCALE && !translation;
+  const displayTitle = translation?.title || post.title;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const mobileTocRef = useRef<HTMLDetailsElement>(null);
-  const chapter = chapterById(chapterOf(post));
-  const chapterHref = `${WEB_ROUTES.browse}?${CHAPTER_QUERY_KEY}=${chapter.id}`;
+  const chapter = getChapterById(chapterOf(post), locale);
+  const browsePath = path(WEB_ROUTES.browse);
+  const chapterHref = `${browsePath}?${CHAPTER_QUERY_KEY}=${chapter.id}`;
   const fromBrowse = (location.state as BrowseLocationState | null)?.fromBrowse;
   const backHref = fromBrowse?.href ?? chapterHref;
   const backLabel = fromBrowse?.label ?? chapter.label;
   const backState = typeof fromBrowse?.scrollY === 'number' ? { restoreScrollY: fromBrowse.scrollY } : undefined;
-  const body = getPostBodyBySlug(post.slug) || post.body;
-  const readingMinutes = post.readingMinutes ?? estimateReadingMinutes(body);
+  const rawBody = translation?.body || getPostBodyBySlug(post.slug) || post.body;
+  const readingMinutes = translation
+    ? estimateReadingMinutes(rawBody, locale === 'en')
+    : (post.readingMinutes ?? estimateReadingMinutes(rawBody, false));
   const neighbors = getSeriesNeighborsForSlug(post.slug);
   const excludeNeighbors = [neighbors.prev?.slug, neighbors.next?.slug];
   const allBodies = getAllPostBodies();
@@ -82,22 +101,24 @@ function PostDetailBody({ post }: { post: ContentItem }) {
   const seriesName = post.series?.trim() ?? '';
   const seriesItems = seriesName ? getPostsBySeries(seriesName) : [];
   const seriesIndex = seriesItems.findIndex((item) => item.slug === post.slug);
-  const historyLabel = articleHistoryLabel(post.versionCount ?? 0);
-  const statusLabel = post.status ? (STATUS_LABELS[post.status] ?? '') : '';
+  const historyLabel = t.post.historyLabel(post.versionCount ?? 0);
+  const historyHref = path(articleVersionListPath(post.slug));
+  const statusLabel = post.status ? (t.post.statusLabels[post.status] ?? '') : '';
+  const originalZhHref = localizePath(`${WEB_ROUTES.browse}/${encodeURIComponent(post.slug)}`, DEFAULT_LOCALE);
 
   const { html, toc } = useMemo(
-    () => buildArticleOutline(renderArticleHtml(body)),
-    [body],
+    () => buildArticleOutline(renderArticleHtml(rawBody, { locale })),
+    [rawBody, locale],
   );
 
-  const tocIds = useMemo(() => toc.map((t) => t.id), [toc]);
+  const tocIds = useMemo(() => toc.map((item) => item.id), [toc]);
   const activeId = useTocActive(tocIds);
   useCodeCopyButtons(bodyRef, html);
 
   return (
     <div className="article-page">
       <ArticleStrip
-        title={post.title}
+        title={displayTitle}
         slug={post.slug}
         series={post.series}
         backHref={backHref}
@@ -107,11 +128,11 @@ function PostDetailBody({ post }: { post: ContentItem }) {
       />
 
       <div className="wrap article-grid">
-        <aside className="article-rail" aria-label="目录与脉络">
+        <aside className="article-rail" aria-label={t.post.railAria}>
           <div className="article-rail-inner">
             {toc.length > 1 ? (
-              <nav aria-label="目录">
-                <p className="rail-label">目录</p>
+              <nav aria-label={t.post.tocAria}>
+                <p className="rail-label">{t.post.tocTitle}</p>
                 <ol className="toc">
                   {toc.map((item) => (
                     <li key={item.id} className={item.level === 3 ? 'is-sub' : undefined}>
@@ -124,8 +145,8 @@ function PostDetailBody({ post }: { post: ContentItem }) {
               </nav>
             ) : null}
             <p className="rail-label">
-              <Link to={`${WEB_ROUTES.graph}?focus=${encodeURIComponent(post.slug)}`} className="rail-link">
-                本文脉络 →
+              <Link to={path(`${WEB_ROUTES.graph}?focus=${encodeURIComponent(post.slug)}`)} className="rail-link">
+                {t.post.postGraphLink}
               </Link>
             </p>
           </div>
@@ -140,30 +161,31 @@ function PostDetailBody({ post }: { post: ContentItem }) {
               {seriesName && seriesItems.length >= 2 && seriesIndex >= 0 ? (
                 <>
                   {' · '}
-                  <Link to={`${WEB_ROUTES.browse}?series=${encodeURIComponent(seriesName)}`}>
+                  <Link to={`${browsePath}?series=${encodeURIComponent(seriesName)}`}>
                     {seriesName} {seriesIndex + 1}/{seriesItems.length}
                   </Link>
                 </>
               ) : null}
             </p>
             <h1 ref={titleRef} className="article-title" tabIndex={-1}>
-              {post.title}
+              {displayTitle}
             </h1>
             <dl className="article-meta">
               <div>
-                <dt>发布</dt>
+                <dt>{t.post.publishedLabel}</dt>
                 <dd>
                   <time dateTime={formatIsoDay(post.date)}>{formatIsoDay(post.date)}</time>
                 </dd>
               </div>
               <div>
-                <dt>阅读</dt>
+                <dt>{t.post.readingLabel}</dt>
                 <dd>
-                  约 {readingMinutes} 分钟{statusLabel ? ` · ${statusLabel}` : ''}
+                  {t.post.readingMinutes(readingMinutes)}
+                  {statusLabel ? ` · ${statusLabel}` : ''}
                 </dd>
               </div>
               <div>
-                <dt>修订</dt>
+                <dt>{t.post.revisedLabel}</dt>
                 <dd>
                   {isSubstantiallyRevised(post) && post.revisedAt ? (
                     <>
@@ -173,23 +195,32 @@ function PostDetailBody({ post }: { post: ContentItem }) {
                       {historyLabel ? (
                         <>
                           {' · '}
-                          <Link to={articleVersionListPath(post.slug)}>{historyLabel}</Link>
+                          <Link to={historyHref}>{historyLabel}</Link>
                         </>
                       ) : null}
                     </>
                   ) : historyLabel ? (
-                    <Link to={articleVersionListPath(post.slug)}>{historyLabel}</Link>
+                    <Link to={historyHref}>{historyLabel}</Link>
                   ) : (
-                    '首版'
+                    t.post.firstEdition
                   )}
                 </dd>
               </div>
             </dl>
           </header>
 
+          {isFallbackToPrimary ? (
+            <aside className="translation-fallback" aria-label={t.post.fallbackAria}>
+              <p>{t.post.fallbackNotice}</p>
+              <Link to={originalZhHref} hrefLang={LOCALE_META[DEFAULT_LOCALE].htmlLang}>
+                {t.post.fallbackReadOriginal}
+              </Link>
+            </aside>
+          ) : null}
+
           {toc.length >= 3 ? (
             <details ref={mobileTocRef} className="article-toc-inline">
-              <summary className="article-toc-summary">目录</summary>
+              <summary className="article-toc-summary">{t.post.tocTitle}</summary>
               <ol className="toc article-toc-inline-list">
                 {toc.map((item) => (
                   <li key={item.id} className={item.level === 3 ? 'is-sub' : undefined}>
@@ -208,12 +239,18 @@ function PostDetailBody({ post }: { post: ContentItem }) {
             </details>
           ) : null}
 
-          <div ref={bodyRef} className="prose" dangerouslySetInnerHTML={{ __html: html }} />
+          <div
+            ref={bodyRef}
+            className="prose"
+            lang={isFallbackToPrimary ? LOCALE_META[DEFAULT_LOCALE].htmlLang : undefined}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+          <ArticleMediaEnhancer containerRef={bodyRef} html={html} />
 
           {post.resources?.length ? (
             <section className="article-resources" aria-labelledby="res-label">
               <p id="res-label" className="rail-label">
-                项目入口
+                {t.post.projectResources}
               </p>
               <ul className="entry-list">
                 {post.resources.map((resource) => (

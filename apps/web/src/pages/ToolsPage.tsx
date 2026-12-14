@@ -9,19 +9,13 @@ import type { AskNavigationState } from '../components/paper/AskPostcard';
 import { IntakeChatThread } from '../components/ui/intake/IntakeChatThread';
 import { IntakeComposer } from '../components/ui/intake/IntakeComposer';
 import { useIntakeChat } from '../hooks/useIntakeChat';
-import { dualEntry } from '../shared/dual-entry';
-
-const EXAMPLE_CHIPS = [
-  '想学 AI，从哪开始？',
-  '要做一个报名表单收集信息',
-  '公众号文章写不出来，卡在选题',
-  '改页面有 bug，不知道怎么排查',
-] as const;
+import { useI18n } from '../i18n/context';
 
 export function ToolsPage() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const chat = useIntakeChat();
   const { turns, loading, onDraftChange, send, stop, reset } = chat;
   const consumedAskRef = useRef(false);
@@ -119,7 +113,7 @@ export function ToolsPage() {
     <div className={`measure ask-page ${hasTurns ? 'is-active' : 'is-empty'}`}>
       <header className="ask-head">
         <div className="page-head-row">
-          <h1 className="page-title">{dualEntry.ask.title}</h1>
+          <h1 className="page-title">{t.ask.title}</h1>
           {hasTurns ? (
             <button
               type="button"
@@ -127,7 +121,7 @@ export function ToolsPage() {
               onClick={handleReset}
             >
               <RotateCcw size={13} aria-hidden />
-              <span>重新开始</span>
+              <span>{t.ask.restart}</span>
             </button>
           ) : null}
         </div>
@@ -144,8 +138,8 @@ export function ToolsPage() {
             onSend={handleSend}
             onStop={handleStop}
           />
-          <div className="ask-starters" role="group" aria-label="常见卡点示例">
-            {EXAMPLE_CHIPS.map((example) => (
+          <div className="ask-starters" role="group" aria-label={t.ask.startersAria}>
+            {t.ask.examples.map((example) => (
               <button
                 key={example}
                 type="button"

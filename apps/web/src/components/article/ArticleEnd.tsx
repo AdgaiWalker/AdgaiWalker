@@ -8,6 +8,8 @@ import type { BacklinkEntry, ContentItem } from '../../content';
 import { useContentFeedback } from '../../hooks/useContentFeedback';
 import { useCopyFeedback } from '../../hooks/useCopyFeedback';
 import { useLike } from '../../hooks/useLike';
+import { useI18n } from '../../i18n/context';
+import { applyTranslationToEntry, useLocaleTranslations } from '../../i18n/translations';
 import type { SeriesNeighbors } from '../../shared/content-series';
 import { dualEntry } from '../../shared/dual-entry';
 import { ContentFeedback } from '../ui/ContentFeedback';
@@ -25,11 +27,12 @@ export function LikeButton({
   error?: string | null;
   onLike: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div>
       <button type="button" className="btn-ghost" disabled={busy} aria-busy={busy || undefined} onClick={onLike}>
         <Heart size={15} />
-        赞 {count === null ? '…' : count}
+        {t.post.likeLabel} {count === null ? '…' : count}
       </button>
       {error ? <span className="meta"> · {error}</span> : null}
     </div>
@@ -52,6 +55,7 @@ type Props = {
 };
 
 function CopyLinkButton() {
+  const { t } = useI18n();
   const { isCopied, copy } = useCopyFeedback(1800);
   const copied = isCopied();
   return (
@@ -61,17 +65,25 @@ function CopyLinkButton() {
       onClick={() => void copy(window.location.href)}
     >
       {copied ? <Check size={15} aria-hidden /> : <Link2 size={15} aria-hidden />}
-      {copied ? '已复制' : '复制链接'}
+      {copied ? t.post.copied : t.post.copyLink}
     </button>
   );
 }
 
 export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related = [] }: Props) {
+  const { locale, t } = useI18n();
+  const translations = useLocaleTranslations(locale);
   const like = useLike(`${dualEntry.browse.path}/${post.slug}`);
   const feedback = useContentFeedback(post.slug);
   const [pendingAsk, setPendingAsk] = useState<{ slug: string; text: string } | null>(null);
   const [graphOpen, setGraphOpen] = useState(false);
-  const outgoingList = outgoing ?? related;
+  const outgoingList = (outgoing ?? related).map((item) => applyTranslationToEntry(item, translations));
+  const localizedBacklinks = backlinks.map((entry) => ({
+    ...entry,
+    post: applyTranslationToEntry(entry.post, translations),
+  }));
+  const prevNeighbor = neighbors.prev ? applyTranslationToEntry(neighbors.prev, translations) : null;
+  const nextNeighbor = neighbors.next ? applyTranslationToEntry(neighbors.next, translations) : null;
   const hasLocalGraph = backlinks.length + outgoingList.length >= 2;
 
   return (
@@ -99,26 +111,26 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
               target="_blank"
               rel="noreferrer"
             >
-              纯文本 .md
+              {t.post.rawMarkdown}
             </a>
           ) : null}
         </div>
       </div>
 
-      {neighbors.prev || neighbors.next ? (
-        <nav className="series-nav" aria-label="系列上下篇">
-          {neighbors.prev ? (
-            <Link to={postHref(neighbors.prev.slug)} className="series-nav-link">
-              <span className="series-nav-dir">上一篇</span>
-              <span className="series-nav-title">{neighbors.prev.title}</span>
+      {prevNeighbor || nextNeighbor ? (
+        <nav className="series-nav" aria-label={t.post.seriesNavAria}>
+          {prevNeighbor ? (
+            <Link to={postHref(prevNeighbor.slug, locale)} className="series-nav-link">
+              <span className="series-nav-dir">{t.post.prevPost}</span>
+              <span className="series-nav-title">{prevNeighbor.title}</span>
             </Link>
           ) : (
             <span />
           )}
-          {neighbors.next ? (
-            <Link to={postHref(neighbors.next.slug)} className="series-nav-link is-next">
-              <span className="series-nav-dir">下一篇</span>
-              <span className="series-nav-title">{neighbors.next.title}</span>
+          {nextNeighbor ? (
+            <Link to={postHref(nextNeighbor.slug, locale)} className="series-nav-link is-next">
+              <span className="series-nav-dir">{t.post.nextPost}</span>
+              <span className="series-nav-title">{nextNeighbor.title}</span>
             </Link>
           ) : (
             <span />
@@ -127,7 +139,7 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
       ) : null}
 
       {pendingAsk?.slug === post.slug ? (
-        <Suspense fallback={<p className="meta">正在打开…</p>}>
+        <Suspense fallback={<p className="meta">{t.post.opening}</p>}>
           <ArticleAssistantPanel key={post.slug} slug={post.slug} initialAsk={pendingAsk.text} />
         </Suspense>
       ) : (
@@ -141,10 +153,10 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
             if (e.currentTarget.open && !graphOpen) setGraphOpen(true);
           }}
         >
-          <summary className="article-local-graph-summary">本文脉络</summary>
+          <summary className="article-local-graph-summary">{t.post.localGraphSummary}</summary>
           {graphOpen ? (
             <div className="article-local-graph-body">
-              <Suspense fallback={<p className="meta">正在展开…</p>}>
+              <Suspense fallback={<p className="meta">{t.post.expanding}</p>}>
                 <ArticleLocalGraph slug={post.slug} />
               </Suspense>
             </div>
@@ -152,15 +164,15 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
         </details>
       ) : null}
 
-      {backlinks.length > 0 ? (
+      {localizedBacklinks.length > 0 ? (
         <section className="article-related article-backlinks" aria-labelledby="backlinks-label">
           <p id="backlinks-label" className="rail-label">
-            被谁引用
+            {t.post.backlinksTitle}
           </p>
           <ul className="entry-list backlink-list">
-            {backlinks.map(({ post: source, snippet }) => (
+            {localizedBacklinks.map(({ post: source, snippet }) => (
               <li key={source.slug}>
-                <Link to={postHref(source.slug)} className="entry backlink-entry">
+                <Link to={postHref(source.slug, locale)} className="entry backlink-entry">
                   <span className="entry-title">{source.title}</span>
                   <span className="entry-meta">{shortDate(source.date)}</span>
                   {snippet ? <span className="entry-dek backlink-snippet">{snippet}</span> : null}
@@ -174,7 +186,7 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
       {outgoingList.length > 0 ? (
         <section className="article-related" aria-labelledby="related-label">
           <p id="related-label" className="rail-label">
-            延伸阅读
+            {t.post.relatedTitle}
           </p>
           <EntryList items={outgoingList.slice(0, 5)} />
         </section>

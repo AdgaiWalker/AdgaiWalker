@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
+  DEFAULT_LOCALE,
+  enhanceArticleMediaHtml,
   expandWikiLinks,
+  LOCALE_META,
+  localizePath,
   SITE_AUTHOR,
   SITE_DEFAULT_IMAGE,
   SITE_LANGUAGE,
@@ -11,7 +15,10 @@ import {
   siteAbsoluteUrl,
   wikiLinkPattern,
   type GeneratedContentItem,
+  type GeneratedTranslationItem,
   type ProjectedArticleVersion,
+  type SecondaryLocale,
+  type SiteLocale,
 } from '@walker/shared';
 import { fromRoot } from './paths';
 
@@ -39,11 +46,12 @@ export interface PrerenderContext {
   publicItems: GeneratedContentItem[];
   docs: GeneratedContentItem[];
   allBySlug: ReadonlyMap<string, GeneratedContentItem>;
+  translationsByLocale: ReadonlyMap<SecondaryLocale, ReadonlyMap<string, GeneratedTranslationItem>>;
   articleVersions: Record<string, ProjectedArticleVersion[]>;
   buildId: string;
   gitCommit: string;
   contentHashesBySlug: ReadonlyMap<string, string>;
-  renderMarkdown: (markdown: string) => string;
+  renderMarkdown: (markdown: string, locale?: SiteLocale) => string;
 }
 
 export function escapeHtml(value: string): string {
@@ -87,7 +95,9 @@ export function sanitizeRenderedUrls(html: string): string {
   );
 }
 
-export function createMarkdownRenderer(knownSlugs: ReadonlySet<string>): (markdown: string) => string {
+export function createMarkdownRenderer(
+  knownSlugs: ReadonlySet<string>,
+): (markdown: string, locale?: SiteLocale) => string {
   const require = createRequire(import.meta.url);
   const markedPackage = path.join(
     path.dirname(require.resolve(fromRoot('apps/web/package.json'))),
@@ -95,7 +105,7 @@ export function createMarkdownRenderer(knownSlugs: ReadonlySet<string>): (markdo
   );
   const { marked, Renderer } = require(markedPackage) as MarkedModule;
 
-  return (markdown: string): string => {
+  return (markdown: string, locale: SiteLocale = DEFAULT_LOCALE): string => {
     const nonce = randomUUID().replace(/-/g, '');
     const unresolvedPlaceholders: string[] = [];
     const prepared = markdown.replace(wikiLinkPattern(), (full, rawSlug: string) => {
@@ -110,7 +120,7 @@ export function createMarkdownRenderer(knownSlugs: ReadonlySet<string>): (markdo
     const renderer = new Renderer();
     renderer.html = ({ text }) => escapeHtml(text);
     const expanded = expandWikiLinks(prepared, (slug) =>
-      knownSlugs.has(slug) ? `/posts/${encodeURIComponent(slug)}` : undefined,
+      knownSlugs.has(slug) ? localizePath(`/posts/${encodeURIComponent(slug)}`, locale) : undefined,
     );
     const rendered = marked.parse(expanded, { gfm: true, breaks: true, renderer });
     if (typeof rendered !== 'string') {
@@ -120,7 +130,7 @@ export function createMarkdownRenderer(knownSlugs: ReadonlySet<string>): (markdo
     for (let i = 0; i < unresolvedPlaceholders.length; i += 1) {
       html = html.replace(`WALKERUNRESOLVED${nonce}N${i}END`, () => unresolvedPlaceholders[i]!);
     }
-    return html;
+    return enhanceArticleMediaHtml(html, { locale });
   };
 }
 
@@ -139,6 +149,8 @@ export function renderMetaTags({
   buildId = '',
   gitCommit = '',
   canonicalPath = '',
+  locale = DEFAULT_LOCALE,
+  alternates = [],
 }: {
   title: string;
   description: string;
@@ -155,9 +167,12 @@ export function renderMetaTags({
   contentHash?: string;
   buildId?: string;
   gitCommit?: string | null;
+  locale?: SiteLocale;
+  alternates?: ReadonlyArray<{ hrefLang: string; href: string }>;
 }): string {
   const canonical = siteAbsoluteUrl(canonicalPath || pathname);
   const socialImage = image || SITE_DEFAULT_IMAGE;
+  const ogLocale = LOCALE_META[locale].ogLocale;
   const articleMeta = type === 'article'
     ? [
         published ? `<meta property="article:published_time" content="${escapeHtml(published)}" />` : '',
@@ -171,6 +186,9 @@ export function renderMetaTags({
   const markdownAlternate = markdownPath
     ? `<link rel="alternate" type="text/markdown" href="${escapeHtml(siteAbsoluteUrl(markdownPath))}" />`
     : '';
+  const hrefLangAlternates = alternates
+    .map((alt) => `<link rel="alternate" hreflang="${escapeHtml(alt.hrefLang)}" href="${escapeHtml(alt.href)}" />`)
+    .join('\n  ');
 
   return `<title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
@@ -178,13 +196,13 @@ export function renderMetaTags({
   <meta name="author" content="${escapeHtml(SITE_AUTHOR.name)}" />
   <meta name="robots" content="${indexable ? 'index, follow' : 'noindex, follow'}" />
   <link rel="canonical" href="${escapeHtml(canonical)}" />
-  <link rel="alternate" type="application/rss+xml" title="${SITE_NAME} RSS" href="${siteAbsoluteUrl('/rss.xml')}" />
+  ${hrefLangAlternates ? `${hrefLangAlternates}\n  ` : ''}<link rel="alternate" type="application/rss+xml" title="${SITE_NAME} RSS" href="${siteAbsoluteUrl('/rss.xml')}" />
   <link rel="alternate" type="application/feed+json" title="${SITE_NAME} JSON Feed" href="${siteAbsoluteUrl('/feed.json')}" />
   ${markdownAlternate}
   <link rel="describedby" href="${siteAbsoluteUrl('/llms.txt')}" />
   <meta property="og:type" content="${type === 'profile' ? 'profile' : type}" />
   <meta property="og:site_name" content="${SITE_NAME}" />
-  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale" content="${escapeHtml(ogLocale)}" />
   <meta property="og:title" content="${escapeHtml(title)}" />
   <meta property="og:description" content="${escapeHtml(description)}" />
   <meta property="og:url" content="${escapeHtml(canonical)}" />
@@ -198,7 +216,12 @@ export function renderMetaTags({
 
 export function renderHtmlPage(
   viteTemplate: string,
-  { head, body, schema }: { head: string; body: string; schema: unknown },
+  {
+    head,
+    body,
+    schema,
+    htmlLang = SITE_LANGUAGE,
+  }: { head: string; body: string; schema: unknown; htmlLang?: string },
 ): string {
   let html = viteTemplate
     .replace(/\s*<title>[\s\S]*?<\/title>/i, '')
@@ -208,8 +231,8 @@ export function renderHtmlPage(
     )
     .replace('<div id="root"></div>', `<div id="root">${body}</div>`);
 
-  if (!html.includes('<html lang=')) {
-    html = html.replace('<html>', `<html lang="${SITE_LANGUAGE}">`);
+  if (/<html\b[^>]*>/i.test(html)) {
+    html = html.replace(/<html\b[^>]*>/i, `<html lang="${escapeHtml(htmlLang)}">`);
   }
   return html;
 }

@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SlidersHorizontal, X } from 'lucide-react';
 import type { KnowledgeGraph as KnowledgeGraphData } from '@walker/shared';
+import { useI18n } from '../../i18n/context';
 import { dualEntry } from '../../shared/dual-entry';
 import { GraphCanvas } from './GraphCanvas';
 import { GraphSettingsPanel } from './GraphSettingsPanel';
@@ -28,6 +29,7 @@ type Props = {
 
 export function KnowledgeGraph({ graph, bodies, height = 560, local, initialSettings, compact = false }: Props) {
   const navigate = useNavigate();
+  const { t, path } = useI18n();
   const [settings, setSettings] = useState<GraphSettings>(() => {
     const base = createDefaultGraphSettings();
     return initialSettings
@@ -59,7 +61,7 @@ export function KnowledgeGraph({ graph, bodies, height = 560, local, initialSett
           height={height}
           onActivate={(node) => {
             const href = nodeHref(node, dualEntry.browse.path);
-            if (href) navigate(href);
+            if (href) navigate(path(href));
             else setSearch(nodeQuery(node));
           }}
           onIsolate={(node) => {
@@ -77,13 +79,13 @@ export function KnowledgeGraph({ graph, bodies, height = 560, local, initialSett
               onClick={() => setSettingsOpen((cur) => !cur)}
             >
               <SlidersHorizontal size={13} aria-hidden />
-              <span>{settingsOpen ? '收起设置' : '设置'}</span>
+              <span>{settingsOpen ? t.graph.settingsOpen : t.graph.settingsClosed}</span>
             </button>
           ) : null}
           {isolateId ? (
             <button type="button" className="graph-exit-isolate" onClick={() => setIsolateId(null)}>
               <X size={13} aria-hidden />
-              退出局部视图
+              {t.graph.exitIsolate}
             </button>
           ) : null}
         </div>

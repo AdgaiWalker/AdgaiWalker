@@ -2,12 +2,26 @@
  * 公开站身份、URL 与 Schema.org JSON-LD 单一真相源（browser / node / scripts 通用）。
  * 统一规范站点域名、标题、作者、静态资产解析与结构化数据构图，避免前后端/预渲染各自漂移。
  */
+import {
+  DEFAULT_LOCALE,
+  LOCALE_META,
+  SUPPORTED_LOCALES,
+  localizePath,
+  stripLocalePrefix,
+  type SiteLocale,
+} from './i18n.js';
+
 export const SITE_ORIGIN = 'https://www.iwalk.pro';
 export const SITE_NAME = 'Walker';
 export const SITE_TITLE = 'Walker · Dora';
 export const SITE_DESCRIPTION =
   '人最贵的是注意力——我致力于探索如何帮人看见、用好 AI，省掉多余步骤，多做有趣的事。';
 export const SITE_LANGUAGE = 'zh-CN';
+
+export const SITE_DESCRIPTIONS: Readonly<Record<SiteLocale, string>> = {
+  'zh-CN': SITE_DESCRIPTION,
+  en: 'Attention is the scarcest thing we own — I explore how to see AI clearly, use it well, cut needless steps, and make more room for interesting work.',
+};
 
 export const SITE_AUTHOR = {
   name: 'Dora',
@@ -54,6 +68,62 @@ export const SITE_ROUTE_METADATA: Readonly<Record<string, SiteRouteMetadata>> = 
   },
 };
 
+/** 英文站固定页元数据字典（与中文 SITE_ROUTE_METADATA 路径一一对应）。 */
+export const SITE_ROUTE_METADATA_EN: Readonly<Record<string, SiteRouteMetadata>> = {
+  '/': {
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTIONS.en,
+  },
+  '/posts': {
+    title: 'Essays · Walker',
+    description: 'Dora’s public notes and experiments on seeing AI clearly, using it well, and building small tools.',
+  },
+  '/graph': {
+    title: 'Graph · Walker',
+    description: 'How Walker’s public notes cite each other — built strictly from in-body links, never model inference.',
+  },
+  '/me': {
+    title: `${SITE_AUTHOR.name} · About`,
+    description: 'Dora — art student turned AI practitioner, building small tools and keeping a public notebook.',
+    type: 'profile',
+  },
+  '/tools': {
+    title: 'Ask · Walker',
+    description: 'Describe a real blocker and get a concrete smallest next step.',
+    heading: 'Where are you stuck?',
+    indexable: false,
+  },
+};
+
+export const SITE_ROUTE_METADATA_BY_LOCALE: Readonly<Record<SiteLocale, Readonly<Record<string, SiteRouteMetadata>>>> = {
+  'zh-CN': SITE_ROUTE_METADATA,
+  en: SITE_ROUTE_METADATA_EN,
+};
+
+export function getSiteRouteMetadata(
+  pathname: string,
+  locale: SiteLocale = DEFAULT_LOCALE,
+): SiteRouteMetadata | undefined {
+  const basePath = stripLocalePrefix(pathname);
+  return SITE_ROUTE_METADATA_BY_LOCALE[locale]?.[basePath] ?? SITE_ROUTE_METADATA[basePath];
+}
+
+export function buildAlternateLinks(
+  pathname: string,
+  availableLocales: readonly SiteLocale[] = SUPPORTED_LOCALES,
+): Array<{ hrefLang: string; href: string }> {
+  const basePath = stripLocalePrefix(pathname);
+  const links = availableLocales.map((locale) => ({
+    hrefLang: LOCALE_META[locale].htmlLang,
+    href: siteAbsoluteUrl(localizePath(basePath, locale)),
+  }));
+  links.push({
+    hrefLang: 'x-default',
+    href: siteAbsoluteUrl(localizePath(basePath, DEFAULT_LOCALE)),
+  });
+  return links;
+}
+
 /** 解析公开站基址（优先使用显式覆盖 / PUBLIC_SITE_URL，缺省回落标准 www 域名并剥离末尾斜杠） */
 export function resolvePublicSiteUrl(override?: string | null): string {
   const raw = override?.trim();
@@ -78,16 +148,18 @@ export function buildCommonJsonLdNodes(
   pathname: string,
   title: string,
   description: string,
+  locale: SiteLocale = DEFAULT_LOCALE,
 ): Array<Record<string, unknown>> {
   const url = siteAbsoluteUrl(pathname);
+  const lang = LOCALE_META[locale].htmlLang;
   return [
     {
       '@type': 'WebSite',
       '@id': SITE_WEBSITE_ID,
       url: `${SITE_ORIGIN}/`,
       name: SITE_NAME,
-      description: SITE_DESCRIPTION,
-      inLanguage: SITE_LANGUAGE,
+      description: SITE_DESCRIPTIONS[locale],
+      inLanguage: lang,
       publisher: { '@id': SITE_PERSON_ID },
     },
     {
@@ -104,7 +176,7 @@ export function buildCommonJsonLdNodes(
       name: title,
       description,
       isPartOf: { '@id': SITE_WEBSITE_ID },
-      inLanguage: SITE_LANGUAGE,
+      inLanguage: lang,
     },
   ];
 }
@@ -170,11 +242,15 @@ export function buildBlogPostingJsonLdGraph(options: {
   image?: string;
   section: string;
   tags: readonly string[];
+  locale?: SiteLocale;
+  contentLanguage?: string;
 }) {
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const lang = options.contentLanguage ?? LOCALE_META[locale].htmlLang;
   const canonical = siteAbsoluteUrl(options.pathname);
   const authorName = options.authorName || SITE_AUTHOR.name;
   const image = resolveSiteAssetUrl(options.image);
-  const [webSite, person, webPage] = buildCommonJsonLdNodes(options.pathname, options.title, options.summary);
+  const [webSite, person, webPage] = buildCommonJsonLdNodes(options.pathname, options.title, options.summary, locale);
   const articleNode: Record<string, unknown> = {
     '@type': 'BlogPosting',
     '@id': `${canonical}#article`,
@@ -186,13 +262,14 @@ export function buildBlogPostingJsonLdGraph(options: {
     dateModified: options.modified,
     author: { '@id': SITE_PERSON_ID, name: authorName },
     publisher: { '@id': SITE_PERSON_ID },
-    inLanguage: SITE_LANGUAGE,
+    inLanguage: lang,
     articleSection: options.section,
     keywords: options.tags,
     isAccessibleForFree: true,
   };
   if (image) articleNode.image = image;
 
+  const homeUrl = siteAbsoluteUrl(localizePath('/', locale));
   return wrapJsonLdGraph([
     webSite!,
     { ...webPage!, breadcrumb: { '@id': `${canonical}#breadcrumb` } },
@@ -202,8 +279,8 @@ export function buildBlogPostingJsonLdGraph(options: {
       '@type': 'BreadcrumbList',
       '@id': `${canonical}#breadcrumb`,
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: SITE_NAME, item: `${SITE_ORIGIN}/` },
-        { '@type': 'ListItem', position: 2, name: options.browseLabel ?? '文章', item: siteAbsoluteUrl(options.browsePath) },
+        { '@type': 'ListItem', position: 1, name: SITE_NAME, item: homeUrl },
+        { '@type': 'ListItem', position: 2, name: options.browseLabel ?? (locale === 'en' ? 'Essays' : '文章'), item: siteAbsoluteUrl(options.browsePath) },
         { '@type': 'ListItem', position: 3, name: options.title, item: canonical },
       ],
     },

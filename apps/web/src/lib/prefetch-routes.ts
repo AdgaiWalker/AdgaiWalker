@@ -3,6 +3,7 @@
  * 路由加载器由顶层 App.tsx 注册（避免组件层反向依赖 pages/* 成环）；
  * 开启 Save-Data 省流模式时跳过，每个路由键全局仅触发一次。
  */
+import { stripLocalePrefix } from '@walker/shared';
 import { WEB_ROUTES } from '../shared/routes';
 
 export type RoutePrefetchKey = 'posts' | 'post-detail' | 'graph' | 'tools' | 'me';
@@ -25,7 +26,8 @@ function isSaveDataEnabled(): boolean {
 }
 
 function resolveRouteKey(href: string): RoutePrefetchKey | null {
-  const path = href.split(/[?#]/)[0] || '/';
+  const raw = href.split(/[?#]/)[0] || '/';
+  const path = stripLocalePrefix(raw);
   if (path === WEB_ROUTES.browse) return 'posts';
   if (path.startsWith(`${WEB_ROUTES.browse}/`) && !path.endsWith('/history') && !/\/v\/\d+$/.test(path)) {
     return 'post-detail';

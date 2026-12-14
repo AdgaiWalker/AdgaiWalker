@@ -29,4 +29,6 @@ export * from './series.js';
 export * from './activity.js';
 export * from './workflow-pack.js';
 export * from './goodloop-sync.js';
+export * from './i18n.js';
+export * from './media.js';
 export type { ParseResult } from './guards.js';

@@ -1,19 +1,27 @@
 import fs from 'node:fs';
 import {
+  buildAlternateLinks,
   buildCollectionJsonLdNode,
   buildCommonJsonLdNodes,
   buildProfilePageJsonLdNode,
+  DEFAULT_LOCALE,
+  getChapterById,
+  getSiteRouteMetadata,
   groupByChapter,
-  SITE_ROUTE_METADATA,
+  LOCALE_META,
+  localizePath,
+  SUPPORTED_LOCALES,
   wrapJsonLdGraph,
   type GeneratedContentItem,
+  type GeneratedTranslationItem,
   type KnowledgeGraph,
+  type SiteLocale,
 } from '@walker/shared';
 import { buildGraphOutline } from '../../apps/web/src/shared/graph-outline';
 import { WEB_ROUTES } from '../../apps/web/src/shared/routes';
-import { PROFILE } from '../../apps/web/src/data/profile';
+import { getProfile, PROFILE } from '../../apps/web/src/data/profile';
 import { graphJsonPath } from './paths';
-import { AUTHOR, SITE_ORIGIN, SPA_SHELL_ROUTES, absoluteUrl } from './site';
+import { AUTHOR, SPA_SHELL_ROUTES, absoluteUrl } from './site';
 import {
   displayDate,
   escapeHtml,
@@ -27,163 +35,264 @@ import {
 /** 首页主张：React 首页与预渲染首帧同源（verify-geo 用它判断 SPA 壳是否误吐首页）。 */
 export const HOMEPAGE_HEADLINE = PROFILE.greeting;
 
-const routeMeta = (pathname: string) => SITE_ROUTE_METADATA[pathname]!;
-const postHref = (slug: string) => `/posts/${encodeURIComponent(slug)}`;
+const postHref = (slug: string, locale: SiteLocale) =>
+  localizePath(`/posts/${encodeURIComponent(slug)}`, locale);
 
-function chapterLists(docs: GeneratedContentItem[], withSummary: boolean): string {
+function getTranslationMap(
+  ctx: PrerenderContext,
+  locale: SiteLocale,
+): ReadonlyMap<string, GeneratedTranslationItem> | undefined {
+  return locale === DEFAULT_LOCALE ? undefined : ctx.translationsByLocale.get(locale);
+}
+
+function localizedTitle(
+  doc: { slug: string; title: string },
+  translations?: ReadonlyMap<string, GeneratedTranslationItem>,
+): string {
+  return translations?.get(doc.slug)?.title || doc.title;
+}
+
+function localizedSummary(
+  doc: { slug: string; summary: string },
+  translations?: ReadonlyMap<string, GeneratedTranslationItem>,
+): string {
+  return translations?.get(doc.slug)?.summary || doc.summary;
+}
+
+function chapterLists(
+  docs: GeneratedContentItem[],
+  withSummary: boolean,
+  locale: SiteLocale,
+  translations?: ReadonlyMap<string, GeneratedTranslationItem>,
+): string {
   return groupByChapter(docs).map(({ chapter, items }) => {
+    const localized = getChapterById(chapter.id, locale);
     const list = items
-      .map(
-        (doc) =>
-          `<li><a href="${postHref(doc.slug)}">${escapeHtml(doc.title)}</a>${
-            withSummary && doc.summary ? ` — ${escapeHtml(doc.summary)}` : ''
-          } <time datetime="${escapeHtml(safeDate(doc.date))}">${escapeHtml(displayDate(doc.date))}</time></li>`,
-      )
+      .map((doc) => {
+        const title = localizedTitle(doc, translations);
+        const summary = localizedSummary(doc, translations);
+        return `<li><a href="${postHref(doc.slug, locale)}">${escapeHtml(title)}</a>${
+          withSummary && summary ? ` — ${escapeHtml(summary)}` : ''
+        } <time datetime="${escapeHtml(safeDate(doc.date))}">${escapeHtml(displayDate(doc.date))}</time></li>`;
+      })
       .join('');
-    return `<section id="${chapter.id}" aria-labelledby="ch-${chapter.id}">
-    <h2 id="ch-${chapter.id}">${chapter.no} ${escapeHtml(chapter.label)}</h2>
-    <p>${escapeHtml(chapter.dek)}</p>
+    return `<section id="${localized.id}" aria-labelledby="ch-${localized.id}">
+    <h2 id="ch-${localized.id}">${localized.no} ${escapeHtml(localized.label)}</h2>
+    <p>${escapeHtml(localized.dek)}</p>
     <ul>${list}</ul>
   </section>`;
   }).join('\n  ');
 }
 
-function renderHomepage(ctx: PrerenderContext): void {
+function renderHomepage(ctx: PrerenderContext, locale: SiteLocale): void {
   const { distDir, viteTemplate, docs } = ctx;
-  const home = routeMeta('/');
-  const body = `<main data-pagefind-body>
-  <header>
-    <h1>${HOMEPAGE_HEADLINE}</h1>
-    ${PROFILE.intro.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n    ')}
-    <nav aria-label="站点">
+  const pathname = localizePath('/', locale);
+  const home = getSiteRouteMetadata('/', locale)!;
+  const profile = getProfile(locale);
+  const translations = getTranslationMap(ctx, locale);
+  const isEn = locale === 'en';
+  const navHtml = isEn
+    ? `<nav aria-label="Site">
+      <a href="${localizePath('/me', locale)}">About</a> · <a href="${localizePath('/#work', locale)}">Work</a> · <a href="${localizePath('/posts', locale)}">Essays</a> · <a href="${localizePath(WEB_ROUTES.graph, locale)}">Graph</a> · <a href="${localizePath('/tools', locale)}">Ask</a>
+    </nav>`
+    : `<nav aria-label="站点">
       <a href="/me">关于</a> · <a href="/#work">作品</a> · <a href="/posts">文章</a> · <a href="${WEB_ROUTES.graph}">脉络</a> · <a href="/tools">问</a>
-    </nav>
+    </nav>`;
+
+  const body = `<main${isEn ? '' : ' data-pagefind-body'}>
+  <header>
+    <h1>${escapeHtml(profile.greeting)}</h1>
+    ${profile.intro.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n    ')}
+    ${navHtml}
   </header>
-  ${chapterLists(docs, false)}
+  ${chapterLists(docs, false, locale, translations)}
 </main>`;
   writeHtmlRoute(
     distDir,
-    '/',
+    pathname,
     renderHtmlPage(viteTemplate, {
-      head: renderMetaTags({ title: home.title, description: home.description, pathname: '/' }),
+      htmlLang: LOCALE_META[locale].htmlLang,
+      head: renderMetaTags({
+        title: home.title,
+        description: home.description,
+        pathname,
+        locale,
+        alternates: buildAlternateLinks('/'),
+      }),
       body,
-      schema: wrapJsonLdGraph(buildCommonJsonLdNodes('/', home.title, home.description)),
+      schema: wrapJsonLdGraph(buildCommonJsonLdNodes(pathname, home.title, home.description, locale)),
     }),
   );
 }
 
-function renderPostsIndex(ctx: PrerenderContext): void {
+function renderPostsIndex(ctx: PrerenderContext, locale: SiteLocale): void {
   const { distDir, viteTemplate, docs } = ctx;
-  const meta = routeMeta('/posts');
-  const body = `<main data-pagefind-body>
-  <header><h1>文章</h1><p>${escapeHtml(meta.description)}</p></header>
-  ${chapterLists(docs, true)}
-  <p><a href="${WEB_ROUTES.graph}">看文章之间怎么连在一起（脉络）</a></p>
+  const pathname = localizePath('/posts', locale);
+  const meta = getSiteRouteMetadata('/posts', locale)!;
+  const translations = getTranslationMap(ctx, locale);
+  const isEn = locale === 'en';
+  const body = `<main${isEn ? '' : ' data-pagefind-body'}>
+  <header><h1>${isEn ? 'Essays' : '文章'}</h1><p>${escapeHtml(meta.description)}</p></header>
+  ${chapterLists(docs, true, locale, translations)}
+  <p><a href="${localizePath(WEB_ROUTES.graph, locale)}">${isEn ? 'Explore how these essays connect (Graph)' : '看文章之间怎么连在一起（脉络）'}</a></p>
 </main>`;
   writeHtmlRoute(
     distDir,
-    '/posts',
+    pathname,
     renderHtmlPage(viteTemplate, {
-      head: renderMetaTags({ title: meta.title, description: meta.description, pathname: '/posts' }),
+      htmlLang: LOCALE_META[locale].htmlLang,
+      head: renderMetaTags({
+        title: meta.title,
+        description: meta.description,
+        pathname,
+        locale,
+        alternates: buildAlternateLinks('/posts'),
+      }),
       body,
       schema: wrapJsonLdGraph([
-        ...buildCommonJsonLdNodes('/posts', meta.title, meta.description),
+        ...buildCommonJsonLdNodes(pathname, meta.title, meta.description, locale),
         buildCollectionJsonLdNode({
-          pathname: '/posts',
+          pathname,
           title: meta.title,
           description: meta.description,
-          items: docs.map((doc) => ({ url: absoluteUrl(postHref(doc.slug)), name: doc.title })),
+          items: docs.map((doc) => ({
+            url: absoluteUrl(postHref(doc.slug, locale)),
+            name: localizedTitle(doc, translations),
+          })),
         }),
       ]),
     }),
   );
 }
 
-function renderGraph(ctx: PrerenderContext): void {
+function renderGraph(ctx: PrerenderContext, locale: SiteLocale): void {
   const { distDir, viteTemplate } = ctx;
-  const graphMeta = routeMeta(WEB_ROUTES.graph);
+  const pathname = localizePath(WEB_ROUTES.graph, locale);
+  const graphMeta = getSiteRouteMetadata(WEB_ROUTES.graph, locale)!;
+  const translations = getTranslationMap(ctx, locale);
+  const isEn = locale === 'en';
   // canvas 对爬虫不可见，故 /graph 的静态正文必须是同源的语义化清单。
   const knowledgeGraph = JSON.parse(fs.readFileSync(graphJsonPath, 'utf8')) as KnowledgeGraph;
   const outline = buildGraphOutline(knowledgeGraph);
-  const graphBody = `<main data-pagefind-body>
+  const graphBody = `<main${isEn ? '' : ' data-pagefind-body'}>
   <header>
-    <h1>脉络</h1>
+    <h1>${isEn ? 'Graph' : '脉络'}</h1>
     <p>${escapeHtml(graphMeta.description)}</p>
-    <p>${outline.entries.length} 篇文章 · ${outline.linkCount} 条正文互引 · ${outline.isolated.length} 篇还没连上</p>
+    <p>${isEn
+      ? `${outline.entries.length} essays · ${outline.linkCount} in-body links · ${outline.isolated.length} unconnected`
+      : `${outline.entries.length} 篇文章 · ${outline.linkCount} 条正文互引 · ${outline.isolated.length} 篇还没连上`}</p>
   </header>
   <section>
-    <h2>互引关系</h2>
+    <h2>${isEn ? 'Cross-references' : '互引关系'}</h2>
     <ol>${outline.entries
       .map((entry) => {
+        const entryTitle = localizedTitle(entry, translations);
         const links = entry.links
-          .map((link) => (link.resolved ? `<a href="${postHref(link.slug)}">${escapeHtml(link.title)}</a>` : `<span>${escapeHtml(link.slug)}（尚不存在）</span>`))
-          .join('、');
-        return `<li><article id="${escapeHtml(entry.slug)}"><h3><a href="${postHref(entry.slug)}">${escapeHtml(entry.title)}</a></h3>${links ? `<p>引用：${links}</p>` : '<p>还没有引用任何文章</p>'}</article></li>`;
+          .map((link) => (
+            link.resolved
+              ? `<a href="${postHref(link.slug, locale)}">${escapeHtml(localizedTitle(link, translations))}</a>`
+              : `<span>${escapeHtml(link.slug)}${isEn ? ' (not yet written)' : '（尚不存在）'}</span>`
+          ))
+          .join(isEn ? ', ' : '、');
+        return `<li><article id="${escapeHtml(entry.slug)}"><h3><a href="${postHref(entry.slug, locale)}">${escapeHtml(entryTitle)}</a></h3>${links ? `<p>${isEn ? 'Cites: ' : '引用：'}${links}</p>` : `<p>${isEn ? 'No outgoing citations yet' : '还没有引用任何文章'}</p>`}</article></li>`;
       })
       .join('')}</ol>
   </section>
   <section>
-    <h2>还没连上（${outline.isolated.length} 篇）</h2>
-    <ul>${outline.isolated.map((entry) => `<li><a href="${postHref(entry.slug)}">${escapeHtml(entry.title)}</a></li>`).join('')}</ul>
+    <h2>${isEn ? `Unconnected (${outline.isolated.length})` : `还没连上（${outline.isolated.length} 篇）`}</h2>
+    <ul>${outline.isolated.map((entry) => `<li><a href="${postHref(entry.slug, locale)}">${escapeHtml(localizedTitle(entry, translations))}</a></li>`).join('')}</ul>
   </section>
-  <p><a href="/posts">查看全部文章</a></p>
+  <p><a href="${localizePath('/posts', locale)}">${isEn ? 'Browse all essays' : '查看全部文章'}</a></p>
 </main>`;
   writeHtmlRoute(
     distDir,
-    WEB_ROUTES.graph,
+    pathname,
     renderHtmlPage(viteTemplate, {
-      head: renderMetaTags({ title: graphMeta.title, description: graphMeta.description, pathname: WEB_ROUTES.graph }),
+      htmlLang: LOCALE_META[locale].htmlLang,
+      head: renderMetaTags({
+        title: graphMeta.title,
+        description: graphMeta.description,
+        pathname,
+        locale,
+        alternates: buildAlternateLinks(WEB_ROUTES.graph),
+      }),
       body: graphBody,
       schema: wrapJsonLdGraph([
-        ...buildCommonJsonLdNodes(WEB_ROUTES.graph, graphMeta.title, graphMeta.description),
+        ...buildCommonJsonLdNodes(pathname, graphMeta.title, graphMeta.description, locale),
         buildCollectionJsonLdNode({
-          pathname: WEB_ROUTES.graph,
+          pathname,
           title: graphMeta.title,
           description: graphMeta.description,
-          items: outline.entries.map((entry) => ({ url: absoluteUrl(postHref(entry.slug)), name: entry.title })),
+          items: outline.entries.map((entry) => ({
+            url: absoluteUrl(postHref(entry.slug, locale)),
+            name: localizedTitle(entry, translations),
+          })),
         }),
       ]),
     }),
   );
 }
 
-function renderMe(ctx: PrerenderContext): void {
+function renderMe(ctx: PrerenderContext, locale: SiteLocale): void {
   const { distDir, viteTemplate } = ctx;
-  const meMeta = routeMeta('/me');
+  const pathname = localizePath('/me', locale);
+  const meMeta = getSiteRouteMetadata('/me', locale)!;
+  const profile = getProfile(locale);
+  const isEn = locale === 'en';
+  const body = isEn
+    ? `<main><article><h1>About</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>Latest notes on human-AI division of labor and physical setups: <a href="${postHref(profile.aboutLink.slug, locale)}">${escapeHtml(profile.aboutLink.title)}</a>.</p><p><a href="${localizePath('/posts', locale)}">Browse all essays</a> · <a href="${localizePath('/tools', locale)}">Ask a question</a></p></article></main>`
+    : `<main data-pagefind-body><article><h1>关于我</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>关于人机分工与物理载体的最新想法，记在《<a href="${postHref(profile.aboutLink.slug, locale)}">${escapeHtml(profile.aboutLink.title)}</a>》里。</p><p><a href="${absoluteUrl('/posts')}">浏览 Wiki 全部条目</a> · <a href="/tools">问一步</a></p></article></main>`;
+
   writeHtmlRoute(
     distDir,
-    '/me',
+    pathname,
     renderHtmlPage(viteTemplate, {
-      head: renderMetaTags({ title: meMeta.title, description: meMeta.description, pathname: '/me', type: 'profile', image: AUTHOR.image }),
-      body: `<main data-pagefind-body><article><h1>关于我</h1>${PROFILE.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>关于人机分工与物理载体的最新想法，记在《<a href="${postHref(PROFILE.aboutLink.slug)}">${escapeHtml(PROFILE.aboutLink.title)}</a>》里。</p><p><a href="${SITE_ORIGIN}/posts">浏览 Wiki 全部条目</a> · <a href="/tools">问一步</a></p></article></main>`,
+      htmlLang: LOCALE_META[locale].htmlLang,
+      head: renderMetaTags({
+        title: meMeta.title,
+        description: meMeta.description,
+        pathname,
+        type: 'profile',
+        image: AUTHOR.image,
+        locale,
+        alternates: buildAlternateLinks('/me'),
+      }),
+      body,
       schema: wrapJsonLdGraph([
-        ...buildCommonJsonLdNodes('/me', meMeta.title, meMeta.description),
-        buildProfilePageJsonLdNode('/me', meMeta.title),
+        ...buildCommonJsonLdNodes(pathname, meMeta.title, meMeta.description, locale),
+        buildProfilePageJsonLdNode(pathname, meMeta.title),
       ]),
     }),
   );
 }
 
-/** 预渲染首页、文章目录、脉络、关于与 SPA 独立壳层路由。 */
+/** 预渲染中/英首页、文章目录、脉络、关于与 SPA 独立壳层路由。 */
 export function prerenderStaticPages(ctx: PrerenderContext): void {
-  renderHomepage(ctx);
-  renderPostsIndex(ctx);
-  renderGraph(ctx);
-  renderMe(ctx);
-  for (const route of SPA_SHELL_ROUTES) {
-    writeHtmlRoute(
-      ctx.distDir,
-      route.pathname,
-      renderHtmlPage(ctx.viteTemplate, {
-        head: renderMetaTags({
-          title: route.title,
-          description: route.description,
-          pathname: route.pathname,
-          indexable: false,
+  for (const locale of SUPPORTED_LOCALES) {
+    renderHomepage(ctx, locale);
+    renderPostsIndex(ctx, locale);
+    renderGraph(ctx, locale);
+    renderMe(ctx, locale);
+    for (const route of SPA_SHELL_ROUTES) {
+      const meta = getSiteRouteMetadata(route.pathname, locale) ?? route;
+      const pathname = localizePath(route.pathname, locale);
+      writeHtmlRoute(
+        ctx.distDir,
+        pathname,
+        renderHtmlPage(ctx.viteTemplate, {
+          htmlLang: LOCALE_META[locale].htmlLang,
+          head: renderMetaTags({
+            title: meta.title,
+            description: meta.description,
+            pathname,
+            indexable: false,
+            locale,
+            alternates: buildAlternateLinks(route.pathname),
+          }),
+          body: `<main><header><h1>${escapeHtml(meta.heading ?? meta.title)}</h1><p>${escapeHtml(meta.description)}</p></header></main>`,
+          schema: wrapJsonLdGraph(buildCommonJsonLdNodes(pathname, meta.title, meta.description, locale)),
         }),
-        body: `<main><header><h1>${escapeHtml(route.heading)}</h1><p>${escapeHtml(route.description)}</p></header></main>`,
-        schema: wrapJsonLdGraph(buildCommonJsonLdNodes(route.pathname, route.title, route.description)),
-      }),
-    );
+      );
+    }
   }
 }

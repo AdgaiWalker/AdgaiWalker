@@ -10,12 +10,15 @@ import {
   articleHistorySummary,
   articleVersionPath,
   computeTextDiff,
+  DEFAULT_LOCALE,
   stripFrontmatterBlock,
   type DiffLine,
   type TextDiffSummary,
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { getArticleVersions } from '../article-versions';
+import { useI18n } from '../i18n/context';
+import { useLocaleTranslations } from '../i18n/translations';
 import { safeDecodeSlug } from '../lib/render-article-html';
 import { formatDateLocale, parseIsoDate } from '../shared/format';
 import { WEB_ROUTES } from '../shared/routes';
@@ -55,9 +58,14 @@ function extractVisibleDiffLines(diff: TextDiffSummary): {
 
 export function PostHistoryPage() {
   const { slug = '' } = useParams();
+  const { locale, path } = useI18n();
+  const translations = useLocaleTranslations(locale);
+  const isEn = locale === 'en';
   const decodedSlug = safeDecodeSlug(slug);
   const post = getPostBySlug(decodedSlug);
   const versions = getArticleVersions(decodedSlug);
+  const browseHref = path(WEB_ROUTES.browse);
+  const currentHref = path(articleCurrentPath(decodedSlug));
 
   const diffsByVersion = useMemo(() => {
     const map = new Map<number, VersionDiffView>();
@@ -84,13 +92,14 @@ export function PostHistoryPage() {
   if (!post && versions.length === 0) {
     return (
       <div className="measure page-head">
-        <h1 className="page-title">文章不存在</h1>
+        <h1 className="page-title">{isEn ? 'Essay not found' : '文章不存在'}</h1>
       </div>
     );
   }
 
   const isArchived = !post;
-  const displayTitle = post?.title ?? versions[versions.length - 1]?.title ?? decodedSlug;
+  const translatedTitle = locale === DEFAULT_LOCALE ? '' : (translations.get(decodedSlug)?.title ?? '');
+  const displayTitle = translatedTitle || post?.title || versions[versions.length - 1]?.title || decodedSlug;
 
   return (
     <div className="measure">
@@ -98,30 +107,38 @@ export function PostHistoryPage() {
         <p className="kicker">
           {isArchived ? (
             <>
-              <Link to={WEB_ROUTES.browse}>◂ 返回文章目录</Link>
+              <Link to={browseHref}>◂ {isEn ? 'Back to essays' : '返回文章目录'}</Link>
               {' · '}
               {displayTitle}
             </>
           ) : (
-            <Link to={articleCurrentPath(decodedSlug)}>◂ {displayTitle}</Link>
+            <Link to={currentHref}>◂ {displayTitle}</Link>
           )}
         </p>
-        <h1 className="page-title">版本历史</h1>
+        <h1 className="page-title">{isEn ? 'Revision History' : '版本历史'}</h1>
         {isArchived ? (
           <p className="version-notice" role="note">
-            原文章已下架，本历史版本按公开承诺永久保留。
+            {isEn
+              ? 'This essay has been archived; its public revision snapshots are preserved permanently.'
+              : '原文章已下架，本历史版本按公开承诺永久保留。'}
           </p>
         ) : null}
         <p className="page-dek">
           {versions.length > 1
-            ? articleHistorySummary({
-                count: versions.length,
-                firstPublishedAt: versions[0]!.publishedAt,
-                latestPublishedAt: versions[versions.length - 1]!.publishedAt,
-              })
+            ? isEn
+              ? `${versions.length} public snapshots recorded (${versions[0]!.publishedAt.slice(0, 10)} – ${versions[versions.length - 1]!.publishedAt.slice(0, 10)}).`
+              : articleHistorySummary({
+                  count: versions.length,
+                  firstPublishedAt: versions[0]!.publishedAt,
+                  latestPublishedAt: versions[versions.length - 1]!.publishedAt,
+                })
             : versions.length === 1
-              ? '本文只有一个公开版本——首版就是当前版，没有更早的内容可看。'
-              : '本文还没有公开的版本历史。'}
+              ? isEn
+                ? 'Only one public snapshot exists — the first edition is the current edition.'
+                : '本文只有一个公开版本——首版就是当前版，没有更早的内容可看。'
+              : isEn
+                ? 'No public revision history recorded yet.'
+                : '本文还没有公开的版本历史。'}
         </p>
       </header>
 
@@ -130,7 +147,7 @@ export function PostHistoryPage() {
           const diff = diffsByVersion.get(v.version);
           return (
             <li key={v.version} className="version-item">
-              <Link to={articleVersionPath(decodedSlug, v.version)} className="entry">
+              <Link to={path(articleVersionPath(decodedSlug, v.version))} className="entry">
                 <span className="entry-title">v{v.version}</span>
                 <span className="entry-meta">{formatDateLocale(parseIsoDate(v.publishedAt))}</span>
                 <span className="entry-dek">{v.note}</span>
@@ -138,10 +155,12 @@ export function PostHistoryPage() {
               {diff ? (
                 <details className="version-diff">
                   <summary className="version-diff-summary">
-                    查看与 v{diff.prevVersion} 的正文改动（+{diff.addedCount} / -{diff.removedCount} 行）
+                    {isEn
+                      ? `Diff against v${diff.prevVersion} (+${diff.addedCount} / -${diff.removedCount} lines)`
+                      : `查看与 v${diff.prevVersion} 的正文改动（+${diff.addedCount} / -${diff.removedCount} 行）`}
                   </summary>
                   {diff.hasChanges ? (
-                    <div className="version-diff-body">
+                    <div className="version-diff-body" lang={isEn ? 'zh-CN' : undefined}>
                       <ol className="version-diff-lines">
                         {diff.lines.map((line, index) => (
                           <li
@@ -157,12 +176,16 @@ export function PostHistoryPage() {
                       </ol>
                       {diff.truncatedCount > 0 ? (
                         <p className="version-diff-truncated">
-                          仅展示前 {MAX_DIFF_LINES} 行改动，其余 {diff.truncatedCount} 行已截断。
+                          {isEn
+                            ? `Showing first ${MAX_DIFF_LINES} changed lines (${diff.truncatedCount} more omitted).`
+                            : `仅展示前 ${MAX_DIFF_LINES} 行改动，其余 ${diff.truncatedCount} 行已截断。`}
                         </p>
                       ) : null}
                     </div>
                   ) : (
-                    <p className="meta version-diff-empty">仅元信息调整，正文无增删行。</p>
+                    <p className="meta version-diff-empty">
+                      {isEn ? 'Metadata change only; no body diff.' : '仅元信息调整，正文无增删行。'}
+                    </p>
                   )}
                 </details>
               ) : null}
@@ -173,9 +196,9 @@ export function PostHistoryPage() {
 
       <p className="inline-actions">
         {isArchived ? (
-          <Link to={WEB_ROUTES.browse}>回到文章目录</Link>
+          <Link to={browseHref}>{isEn ? 'Back to essays' : '回到文章目录'}</Link>
         ) : (
-          <Link to={articleCurrentPath(decodedSlug)}>回到当前版本</Link>
+          <Link to={currentHref}>{isEn ? 'Back to current version' : '回到当前版本'}</Link>
         )}
       </p>
     </div>

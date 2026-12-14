@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useParams } from "react-router-dom";
-import { Network } from "lucide-react";
-import type { ContentPlacementId, OpsContentDetail } from "@walker/shared";
+import { Eye, Network } from "lucide-react";
+import type { ContentPlacementId, OpsContentDetail, SecondaryLocale } from "@walker/shared";
 import { CONTENT_PLACEMENTS, frontmatterForPlacement, placementOf } from "@walker/shared";
-import { useContent, useContentDetail } from "../../api/queries";
+import { useContent, useContentDetail, useContentTranslations } from "../../api/queries";
 import { trackAdminUiEvent } from "../../api/telemetry";
 import { Dialog } from "../../components/Dialog";
 import { ErrorState, LoadingState } from "../../components/States";
 import { parseDocFrontmatter, sanitizeMarkdownBody, updateDocFrontmatter } from "../../shared/frontmatter-core";
 import { applySystemMetadata } from "../../shared/frontmatter-workflows";
+import { ArticleEditorialPreview } from "./ArticleEditorialPreview";
 import { ContentEditorHeader } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
+import { ContentTranslationEditor } from "./ContentTranslationEditor";
+import { EditorMediaStatusBar, MediaPickerButton } from "./EditorMediaStatusBar";
 import { GoodloopSyncDialog } from "./GoodloopSyncDialog";
 import { LiveMarkdownEditor, type EditorCursorState, type LiveMarkdownEditorHandle } from "./LiveMarkdownEditor";
 import { SeriesPopover } from "./SeriesPopover";
 import { WikiLinkSuggest } from "./WikiLinkSuggest";
 import { useContentDetailActions } from "./useContentDetailActions";
+import { useEditorMediaUpload } from "./useEditorMediaUpload";
 
 export function ContentDetailPage() {
   const { slug = "" } = useParams();
@@ -32,7 +36,12 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const [baseHash, setBaseHash] = useState(item.hash || "");
   const [rawYamlMode, setRawYamlMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [activeLocale, setActiveLocale] = useState<"primary" | SecondaryLocale>("primary");
+  const [translationDirty, setTranslationDirty] = useState(false);
   const [cursorState, setCursorState] = useState<EditorCursorState>({ cursor: 0, coords: null });
+  const translationsQuery = useContentTranslations(item.slug);
+  const enTranslation = translationsQuery.data?.items.find((entry) => entry.locale === "en");
   const titleInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<LiveMarkdownEditorHandle>(null);
   const suggestKeyHandlerRef = useRef<((e: KeyboardEvent) => boolean) | null>(null);
@@ -67,21 +76,23 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     () => [...new Set(ledgerItems.map((i) => i.series?.trim() ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN")),
     [ledgerItems],
   );
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => actions.isDirty && currentLocation.pathname !== nextLocation.pathname);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => (actions.isDirty || translationDirty) && currentLocation.pathname !== nextLocation.pathname);
 
   useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => { if (actions.isDirty) { e.preventDefault(); e.returnValue = ""; } };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => { if (actions.isDirty || translationDirty) { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [actions.isDirty]);
+  }, [actions.isDirty, translationDirty]);
 
-  const shortcutRef = useRef({ save: () => {}, publish: () => {} });
+  const shortcutRef = useRef({ save: () => {}, publish: () => {}, primaryActive: true });
   shortcutRef.current = {
+    primaryActive: activeLocale === "primary",
     save: () => { if (actions.isDirty && !actions.savingPending) void actions.performSave(applyMeta); },
     publish: () => { if (!actions.isReleaseInFlight && !actions.publishing) void actions.dispatchPublish(applyMeta); },
   };
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!shortcutRef.current.primaryActive) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); shortcutRef.current.save(); }
       else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "p") { e.preventDefault(); shortcutRef.current.publish(); }
     };
@@ -93,6 +104,14 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     setDraft((prev) => updateDocFrontmatter(prev, patch));
     actions.clearTransientFeedback();
   };
+  const insertMediaMarkdown = useCallback((snippet: string) => {
+    if (editorRef.current) {
+      editorRef.current.insertMarkdown(snippet);
+      return;
+    }
+    setDraft((prev) => `${prev.replace(/\s+$/, "")}\n\n${snippet}\n`);
+  }, []);
+  const mediaUpload = useEditorMediaUpload(insertMediaMarkdown);
   const handleSeriesMutated = (series: string, seriesOrder: number | null) => {
     setDraft((prev) => updateDocFrontmatter(prev, { series, seriesOrder }));
     if (!actions.isDirty) setSavedRaw((prev) => updateDocFrontmatter(prev, { series, seriesOrder }));
@@ -100,41 +119,53 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
   return (
     <>
-      <ContentEditorHeader
-        slug={item.slug} displayTitle={displayTitle} visibility={parsed.visibility} versionCount={actions.versionCount}
-        isDirty={actions.isDirty} isLive={actions.isLive} isTrackedOnSite={actions.isTrackedOnSite}
-        isReleaseInFlight={actions.isReleaseInFlight} isStaleVerifying={actions.isStaleVerifying}
-        elapsedSec={actions.elapsedSec} publishing={actions.publishing}
-        savingPending={actions.savingPending} deletePending={actions.deletePending}
-        reconcileOrVerifyPending={actions.reconcileOrVerifyPending} cancelPending={actions.cancelPending}
-        copiedShare={actions.copiedShare} rawYamlMode={rawYamlMode} showPublishedConfirm={actions.showPublishedConfirm}
-        stage={actions.stage} hasRelease={Boolean(actions.release)} strip={actions.strip} conflict={actions.conflict} draft={draft}
-        goodloop={{
-          enabled: actions.goodloop.enabled,
-          location: actions.goodloop.location,
-          record: actions.goodloop.record,
-          inFlight: actions.goodloop.inFlight,
-          showLiveConfirm: actions.goodloop.showLiveConfirm,
-          reconciling: actions.goodloop.reconciling,
-          actionError: actions.goodloop.actionError,
-          onOpenDialog: actions.goodloop.openDialog,
-          onReconcile: () => void actions.goodloop.reconcile(),
-        }}
-        onSave={() => void actions.performSave(applyMeta)} onPublish={(note, opts) => void actions.dispatchPublish(applyMeta, note, opts)}
-        onCopyShare={() => void actions.handleCopyShare()} onShareX={actions.onShareX}
-        onOpenHistory={() => { setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}
-        onTogglePrivacy={actions.togglePrivacy} onToggleRawMode={() => setRawYamlMode((v) => !v)}
-        onExportMarkdown={() => void actions.handleExportMarkdown()} onDiscardDraft={() => actions.setDiscardOpen(true)}
-        onOpenDelete={() => actions.setDeleteOpen(true)} onCheckRelease={() => void actions.handleCheckRelease()}
-        onCancelRelease={() => void actions.handleCancelRelease()} onResolveConflictMine={(remoteHash) => void actions.performSave(applyMeta, remoteHash)}
-        onResolveConflictRemote={() => {
-          if (!actions.conflict) return;
-          setDraft(actions.conflict.remoteRaw); setSavedRaw(actions.conflict.remoteRaw); setBaseHash(actions.conflict.remoteHash);
-          actions.setConflict(null); actions.setStatusMessage("已采用远端最新版本");
-        }}
-      />
+      {activeLocale === "primary" ? (
+        <ContentEditorHeader
+          slug={item.slug} displayTitle={displayTitle} visibility={parsed.visibility} versionCount={actions.versionCount}
+          isDirty={actions.isDirty} isLive={actions.isLive} isTrackedOnSite={actions.isTrackedOnSite}
+          isReleaseInFlight={actions.isReleaseInFlight} isStaleVerifying={actions.isStaleVerifying}
+          elapsedSec={actions.elapsedSec} publishing={actions.publishing}
+          savingPending={actions.savingPending} deletePending={actions.deletePending}
+          reconcileOrVerifyPending={actions.reconcileOrVerifyPending} cancelPending={actions.cancelPending}
+          copiedShare={actions.copiedShare} rawYamlMode={rawYamlMode} showPublishedConfirm={actions.showPublishedConfirm}
+          stage={actions.stage} hasRelease={Boolean(actions.release)} strip={actions.strip} conflict={actions.conflict} draft={draft}
+          goodloop={{
+            enabled: actions.goodloop.enabled,
+            location: actions.goodloop.location,
+            record: actions.goodloop.record,
+            inFlight: actions.goodloop.inFlight,
+            showLiveConfirm: actions.goodloop.showLiveConfirm,
+            reconciling: actions.goodloop.reconciling,
+            actionError: actions.goodloop.actionError,
+            onOpenDialog: actions.goodloop.openDialog,
+            onReconcile: () => void actions.goodloop.reconcile(),
+          }}
+          onSave={() => void actions.performSave(applyMeta)} onPublish={(note, opts) => void actions.dispatchPublish(applyMeta, note, opts)}
+          onCopyShare={() => void actions.handleCopyShare()} onShareX={actions.onShareX}
+          onOpenHistory={() => { setHistoryOpen(true); trackAdminUiEvent("drawer.opened", { section: "history" }); }}
+          onTogglePrivacy={actions.togglePrivacy} onToggleRawMode={() => setRawYamlMode((v) => !v)}
+          onExportMarkdown={() => void actions.handleExportMarkdown()} onDiscardDraft={() => actions.setDiscardOpen(true)}
+          onOpenDelete={() => actions.setDeleteOpen(true)} onCheckRelease={() => void actions.handleCheckRelease()}
+          onCancelRelease={() => void actions.handleCancelRelease()} onResolveConflictMine={(remoteHash) => void actions.performSave(applyMeta, remoteHash)}
+          onResolveConflictRemote={() => {
+            if (!actions.conflict) return;
+            setDraft(actions.conflict.remoteRaw); setSavedRaw(actions.conflict.remoteRaw); setBaseHash(actions.conflict.remoteHash);
+            actions.setConflict(null); actions.setStatusMessage("已采用远端最新版本");
+          }}
+        />
+      ) : null}
 
-      {rawYamlMode || !parsed.hasFrontmatter ? (
+      {activeLocale !== "primary" ? (
+        <ContentTranslationEditor
+          slug={item.slug}
+          locale={activeLocale}
+          sourceTitle={displayTitle}
+          sourceSummary={parsed.summary}
+          sourceBody={parsed.body}
+          onBackToPrimary={() => setActiveLocale("primary")}
+          onDirtyChange={setTranslationDirty}
+        />
+      ) : rawYamlMode || !parsed.hasFrontmatter ? (
         <div className="editor-sheet">
           {rawYamlMode ? <div className="editor-raw-banner"><span className="muted">源码</span><button type="button" className="btn btn-ghost" onClick={() => setRawYamlMode(false)}>返回</button></div> : null}
           <textarea aria-label={rawYamlMode ? "原始 Markdown 源码" : "文章正文"} className="editor-canvas" value={draft} onChange={(e) => { setDraft(sanitizeMarkdownBody(e.target.value)); actions.clearTransientFeedback(); }} />
@@ -153,10 +184,43 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
                 ledgerItems={ledgerItems} existingSeries={existingSeries} existingSlugs={existingSlugs}
                 onCommitSeries={(series, seriesOrder) => patchDoc({ series, seriesOrder })} onSeriesMutated={handleSeriesMutated} onStatus={actions.setStatusMessage}
               />
+              <MediaPickerButton disabled={mediaUpload.uploading} onSelectFiles={(files) => void mediaUpload.handleFiles(files)} />
+              <button
+                type="button"
+                className="series-pill"
+                title="按公开站真实暖纸样式预览当前草稿"
+                onClick={() => setPreviewOpen(true)}
+              >
+                <Eye size={13} aria-hidden="true" />
+                <span>预览</span>
+              </button>
+              <div className="locale-switch locale-switch-inline" role="group" aria-label="编辑语言切换">
+                <button type="button" className="locale-switch-btn is-active" aria-pressed="true">
+                  中文
+                </button>
+                <button
+                  type="button"
+                  className="locale-switch-btn"
+                  aria-pressed="false"
+                  onClick={() => setActiveLocale("en")}
+                >
+                  EN
+                  {enTranslation?.status === "synced" ? <span className="status-dot live" aria-label="已同步" /> : null}
+                  {enTranslation?.status === "stale" ? <span className="status-dot draft" aria-label="待同步" /> : null}
+                </button>
+              </div>
             </div>
+            <EditorMediaStatusBar
+              status={mediaUpload.status}
+              onCancel={mediaUpload.cancelUpload}
+              onDismiss={mediaUpload.clearStatus}
+            />
             <LiveMarkdownEditor
               ref={editorRef} value={parsed.body} onChange={(body) => patchDoc({ body })}
               onCursorActivity={setCursorState} onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
+              onMediaFiles={(files) => void mediaUpload.handleFiles(files)}
+              onUploadImage={mediaUpload.uploadForMilkdownBlock}
+              onUploadPoster={mediaUpload.uploadVideoPoster}
             />
           </div>
           <WikiLinkSuggest
@@ -207,6 +271,10 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
       <Dialog open={historyOpen} variant="drawer" title="版本历史" onClose={() => setHistoryOpen(false)}>
         <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setHistoryOpen(false); actions.setStatusMessage(`已载入 v${v} 为草稿`); }} />
+      </Dialog>
+
+      <Dialog open={previewOpen} variant="drawer" className="editorial-preview-drawer" title="前台阅读预览" onClose={() => setPreviewOpen(false)}>
+        <ArticleEditorialPreview title={displayTitle} body={parsed.body} />
       </Dialog>
 
       <GoodloopSyncDialog

@@ -128,7 +128,7 @@ export async function applyThreeWayContentSync(
   targetCommit: string,
   skip?: ReadonlySet<string>,
 ): Promise<{ updatedFiles: string[]; conflicts: ContentSyncConflictDetail[] }> {
-  const tokens = (await gitExec(repoRoot, ['diff', '--name-status', '--no-renames', '-z', `${baseCommit}..${targetCommit}`, '--', 'content'])).split('\0').filter(Boolean);
+  const tokens = (await gitExec(repoRoot, ['diff', '--name-status', '--no-renames', '-z', `${baseCommit}..${targetCommit}`, '--', 'content', 'public/uploads/media'])).split('\0').filter(Boolean);
   const updatedFiles: string[] = [];
   const conflicts: ContentSyncConflictDetail[] = [];
 
@@ -217,11 +217,15 @@ export async function runRemoteTreeMutation<T>(options: {
     }
 
     await gitExec(options.repoRoot, ['update-ref', `refs/remotes/${remote}/${branch}`, built.commit]);
-    if (localHead && localHead !== remoteTip) {
+    const currentBranch = await gitTry(options.repoRoot, ['symbolic-ref', '--short', 'HEAD']);
+    const onTargetBranch = currentBranch === branch;
+    if (onTargetBranch && localHead && localHead !== remoteTip) {
       await applyThreeWayContentSync(options.repoRoot, localHead, remoteTip, plan.skipSyncPaths);
     }
     const result = await plan.onCommitted({ remoteTip, localHead, commit: built.commit, noop: built.noop });
-    await gitExec(options.repoRoot, ['reset', '--mixed', built.commit]);
+    if (onTargetBranch) {
+      await gitExec(options.repoRoot, ['reset', '--mixed', built.commit]);
+    }
     return result;
   }
 

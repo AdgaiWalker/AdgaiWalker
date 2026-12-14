@@ -6,7 +6,9 @@ import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 import { getPostsBySeries } from '../../content';
-import { dualEntry } from '../../shared/dual-entry';
+import { useI18n } from '../../i18n/context';
+import { useLocaleTranslations } from '../../i18n/translations';
+import { postHref } from '../paper/EntryList';
 
 interface Props {
   series?: string;
@@ -15,6 +17,8 @@ interface Props {
 
 export function SeriesPartMenu({ series, currentSlug }: Props) {
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const { locale } = useI18n();
+  const translations = useLocaleTranslations(locale);
   const name = series?.trim();
   if (!name) return <span className="reading-chrome-spacer" aria-hidden />;
 
@@ -24,7 +28,14 @@ export function SeriesPartMenu({ series, currentSlug }: Props) {
   }
 
   const index = items.findIndex((item) => item.slug === currentSlug);
-  const partLabel = index >= 0 ? `第 ${index + 1}/${items.length} 篇` : `${items.length} 篇`;
+  const partLabel =
+    locale === 'en'
+      ? index >= 0
+        ? `Part ${index + 1}/${items.length}`
+        : `${items.length} parts`
+      : index >= 0
+        ? `第 ${index + 1}/${items.length} 篇`
+        : `${items.length} 篇`;
 
   return (
     <details ref={detailsRef} className="series-part-menu">
@@ -37,17 +48,18 @@ export function SeriesPartMenu({ series, currentSlug }: Props) {
         <ul className="series-part-list">
           {items.map((item, idx) => {
             const active = item.slug === currentSlug;
+            const title = translations.get(item.slug)?.title || item.title;
             return (
               <li key={item.slug}>
                 <Link
-                  to={`${dualEntry.browse.path}/${encodeURIComponent(item.slug)}`}
+                  to={postHref(item.slug, locale)}
                   className={`series-part-item${active ? ' is-current' : ''}`}
                   onClick={() => {
                     if (detailsRef.current) detailsRef.current.open = false;
                   }}
                 >
                   <span className="series-part-num">{idx + 1}.</span>
-                  <span>{item.title}</span>
+                  <span>{title}</span>
                 </Link>
               </li>
             );

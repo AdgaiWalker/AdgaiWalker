@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  AdminArticleVersionEntry, ContentBundle, ContentDeleteMode, ContentDeleteResult, ContentDraftBackupResult,
-  ContentImportRequest, ContentImportResult, ContentLedger, ContentLedgerEntry, ContentRelease, ContentSocialStats,
-  ContentSyncPullResult, ContentSyncStatus, ContentVersionSnapshot, OpsContentDetail, ReleaseCancelResult,
-  ReleaseReconcileResult, ReleaseResult, ReleaseVerificationResult, SeriesMarkdownExport, SeriesMutationOp,
-  SeriesMutationResult, SocialShareRecord, TextDiffSummary,
+  AdminArticleVersionEntry, AdminTranslationDetail, AdminTranslationSummary, ContentBundle, ContentDeleteMode,
+  ContentDeleteResult, ContentDraftBackupResult, ContentImportRequest, ContentImportResult, ContentLedger,
+  ContentLedgerEntry, ContentRelease, ContentSocialStats, ContentSyncPullResult, ContentSyncStatus,
+  ContentVersionSnapshot, OpsContentDetail, ReleaseCancelResult, ReleaseReconcileResult, ReleaseResult,
+  ReleaseVerificationResult, SecondaryLocale, SeriesMarkdownExport, SeriesMutationOp, SeriesMutationResult,
+  SocialShareRecord, TextDiffSummary, TranslationPublishResult,
 } from "@walker/shared";
 import { ADMIN_API_ROUTES } from "@walker/shared";
 import { ApiError, requestJson, REQUEST_TIMEOUTS } from "./http";
@@ -180,3 +181,78 @@ export const useContentSyncStatus = () => useQuery({
 
 export const useContentSyncPull = () => useAdminMutation(() => requestJson<ContentSyncPullResult>(ADMIN_API_ROUTES.contentSyncPull, { method: "POST", timeoutMs: REQUEST_TIMEOUTS.sync }));
 export const useContentDraftBackup = () => useAdminMutation(() => requestJson<ContentDraftBackupResult>(ADMIN_API_ROUTES.contentBackupDrafts, { method: "POST", timeoutMs: REQUEST_TIMEOUTS.sync }));
+
+export const useContentTranslations = (slug: string, options?: { enabled?: boolean }) => useQuery({
+  queryKey: ["content-translations", slug],
+  enabled: options?.enabled !== false && Boolean(slug),
+  queryFn: ({ signal }) =>
+    requestJson<{ slug: string; sourceHash: string; items: AdminTranslationSummary[] }>(
+      ADMIN_API_ROUTES.contentTranslations(slug),
+      { signal },
+    ),
+});
+
+export const useContentTranslation = (
+  slug: string,
+  locale: SecondaryLocale,
+  options?: { enabled?: boolean },
+) => useQuery({
+  queryKey: ["content-translation", slug, locale],
+  enabled: options?.enabled !== false && Boolean(slug),
+  queryFn: ({ signal }) =>
+    requestJson<AdminTranslationDetail>(ADMIN_API_ROUTES.contentTranslation(slug, locale), { signal }),
+});
+
+export const useSaveContentTranslation = () => useAdminMutation(
+  ({ slug, locale, raw, expectedHash }: { slug: string; locale: SecondaryLocale; raw: string; expectedHash: string | null }) =>
+    requestJson<AdminTranslationDetail>(ADMIN_API_ROUTES.contentTranslation(slug, locale), {
+      method: "PUT",
+      body: { raw, expectedHash },
+      timeoutMs: REQUEST_TIMEOUTS.write,
+    }),
+  {
+    invalidate: (vars) => [
+      ["content"],
+      ["content-translations", vars.slug],
+      ["content-translation", vars.slug, vars.locale],
+      ["content-sync-status"],
+    ],
+  },
+);
+
+export const usePublishContentTranslation = () => useAdminMutation(
+  ({ slug, locale }: { slug: string; locale: SecondaryLocale }) =>
+    requestJson<TranslationPublishResult>(ADMIN_API_ROUTES.contentTranslationPublish(slug, locale), {
+      method: "POST",
+      body: { confirm: true },
+      timeoutMs: REQUEST_TIMEOUTS.sync,
+    }),
+  {
+    invalidate: (vars) => [
+      ["content"],
+      ["content-translations", vars.slug],
+      ["content-translation", vars.slug, vars.locale],
+      ["content-sync-status"],
+    ],
+  },
+);
+
+export const useDeleteContentTranslation = () => useAdminMutation(
+  ({ slug, locale }: { slug: string; locale: SecondaryLocale }) =>
+    requestJson<{ ok: boolean; slug: string; locale: SecondaryLocale; scope: string; commit?: string }>(
+      ADMIN_API_ROUTES.contentTranslation(slug, locale),
+      {
+        method: "DELETE",
+        body: { confirm: true },
+        timeoutMs: REQUEST_TIMEOUTS.sync,
+      },
+    ),
+  {
+    invalidate: (vars) => [
+      ["content"],
+      ["content-translations", vars.slug],
+      ["content-translation", vars.slug, vars.locale],
+      ["content-sync-status"],
+    ],
+  },
+);

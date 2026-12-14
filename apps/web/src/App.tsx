@@ -5,6 +5,7 @@
  */
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { LOCALE_META, SECONDARY_LOCALES } from '@walker/shared';
 import { AppShell } from './components/AppShell';
 import { RouteMetadata } from './components/RouteMetadata';
 import { registerRoutePreloaders } from './lib/prefetch-routes';
@@ -62,6 +63,22 @@ export function App() {
           <Route path={strip(WEB_ROUTES.graph)} element={<LazyRoute><GraphPage /></LazyRoute>} />
           <Route path={strip(WEB_ROUTES.ask)} element={<LazyRoute><ToolsPage /></LazyRoute>} />
           <Route path={strip(WEB_ROUTES.me)} element={<LazyRoute><MePage /></LazyRoute>} />
+          {SECONDARY_LOCALES.map((locale) => {
+            const prefix = strip(LOCALE_META[locale].prefix);
+            return (
+              <Route key={locale} path={prefix}>
+                <Route index element={<HomePage />} />
+                <Route path={browseBase} element={<LazyRoute><PostsPage /></LazyRoute>} />
+                <Route path={`${browseBase}/:slug`} element={<LazyRoute><PostDetailPage /></LazyRoute>} />
+                <Route path={`${browseBase}/:slug/history`} element={<LazyRoute><PostHistoryPage /></LazyRoute>} />
+                <Route path={`${browseBase}/:slug/v/:version`} element={<LazyRoute><PostVersionPage /></LazyRoute>} />
+                <Route path={strip(WEB_ROUTES.graph)} element={<LazyRoute><GraphPage /></LazyRoute>} />
+                <Route path={strip(WEB_ROUTES.ask)} element={<LazyRoute><ToolsPage /></LazyRoute>} />
+                <Route path={strip(WEB_ROUTES.me)} element={<LazyRoute><MePage /></LazyRoute>} />
+                <Route path="*" element={<LazyRoute><NotFoundPage /></LazyRoute>} />
+              </Route>
+            );
+          })}
           {LEGACY_REDIRECTS.map(({ source, destination }) => (
             <Route key={source} path={strip(source)} element={<Navigate to={destination} replace />} />
           ))}

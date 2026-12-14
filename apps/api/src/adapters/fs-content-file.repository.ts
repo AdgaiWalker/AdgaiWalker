@@ -6,7 +6,17 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
 import matter from 'gray-matter';
-import { isContentSha256, isValidContentSlug, normalizeLf } from '@walker/shared';
+import {
+  deriveTranslationStatus,
+  extractTranslationMeta,
+  isContentSha256,
+  isSecondaryLocale,
+  isValidContentSlug,
+  normalizeLf,
+  SECONDARY_LOCALES,
+  type ContentTranslationStatus,
+  type SecondaryLocale,
+} from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 import { atomicWriteFile, createKeyedLock } from '../common/fs-atomic';
 import { ApiError, validationError } from '../common/http-error';
@@ -28,6 +38,19 @@ export type ContentFileDetail = ContentFileMeta & {
 export type ContentDocument = ContentFileDetail & {
   frontmatter: Record<string, unknown>;
   body: string;
+};
+
+export type ContentTranslationFile = {
+  slug: string;
+  locale: SecondaryLocale;
+  raw: string;
+  hash: string;
+  frontmatter: Record<string, unknown>;
+  body: string;
+  title: string;
+  summary: string;
+  sourceHash: string;
+  updatedAt: string;
 };
 
 export interface ContentLedgerSourceEntry {
@@ -291,5 +314,150 @@ export class FsContentFileRepository {
   async getLedger(slug: string): Promise<ContentLedgerSourceEntry | null> {
     const doc = await this.getDocument(slug);
     return doc ? toLedgerSource(doc) : null;
+  }
+
+  /** 读取 content/log/<locale>/<slug>.md 译文；不存在返回 null。 */
+  async getTranslation(slug: string, locale: SecondaryLocale): Promise<ContentTranslationFile | null> {
+    if (!isValidContentSlug(slug) || !isSecondaryLocale(locale)) return null;
+    const baseDir = path.resolve(await resolveContentLogDir());
+    const full = path.resolve(baseDir, locale, `${slug}.md`);
+    let stat: Stats;
+    try {
+      stat = await fs.lstat(full);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+    if (!stat.isFile()) throw new ApiError('content-file-invalid', 409, '译文目标不是普通文件');
+    const raw = normalizeLf(await fs.readFile(full, 'utf8'));
+    const { data, content } = parseFrontmatterSafe(raw);
+    const meta = extractTranslationMeta(data, slug);
+    return {
+      slug,
+      locale,
+      raw,
+      hash: sha256Hex(raw),
+      frontmatter: data,
+      body: content,
+      title: meta.title,
+      summary: meta.summary,
+      sourceHash: meta.sourceHash,
+      updatedAt: meta.updated || stat.mtime.toISOString(),
+    };
+  }
+
+  /** 保存译文（乐观锁校验 expectedHash；新建传 null，自动创建语言子目录）。 */
+  async saveTranslation(
+    slug: string,
+    locale: SecondaryLocale,
+    raw: string,
+    expectedHash: string | null,
+  ): Promise<ContentTranslationFile> {
+    if (!isValidContentSlug(slug)) throw new ApiError('invalid-slug', 400, 'slug 须为小写 ascii 短横线');
+    if (!isSecondaryLocale(locale)) throw validationError('不支持的译文语言');
+    const normalized = normalizeLf(raw);
+    if (!normalized.trimStart().startsWith('---')) {
+      throw new ApiError('invalid-frontmatter', 400, '译文须以 YAML frontmatter --- 开头');
+    }
+    if (expectedHash !== null && !isContentSha256(expectedHash)) {
+      throw validationError('expectedHash 必须是译文 SHA-256 或 null');
+    }
+    const baseDir = path.resolve(await resolveContentLogDir());
+    const localeDir = path.resolve(baseDir, locale);
+    const lockKey = path.join(localeDir, slug);
+    return withContentLock(lockKey, async () => {
+      const full = path.join(localeDir, `${slug}.md`);
+      let existingMode = 0o644;
+      let currentHash: string | null = null;
+      try {
+        const stat = await fs.lstat(full);
+        if (!stat.isFile()) throw new ApiError('content-file-invalid', 409, '译文目标不是普通文件');
+        existingMode = stat.mode & 0o777;
+        const previousText = normalizeLf(await fs.readFile(full, 'utf8'));
+        currentHash = sha256Hex(previousText);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      if (currentHash !== expectedHash) {
+        throw new ApiError('content-version-conflict', 409, '译文已变化，请重新读取后再保存');
+      }
+      await fs.mkdir(localeDir, { recursive: true });
+      await atomicWriteFile(full, normalized, { mode: existingMode });
+      const stat = await fs.stat(full);
+      const { data, content } = parseFrontmatterSafe(normalized);
+      const meta = extractTranslationMeta(data, slug);
+      return {
+        slug,
+        locale,
+        raw: normalized,
+        hash: sha256Hex(normalized),
+        frontmatter: data,
+        body: content,
+        title: meta.title,
+        summary: meta.summary,
+        sourceHash: meta.sourceHash,
+        updatedAt: meta.updated || stat.mtime.toISOString(),
+      };
+    });
+  }
+
+  /** 删除本地译文文件（不存在返回 false）。 */
+  async deleteTranslation(slug: string, locale: SecondaryLocale): Promise<boolean> {
+    if (!isValidContentSlug(slug) || !isSecondaryLocale(locale)) return false;
+    const baseDir = path.resolve(await resolveContentLogDir());
+    const localeDir = path.resolve(baseDir, locale);
+    const lockKey = path.join(localeDir, slug);
+    return withContentLock(lockKey, async () => {
+      const full = path.join(localeDir, `${slug}.md`);
+      try {
+        const stat = await fs.lstat(full);
+        if (!stat.isFile()) return false;
+        await fs.unlink(full);
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        throw error;
+      }
+    });
+  }
+
+  /** 批量扫描各次级语言译文状态，供内容台账列表展示轻徽标（无译文不占字段）。 */
+  async listTranslationStatusesBySlug(
+    sourceHashBySlug: ReadonlyMap<string, string>,
+  ): Promise<Map<string, Partial<Record<SecondaryLocale, ContentTranslationStatus>>>> {
+    const out = new Map<string, Partial<Record<SecondaryLocale, ContentTranslationStatus>>>();
+    const baseDir = path.resolve(await resolveContentLogDir());
+    await Promise.all(
+      SECONDARY_LOCALES.map(async (locale) => {
+        const localeDir = path.resolve(baseDir, locale);
+        let entries: Array<{ name: string; isFile: () => boolean }>;
+        try {
+          entries = await fs.readdir(localeDir, { withFileTypes: true });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+          throw error;
+        }
+        await Promise.all(
+          entries.map(async (entry) => {
+            if (!entry.isFile() || !/\.md$/i.test(entry.name)) return;
+            const slug = entry.name.replace(/\.md$/i, '');
+            const sourceHash = sourceHashBySlug.get(slug);
+            if (!sourceHash) return;
+            try {
+              const raw = normalizeLf(await fs.readFile(path.join(localeDir, entry.name), 'utf8'));
+              const { data } = parseFrontmatterSafe(raw);
+              const meta = extractTranslationMeta(data, slug);
+              const status = deriveTranslationStatus(true, meta.sourceHash, sourceHash);
+              const record = out.get(slug) ?? {};
+              record[locale] = status;
+              out.set(slug, record);
+            } catch {
+              /* 单个文件读取失败忽略 */
+            }
+          }),
+        );
+      }),
+    );
+    return out;
   }
 }

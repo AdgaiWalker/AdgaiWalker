@@ -15,6 +15,7 @@ import { getBrowseItems } from '../../content';
 import { useAssistant } from '../../hooks/useAssistant';
 import { useContentSearch } from '../../hooks/useContentSearch';
 import { useImeEnterGuard } from '../../hooks/useUxGuard';
+import { useI18n } from '../../i18n/context';
 import { WEB_ROUTES } from '../../shared/routes';
 import { searchContentItems } from '../../shared/search-content';
 
@@ -29,6 +30,7 @@ const OMNIBAR_ASSISTANT_CONTEXT = {
 export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t, path } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const assistantInputRef = useRef<HTMLTextAreaElement>(null);
@@ -118,8 +120,8 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const openHit = (url: string) => {
     const scrollY = typeof window !== 'undefined' ? window.scrollY : 0;
     onClose();
-    navigate(url, {
-      state: { fromBrowse: { href: `${location.pathname}${location.search}`, label: '搜索', scrollY } },
+    navigate(path(url), {
+      state: { fromBrowse: { href: `${location.pathname}${location.search}`, label: t.omnibar.searchFromLabel, scrollY } },
     });
   };
 
@@ -165,20 +167,20 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
   const canAsk = isValidAssistantBody(query);
 
   return (
-    <dialog ref={dialogRef} closedby="any" className="omnibar-dialog" aria-label="搜索与问答" onCancel={(e) => { e.preventDefault(); onClose(); }} onClose={onClose}>
+    <dialog ref={dialogRef} closedby="any" className="omnibar-dialog" aria-label={t.omnibar.dialogAria} onCancel={(e) => { e.preventDefault(); onClose(); }} onClose={onClose}>
       <div className="omnibar-surface">
         {mode === 'assistant' ? (
           <>
             <div className="omnibar-bar">
               <button type="button" className="quiet-btn" onClick={() => { setMode('search'); scheduleInputFocus(); }}>
-                <ArrowLeft size={14} aria-hidden /> 搜索
+                <ArrowLeft size={14} aria-hidden /> {t.omnibar.searchBack}
               </button>
               <div className="omnibar-bar-actions">
-                {messages.length > 0 ? <button type="button" className="quiet-btn" onClick={() => { reset(); setDraft(''); }}>清空</button> : null}
-                <button type="button" className="omnibar-close" aria-label="关闭" onClick={onClose}><X size={16} aria-hidden /></button>
+                {messages.length > 0 ? <button type="button" className="quiet-btn" onClick={() => { reset(); setDraft(''); }}>{t.omnibar.clear}</button> : null}
+                <button type="button" className="omnibar-close" aria-label={t.omnibar.close} onClick={onClose}><X size={16} aria-hidden /></button>
               </div>
             </div>
-            <Suspense fallback={<p className="meta">正在准备…</p>}>
+            <Suspense fallback={<p className="meta">{t.omnibar.preparing}</p>}>
               <AssistantThread
                 draft={draft}
                 draftOk={isValidAssistantBody(draft)}
@@ -196,14 +198,14 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
               />
             </Suspense>
             {error ? (
-              <div className="omnibar-degrade" role="region" aria-label="站内相关阅读">
+              <div className="omnibar-degrade" role="region" aria-label={t.omnibar.relatedReadingAria}>
                 {fallbackHits.length > 0 ? (
                   <>
-                    <p className="rail-label">先读这几篇</p>
+                    <p className="rail-label">{t.omnibar.readFirst}</p>
                     <ul className="entry-list">
                       {fallbackHits.map((item) => (
                         <li key={item.url}>
-                          <Link to={item.url} className="entry" onClick={(e) => { e.preventDefault(); openHit(item.url); }}>
+                          <Link to={path(item.url)} className="entry" onClick={(e) => { e.preventDefault(); openHit(item.url); }}>
                             <span className="entry-title">{item.title}</span>
                           </Link>
                         </li>
@@ -212,8 +214,8 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
                   </>
                 ) : null}
                 {lastAsked ? (
-                  <Link to={`${WEB_ROUTES.ask}?q=${encodeURIComponent(lastAsked)}`} className="omnibar-fallback-link" onClick={onClose}>
-                    去问页拆解 →
+                  <Link to={path(`${WEB_ROUTES.ask}?q=${encodeURIComponent(lastAsked)}`)} className="omnibar-fallback-link" onClick={onClose}>
+                    {t.omnibar.goToAsk}
                   </Link>
                 ) : null}
               </div>
@@ -223,27 +225,27 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
           <>
             <div className="omnibar-head">
               <input
-                ref={inputRef} type="search" className="omnibar-input" placeholder="搜索…" aria-label="站内搜索"
+                ref={inputRef} type="search" className="omnibar-input" placeholder={t.omnibar.inputPlaceholder} aria-label={t.omnibar.inputAria}
                 value={query}
                 {...compositionProps}
                 onChange={(e) => { setSelectedIndex(-1); onQueryChange(e.target.value); }}
                 onKeyDown={handleKeyDown}
               />
-              <button type="button" className="omnibar-close" aria-label="关闭" onClick={onClose}><X size={16} aria-hidden /></button>
+              <button type="button" className="omnibar-close" aria-label={t.omnibar.close} onClick={onClose}><X size={16} aria-hidden /></button>
             </div>
             {hits.length > 0 ? (
-              <ul className="omnibar-list" role="listbox" aria-label="站内匹配结果">
+              <ul className="omnibar-list" role="listbox" aria-label={t.omnibar.resultsAria}>
                 {hits.map((h, idx) => (
                   <li key={h.url} className={idx === selectedIndex ? 'is-selected' : undefined}>
-                    <Link to={h.url} className="omnibar-hit" onClick={(e) => { e.preventDefault(); openHit(h.url); }}>{h.title}</Link>
+                    <Link to={path(h.url)} className="omnibar-hit" onClick={(e) => { e.preventDefault(); openHit(h.url); }}>{h.title}</Link>
                   </li>
                 ))}
               </ul>
-            ) : searched && query.trim() ? <p className="meta omnibar-empty">没有匹配结果</p> : null}
+            ) : searched && query.trim() ? <p className="meta omnibar-empty">{t.omnibar.noMatch}</p> : null}
             {canAsk ? (
               <button type="button" className="omnibar-ask-btn" onClick={() => { ask(query); }}>
                 <MessageCircle size={14} aria-hidden />
-                <span>问小影：{query.trim()}</span>
+                <span>{t.omnibar.askPrefix}{query.trim()}</span>
                 <CornerDownLeft size={13} className="omnibar-enter" aria-hidden />
               </button>
             ) : null}

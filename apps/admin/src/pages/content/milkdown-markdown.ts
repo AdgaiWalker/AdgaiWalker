@@ -65,9 +65,23 @@ function mapNonFencedLines(raw: string, transform: (line: string) => string): st
   return lines.join("\n").replace(/\n+$/, (m) => (m.length > 0 && lines.some((l) => l.length > 0) ? "\n" : ""));
 }
 
-/** 清理 Milkdown Crepe 导出的 Markdown，保护 [[wikilink]]、任务清单 `- [ ]` 与标准换行格式。 */
+function unescapeMediaFragmentOutsideInlineCode(line: string): string {
+  const parts = line.split(/(`+[^`]*`+)/g);
+  for (let i = 0; i < parts.length; i += 2) {
+    parts[i] = parts[i]!.replace(
+      /(!\[[^\]]*\]\([^\s)#]+#)([^\s)]+)(\))/g,
+      (_m, prefix: string, fragment: string, suffix: string) =>
+        `${prefix}${fragment.replace(/\\&/g, "&")}${suffix}`,
+    );
+  }
+  return parts.join("");
+}
+
+/** 清理 Milkdown Crepe 导出的 Markdown，保护 [[wikilink]]、任务清单 `- [ ]`、富媒体片段 `&` 与标准换行格式。 */
 export function normalizeMilkdownMarkdown(raw: string): string {
-  return mapNonFencedLines(raw, (line) => unescapeWikiLinksOutsideInlineCode(unescapeTaskListMarker(line)));
+  return mapNonFencedLines(raw, (line) =>
+    unescapeMediaFragmentOutsideInlineCode(unescapeWikiLinksOutsideInlineCode(unescapeTaskListMarker(line))),
+  );
 }
 
 /**

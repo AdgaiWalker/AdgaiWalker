@@ -6,6 +6,7 @@ export const ADMIN_ROUTES = {
   goodloop: "/goodloop",
   records: "/records",
   settings: "/settings",
+  settingsMediaStorage: "/settings#media-storage",
   contentDetail: (slug: string) => `/content/${encodeURIComponent(slug)}`,
   conversationDetail: (id: string) => `/records/conversations/${encodeURIComponent(id)}`,
 };

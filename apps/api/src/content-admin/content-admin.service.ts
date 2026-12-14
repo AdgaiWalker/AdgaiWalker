@@ -43,6 +43,14 @@ import {
 import {
   recordContentSocialShare,
 } from './content-social-shares';
+import {
+  deleteArticleTranslation,
+  getArticleTranslation,
+  listArticleTranslations,
+  publishArticleTranslation,
+  saveArticleTranslation,
+  type TranslationServiceDeps,
+} from './content-translations.helper';
 
 const SAVE_ERROR_MAP: Record<string, [HttpStatus, string]> = {
   'content-log-unavailable': [HttpStatus.SERVICE_UNAVAILABLE, '内容目录不可用'],
@@ -375,5 +383,35 @@ export class ContentAdminService {
     payload: { channel?: string; angle?: string; note?: string; actor?: string },
   ): Promise<{ ok: boolean; record: SocialShareRecord; stats: ContentSocialStats }> {
     return recordContentSocialShare({ ensureDoc: (target) => this.get(target), prisma: this.prisma }, slug, payload);
+  }
+
+  private translationDeps(): TranslationServiceDeps {
+    return {
+      files: this.files,
+      withContentWriteLock: (owner, fn) => this.withContentWriteLock(owner, () => fn()),
+      writeAudit: (action, targetId, outcome, beforeHash, afterHash) =>
+        this.writeAudit(action, targetId, outcome, beforeHash, afterHash),
+      scheduleSnapshotSync: () => this.syncService?.scheduleSnapshotSync(),
+    };
+  }
+
+  listTranslations(slug: string) {
+    return listArticleTranslations(this.translationDeps(), slug);
+  }
+
+  getTranslation(slug: string, locale: string) {
+    return getArticleTranslation(this.translationDeps(), slug, locale);
+  }
+
+  saveTranslation(slug: string, locale: string, raw: string, expectedHash: string | null) {
+    return saveArticleTranslation(this.translationDeps(), slug, locale, raw, expectedHash);
+  }
+
+  publishTranslation(slug: string, locale: string, body?: { confirm?: unknown }) {
+    return publishArticleTranslation(this.translationDeps(), slug, locale, body);
+  }
+
+  deleteTranslation(slug: string, locale: string, body?: { confirm?: unknown }) {
+    return deleteArticleTranslation(this.translationDeps(), slug, locale, body);
   }
 }

@@ -6,7 +6,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   appendArticleVersion,
+  extractLocalMediaFiles,
   isArticleVersionIndex,
+  isSecondaryLocale,
   isValidContentSlug,
   normalizeLf,
   removeArticleVersionTag,
@@ -14,6 +16,7 @@ import {
   type ArticleVersionIndex,
   type ContentDraftBackupResult,
   type ContentSyncPullResult,
+  type SecondaryLocale,
 } from '@walker/shared';
 import { sha256Hex } from '../common/crypto';
 import {
@@ -172,6 +175,162 @@ export async function isTrackedInHead(repoRoot: string, slug: string, ext: '.md'
   return (await gitTry(repoRoot, ['rev-parse', '--verify', `HEAD:content/log/${slug}${ext}`])) !== null;
 }
 
+export async function isTranslationTrackedInHead(
+  repoRoot: string,
+  slug: string,
+  locale: SecondaryLocale,
+): Promise<boolean> {
+  if (!isValidContentSlug(slug) || !isSecondaryLocale(locale)) return false;
+  return (await gitTry(repoRoot, ['rev-parse', '--verify', `HEAD:content/log/${locale}/${slug}.md`])) !== null;
+}
+
+async function collectReferencedLocalMediaForCommit(
+  repoRoot: string,
+  remoteTip: string,
+  normRaw: string,
+): Promise<{ ok: true; files: Array<{ relPath: string; content: Buffer }> } | { ok: false; missing: string }> {
+  const filenames = extractLocalMediaFiles(normRaw);
+  const files: Array<{ relPath: string; content: Buffer }> = [];
+  for (const filename of filenames) {
+    const relPath = `public/uploads/media/${filename}`;
+    const absPath = path.join(repoRoot, relPath);
+    const remoteBlob = await gitTry(repoRoot, ['rev-parse', `${remoteTip}:${relPath}`]);
+    try {
+      const bytes = await fs.readFile(absPath);
+      if (remoteBlob !== gitBlobSha1(bytes)) {
+        files.push({ relPath, content: bytes });
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (!remoteBlob) return { ok: false, missing: filename };
+        continue;
+      }
+      throw err;
+    }
+  }
+  return { ok: true, files };
+}
+
+export function publishSingleTranslation(input: {
+  repoRoot: string;
+  slug: string;
+  locale: SecondaryLocale;
+  rawContent: string;
+  remote?: string;
+  branch?: string;
+}): Promise<PublishSingleArticleResult> {
+  if (!isValidContentSlug(input.slug) || !isSecondaryLocale(input.locale)) {
+    return Promise.resolve({ ok: false, error: '译文目标路径非法' });
+  }
+  const targetRel = `content/log/${input.locale}/${input.slug}.md`;
+  const normRaw = normalizeLf(input.rawContent);
+  const targetBytes = Buffer.from(normRaw, 'utf8');
+  const localTargetBlob = gitBlobSha1(targetBytes);
+
+  return runRemoteTreeMutation<PublishSingleArticleResult>({
+    repoRoot: input.repoRoot,
+    remote: input.remote,
+    branch: input.branch,
+    prepare: async ({ remoteTip, localHead }) => {
+      const conflict = await checkRemotePathConflict({
+        repoRoot: input.repoRoot,
+        localHead,
+        remoteTip,
+        relPath: targetRel,
+        localTargetBlob,
+      });
+      if (conflict.conflicted) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            conflict: true,
+            remoteContent: conflict.remoteContent,
+            error: `远端已修改 ${targetRel}，请先同步核对后再发布（未覆盖远端版本）`,
+          },
+        };
+      }
+      const mediaBundle = await collectReferencedLocalMediaForCommit(input.repoRoot, remoteTip, normRaw);
+      if (!mediaBundle.ok) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            error: `译文引用的本地图片不存在：/uploads/media/${mediaBundle.missing}`,
+          },
+        };
+      }
+      const staged = [{ relPath: targetRel, content: targetBytes }, ...mediaBundle.files];
+      return {
+        kind: 'commit',
+        upsert: staged,
+        message: `content(${input.locale}): 发布 ${input.slug} 译文`,
+        skipSyncPaths: new Set(staged.map((f) => f.relPath)),
+        onCommitted: async ({ commit, noop }) => {
+          await atomicWrite(path.join(input.repoRoot, targetRel), targetBytes);
+          return { ok: true, commit, noop };
+        },
+      };
+    },
+    onError: mapRemoteTreeError,
+  });
+}
+
+export function deleteSingleTranslation(input: {
+  repoRoot: string;
+  slug: string;
+  locale: SecondaryLocale;
+  remote?: string;
+  branch?: string;
+}): Promise<DeleteSingleArticleResult> {
+  if (!isValidContentSlug(input.slug) || !isSecondaryLocale(input.locale)) {
+    return Promise.resolve({ ok: false, scope: 'local-draft', error: '译文目标路径非法' });
+  }
+  const targetRel = `content/log/${input.locale}/${input.slug}.md`;
+  const targetAbs = path.join(input.repoRoot, targetRel);
+
+  return runRemoteTreeMutation<DeleteSingleArticleResult>({
+    repoRoot: input.repoRoot,
+    remote: input.remote,
+    branch: input.branch,
+    prepare: async ({ remoteTip, localHead }) => {
+      const conflict = await checkRemotePathConflict({
+        repoRoot: input.repoRoot,
+        localHead,
+        remoteTip,
+        relPath: targetRel,
+      });
+      if (conflict.conflicted) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            scope: 'remote',
+            conflict: true,
+            remoteContent: conflict.remoteContent,
+            error: `远端已修改 ${targetRel}，请先同步核对后再删除`,
+          },
+        };
+      }
+      if (conflict.baseBlob === null && conflict.remoteBlob === null) {
+        await fs.rm(targetAbs, { force: true });
+        return { kind: 'done', result: { ok: true, scope: 'local-draft' } };
+      }
+      return {
+        kind: 'commit',
+        remove: [targetRel],
+        message: `content(${input.locale}): 删除 ${input.slug} 译文`,
+        skipSyncPaths: new Set([targetRel]),
+        onCommitted: async ({ commit }) => {
+          await fs.rm(targetAbs, { force: true });
+          return { ok: true, scope: 'remote', commit };
+        },
+      };
+    },
+    onError: (stage, detail) => ({ ...mapRemoteTreeError(stage, detail, '删除'), scope: 'remote' }),
+  });
+}
+
 export async function discardLocalDraft(input: { repoRoot: string; slug: string; ext: '.md' | '.mdx' }): Promise<DiscardLocalDraftResult> {
   const targetRel = `content/log/${input.slug}${input.ext}`;
   const blob = await gitTry(input.repoRoot, ['rev-parse', '--verify', `HEAD:${targetRel}`]);
@@ -208,6 +367,17 @@ export function publishSingleArticle(input: PublishSingleArticleInput): Promise<
         };
       }
 
+      const mediaBundle = await collectReferencedLocalMediaForCommit(input.repoRoot, remoteTip, normRaw);
+      if (!mediaBundle.ok) {
+        return {
+          kind: 'done',
+          result: {
+            ok: false,
+            error: `正文引用的本地图片不存在：/uploads/media/${mediaBundle.missing}`,
+          },
+        };
+      }
+
       const idxRel = `content/versions/${input.slug}/index.json`;
       const existingIdx = (await readRemoteVersionIndex(input.repoRoot, remoteTip, idxRel)).index ?? { slug: input.slug, versions: [] };
 
@@ -215,7 +385,10 @@ export function publishSingleArticle(input: PublishSingleArticleInput): Promise<
       const nextIdx = trimmedNote
         ? appendArticleVersion(existingIdx, { contentHash, note: trimmedNote, publishedAt, releaseId: input.releaseId })
         : upsertCurrentArticleVersion(existingIdx, { contentHash, publishedAt, releaseId: input.releaseId });
-      const staged: Array<{ relPath: string; content: Buffer }> = [{ relPath: targetRel, content: targetBytes }];
+      const staged: Array<{ relPath: string; content: Buffer }> = [
+        { relPath: targetRel, content: targetBytes },
+        ...mediaBundle.files,
+      ];
       const blobRel = nextIdx ? `content/versions/blobs/${contentHash}.md` : null;
       const idxBytes = nextIdx ? Buffer.from(`${JSON.stringify(nextIdx, null, 2)}\n`, 'utf8') : null;
       if (blobRel && idxBytes) staged.push({ relPath: idxRel, content: idxBytes }, { relPath: blobRel, content: targetBytes });

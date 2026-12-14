@@ -1,30 +1,42 @@
 /**
- * SPA 导航 metadata 同步。
+ * SPA 导航 metadata 同步（含多语言 <html lang>、og:locale、hreflang 与回退 canonical）。
  */
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
-  SITE_AUTHOR,
-  SITE_DEFAULT_IMAGE,
-  SITE_NAME,
-  SITE_ROUTE_METADATA,
+  buildAlternateLinks,
   buildBlogPostingJsonLdGraph,
   buildCollectionJsonLdNode,
   buildCommonJsonLdNodes,
   buildProfilePageJsonLdNode,
+  DEFAULT_LOCALE,
+  getSiteRouteMetadata,
+  LOCALE_META,
+  localizePath,
+  resolveLocaleFromPath,
   resolveSiteAssetUrl,
+  SITE_AUTHOR,
+  SITE_DEFAULT_IMAGE,
+  SITE_NAME,
   siteAbsoluteUrl,
+  stripLocalePrefix,
   wrapJsonLdGraph,
+  type SiteLocale,
 } from '@walker/shared';
 import { getBrowseItems, getPostBySlug, type ContentItem } from '../content';
+import { getMessages } from '../i18n/messages';
+import { useLocaleTranslations } from '../i18n/translations';
 import { WEB_ROUTES } from '../shared/routes';
 
 type RouteMetadataValue = {
   title: string;
   description: string;
   canonicalPath: string;
+  locale: SiteLocale;
   type?: 'website' | 'article' | 'profile';
   indexable?: boolean;
+  alternates?: ReadonlyArray<{ hrefLang: string; href: string }>;
+  contentLanguage?: string;
 };
 
 function upsertHeadTag<K extends 'meta' | 'link'>(
@@ -40,13 +52,28 @@ function upsertHeadTag<K extends 'meta' | 'link'>(
   init(el);
 }
 
-function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
+function syncMetadata(
+  metadata: RouteMetadataValue,
+  item?: ContentItem,
+  translations?: ReadonlyMap<string, { title: string }>,
+): void {
+  const locale = metadata.locale;
   const canonical = siteAbsoluteUrl(metadata.canonicalPath);
   const image = resolveSiteAssetUrl(item?.image)
     || (metadata.type === 'profile' ? SITE_AUTHOR.image : SITE_DEFAULT_IMAGE);
 
+  document.documentElement.lang = LOCALE_META[locale].htmlLang;
   document.title = metadata.title;
   upsertHeadTag('link', 'link[rel="canonical"]', (el) => { el.rel = 'canonical'; el.href = canonical; });
+
+  document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((el) => el.remove());
+  for (const alt of metadata.alternates ?? []) {
+    const link = document.createElement('link');
+    link.rel = 'alternate';
+    link.hreflang = alt.hrefLang;
+    link.href = alt.href;
+    document.head.append(link);
+  }
 
   const tags: Array<['name' | 'property', string, string]> = [
     ['name', 'description', metadata.description],
@@ -54,7 +81,7 @@ function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
     ['name', 'robots', metadata.indexable === false ? 'noindex, follow' : 'index, follow'],
     ['property', 'og:type', metadata.type || 'website'],
     ['property', 'og:site_name', SITE_NAME],
-    ['property', 'og:locale', 'zh_CN'],
+    ['property', 'og:locale', LOCALE_META[locale].ogLocale],
     ['property', 'og:title', metadata.title],
     ['property', 'og:description', metadata.description],
     ['property', 'og:url', canonical],
@@ -72,7 +99,7 @@ function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
   }
 
   document.querySelectorAll('link[rel="alternate"][type="text/markdown"]').forEach((el) => el.remove());
-  if (item?.aiUsePolicy?.readable) {
+  if (item?.aiUsePolicy?.readable && locale === DEFAULT_LOCALE) {
     const link = document.createElement('link');
     link.rel = 'alternate';
     link.type = 'text/markdown';
@@ -96,32 +123,35 @@ function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
     }
   }
 
+  const baseCanonical = stripLocalePrefix(metadata.canonicalPath);
   const schema = item
     ? buildBlogPostingJsonLdGraph({
         pathname: metadata.canonicalPath,
-        browsePath: WEB_ROUTES.browse,
-        title: item.title,
-        summary: item.summary,
+        browsePath: localizePath(WEB_ROUTES.browse, locale),
+        title: metadata.title.replace(new RegExp(`\\s*·\\s*${SITE_NAME}$`), ''),
+        summary: metadata.description,
         published: item.date,
         modified: item.updated || item.date,
         authorName: item.author,
         image: item.image,
         section: item.series || item.domain || item.type,
         tags: item.tags,
+        locale,
+        contentLanguage: metadata.contentLanguage,
       })
     : (() => {
-        const nodes = buildCommonJsonLdNodes(metadata.canonicalPath, metadata.title, metadata.description);
-        if (metadata.canonicalPath === WEB_ROUTES.browse) {
+        const nodes = buildCommonJsonLdNodes(metadata.canonicalPath, metadata.title, metadata.description, locale);
+        if (baseCanonical === WEB_ROUTES.browse) {
           nodes.push(buildCollectionJsonLdNode({
             pathname: metadata.canonicalPath,
             title: metadata.title,
             description: metadata.description,
             items: getBrowseItems().map((entry) => ({
-              url: siteAbsoluteUrl(`${WEB_ROUTES.browse}/${encodeURIComponent(entry.slug)}`),
-              name: entry.title,
+              url: siteAbsoluteUrl(localizePath(`${WEB_ROUTES.browse}/${encodeURIComponent(entry.slug)}`, locale)),
+              name: translations?.get(entry.slug)?.title || entry.title,
             })),
           }));
-        } else if (metadata.canonicalPath === WEB_ROUTES.me) {
+        } else if (baseCanonical === WEB_ROUTES.me) {
           nodes.push(buildProfilePageJsonLdNode(metadata.canonicalPath, metadata.title));
         }
         return wrapJsonLdGraph(nodes);
@@ -138,10 +168,10 @@ function syncMetadata(metadata: RouteMetadataValue, item?: ContentItem): void {
   script.textContent = JSON.stringify(schema);
 }
 
-function parsePostSubroute(normalizedPath: string): { slug: string; parts: string[]; item: ContentItem | undefined } | null {
+function parsePostSubroute(basePath: string): { slug: string; parts: string[]; item: ContentItem | undefined } | null {
   const prefix = `${WEB_ROUTES.browse}/`;
-  if (!normalizedPath.startsWith(prefix)) return null;
-  const parts = normalizedPath.slice(prefix.length).split('/');
+  if (!basePath.startsWith(prefix)) return null;
+  const parts = basePath.slice(prefix.length).split('/');
   let slug = '';
   try {
     slug = decodeURIComponent(parts[0] ?? '');
@@ -154,18 +184,35 @@ function parsePostSubroute(normalizedPath: string): { slug: string; parts: strin
 
 export function RouteMetadata() {
   const { pathname } = useLocation();
+  const locale = resolveLocaleFromPath(pathname);
+  const translations = useLocaleTranslations(locale);
 
   useEffect(() => {
     const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-    const postRoute = parsePostSubroute(normalizedPath);
+    const basePath = stripLocalePrefix(normalizedPath);
+    const messages = getMessages(locale);
+    const postRoute = parsePostSubroute(basePath);
     if (postRoute) {
       const { slug, parts, item } = postRoute;
       if (parts.length === 1 && item) {
+        const tr = locale === DEFAULT_LOCALE ? undefined : translations.get(item.slug);
+        const hasTranslation = Boolean(tr);
+        const title = tr?.title || item.title;
+        const description = tr?.summary || item.summary;
+        const zhPath = `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`;
+        const locPath = localizePath(zhPath, locale);
         syncMetadata({
-          title: `${item.title} · ${SITE_NAME}`,
-          description: item.summary,
-          canonicalPath: `${WEB_ROUTES.browse}/${encodeURIComponent(item.slug)}`,
+          title: `${title} · ${SITE_NAME}`,
+          description,
+          canonicalPath: locale === DEFAULT_LOCALE || hasTranslation ? locPath : zhPath,
+          locale,
           type: 'article',
+          indexable: locale === DEFAULT_LOCALE || hasTranslation,
+          alternates: hasTranslation ? buildAlternateLinks(zhPath, [DEFAULT_LOCALE, locale]) : [],
+          contentLanguage:
+            locale === DEFAULT_LOCALE || hasTranslation
+              ? LOCALE_META[locale].htmlLang
+              : LOCALE_META[DEFAULT_LOCALE].htmlLang,
         }, item);
         return;
       }
@@ -173,15 +220,17 @@ export function RouteMetadata() {
         let cancelled = false;
         void import('../article-versions').then(({ getArticleVersion, getArticleVersions }) => {
           if (cancelled) return;
+          const zhCurrent = `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}`;
           if (parts.length === 2) {
             const versions = getArticleVersions(slug);
             if (item || versions.length > 0) {
               const title = item?.title ?? versions[versions.length - 1]?.title ?? slug;
               syncMetadata({
-                title: `版本历史 · ${title} · ${SITE_NAME}`,
-                description: `${title} 的公开版本演进史，共 ${versions.length} 个版本`,
-                canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
-                indexable: Boolean(item),
+                title: `${messages.meta.historyTitle(title)} · ${SITE_NAME}`,
+                description: messages.meta.historyDesc(title, versions.length),
+                canonicalPath: item ? zhCurrent : normalizedPath,
+                locale,
+                indexable: Boolean(item) && locale === DEFAULT_LOCALE,
               });
               return;
             }
@@ -192,17 +241,19 @@ export function RouteMetadata() {
               const title = item?.title ?? entry.title ?? slug;
               syncMetadata({
                 title: `${title} v${entry.version} · ${SITE_NAME}`,
-                description: `${title} 的历史版本 v${entry.version}`,
-                canonicalPath: item ? `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}` : normalizedPath,
-                indexable: Boolean(item),
+                description: messages.meta.versionDesc(title, entry.version),
+                canonicalPath: item ? zhCurrent : normalizedPath,
+                locale,
+                indexable: Boolean(item) && locale === DEFAULT_LOCALE,
               });
               return;
             }
           }
           syncMetadata({
-            title: `没有这页 · ${SITE_NAME}`,
-            description: '链接可能已改名，或来自旧站路径。',
+            title: `${messages.meta.notFoundTitle} · ${SITE_NAME}`,
+            description: messages.meta.notFoundDesc,
             canonicalPath: normalizedPath,
+            locale,
             indexable: false,
           });
         });
@@ -212,18 +263,26 @@ export function RouteMetadata() {
       }
     }
 
-    const staticMeta = SITE_ROUTE_METADATA[normalizedPath];
+    const staticMeta = getSiteRouteMetadata(basePath, locale);
     syncMetadata(
       staticMeta
-        ? { ...staticMeta, canonicalPath: normalizedPath }
+        ? {
+            ...staticMeta,
+            canonicalPath: localizePath(basePath, locale),
+            locale,
+            alternates: buildAlternateLinks(basePath),
+          }
         : {
-            title: `没有这页 · ${SITE_NAME}`,
-            description: '链接可能已改名，或来自旧站路径。',
+            title: `${messages.meta.notFoundTitle} · ${SITE_NAME}`,
+            description: messages.meta.notFoundDesc,
             canonicalPath: normalizedPath,
+            locale,
             indexable: false,
           },
+      undefined,
+      translations,
     );
-  }, [pathname]);
+  }, [pathname, locale, translations]);
 
   return null;
 }

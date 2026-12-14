@@ -7,10 +7,13 @@ import path from 'node:path';
 import {
   articleCurrentPath,
   getBrowseItems,
+  localizePath,
+  SECONDARY_LOCALES,
   type GeneratedContent,
   type GeneratedContentItem,
+  type GeneratedTranslationsBundle,
 } from '@walker/shared';
-import { contentJsonPath, webDistDir } from './lib/paths';
+import { contentJsonPath, contentTranslationsJsonPath, webDistDir } from './lib/paths';
 import { escapeHtml as escapeXml, safeDate as isoDate } from './lib/prerender-html';
 import {
   absoluteUrl,
@@ -162,6 +165,26 @@ fs.writeFileSync(
   'utf8',
 );
 
+const translatedRoutes: Array<{ pathname: string; modified: string }> = [];
+for (const locale of SECONDARY_LOCALES) {
+  for (const pathname of INDEXABLE_STATIC_ROUTES) {
+    translatedRoutes.push({ pathname: localizePath(pathname, locale), modified: '' });
+  }
+  const trPath = contentTranslationsJsonPath(locale);
+  if (fs.existsSync(trPath)) {
+    const bundle = JSON.parse(fs.readFileSync(trPath, 'utf8')) as GeneratedTranslationsBundle;
+    const bySlug = new Map((bundle.items ?? []).map((item) => [item.slug, item]));
+    for (const item of browseItems) {
+      const tr = bySlug.get(item.slug);
+      if (!tr) continue;
+      translatedRoutes.push({
+        pathname: localizePath(articlePath(item), locale),
+        modified: isoDate(tr.updated || item.revisedAt || item.updated || item.date),
+      });
+    }
+  }
+}
+
 const sitemapUrls = [
   ...INDEXABLE_STATIC_ROUTES.map(
     (pathname) => `  <url><loc>${escapeXml(absoluteUrl(pathname))}</loc></url>`,
@@ -173,6 +196,11 @@ const sitemapUrls = [
     ${modified ? `<lastmod>${modified.slice(0, 10)}</lastmod>` : ''}
   </url>`;
   }),
+  ...translatedRoutes.map(({ pathname, modified }) =>
+    modified
+      ? `  <url>\n    <loc>${escapeXml(absoluteUrl(pathname))}</loc>\n    <lastmod>${modified.slice(0, 10)}</lastmod>\n  </url>`
+      : `  <url><loc>${escapeXml(absoluteUrl(pathname))}</loc></url>`,
+  ),
 ];
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

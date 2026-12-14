@@ -180,6 +180,11 @@ export const ADMIN_API_ROUTES = {
   guestQuotaReset: '/ops/guest-quota/reset',
   modelConfig: '/ops/model-config',
   modelConfigTest: '/ops/model-config/test',
+  mediaStorage: '/ops/media-storage',
+  mediaStorageTest: '/ops/media-storage/test',
+  mediaUploadLocal: '/admin/media/upload',
+  mediaPresign: '/admin/media/presign',
+  mediaLocalFile: (filename: string) => `/admin/media/local/${encodeURIComponent(filename)}`,
   graph: '/graph',
   graphHealth: '/graph/health',
   contentLedger: '/admin/content/ledger',
@@ -207,6 +212,11 @@ export const ADMIN_API_ROUTES = {
   contentImport: '/admin/content/import',
   contentSeries: '/admin/content/series',
   contentHistory: (slug: string) => `/admin/content/${encodeURIComponent(slug)}/history`,
+  contentTranslations: (slug: string) => `/admin/content/${encodeURIComponent(slug)}/translations`,
+  contentTranslation: (slug: string, locale: string) =>
+    `/admin/content/${encodeURIComponent(slug)}/translations/${encodeURIComponent(locale)}`,
+  contentTranslationPublish: (slug: string, locale: string) =>
+    `/admin/content/${encodeURIComponent(slug)}/translations/${encodeURIComponent(locale)}/publish`,
   contentSyncStatus: '/admin/content/sync/status',
   contentSyncPull: '/admin/content/sync/pull',
   contentBackupDrafts: '/admin/content/sync/backup-drafts',

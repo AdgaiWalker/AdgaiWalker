@@ -11,16 +11,20 @@ import {
   asDateString,
   buildKnowledgeGraph,
   comparePostsByActivityDesc,
+  extractFirstMediaPreview,
   extractSummaryFromRaw,
+  extractTranslationMeta,
   GRAPH_DEFAULT_BROWSE_PATH,
   normalizeLegacyBody,
   publicManifest,
   resolveMilestoneRevisedAt,
   resolveVisibility,
+  SECONDARY_LOCALES,
   SITE_AUTHOR,
   type AiUsePolicy,
   type ContentResource,
   type GeneratedContentItem,
+  type GeneratedTranslationItem,
 } from '@walker/shared';
 import { writeArticleVersionsProjection } from './lib/article-versions-projection';
 import { loadContentCreatedDates, readRepoHeadCommit } from './lib/git-created';
@@ -30,6 +34,8 @@ import {
   contentIndexJsonPath,
   contentJsonPath,
   contentLogDir,
+  contentTranslationDir,
+  contentTranslationsJsonPath,
   graphJsonPath,
   repoRoot,
   webGeneratedDir,
@@ -102,19 +108,14 @@ function asResources(value: unknown): ContentResource[] {
   });
 }
 
-/** 旧 Astro/MDX 展示组件降级：实现只有一份，在 packages/shared（构建与 API 版本证明共用）。 */
-function firstMarkdownImage(body: string): string {
-  const match = body.match(/!\[[^\]]*\]\(([^\s)]+)(?:\s+['"][^)]*['"])?\)/);
-  return match?.[1]?.trim() ?? '';
-}
-
 fs.mkdirSync(webGeneratedDir, { recursive: true });
 const versionsProjection = writeArticleVersionsProjection();
 
 const docs: ContentItem[] = [];
 if (fs.existsSync(contentLogDir)) {
-  for (const file of fs.readdirSync(contentLogDir)) {
-    if (!/\.(md|mdx)$/i.test(file)) continue;
+  for (const entry of fs.readdirSync(contentLogDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(md|mdx)$/i.test(entry.name)) continue;
+    const file = entry.name;
     const raw = fs.readFileSync(path.join(contentLogDir, file), 'utf8');
     const { data, content } = matter(raw);
     const slug = file.replace(/\.(md|mdx)$/i, '');
@@ -146,7 +147,7 @@ if (fs.existsSync(contentLogDir)) {
       image:
         typeof data.image === 'string' && data.image.trim()
           ? data.image.trim()
-          : firstMarkdownImage(body),
+          : extractFirstMediaPreview(body),
       url: typeof data.url === 'string' ? data.url.trim() : '',
       visibility,
       published: true,
@@ -212,6 +213,45 @@ if (bodiesWritten) {
   console.log(`content-bodies unchanged (${docs.length} bodies); keep existing content-bodies.json`);
 }
 
+// ---- 多语言译文产物（content/log/<locale>/<slug>.md；Fail-Closed 仅纳入公开主文对应译文）----
+const publicSlugSet = new Set(docs.map((doc) => doc.slug));
+for (const locale of SECONDARY_LOCALES) {
+  const localeDir = contentTranslationDir(locale);
+  const translatedItems: GeneratedTranslationItem[] = [];
+  if (fs.existsSync(localeDir)) {
+    for (const entry of fs.readdirSync(localeDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.(md|mdx)$/i.test(entry.name)) continue;
+      const slug = entry.name.replace(/\.(md|mdx)$/i, '');
+      if (!publicSlugSet.has(slug)) continue;
+      const raw = fs.readFileSync(path.join(localeDir, entry.name), 'utf8');
+      const { data, content } = matter(raw);
+      const meta = extractTranslationMeta((data ?? {}) as Record<string, unknown>, slug);
+      const body = normalizeLegacyBody(content);
+      translatedItems.push({
+        slug,
+        locale,
+        title: meta.title,
+        summary: meta.summary || extractSummaryFromRaw(raw),
+        body,
+        updated: meta.updated,
+        sourceHash: meta.sourceHash,
+      });
+    }
+  }
+  translatedItems.sort((a, b) => a.slug.localeCompare(b.slug));
+  const outPath = contentTranslationsJsonPath(locale);
+  const wrote = writeJsonIfChanged(
+    outPath,
+    { locale, generatedAt, items: translatedItems },
+    (value) => (value as { items?: unknown }).items,
+  );
+  if (wrote) {
+    console.log(`wrote ${translatedItems.length} ${locale} translations -> ${outPath}`);
+  } else {
+    console.log(`${locale} translations unchanged (${translatedItems.length} items); keep existing bundle`);
+  }
+}
+
 const gitCommit = readRepoHeadCommit();
 const rawManifest = publicManifest(docs, (text) => createHash('sha256').update(text).digest('hex'));
 const manifest = {
@@ -227,9 +267,9 @@ console.log(`wrote public manifest ${manifest.items.length} items (commit: ${git
 const createdDates = loadContentCreatedDates();
 const attachmentFiles = fs.existsSync(contentLogDir)
   ? fs
-      .readdirSync(contentLogDir)
-      .filter((file) => !/\.(md|mdx)$/i.test(file) && !file.startsWith('.'))
-      .map((file) => path.relative(repoRoot, path.join(contentLogDir, file)))
+      .readdirSync(contentLogDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && !/\.(md|mdx)$/i.test(entry.name) && !entry.name.startsWith('.'))
+      .map((entry) => path.relative(repoRoot, path.join(contentLogDir, entry.name)))
   : [];
 
 const graph = buildKnowledgeGraph({

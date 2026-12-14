@@ -6,6 +6,7 @@ import { HealthController } from '../health/health.controller';
 import { HealthService } from '../health/health.service';
 import { ModelConfigController } from '../model-config/model-config.controller';
 import { ModelConfigService } from '../model-config/model-config.service';
+import { MediaStorageController } from '../media/media-storage.controller';
 import { ObservabilityController } from '../observability/observability.controller';
 import { RuntimeMonitorController } from '../observability/runtime-monitor.controller';
 import { ActivityController } from '../operations/activity.controller';
@@ -28,6 +29,7 @@ import { ContentModule } from './content.module';
     ActivityController,
     GraphController,
     ModelConfigController,
+    MediaStorageController,
   ],
   providers: [
     HealthService,

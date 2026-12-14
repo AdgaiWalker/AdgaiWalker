@@ -58,8 +58,8 @@ export function resolveReleaseStripView(input: {
   const tone: ReleaseStripView["tone"] = errorMessage || stage === "FAILED" ? "err" : stage === "PREPARED" || stage === "UNKNOWN" || isStaleVerifying ? "warn" : showPublishedConfirm ? "ok" : "";
   let text = errorMessage ?? "";
   if (!text) {
-    if (isGitBusy) text = `正在推送（${elapsedSec}s）`;
-    else if (verifyingActive) text = `等待线上生效（${elapsedSec}s）`;
+    if (isGitBusy) text = `正在推送正文改动（${elapsedSec}s）`;
+    else if (verifyingActive) text = `等待线上生效（${elapsedSec}s）· 仅推送了文字改动，视频与图片免重传，可继续编辑或离开`;
     else if (showPublishedConfirm) text = "已在线上确证";
     else if (statusMessage) text = statusMessage;
     else if (stage === "PREPARED") text = "有待推送发布单";
