@@ -7,6 +7,13 @@
       "note": "首版上线",
       "publishedAt": "2026-12-14T02:39:03.250Z",
       "releaseId": "rel_f6c4a383-bfa"
+    },
+    {
+      "version": 2,
+      "contentHash": "bdfec3c9884f4f50e93347313a4c658340932d3869e3df94fe31b6ba30506764",
+      "note": "1",
+      "publishedAt": "2026-12-14T02:42:43.362Z",
+      "releaseId": "rel_76d8bc6b-302"
     }
   ]
 }
