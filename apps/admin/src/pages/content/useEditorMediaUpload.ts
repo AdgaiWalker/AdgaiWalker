@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/http";
 import { useMediaStorageConfig } from "../../api/queries";
-import { uploadArticleMediaFile } from "./media-preprocess";
+import { uploadArticleMediaFile, uploadPosterBlob } from "./media-preprocess";
 
 export interface EditorMediaStatus {
   kind: "idle" | "uploading" | "ok" | "warn" | "err";
@@ -145,12 +145,35 @@ export function useEditorMediaUpload(onInsertMarkdown: (markdown: string) => voi
     }
   }, [scheduleAutoClear]);
 
+  /** 供视频块「将当前帧设为封面」按钮回调。 */
+  const uploadVideoPoster = useCallback(
+    async (posterBlob: Blob): Promise<string> => {
+      setStatus({ kind: "uploading", text: "正在更新视频封面帧…" });
+      try {
+        const posterUrl = await uploadPosterBlob(posterBlob, {
+          storageMode: storageModeRef.current,
+        });
+        setStatus({ kind: "ok", text: "视频封面已更新（文章分享卡片也会同步使用此封面）" });
+        scheduleAutoClear(2600);
+        return posterUrl;
+      } catch (err) {
+        setStatus({
+          kind: "err",
+          text: err instanceof Error ? err.message : "更新封面失败",
+        });
+        throw err;
+      }
+    },
+    [scheduleAutoClear],
+  );
+
   return {
     storageMode,
     status,
     uploading: status.kind === "uploading",
     handleFiles,
     uploadForMilkdownBlock,
+    uploadVideoPoster,
     cancelUpload,
     clearStatus,
   };

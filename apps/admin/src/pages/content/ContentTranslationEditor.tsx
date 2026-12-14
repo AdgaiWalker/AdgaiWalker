@@ -387,6 +387,7 @@ export function ContentTranslationEditor({
             onChange={(nextBody) => { setBody(nextBody); setNotice(null); }}
             onMediaFiles={(files) => void mediaUpload.handleFiles(files)}
             onUploadImage={mediaUpload.uploadForMilkdownBlock}
+            onUploadPoster={mediaUpload.uploadVideoPoster}
           />
         </div>
       )}

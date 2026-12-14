@@ -15,6 +15,7 @@ import {
 } from "@walker/shared";
 import { ApiError } from "../../api/http";
 import { putPresignedMedia, requestMediaPresign, uploadLocalMedia } from "../../api/media";
+import { convertVideoToUniversalMp4 } from "./media-video-convert";
 
 const MAX_IMAGE_EDGE = 2400;
 const MAX_POSTER_EDGE = 1280;
@@ -235,8 +236,38 @@ function probeVideoAndCapturePoster(file: File): Promise<{
   });
 }
 
-/** 浏览器端视频预处理：魔数校验 + faststart 检查 + 提取宽高/时长/首帧封面。 */
-export async function preprocessVideoFile(file: File): Promise<PreprocessedVideo> {
+/** 上传一张已压缩好的 WebP/JPEG 封面帧（视频首帧或作者手动「设为封面」共用）。 */
+export async function uploadPosterBlob(
+  posterBlob: Blob,
+  options: { storageMode: MediaStorageMode; signal?: AbortSignal },
+): Promise<string> {
+  const mime = posterBlob.type || "image/webp";
+  if (options.storageMode === "s3") {
+    const posterSha = await sha256Blob(posterBlob);
+    const posterPresign = await requestMediaPresign(
+      {
+        kind: "poster",
+        sha256: posterSha,
+        mime,
+        bytes: posterBlob.size,
+      },
+      { signal: options.signal },
+    );
+    await putPresignedMedia(posterPresign, posterBlob, { signal: options.signal });
+    return posterPresign.publicUrl;
+  }
+  const uploaded = await uploadLocalMedia(posterBlob, { signal: options.signal });
+  return uploaded.url;
+}
+
+/** 浏览器端视频预处理：魔数校验 + 自动转通用 H.264 faststart MP4 + 提取宽高/时长/首帧封面。 */
+export async function preprocessVideoFile(
+  file: File,
+  options: {
+    onStage?: (stage: string, percent?: number) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<PreprocessedVideo> {
   if (file.size > MEDIA_MAX_REMOTE_VIDEO_BYTES) {
     throw new ApiError(
       "media-too-large",
@@ -249,18 +280,33 @@ export async function preprocessVideoFile(file: File): Promise<PreprocessedVideo
     throw new ApiError("media-type-unsupported", "仅支持 MP4、WebM 或 QuickTime (.mov) 视频文件");
   }
 
+  let workingFile = file;
+  let workingMime = sniffed.mime;
   const warnings: string[] = [];
   const faststartReport = inspectMp4Faststart(probeBytes);
-  if (faststartReport.isQuickTime) {
-    warnings.push("检测到 QuickTime .mov 格式：如部分浏览器无法播放，建议导出为 MP4 (H.264)");
-  } else if (faststartReport.isIsoBmff && !faststartReport.faststart) {
-    warnings.push("视频元数据位于文件尾部，拖动进度条可能稍慢（导出时开启 faststart 可秒拖）");
+  const needsUniversalMp4 = faststartReport.isQuickTime || (faststartReport.isIsoBmff && !faststartReport.faststart);
+
+  if (needsUniversalMp4) {
+    options.onStage?.("正在转为全平台通用 MP4（faststart）…", 0);
+    const conv = await convertVideoToUniversalMp4(file, {
+      signal: options.signal,
+      onProgress: (pct) => options.onStage?.(`正在转为全平台通用 MP4… ${pct}%`, pct),
+    });
+    if (conv.converted) {
+      workingFile = conv.file;
+      workingMime = "video/mp4";
+    } else if (faststartReport.isQuickTime) {
+      warnings.push("检测到 QuickTime .mov 且自动转码未生效：部分浏览器兼容性弱于 MP4 (H.264)");
+    } else {
+      warnings.push("视频索引位于尾部，拖动进度条可能稍慢");
+    }
   }
 
-  const [meta, sha256] = await Promise.all([probeVideoAndCapturePoster(file), sha256Blob(file)]);
+  options.onStage?.("正在提取视频信息与首帧封面…");
+  const [meta, sha256] = await Promise.all([probeVideoAndCapturePoster(workingFile), sha256Blob(workingFile)]);
   return {
-    blob: file,
-    mime: sniffed.mime,
+    blob: workingFile,
+    mime: workingMime,
     width: meta.width,
     height: meta.height,
     duration: meta.duration,
@@ -290,25 +336,20 @@ export async function uploadArticleMediaFile(
       );
     }
 
-    options.onStage?.("正在读取视频信息与首帧封面…");
-    const prepared = await preprocessVideoFile(file);
+    options.onStage?.("正在检查视频格式…");
+    const prepared = await preprocessVideoFile(file, {
+      onStage: options.onStage,
+      signal: options.signal,
+    });
     if (options.signal?.aborted) throw new DOMException("上传已取消", "AbortError");
 
     let posterUrl: string | undefined;
     if (prepared.posterBlob) {
       options.onStage?.("正在上传视频封面帧…", 5);
-      const posterSha = await sha256Blob(prepared.posterBlob);
-      const posterPresign = await requestMediaPresign(
-        {
-          kind: "poster",
-          sha256: posterSha,
-          mime: prepared.posterBlob.type || "image/webp",
-          bytes: prepared.posterBlob.size,
-        },
-        { signal: options.signal },
-      );
-      await putPresignedMedia(posterPresign, prepared.posterBlob, { signal: options.signal });
-      posterUrl = posterPresign.publicUrl;
+      posterUrl = await uploadPosterBlob(prepared.posterBlob, {
+        storageMode: options.storageMode,
+        signal: options.signal,
+      });
     }
 
     options.onStage?.("正在直传视频到对象存储…", 10);

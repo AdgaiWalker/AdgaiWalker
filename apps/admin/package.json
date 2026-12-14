@@ -28,6 +28,7 @@
     "dompurify": "3.4.12",
     "lucide-react": "1.25.0",
     "marked": "15.0.12",
+    "mediabunny": "^1.66.7",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "react-router-dom": "7.18.1"

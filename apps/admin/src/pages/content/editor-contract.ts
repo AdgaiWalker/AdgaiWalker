@@ -20,4 +20,5 @@ export interface LiveMarkdownEditorProps {
   onSuggestKeyDown?: (event: KeyboardEvent) => boolean;
   onMediaFiles?: (files: File[]) => void;
   onUploadImage?: (file: File) => Promise<string>;
+  onUploadPoster?: (blob: Blob) => Promise<string>;
 }

@@ -102,6 +102,9 @@ export interface WebMessages {
     relatedTitle: string;
     lightboxAria: string;
     lightboxClose: string;
+    lightboxZoom: string;
+    lightboxPrev: string;
+    lightboxNext: string;
     statusLabels: Record<string, string>;
   };
   feedback: {
@@ -306,6 +309,9 @@ const ZH_MESSAGES: WebMessages = {
     relatedTitle: '延伸阅读',
     lightboxAria: '查看原图',
     lightboxClose: '关闭',
+    lightboxZoom: '缩放',
+    lightboxPrev: '上一张',
+    lightboxNext: '下一张',
     statusLabels: {
       exploring: '探索中',
       'in-progress': '进行中',
@@ -521,6 +527,9 @@ const EN_MESSAGES: WebMessages = {
     relatedTitle: 'Further reading',
     lightboxAria: 'Image preview',
     lightboxClose: 'Close',
+    lightboxZoom: 'Zoom',
+    lightboxPrev: 'Previous image',
+    lightboxNext: 'Next image',
     statusLabels: {
       exploring: 'Exploring',
       'in-progress': 'In progress',

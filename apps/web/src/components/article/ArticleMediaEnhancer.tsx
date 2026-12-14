@@ -1,6 +1,7 @@
 /**
- * 文章正文富媒体交互增强（零第三方依赖）：
- * 1) 原生 `<dialog closedby="any">` 图片灯箱：showModal() 顶层聚焦、Esc 与点击遮罩关闭（含 Safari 兜底）、关闭回焦触发图；
+ * 文章正文富媒体交互增强：
+ * 1) 图片画廊灯箱：优先按需懒加载成熟组件 PhotoSwipe v5（首屏 0 KB；支持手机双指捏合缩放、左右滑切换整篇所有大图、下拉关闭与无障碍回焦），
+ *    在降级/无布局环境自动回退至原生 `<dialog closedby="any">`；
  * 2) 外链视频 Facade 点击装载：仅用户明确点击后按严格白名单挂载 iframe，首屏零第三方脚本；
  * 3) 原生 `<video>` 播放态联动：开播后淡出时长角标，不遮挡原生控制栏。
  */
@@ -40,13 +41,20 @@ function mountExternalVideoIframe(trigger: HTMLButtonElement): void {
   shell.classList.add('is-loaded');
 }
 
+function canUsePhotoSwipe(): boolean {
+  if (typeof window === 'undefined' || typeof ResizeObserver === 'undefined') return false;
+  // jsdom 无真实视口尺寸，回落至原生 <dialog> 以保证测试与极简环境稳定
+  return window.innerWidth > 0 && window.innerHeight > 0 && !navigator.userAgent.toLowerCase().includes('jsdom');
+}
+
 export function ArticleMediaEnhancer({ containerRef, html }: Props) {
   const { t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  const pswpRef = useRef<{ close: () => void } | null>(null);
   const [active, setActive] = useState<LightboxItem | null>(null);
 
-  const openLightbox = useCallback((img: HTMLImageElement) => {
+  const openFallbackDialog = useCallback((img: HTMLImageElement) => {
     const src = img.dataset.lightboxSrc || img.currentSrc || img.src;
     if (!src || !isSafeMediaUrl(src)) return;
     triggerRef.current = img;
@@ -55,6 +63,109 @@ export function ArticleMediaEnhancer({ containerRef, html }: Props) {
       alt: img.alt || '',
       caption: img.dataset.lightboxCaption || img.alt || '',
     });
+  }, []);
+
+  const openGallery = useCallback(
+    async (clickedImg: HTMLImageElement) => {
+      const root = containerRef.current;
+      const clickedSrc = clickedImg.dataset.lightboxSrc || clickedImg.currentSrc || clickedImg.src;
+      if (!root || !clickedSrc || !isSafeMediaUrl(clickedSrc)) return;
+
+      if (!canUsePhotoSwipe()) {
+        openFallbackDialog(clickedImg);
+        return;
+      }
+
+      const imgs = Array.from(root.querySelectorAll<HTMLImageElement>('img[data-lightbox-src]')).filter((el) =>
+        isSafeMediaUrl(el.dataset.lightboxSrc || el.currentSrc || el.src),
+      );
+      const startIndex = Math.max(0, imgs.indexOf(clickedImg));
+      if (imgs.length === 0) return;
+
+      try {
+        const [{ default: PhotoSwipe }] = await Promise.all([
+          import('photoswipe'),
+          import('photoswipe/style.css'),
+        ]);
+
+        const dataSource = imgs.map((el) => {
+          const src = el.dataset.lightboxSrc || el.currentSrc || el.src;
+          const attrW = Number(el.getAttribute('width'));
+          const attrH = Number(el.getAttribute('height'));
+          const width = attrW > 0 ? attrW : el.naturalWidth > 0 ? el.naturalWidth : 1600;
+          const height = attrH > 0 ? attrH : el.naturalHeight > 0 ? el.naturalHeight : 1000;
+          return {
+            src,
+            w: width,
+            h: height,
+            alt: el.alt || '',
+            caption: el.dataset.lightboxCaption || el.alt || '',
+            element: el,
+            msrc: el.currentSrc || src,
+          };
+        });
+
+        const reducedMotion =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        pswpRef.current?.close();
+        const pswp = new PhotoSwipe({
+          dataSource,
+          index: startIndex,
+          bgOpacity: 0.9,
+          showHideAnimationType: reducedMotion ? 'none' : 'zoom',
+          wheelToZoom: true,
+          closeTitle: t.post.lightboxClose,
+          zoomTitle: t.post.lightboxZoom,
+          arrowPrevTitle: t.post.lightboxPrev,
+          arrowNextTitle: t.post.lightboxNext,
+        });
+
+        pswp.on('uiRegister', () => {
+          pswp.ui?.registerElement({
+            name: 'walker-caption',
+            order: 9,
+            isButton: false,
+            appendTo: 'root',
+            html: '',
+            onInit: (el) => {
+              el.className = 'pswp__walker-caption';
+              const syncCaption = () => {
+                const curr = pswp.currSlide?.data as { caption?: string } | undefined;
+                const text = curr?.caption?.trim() ?? '';
+                el.textContent = text;
+                el.hidden = !text;
+              };
+              pswp.on('change', syncCaption);
+              syncCaption();
+            },
+          });
+        });
+
+        pswp.on('destroy', () => {
+          if (pswpRef.current === pswp) pswpRef.current = null;
+          const currData = pswp.currSlide?.data as { element?: HTMLElement } | undefined;
+          const target = currData?.element ?? clickedImg;
+          if (target && target.isConnected) {
+            target.focus({ preventScroll: true });
+          }
+        });
+
+        pswpRef.current = pswp;
+        pswp.init();
+      } catch {
+        openFallbackDialog(clickedImg);
+      }
+    },
+    [containerRef, openFallbackDialog, t.post.lightboxClose, t.post.lightboxNext, t.post.lightboxPrev, t.post.lightboxZoom],
+  );
+
+  useEffect(() => {
+    return () => {
+      pswpRef.current?.close();
+      pswpRef.current = null;
+    };
   }, []);
 
   const closeLightbox = useCallback(() => {
@@ -115,7 +226,7 @@ export function ArticleMediaEnhancer({ containerRef, html }: Props) {
       const img = target.closest<HTMLImageElement>('img[data-lightbox-src]');
       if (img && root.contains(img)) {
         event.preventDefault();
-        openLightbox(img);
+        void openGallery(img);
       }
     };
 
@@ -124,7 +235,7 @@ export function ArticleMediaEnhancer({ containerRef, html }: Props) {
       const target = event.target as HTMLElement | null;
       if (!target || !target.matches('img[data-lightbox-src]') || !root.contains(target)) return;
       event.preventDefault();
-      openLightbox(target as HTMLImageElement);
+      void openGallery(target as HTMLImageElement);
     };
 
     const onVideoPlay = (event: Event) => {
@@ -149,7 +260,7 @@ export function ArticleMediaEnhancer({ containerRef, html }: Props) {
       root.removeEventListener('play', onVideoPlay, true);
       root.removeEventListener('ended', onVideoEnded, true);
     };
-  }, [containerRef, html, openLightbox]);
+  }, [containerRef, html, openGallery]);
 
   const handleBackdropClick = (event: React.MouseEvent<HTMLDialogElement>) => {
     const dialog = dialogRef.current;

@@ -11,7 +11,7 @@ import { imageBlockConfig, imageBlockSchema } from "@milkdown/kit/component/imag
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
-import { $prose, $view } from "@milkdown/kit/utils";
+import { $ctx, $prose, $view } from "@milkdown/kit/utils";
 import {
   formatMediaDuration,
   formatMediaUrl,
@@ -23,6 +23,16 @@ import {
 import { resolveMediaPreviewUrl } from "../../api/media";
 
 const EXTERNAL_VIDEO_PLUGIN_KEY = new PluginKey("walker-external-video-preview");
+const MAX_POSTER_EDGE = 1280;
+
+export interface WalkerMediaFeatureConfig {
+  onUploadPoster?: (blob: Blob) => Promise<string>;
+}
+
+export const walkerMediaFeatureConfig = $ctx<WalkerMediaFeatureConfig, "walkerMediaFeatureConfig">(
+  {},
+  "walkerMediaFeatureConfig",
+);
 
 function attachEdgeResizeHandles(options: {
   frameEl: HTMLElement;
@@ -141,10 +151,45 @@ function buildScaledMediaSrc(rawSrc: string, pct: number): string {
   });
 }
 
-/** 替换 Milkdown 内置裁切式图片块：支持图片/视频等比边缘缩放、原位播放视频与内联图注。 */
+function buildPosterUpdatedSrc(rawSrc: string, posterUrl: string): string {
+  const parsed = parseMediaUrl(rawSrc);
+  return formatMediaUrl(parsed.cleanUrl, {
+    width: parsed.width,
+    height: parsed.height,
+    duration: parsed.duration,
+    poster: posterUrl,
+    scale: parsed.scale,
+  });
+}
+
+function captureCurrentVideoFrame(videoEl: HTMLVideoElement): Promise<Blob | null> {
+  const w = videoEl.videoWidth;
+  const h = videoEl.videoHeight;
+  if (!w || !h) return Promise.resolve(null);
+  const scale = Math.min(1, MAX_POSTER_EDGE / Math.max(w, h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(16, Math.round(w * scale));
+  canvas.height = Math.max(16, Math.round(h * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return Promise.resolve(null);
+  try {
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+  } catch {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else canvas.toBlob((jpg) => resolve(jpg), "image/jpeg", 0.86);
+    }, "image/webp", 0.82);
+  });
+}
+
+/** 替换 Milkdown 内置裁切式图片块：支持图片/视频等比边缘缩放、原位播放视频、当前帧设为封面与内联图注。 */
 export const walkerMediaBlockView = $view(imageBlockSchema.node, (ctx) => {
   return (initialNode, view, getPos) => {
     const config = ctx.get(imageBlockConfig.key);
+    const featureCfg = ctx.get(walkerMediaFeatureConfig.key);
     let currentNode = initialNode;
     let disposed = false;
 
@@ -329,11 +374,53 @@ export const walkerMediaBlockView = $view(imageBlockSchema.node, (ctx) => {
       videoEl.controls = true;
       videoEl.playsInline = true;
       videoEl.preload = "metadata";
+      videoEl.crossOrigin = "anonymous";
       videoEl.src = parsedInitial.cleanUrl;
       if (parsedInitial.poster) {
         void resolveMediaPreviewUrl(parsedInitial.poster).then((resolvedPoster) => {
           if (!disposed) videoEl.poster = resolvedPoster;
         });
+      }
+
+      if (featureCfg.onUploadPoster) {
+        const posterBtn = document.createElement("button");
+        posterBtn.type = "button";
+        posterBtn.className = "walker-media-action-btn";
+        posterBtn.textContent = "设为封面";
+        posterBtn.title = "把视频当前停留画面截取为封面图";
+        posterBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const uploadPoster = featureCfg.onUploadPoster;
+          if (!uploadPoster) return;
+          posterBtn.disabled = true;
+          posterBtn.textContent = "截帧中…";
+          void captureCurrentVideoFrame(videoEl)
+            .then((blob) => {
+              if (!blob) throw new Error("请先播放或拖动进度条加载画面后再截帧");
+              return uploadPoster(blob);
+            })
+            .then((posterUrl) => {
+              if (disposed) return;
+              videoEl.poster = posterUrl;
+              const nextSrc = buildPosterUpdatedSrc(String(currentNode.attrs.src ?? ""), posterUrl);
+              commitAttr({ src: nextSrc, ratio: 1 });
+              posterBtn.textContent = "已设封面";
+              setTimeout(() => {
+                if (!disposed) {
+                  posterBtn.disabled = false;
+                  posterBtn.textContent = "设为封面";
+                }
+              }, 1600);
+            })
+            .catch(() => {
+              if (!disposed) {
+                posterBtn.disabled = false;
+                posterBtn.textContent = "设为封面";
+              }
+            });
+        });
+        toolbar.insertBefore(posterBtn, resetBtn);
       }
 
       const badge = document.createElement("span");
@@ -648,6 +735,12 @@ export const walkerExternalVideoPlugin = $prose(
 );
 
 /** CrepeBuilder 扩展特性：在 imageBlock 之后注册，接管图片/视频块视图并挂载外链视频实时预览卡片。 */
-export function walkerMediaFeature(editor: Editor): void {
-  editor.use(walkerMediaBlockView).use(walkerExternalVideoPlugin);
+export function walkerMediaFeature(editor: Editor, config?: WalkerMediaFeatureConfig): void {
+  editor
+    .use(walkerMediaFeatureConfig)
+    .config((ctx) => {
+      if (config) ctx.set(walkerMediaFeatureConfig.key, config);
+    })
+    .use(walkerMediaBlockView)
+    .use(walkerExternalVideoPlugin);
 }

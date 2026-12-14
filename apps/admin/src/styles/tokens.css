@@ -234,6 +234,36 @@ textarea.editor-canvas-body { font-family: inherit; font-size: 15px; line-height
 .walker-embed-play-glyph::after { content: ""; margin-left: 3px; border-style: solid; border-width: 8px 0 8px 14px; border-color: transparent transparent transparent #ffffff; }
 .walker-embed-play-label { padding: 3px 10px; border-radius: 999px; background: rgba(24, 24, 27, 0.72); font-family: var(--mono); font-size: 12px; color: var(--accent-ink); }
 .walker-embed-iframe { display: block; width: 100%; height: 100%; border: 0; }
+
+/* 后台暖纸真预览抽屉 */
+.editorial-preview-drawer { width: min(760px, 94vw); }
+.editorial-preview-wrap { display: flex; flex-direction: column; gap: 12px; }
+.editorial-preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.editorial-preview-stage { display: flex; justify-content: center; padding: 14px; border: var(--ux-stroke-w) solid var(--line); border-radius: var(--radius); background: var(--subtle); }
+.editorial-preview-paper { width: 100%; max-width: 660px; padding: 24px 22px; border-radius: var(--radius); background: #f7f5ef; color: #403e35; border: var(--ux-stroke-w) solid var(--line); }
+.editorial-preview-stage.is-mobile .editorial-preview-paper { max-width: 375px; padding: 18px 16px; }
+.editorial-preview-title { margin: 0 0 16px; font-size: 24px; line-height: 1.25; color: #17160f; }
+.editorial-preview-prose { font-size: 15.5px; line-height: 1.8; color: #403e35; }
+.editorial-preview-prose p { margin: 0 0 1em; }
+.editorial-preview-prose .media-figure { --media-scale: 100%; margin: 1.4em 0; }
+.editorial-preview-prose .media-figure[data-scaled="true"] { width: min(100%, var(--media-scale)); margin-inline: auto; }
+.editorial-preview-prose .media-image img { display: block; width: 100%; max-width: 100%; height: auto; margin-inline: auto; border-radius: 3px; border: var(--ux-stroke-w) solid var(--line); }
+.editorial-preview-prose .media-image[data-orientation="portrait"]:not([data-scaled="true"]) img { max-height: 460px; width: auto; }
+.editorial-preview-prose .media-caption { margin-top: 6px; text-align: center; font-size: 12.5px; color: #6a675c; }
+.editorial-preview-prose .media-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 1.4em 0; align-items: start; }
+.editorial-preview-stage.is-mobile .editorial-preview-prose .media-pair { grid-template-columns: 1fr; }
+.editorial-preview-prose .media-pair .media-figure { margin: 0; }
+.editorial-preview-prose .media-pair .media-image img { width: 100%; max-height: 220px; object-fit: cover; }
+.editorial-preview-prose .media-video-frame { --media-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 3px; background: #0f0f11; aspect-ratio: var(--media-ratio, 16 / 9); }
+.editorial-preview-prose .media-video-frame video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.editorial-preview-prose .media-duration { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 3px; background: rgba(18, 17, 14, 0.72); color: #f7f5ef; font-family: var(--mono); font-size: 11px; transition: opacity var(--t-micro) var(--ease); pointer-events: none; }
+.editorial-preview-prose .media-video-frame.is-playing .media-duration { opacity: 0; }
+.editorial-preview-prose .media-embed-shell { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 3px; background: #18181b; }
+.editorial-preview-prose .media-embed-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.8; }
+.editorial-preview-prose .media-embed-trigger { position: relative; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 8px; width: 100%; height: 100%; border: 0; background: rgba(18, 17, 14, 0.35); color: #f7f5ef; cursor: pointer; font-size: 13px; }
+.editorial-preview-prose .media-play-glyph { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); background: rgba(18, 17, 14, 0.65); }
+.editorial-preview-prose .media-play-glyph::after { content: ""; margin-left: 3px; border-style: solid; border-width: 7px 0 7px 12px; border-color: transparent transparent transparent #ffffff; }
+.editorial-preview-prose .media-embed-frame { display: block; width: 100%; height: 100%; border: 0; }
 .walker-crepe .milkdown {
   --crepe-color-background: var(--surface);
   --crepe-color-on-background: var(--ink);

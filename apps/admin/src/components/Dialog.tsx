@@ -78,7 +78,7 @@ export function Dialog({
   if (isDrawer) {
     return (
       <dialog ref={ref} className="m-drawer" aria-labelledby={titleId}>
-        <div ref={sheetRef} className="m-drawer-sheet">
+        <div ref={sheetRef} className={`m-drawer-sheet ${className}`.trim()}>
           <div className="m-drawer-head">
             <h2 id={titleId}>{title}</h2>
             <button type="button" className="icon-btn" aria-label="关闭抽屉" autoFocus onClick={() => onCloseRef.current()}>

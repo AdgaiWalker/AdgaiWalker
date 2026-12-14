@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useParams } from "react-router-dom";
-import { Network } from "lucide-react";
+import { Eye, Network } from "lucide-react";
 import type { ContentPlacementId, OpsContentDetail, SecondaryLocale } from "@walker/shared";
 import { CONTENT_PLACEMENTS, frontmatterForPlacement, placementOf } from "@walker/shared";
 import { useContent, useContentDetail, useContentTranslations } from "../../api/queries";
@@ -9,6 +9,7 @@ import { Dialog } from "../../components/Dialog";
 import { ErrorState, LoadingState } from "../../components/States";
 import { parseDocFrontmatter, sanitizeMarkdownBody, updateDocFrontmatter } from "../../shared/frontmatter-core";
 import { applySystemMetadata } from "../../shared/frontmatter-workflows";
+import { ArticleEditorialPreview } from "./ArticleEditorialPreview";
 import { ContentEditorHeader } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
 import { ContentHistoryPanel } from "./ContentHistoryPanel";
@@ -35,6 +36,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
   const [baseHash, setBaseHash] = useState(item.hash || "");
   const [rawYamlMode, setRawYamlMode] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [activeLocale, setActiveLocale] = useState<"primary" | SecondaryLocale>("primary");
   const [translationDirty, setTranslationDirty] = useState(false);
   const [cursorState, setCursorState] = useState<EditorCursorState>({ cursor: 0, coords: null });
@@ -183,6 +185,15 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
                 onCommitSeries={(series, seriesOrder) => patchDoc({ series, seriesOrder })} onSeriesMutated={handleSeriesMutated} onStatus={actions.setStatusMessage}
               />
               <MediaPickerButton disabled={mediaUpload.uploading} onSelectFiles={(files) => void mediaUpload.handleFiles(files)} />
+              <button
+                type="button"
+                className="series-pill"
+                title="按公开站真实暖纸样式预览当前草稿"
+                onClick={() => setPreviewOpen(true)}
+              >
+                <Eye size={13} aria-hidden="true" />
+                <span>预览</span>
+              </button>
               <div className="locale-switch locale-switch-inline" role="group" aria-label="编辑语言切换">
                 <button type="button" className="locale-switch-btn is-active" aria-pressed="true">
                   中文
@@ -209,6 +220,7 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
               onCursorActivity={setCursorState} onSuggestKeyDown={(e) => suggestKeyHandlerRef.current?.(e) ?? false}
               onMediaFiles={(files) => void mediaUpload.handleFiles(files)}
               onUploadImage={mediaUpload.uploadForMilkdownBlock}
+              onUploadPoster={mediaUpload.uploadVideoPoster}
             />
           </div>
           <WikiLinkSuggest
@@ -259,6 +271,10 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
 
       <Dialog open={historyOpen} variant="drawer" title="版本历史" onClose={() => setHistoryOpen(false)}>
         <ContentHistoryPanel slug={item.slug} onRestore={(raw, v) => { setDraft(raw); setHistoryOpen(false); actions.setStatusMessage(`已载入 v${v} 为草稿`); }} />
+      </Dialog>
+
+      <Dialog open={previewOpen} variant="drawer" className="editorial-preview-drawer" title="前台阅读预览" onClose={() => setPreviewOpen(false)}>
+        <ArticleEditorialPreview title={displayTitle} body={parsed.body} />
       </Dialog>
 
       <GoodloopSyncDialog

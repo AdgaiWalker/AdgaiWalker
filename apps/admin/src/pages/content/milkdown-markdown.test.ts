@@ -180,7 +180,9 @@ describe("milkdown-markdown（Crepe 往返归一化、双链与 G6-3g 工作流�
 
     const crepe = new CrepeBuilder({ root: host, defaultValue: source })
       .addFeature(imageBlock)
-      .addFeature(walkerMediaFeature)
+      .addFeature(walkerMediaFeature, {
+        onUploadPoster: async () => "https://media.iwalk.pro/media/posters/newposter.webp",
+      })
       .addFeature(placeholder, { text: "开始写作…" });
     await crepe.create();
 
@@ -190,15 +192,17 @@ describe("milkdown-markdown（Crepe 往返归一化、双链与 G6-3g 工作流�
     expect((imgBlock?.querySelector(".walker-media-frame") as HTMLElement | null)?.style.width).toBe("60%");
     expect(imgBlock?.querySelectorAll(".walker-media-handle").length).toBe(2);
 
-    // 2) 本地/R2 视频块渲染真实可播放 <video controls> 且带左右拖拽手柄与 scale=75%
+    // 2) 本地/R2 视频块渲染真实可播放 <video controls> 且带「设为封面」按钮、左右拖拽手柄与 scale=75%
     const videoBlock = host.querySelector(".walker-media-block.is-video") as HTMLElement | null;
     expect(videoBlock).toBeTruthy();
     const videoEl = videoBlock?.querySelector("video") as HTMLVideoElement | null;
     expect(videoEl).toBeTruthy();
     expect(videoEl?.controls).toBe(true);
+    expect(videoEl?.crossOrigin).toBe("anonymous");
     expect(videoEl?.getAttribute("src")).toBe("https://media.iwalk.pro/media/videos/abcdef0123456789abcdef01.mov");
     expect((videoBlock?.querySelector(".walker-media-frame") as HTMLElement | null)?.style.width).toBe("75%");
     expect(videoBlock?.querySelectorAll(".walker-media-handle").length).toBe(2);
+    expect(videoBlock?.textContent).toContain("设为封面");
 
     // 3) 独立行 B 站链接（含跟踪参数）在编辑器内自动变身交互视频卡片，点击预览挂载 B 站播放器 iframe
     const embedCard = host.querySelector(".walker-embed-card-wrap") as HTMLElement | null;

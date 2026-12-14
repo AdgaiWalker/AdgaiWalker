@@ -65,6 +65,7 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
     onSuggestKeyDown,
     onMediaFiles,
     onUploadImage,
+    onUploadPoster,
   },
   ref,
 ) {
@@ -85,6 +86,8 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
   onMediaFilesRef.current = onMediaFiles;
   const onUploadImageRef = useRef(onUploadImage);
   onUploadImageRef.current = onUploadImage;
+  const onUploadPosterRef = useRef(onUploadPoster);
+  onUploadPosterRef.current = onUploadPoster;
   const ariaLabelRef = useRef(ariaLabel);
   ariaLabelRef.current = ariaLabel;
 
@@ -144,7 +147,12 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
         },
         proxyDomURL: (url: string) => resolveMediaPreviewUrl(url),
       })
-      .addFeature(walkerMediaFeature)
+      .addFeature(walkerMediaFeature, {
+        onUploadPoster: (blob: Blob) => {
+          if (!onUploadPosterRef.current) return Promise.reject(new Error("poster upload unavailable"));
+          return onUploadPosterRef.current(blob);
+        },
+      })
       .addFeature(linkTooltip, {
         inputPlaceholder: "输入或粘贴链接…",
         editButton: "编辑",
