@@ -76,7 +76,7 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
   const translations = useLocaleTranslations(locale);
   const like = useLike(`${dualEntry.browse.path}/${post.slug}`);
   const feedback = useContentFeedback(post.slug);
-  const confluence = useRiverConfluence(post.slug);
+  const confluence = useRiverConfluence(post.slug, locale);
   const [pendingAsk, setPendingAsk] = useState<{ slug: string; text: string } | null>(null);
   const [graphOpen, setGraphOpen] = useState(false);
   const outgoingList = (outgoing ?? related).map((item) => applyTranslationToEntry(item, translations));
@@ -121,8 +121,8 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
 
       {confluence ? (
         <p className="article-confluence">
-          <a href={confluence.url} target="_blank" rel="noreferrer">
-            {t.post.riverConfluenceLabel(confluence.groupPath.join(' / '))} ↗
+          <a href={confluence.localizedUrl} target="_blank" rel="noreferrer">
+            {t.post.riverConfluenceLabel(confluence.localizedGroupPath.join(' / '))} ↗
           </a>
         </p>
       ) : null}

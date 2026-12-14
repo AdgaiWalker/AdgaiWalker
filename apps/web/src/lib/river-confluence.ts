@@ -10,6 +10,7 @@ import {
   GOODLOOP_RIVER_ORIGIN,
   isValidRiverManifest,
   IWALK_STREAM_ID,
+  resolveLocalizedConfluence,
   RIVER_MANIFEST_WELL_KNOWN_PATH,
   type RiverConfluence,
   type RiverManifest,
@@ -73,7 +74,10 @@ export async function loadRiverManifest(customFetch?: FetchLike): Promise<RiverM
   return inflight;
 }
 
-export function useRiverConfluence(slug: string): RiverConfluence | null {
+export function useRiverConfluence(
+  slug: string,
+  locale?: string,
+): (RiverConfluence & { localizedUrl: string; localizedGroupPath: string[] }) | null {
   const [manifest, setManifest] = useState<RiverManifest | null>(() => cachedManifest ?? null);
 
   useEffect(() => {
@@ -87,5 +91,15 @@ export function useRiverConfluence(slug: string): RiverConfluence | null {
     };
   }, []);
 
-  return manifest ? findRiverConfluenceForStreamSlug(manifest, IWALK_STREAM_ID, slug) : null;
+  if (!manifest) return null;
+  const hit = findRiverConfluenceForStreamSlug(manifest, IWALK_STREAM_ID, slug);
+  if (!hit) return null;
+  const localized = locale
+    ? resolveLocalizedConfluence(manifest, hit, locale)
+    : { url: hit.url, groupPath: hit.groupPath };
+  return {
+    ...hit,
+    localizedUrl: localized.url,
+    localizedGroupPath: localized.groupPath,
+  };
 }

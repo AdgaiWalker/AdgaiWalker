@@ -452,6 +452,16 @@ async function verifyBotWorkflowNode(): Promise<number> {
       entry.sha256 === expectedDigest,
       `.well-known/river.json sha256 mismatch for ${entry.slug}`,
     );
+    assert(
+      entry.contentFormat === 'portable-markdown/v1' && typeof entry.contentUrl === 'string',
+      `.well-known/river.json missing portable-markdown/v1 metadata for ${entry.slug}`,
+    );
+    const portableRaw = read(path.join('posts', encodeURIComponent(entry.slug), 'portable.md'));
+    const expectedPortableDigest = `sha256:${createHash('sha256').update(portableRaw, 'utf8').digest('hex')}`;
+    assert(
+      entry.contentSha256 === expectedPortableDigest,
+      `.well-known/river.json contentSha256 mismatch for ${entry.slug}`,
+    );
   }
   assert(
     findHeader('/.well-known/river.json', 'Content-Type') === 'application/json; charset=utf-8',
@@ -464,6 +474,10 @@ async function verifyBotWorkflowNode(): Promise<number> {
   assert(
     findHeader('/posts/:slug/index.md', 'Access-Control-Allow-Origin') === '*',
     'vercel.json missing CORS header for /posts/:slug/index.md',
+  );
+  assert(
+    findHeader('/posts/:slug/portable.md', 'Access-Control-Allow-Origin') === '*',
+    'vercel.json missing CORS header for /posts/:slug/portable.md',
   );
   assert(
     findHeader('/workflows/:slug/index.md', 'Content-Type') === 'text/markdown; charset=utf-8',

@@ -8,6 +8,7 @@ import path from 'node:path';
 import {
   articleCurrentPath,
   buildIwalkStreamManifest,
+  exportPortableMarkdown,
   getBrowseItems,
   LOCALE_META,
   localizePath,
@@ -223,6 +224,9 @@ ${sitemapUrls.join('\n')}
 `;
 fs.writeFileSync(path.join(webDistDir, 'sitemap.xml'), sitemap, 'utf8');
 
+const titlesBySlug = new Map(browseItems.map((entry) => [entry.slug, entry.title]));
+const publicSlugs = new Set(browseItems.map((entry) => entry.slug));
+
 const streamItems: StreamArticleItem[] = [];
 for (const item of llmItems) {
   const directory = path.join(webDistDir, 'posts', item.slug);
@@ -235,7 +239,20 @@ for (const item of llmItems) {
     md,
     'utf8',
   );
+  const portableMd = exportPortableMarkdown({
+    title: item.title,
+    body: item.body,
+    siteOrigin: SITE_ORIGIN,
+    titlesBySlug,
+    publicSlugs,
+  });
+  fs.writeFileSync(
+    path.join(directory, 'portable.md'),
+    portableMd,
+    'utf8',
+  );
   const sha256 = `sha256:${createHash('sha256').update(md, 'utf8').digest('hex')}`;
+  const contentSha256 = `sha256:${createHash('sha256').update(portableMd, 'utf8').digest('hex')}`;
   const translations = translationsBySlug.get(item.slug);
   streamItems.push({
     slug: item.slug,
@@ -243,6 +260,9 @@ for (const item of llmItems) {
     summary: item.aiUsePolicy.citable ? item.summary : '',
     url: absoluteUrl(articlePath(item)),
     rawMdUrl: absoluteUrl(articleMarkdownPath(item)),
+    contentFormat: 'portable-markdown/v1',
+    contentUrl: absoluteUrl(`${articlePath(item)}/portable.md`),
+    contentSha256,
     sha256,
     lang: SITE_LANGUAGE,
     date: isoDate(item.date),

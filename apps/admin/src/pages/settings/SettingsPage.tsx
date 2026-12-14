@@ -11,6 +11,7 @@ const GuestQuotaPanel = lazy(() => import("./GuestQuotaPanel").then((m) => ({ de
 const RuntimeMonitorPanel = lazy(() => import("../records/RuntimeMonitorPanel").then((m) => ({ default: m.RuntimeMonitorPanel })));
 const AdminAuditLogPanel = lazy(() => import("./AdminAuditLogPanel").then((m) => ({ default: m.AdminAuditLogPanel })));
 const ContentBackupPanel = lazy(() => import("./ContentBackupPanel").then((m) => ({ default: m.ContentBackupPanel })));
+const ConnectedRiversPanel = lazy(() => import("./ConnectedRiversPanel").then((m) => ({ default: m.ConnectedRiversPanel })));
 
 function LazyAccordionItem({ id, title, summaryMeta, defaultOpen = false, navKey, children }: {
   id: string; title: string; summaryMeta?: string; defaultOpen?: boolean; navKey?: string; children: React.ReactNode;
@@ -125,6 +126,9 @@ export function SettingsPage() {
       </LazyAccordionItem>
       <LazyAccordionItem id="media-storage" title="媒体存储" summaryMeta="图片本地 / 视频 R2 直传" defaultOpen={hash === "media-storage"} navKey={location.key}>
         <MediaStoragePanel />
+      </LazyAccordionItem>
+      <LazyAccordionItem id="rivers" title="接入的大河" summaryMeta="Goodloop / 第三方大河控制面" defaultOpen={hash === "rivers"} navKey={location.key}>
+        <ConnectedRiversPanel />
       </LazyAccordionItem>
       <LazyAccordionItem id="quota" title="访客额度" summaryMeta="每日问答限额" defaultOpen={hash === "quota"} navKey={location.key}>
         <GuestQuotaPanel />

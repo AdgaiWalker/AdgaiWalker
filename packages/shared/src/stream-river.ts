@@ -25,6 +25,13 @@ export interface StreamIdentity {
   llmsUrl?: string;
 }
 
+export type StreamContentFormat = 'portable-markdown/v1' | 'gfm' | 'html';
+
+export interface RiverLocaleMeta {
+  docBaseUrl: string;
+  groupTitles?: Record<string, string>;
+}
+
 export interface RiverIdentity {
   id: string;
   name: string;
@@ -32,6 +39,9 @@ export interface RiverIdentity {
   manifestUrl: string;
   docBase?: string;
   llmsUrl?: string;
+  studioUrl?: string;
+  embedUrl?: string;
+  locales?: Record<string, RiverLocaleMeta>;
 }
 
 export interface StreamArticleTranslation {
@@ -39,6 +49,9 @@ export interface StreamArticleTranslation {
   htmlLang: string;
   title: string;
   url: string;
+  rawMdUrl?: string;
+  contentUrl?: string;
+  sha256?: string;
   updated?: string;
 }
 
@@ -48,6 +61,9 @@ export interface StreamArticleItem {
   summary: string;
   url: string;
   rawMdUrl: string;
+  contentFormat?: StreamContentFormat;
+  contentUrl?: string;
+  contentSha256?: string;
   sha256: string;
   lang: string;
   date: string;
@@ -193,7 +209,10 @@ export function isValidStreamManifest(value: unknown): value is StreamManifest {
         entry.lang.length > 0 &&
         typeof entry.citable === 'boolean' &&
         Array.isArray(entry.tags) &&
-        entry.tags.every((tag) => typeof tag === 'string'),
+        entry.tags.every((tag) => typeof tag === 'string') &&
+        (entry.contentUrl === undefined || isSafeHttpsUrl(entry.contentUrl)) &&
+        (entry.contentSha256 === undefined ||
+          (typeof entry.contentSha256 === 'string' && SHA256_DIGEST_RE.test(entry.contentSha256))),
     );
     if (!itemsOk) return false;
   }
@@ -231,4 +250,21 @@ export function findRiverConfluenceForStreamSlug(
   return (
     manifest.confluences.find((entry) => entry.streamId === streamId && entry.slug === slug) ?? null
   );
+}
+
+/** 按目标语言解析汇流链接与本地化路径（避免英文页混入中文路径或跳往中文大河页）。 */
+export function resolveLocalizedConfluence(
+  manifest: RiverManifest,
+  confluence: RiverConfluence,
+  locale: string,
+): { url: string; groupPath: string[] } {
+  const locMeta = manifest.river.locales?.[locale];
+  if (!locMeta) {
+    return { url: confluence.url, groupPath: confluence.groupPath };
+  }
+  const encodedDoc = confluence.doc.split('/').map(encodeURIComponent).join('/');
+  const url = `${locMeta.docBaseUrl.replace(/\/+$/, '')}/${encodedDoc}`;
+  const localizedGroup = locMeta.groupTitles?.[confluence.groupId];
+  const groupPath = localizedGroup ? [localizedGroup] : confluence.groupPath;
+  return { url, groupPath };
 }

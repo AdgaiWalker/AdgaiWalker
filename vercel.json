@@ -107,6 +107,23 @@
       ]
     },
     {
+      "source": "/posts/:slug/portable.md",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
       "source": "/.well-known/bot-node.json",
       "headers": [
         {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { FileText, Globe, LockKeyhole, MessageSquare, RefreshCw, Search, Settings } from "lucide-react";
 import { ADMIN_ROUTES as R } from "../shared/routes";
+import { useConnectedRivers } from "../shared/rivers-config";
 import { useActivityCounts, useCapabilities, useDeployedAdminVersion } from "../api/queries";
 import { trackAdminUiEvent } from "../api/telemetry";
 import { GitSyncBadge } from "../components/GitSyncBadge";
@@ -25,6 +26,8 @@ export function AdminShell({ buildVersion = DEFAULT_BUILD_VERSION }: { buildVers
   const capabilities = useCapabilities();
   const deployedVersion = useDeployedAdminVersion();
   const counts = useActivityCounts();
+  const [connectedRivers] = useConnectedRivers();
+  const extraRivers = connectedRivers.filter((r) => r.id !== "goodloop");
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const remoteVersion = deployedVersion.data?.trim();
@@ -66,6 +69,11 @@ export function AdminShell({ buildVersion = DEFAULT_BUILD_VERSION }: { buildVers
           <nav className="top-nav" aria-label="主导航">
             <NavLink to={R.content}><FileText size={16} aria-hidden="true" /><span>文章</span></NavLink>
             <NavLink to={R.goodloop}><Globe size={16} aria-hidden="true" /><span>Goodloop</span></NavLink>
+            {extraRivers.map((river) => (
+              <NavLink key={river.id} to={R.riverDetail(river.id)}>
+                <Globe size={16} aria-hidden="true" /><span>{river.name}</span>
+              </NavLink>
+            ))}
             <NavLink to={R.records}>
               <MessageSquare size={16} aria-hidden="true" /><span>访客</span>
               {attentionCount > 0 ? <span className="nav-dot" aria-label={`${attentionCount} 项需关注`}>{attentionCount > 9 ? "9+" : attentionCount}</span> : null}

@@ -4,9 +4,12 @@ export const ADMIN_ROUTES = {
   overview: "/overview",
   content: "/content",
   goodloop: "/goodloop",
+  riverPattern: "/rivers/:riverId",
   records: "/records",
   settings: "/settings",
   settingsMediaStorage: "/settings#media-storage",
+  settingsRivers: "/settings#rivers",
   contentDetail: (slug: string) => `/content/${encodeURIComponent(slug)}`,
+  riverDetail: (id: string) => `/rivers/${encodeURIComponent(id)}`,
   conversationDetail: (id: string) => `/records/conversations/${encodeURIComponent(id)}`,
 };

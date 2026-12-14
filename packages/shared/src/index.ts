@@ -34,3 +34,5 @@ export * from './i18n.js';
 export * from './media.js';
 export * from './live-content.js';
 export type { ParseResult } from './guards.js';
+export * from './portable-markdown.js';
+export * from './river-embed.js';
