@@ -124,5 +124,37 @@ describe("frontmatter 剥离与无损回写", () => {
     const bot = "---\ntitle: \"个人 BOT 技术栈\"\nvisibility: draft\n---\n\n承接自 [[post-2026-12-01|原篇]]。\n# 1、底座\n主人账号：手机号、微信\n基建：云主机";
     expect(parseDocFrontmatter(applySystemMetadata(bot, "bot")).summary).toBe("主人账号：手机号、微信 基建：云主机");
     expect(extractInlineTags("#生产关系视角\n投入：聊 #AI 与（#极简）、#效率。")).toEqual(["AI", "极简", "效率"]);
+
+    // 历史残留的 "· draft-..." 占位摘要在补写正文后自动自愈
+    const stalePlaceholder = "---\ntitle: \"测试\"\nsummary: \"· draft-2026-12-14\"\nvisibility: public\n---\n\n这是补写后的第一段文字。";
+    expect(parseDocFrontmatter(applySystemMetadata(stalePlaceholder, "draft-2026-12-14")).summary).toBe("这是补写后的第一段文字。");
+    expect(derivePlainSummary("", "", "draft-2026-12-14")).toBe("draft-2026-12-14");
+  });
+
+  it("属性测试：applySystemMetadata 严格幂等且永不生成前导中点占位摘要", () => {
+    const titles = ["", "   ", "测试", "关于 AI 的思考"] as const;
+    const summaries = ["", "· demo-slug", "测试 · demo-slug", "已有手工摘要"] as const;
+    const bodies = [
+      "",
+      "![clip](https://media.iwalk.pro/media/videos/a.mp4)",
+      "第一段真实文字 #极简",
+      "# 标题\n\n承接自 [[a|原篇]]。\n\n第二段正文内容 #效率",
+    ] as const;
+
+    for (const title of titles) {
+      for (const summary of summaries) {
+        for (const body of bodies) {
+          const raw = `---\ntitle: ${JSON.stringify(title)}\nsummary: ${JSON.stringify(summary)}\nvisibility: public\n---\n\n${body}`;
+          const once = applySystemMetadata(raw, "demo-slug");
+          const twice = applySystemMetadata(once, "demo-slug");
+          expect(twice).toBe(once);
+          const parsed = parseDocFrontmatter(once);
+          expect(parsed.summary.startsWith("· ")).toBe(false);
+          if (body.includes("第一段") && summary !== "已有手工摘要") {
+            expect(parsed.summary).toContain("第一段真实文字");
+          }
+        }
+      }
+    }
   });
 });

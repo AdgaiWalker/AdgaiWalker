@@ -22,7 +22,12 @@ import {
   type GeneratedTranslationItem,
 } from '@walker/shared';
 import { writeArticleVersionsProjection } from './lib/article-versions-projection';
-import { loadContentCreatedDates, readRepoHeadCommit, readRepoHeadCommitTimestamp } from './lib/git-created';
+import {
+  loadContentCreatedDates,
+  readRepoHeadCommit,
+  readRepoHeadCommitTimestamp,
+  readRepoRecentCommits,
+} from './lib/git-created';
 import { writeJsonIfChanged } from './lib/json-artifact';
 import {
   buildMetaJsonPath,
@@ -144,6 +149,7 @@ for (const locale of SECONDARY_LOCALES) {
 
 const gitCommit = readRepoHeadCommit();
 const commitAt = readRepoHeadCommitTimestamp();
+const recentCommits = readRepoRecentCommits(8);
 const rawManifest = publicManifest(docs, (text) => createHash('sha256').update(text).digest('hex'));
 const manifest = {
   ...rawManifest,
@@ -154,10 +160,10 @@ fs.writeFileSync(path.join(webGeneratedDir, 'public-manifest.json'), JSON.string
 fs.writeFileSync(path.join(repoRoot, 'public/public-manifest.json'), JSON.stringify(manifest));
 writeJsonIfChanged(
   buildMetaJsonPath,
-  { gitCommit, commitAt, generatedAt },
+  { gitCommit, commitAt, generatedAt, recentCommits },
   (value) => {
-    const v = value as { gitCommit?: unknown; commitAt?: unknown };
-    return { gitCommit: v.gitCommit, commitAt: v.commitAt };
+    const v = value as { gitCommit?: unknown; commitAt?: unknown; recentCommits?: unknown };
+    return { gitCommit: v.gitCommit, commitAt: v.commitAt, recentCommits: v.recentCommits };
   },
 );
 console.log(`wrote public manifest ${manifest.items.length} items (commit: ${gitCommit ?? 'unknown'})`);

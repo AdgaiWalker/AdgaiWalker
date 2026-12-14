@@ -1,20 +1,21 @@
 /**
- * R2 实时公开内容热同步器（浏览器端）。
- * 策略：
- * 1) 静态打包内容零延迟首屏呈现；
- * 2) 启动与切回标签页时，后台静默 GET `${LIVE_CONTENT_ORIGIN}/live/content-index.json`（no-store，无 CORS 预检）；
- * 3) 仅当 R2 revision 确实比当前打包/已应用版本更新时，才拉取正文与译文包并触发 React 无刷新重渲染；
- * 4) R2 不可用或离线时静默回退静态内容，绝不报错打断阅读。
+ * R2 实时公开内容热同步器（浏览器端）：
+ * 1) 稳态仅拉取 ~280 字节 live/meta.json（比全量索引小 ~127 倍），时钟无关的 Git 祖先链判定；
+ * 2) 仅当远端确实更新时，1 次并行 RTT 同时拉取有变化的索引/正文/译文并原子替换；
+ * 3) 离线或 R2 不可用时静默回退静态内容，零打断。
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import {
   isLiveRevisionNewer,
   isValidLiveContentBodiesPayload,
   isValidLiveContentIndexPayload,
+  isValidLiveContentMetaPayload,
   isValidLiveTranslationsPayload,
   LIVE_CONTENT_KEYS,
   LIVE_CONTENT_ORIGIN,
   SECONDARY_LOCALES,
+  type LiveContentIndexPayload,
+  type SecondaryLocale,
 } from '@walker/shared';
 import { applyLiveContentIndex, type ContentItem } from '../content';
 import buildMeta from '../generated/build-meta.json';
@@ -23,19 +24,30 @@ import { applyLiveTranslations, hasLoadedTranslations } from '../i18n/translatio
 const SYNC_TIMEOUT_MS = 3_500;
 const VISIBILITY_RECHECK_COOLDOWN_MS = 4_000;
 
-interface RevisionState {
+export interface LiveRevisionState {
   revision: string | null;
   commitAt: string | null;
   generatedAt: string | null;
+  recentCommits?: readonly string[] | null;
+  bodiesHash?: string | null;
+  translationsHashes?: Partial<Record<SecondaryLocale, string>>;
 }
 
-const staticBuildState: RevisionState = {
-  revision: typeof buildMeta?.gitCommit === 'string' ? buildMeta.gitCommit : null,
-  commitAt: typeof buildMeta?.commitAt === 'string' ? buildMeta.commitAt : null,
-  generatedAt: typeof buildMeta?.generatedAt === 'string' ? buildMeta.generatedAt : null,
+const rawMeta = buildMeta as {
+  gitCommit?: string | null;
+  commitAt?: string | null;
+  generatedAt?: string | null;
+  recentCommits?: string[];
 };
 
-let appliedState: RevisionState = { ...staticBuildState };
+const staticBuildState: LiveRevisionState = {
+  revision: typeof rawMeta?.gitCommit === 'string' ? rawMeta.gitCommit : null,
+  commitAt: typeof rawMeta?.commitAt === 'string' ? rawMeta.commitAt : null,
+  generatedAt: typeof rawMeta?.generatedAt === 'string' ? rawMeta.generatedAt : null,
+  recentCommits: Array.isArray(rawMeta?.recentCommits) ? rawMeta.recentCommits : [],
+};
+
+let appliedState: LiveRevisionState = { ...staticBuildState };
 let pending = false;
 let lastCheckedAt = 0;
 let inflight: Promise<boolean> | null = null;
@@ -81,11 +93,19 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = SYNC_TIMEOUT_MS): P
   }
 }
 
-export function resetLiveContentSyncStateForTest(overrideBuild?: RevisionState): void {
+export function resetLiveContentSyncStateForTest(overrideBuild?: LiveRevisionState): void {
   appliedState = overrideBuild ? { ...overrideBuild } : { ...staticBuildState };
   lastCheckedAt = 0;
   inflight = null;
   setPending(false);
+}
+
+function getActiveSecondaryLocales(): SecondaryLocale[] {
+  return SECONDARY_LOCALES.filter(
+    (loc) =>
+      hasLoadedTranslations(loc) ||
+      (typeof window !== 'undefined' && window.location.pathname.startsWith(`/${loc}`)),
+  );
 }
 
 export function syncLiveContent(options?: { origin?: string; force?: boolean }): Promise<boolean> {
@@ -100,42 +120,61 @@ export function syncLiveContent(options?: { origin?: string; force?: boolean }):
 
   const run = (async (): Promise<boolean> => {
     try {
-      const indexUrl = `${origin}/${LIVE_CONTENT_KEYS.index}`;
-      const rawIndex = await fetchJsonWithTimeout(indexUrl);
-      if (!isValidLiveContentIndexPayload(rawIndex)) return false;
-      if (!isLiveRevisionNewer(rawIndex, appliedState)) return false;
+      // 1. 优先拉取 ~280 字节原子指针 live/meta.json；旧桶尚未生成 meta 时回退拉取 content-index.json
+      const rawPointer = await fetchJsonWithTimeout(`${origin}/${LIVE_CONTENT_KEYS.meta}`);
+      let meta = isValidLiveContentMetaPayload(rawPointer) ? rawPointer : null;
+      let preloadedIndex: LiveContentIndexPayload | null = null;
 
-      // 1. 立即切换索引（首页、目录与删除下架立刻生效）
-      applyLiveContentIndex(rawIndex.items as ContentItem[]);
+      if (!meta) {
+        const rawFallback = await fetchJsonWithTimeout(`${origin}/${LIVE_CONTENT_KEYS.index}`);
+        if (!isValidLiveContentIndexPayload(rawFallback)) return false;
+        if (!isLiveRevisionNewer(rawFallback, appliedState)) return false;
+        preloadedIndex = rawFallback;
+      } else if (!isLiveRevisionNewer(meta, appliedState)) {
+        return false;
+      }
 
-      // 2. 拉取同 revision 正文包（及已激活语言的译文包）
-      const revQuery = `?rev=${encodeURIComponent(rawIndex.revision)}`;
-      const bodiesPromise = fetchJsonWithTimeout(`${origin}/${LIVE_CONTENT_KEYS.bodies}${revQuery}`);
-      const activeLocales = SECONDARY_LOCALES.filter(
+      const targetRev = meta ? meta.revision : preloadedIndex!.revision;
+      const revQuery = `?rev=${encodeURIComponent(targetRev)}`;
+      const needBodies = !meta || !appliedState.bodiesHash || meta.bodiesHash !== appliedState.bodiesHash;
+      const activeLocales = getActiveSecondaryLocales().filter(
         (loc) =>
-          hasLoadedTranslations(loc) ||
-          (typeof window !== 'undefined' && window.location.pathname.startsWith(`/${loc}`)),
+          !meta ||
+          !appliedState.translationsHashes?.[loc] ||
+          meta.translationsHashes[loc] !== appliedState.translationsHashes[loc],
       );
-      const trPromises = activeLocales.map(async (locale) => ({
-        locale,
-        payload: await fetchJsonWithTimeout(`${origin}/${LIVE_CONTENT_KEYS.translations(locale)}${revQuery}`),
-      }));
 
-      const [rawBodies, trResults] = await Promise.all([bodiesPromise, Promise.all(trPromises)]);
-      if (isValidLiveContentBodiesPayload(rawBodies) && rawBodies.revision === rawIndex.revision) {
+      // 2. 单次并发 RTT 同时拉取索引、正文与激活译文，原子切换无空正文闪烁
+      const [rawIndex, rawBodies, trResults] = await Promise.all([
+        preloadedIndex ? Promise.resolve(preloadedIndex) : fetchJsonWithTimeout(`${origin}/${LIVE_CONTENT_KEYS.index}${revQuery}`),
+        needBodies ? fetchJsonWithTimeout(`${origin}/${LIVE_CONTENT_KEYS.bodies}${revQuery}`) : Promise.resolve(null),
+        Promise.all(
+          activeLocales.map(async (locale) => ({
+            locale,
+            payload: await fetchJsonWithTimeout(`${origin}/${LIVE_CONTENT_KEYS.translations(locale)}${revQuery}`),
+          })),
+        ),
+      ]);
+
+      if (!isValidLiveContentIndexPayload(rawIndex)) return false;
+      if (isValidLiveContentBodiesPayload(rawBodies)) {
         const { applyLiveContentBodies } = await import('../content-bodies');
         applyLiveContentBodies(rawBodies.bodies);
       }
       for (const { locale, payload } of trResults) {
-        if (isValidLiveTranslationsPayload(payload) && payload.revision === rawIndex.revision) {
+        if (isValidLiveTranslationsPayload(payload)) {
           applyLiveTranslations(locale, payload.items);
         }
       }
+      applyLiveContentIndex(rawIndex.items as ContentItem[]);
 
       appliedState = {
-        revision: rawIndex.revision,
-        commitAt: rawIndex.commitAt,
-        generatedAt: rawIndex.generatedAt,
+        revision: targetRev,
+        commitAt: meta?.commitAt ?? rawIndex.commitAt,
+        generatedAt: meta?.generatedAt ?? rawIndex.generatedAt,
+        recentCommits: meta?.recentCommits ?? [],
+        bodiesHash: meta?.bodiesHash ?? appliedState.bodiesHash,
+        translationsHashes: meta?.translationsHashes ?? appliedState.translationsHashes,
       };
       return true;
     } catch {
@@ -159,9 +198,7 @@ export function LiveContentSync() {
     void syncLiveContent({ force: true });
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        void syncLiveContent();
-      }
+      if (document.visibilityState === 'visible') void syncLiveContent();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {

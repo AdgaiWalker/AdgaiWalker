@@ -19,16 +19,29 @@ import { SITE_AUTHOR } from './site-identity.js';
 import { extractSummaryFromRaw } from './social-share.js';
 
 export const LIVE_CONTENT_ORIGIN = 'https://media.iwalk.pro';
+export const LIVE_CONTENT_META_SCHEMA = 'walker-live-meta/v1';
 export const LIVE_CONTENT_INDEX_SCHEMA = 'walker-live-index/v1';
 export const LIVE_CONTENT_BODIES_SCHEMA = 'walker-live-bodies/v1';
 export const LIVE_TRANSLATIONS_SCHEMA = 'walker-live-translations/v1';
 
 export const LIVE_CONTENT_KEYS = {
+  meta: 'live/meta.json',
   index: 'live/content-index.json',
   bodies: 'live/content-bodies.json',
-  manifest: 'live/public-manifest.json',
   translations: (locale: SecondaryLocale) => `live/content-i18n-${locale}.json`,
 } as const;
+
+export interface LiveContentMetaPayload {
+  schema: typeof LIVE_CONTENT_META_SCHEMA;
+  revision: string;
+  commitAt: string;
+  generatedAt: string;
+  /** 最近提交祖先链（含 revision 自身），用于时钟无关的严格单调版本判定。 */
+  recentCommits: string[];
+  indexHash: string;
+  bodiesHash: string;
+  translationsHashes: Partial<Record<SecondaryLocale, string>>;
+}
 
 export interface LiveContentIndexItem extends GeneratedContentItem {
   readingMinutes?: number;
@@ -196,6 +209,17 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
+export function isValidLiveContentMetaPayload(value: unknown): value is LiveContentMetaPayload {
+  if (!isObjectRecord(value)) return false;
+  if (value.schema !== LIVE_CONTENT_META_SCHEMA) return false;
+  if (typeof value.revision !== 'string' || !value.revision.trim()) return false;
+  if (typeof value.commitAt !== 'string' || typeof value.generatedAt !== 'string') return false;
+  if (!Array.isArray(value.recentCommits) || !value.recentCommits.every((s) => typeof s === 'string')) return false;
+  if (typeof value.indexHash !== 'string' || typeof value.bodiesHash !== 'string') return false;
+  if (!isObjectRecord(value.translationsHashes)) return false;
+  return Object.values(value.translationsHashes).every((v) => typeof v === 'string');
+}
+
 export function isValidLiveContentIndexPayload(value: unknown): value is LiveContentIndexPayload {
   if (!isObjectRecord(value)) return false;
   if (value.schema !== LIVE_CONTENT_INDEX_SCHEMA) return false;
@@ -236,25 +260,35 @@ export function isValidLiveTranslationsPayload(value: unknown): value is LiveTra
 }
 
 /**
- * 判断 R2 实时快照是否比当前前端已加载版本更新：
- * - 同一 commit（revision 相等）直接返回 false，零多余下载；
- * - 优先比较 Git commitAt 单调时间，避免陈旧 R2 覆盖更新的 Vercel 静态构建；
- * - commitAt 相等时再比较 generatedAt。
+ * 判断 R2 实时快照是否严格比当前前端已加载版本更新（满足反自反、非对称的严格偏序）：
+ * 1) 同一 commit（revision 相等）→ false；
+ * 2) 若一方出现在另一方的 Git 祖先链 recentCommits 中，100% 时钟无关地给出严格偏序结果（解决同秒提交/构建时间漂移反例）；
+ * 3) 超出祖先窗口时退回比较 commitAt；仅当缺失 commitAt 时才比较 generatedAt。
  */
 export function isLiveRevisionNewer(
-  live: { revision: string; commitAt?: string; generatedAt?: string },
-  current: { revision?: string | null; commitAt?: string | null; generatedAt?: string | null },
+  live: { revision: string; commitAt?: string; generatedAt?: string; recentCommits?: readonly string[] },
+  current: {
+    revision?: string | null;
+    commitAt?: string | null;
+    generatedAt?: string | null;
+    recentCommits?: readonly string[] | null;
+  },
 ): boolean {
   const liveRev = live.revision.trim();
   if (!liveRev) return false;
   const curRev = current.revision?.trim() || '';
   if (curRev && liveRev === curRev) return false;
 
+  // 时钟无关的 Git 祖先链判定（即便同一秒两次提交或 Vercel 构建时间晚于下一次提交，也能精确分出新旧）
+  if (curRev && live.recentCommits?.includes(curRev)) return true;
+  if (current.recentCommits?.includes(liveRev)) return false;
+
   const liveCommitMs = live.commitAt ? Date.parse(live.commitAt) : Number.NaN;
   const curCommitMs = current.commitAt ? Date.parse(current.commitAt) : Number.NaN;
   if (Number.isFinite(liveCommitMs) && Number.isFinite(curCommitMs)) {
     if (liveCommitMs > curCommitMs) return true;
     if (liveCommitMs < curCommitMs) return false;
+    return false;
   }
 
   const liveGenMs = live.generatedAt ? Date.parse(live.generatedAt) : Number.NaN;

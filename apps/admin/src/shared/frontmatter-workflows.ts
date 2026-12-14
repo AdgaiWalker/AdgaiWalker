@@ -45,7 +45,8 @@ export function derivePlainSummary(body: string, title: string, slug: string): s
       .trim();
     if (plain) return plain.length > 96 ? `${plain.slice(0, 95)}…` : plain;
   }
-  return `${title.trim() || slug} · ${slug}`;
+  const cleanTitle = title.trim();
+  return cleanTitle ? `${cleanTitle} · ${slug}` : slug;
 }
 
 /** 系统自动接管元信息：合入正文 `#标签`，空/占位摘要自动从正文首段提取。 */
@@ -59,7 +60,14 @@ export function applySystemMetadata(raw: string, slug: string): string {
     if (merged.length !== parsed.tags.length || merged.some((t, i) => t !== parsed.tags[i])) patch.tags = merged;
   }
   const curSum = parsed.summary.trim();
-  const isPlaceholder = !curSum || curSum === PUBLIC_SUMMARY_PLACEHOLDER || curSum === `${parsed.title.trim() || slug} · ${slug}` || curSum.endsWith(` · ${slug}`) || curSum.startsWith("承接自 ");
+  const isPlaceholder =
+    !curSum ||
+    curSum === PUBLIC_SUMMARY_PLACEHOLDER ||
+    curSum === slug ||
+    curSum === `· ${slug}` ||
+    curSum === `${parsed.title.trim() || slug} · ${slug}` ||
+    curSum.endsWith(`· ${slug}`) ||
+    curSum.startsWith("承接自 ");
   if (isPlaceholder) {
     const derived = derivePlainSummary(parsed.body, parsed.title, slug);
     if (derived && derived !== curSum) patch.summary = derived;

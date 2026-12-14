@@ -89,3 +89,19 @@ export function readRepoHeadCommitTimestamp(): string | null {
     return null;
   }
 }
+
+/** 读取最近 N 个祖先提交 SHA（兼容浅克隆），供时钟无关的版本先后判定。 */
+export function readRepoRecentCommits(limit = 8): string[] {
+  try {
+    return execFileSync('git', ['rev-list', '-n', String(limit), 'HEAD'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}

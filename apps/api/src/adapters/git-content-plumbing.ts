@@ -564,6 +564,15 @@ export async function syncFromRemote(input: { repoRoot: string; remote?: string;
   } catch (e) {
     return { ok: false, pulledCommits: 0, incomingFiles: [], message: `无法连接 GitHub 拉取更新：${e instanceof Error ? e.message : String(e)}` };
   }
+  const currentBranch = await gitTry(input.repoRoot, ['symbolic-ref', '--short', 'HEAD']);
+  if (currentBranch !== branch) {
+    return {
+      ok: false,
+      pulledCommits: 0,
+      incomingFiles: [],
+      message: `当前处于非主分支（${currentBranch || 'detached'}），拒绝自动 reset 工作区，请先切回 ${branch}`,
+    };
+  }
   const localHead = await gitTry(input.repoRoot, ['rev-parse', 'HEAD']);
   const remoteTip = await gitTry(input.repoRoot, ['rev-parse', `${remote}/${branch}`]);
   if (!localHead || !remoteTip) return { ok: false, pulledCommits: 0, incomingFiles: [], message: 'Git 分支引用不完整，无法同步' };

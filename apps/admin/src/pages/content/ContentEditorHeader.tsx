@@ -240,6 +240,8 @@ export function ContentEditorHeader(props: {
                 <button type="button" className="btn btn-ghost" onClick={props.onCopyShare}>{copiedShare ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{copiedShare ? "已复制" : "复制"}</button>
                 <a className="btn btn-ghost" href={buildXShareIntentUrl({ title: displayTitle, slug })} target="_blank" rel="noreferrer" onClick={props.onShareX}><ExternalLink size={13} aria-hidden="true" />发 X</a>
               </>
+            ) : stage === "VERIFYING" && !isDirty ? (
+              <a className="btn btn-ghost" href={getPublicPostUrl(slug)} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" />打开前台</a>
             ) : null}
             {hasRelease && (stage === "UNKNOWN" || isStaleVerifying || (stage === "VERIFYING" && elapsedSec >= 45)) ? (
               <button type="button" className="btn" disabled={reconcileOrVerifyPending} onClick={props.onCheckRelease}><RefreshCw size={13} aria-hidden="true" />立即核对</button>
