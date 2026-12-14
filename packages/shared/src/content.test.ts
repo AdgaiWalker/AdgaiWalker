@@ -28,6 +28,19 @@ describe('expandWikiLinks', () => {
   it('空白 slug 或空别名保持原样不破坏文本', () => {
     expect(expandWikiLinks('[[ ]] [[a| ]]', () => undefined, { unresolvedHtml: true })).toBe('[[ ]] [[a| ]]');
   });
+
+  it('配置 resolveLabel 后，无别名双链优先显示目标文章标题，保留显式别名与未成篇回退', () => {
+    const titles: Record<string, string> = {
+      'ferry-theory': '渡论构建',
+      'fear-as-fuel': '我的畏惧，也是动力',
+    };
+    const out = expandWikiLinks(
+      '见 [[fear-as-fuel]]、[[ferry-theory|Ferry]] 与 [[missing-note]]。',
+      (slug) => (titles[slug] ? `/posts/${slug}` : undefined),
+      { resolveLabel: (slug) => titles[slug] },
+    );
+    expect(out).toBe('见 [我的畏惧，也是动力](/posts/fear-as-fuel)、[Ferry](/posts/ferry-theory) 与 missing-note。');
+  });
 });
 
 describe('isBrowsePostType 与 validatePublishablePost', () => {

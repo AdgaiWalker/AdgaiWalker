@@ -61,6 +61,7 @@ import {
 import {
   GOODLOOP_TREE_REL_PATH,
   isValidGoodloopRepoDir,
+  readFreshGoodloopRepoSnapshot,
   readGoodloopRepoSnapshot,
   readLocalGoodloopDoc,
   remoteFileExists,
@@ -215,6 +216,7 @@ export class GoodloopSyncService implements OnModuleInit, OnModuleDestroy {
   private readonly backoffEnvOverride: string;
   private readonly gitRemote: string;
   private readonly gitBranch: string;
+  private lastRemoteFetchAt = 0;
 
   constructor(
     @Inject(GoodloopSyncStore)
@@ -364,7 +366,15 @@ export class GoodloopSyncService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      const snapshot = await readGoodloopRepoSnapshot(cfg.repoDir);
+      const now = Date.now();
+      const shouldFetch =
+        process.env.NODE_ENV === 'test' || now - this.lastRemoteFetchAt >= 5_000;
+      const snapshot = await readFreshGoodloopRepoSnapshot(cfg.repoDir, {
+        remote: cfg.remote,
+        branch: cfg.branch,
+        fetch: shouldFetch,
+      });
+      if (shouldFetch) this.lastRemoteFetchAt = Date.now();
       const { pageTitles, pages, locationsBySlug } = buildTreeSummaries(
         snapshot.tree,
         snapshot.docsById,
@@ -801,6 +811,7 @@ export class GoodloopSyncService implements OnModuleInit, OnModuleDestroy {
         lastErrorMessage: null,
         updatedAt: new Date().toISOString(),
       };
+      this.lastRemoteFetchAt = 0;
       await this.store.upsert(record);
       this.scheduleLiveVerification(record);
 
@@ -920,6 +931,7 @@ export class GoodloopSyncService implements OnModuleInit, OnModuleDestroy {
         lastErrorMessage: null,
         updatedAt: new Date().toISOString(),
       };
+      this.lastRemoteFetchAt = 0;
       await this.store.upsert(record);
       this.scheduleLiveVerification(record);
 
@@ -1043,6 +1055,7 @@ export class GoodloopSyncService implements OnModuleInit, OnModuleDestroy {
         lastErrorMessage: null,
         updatedAt: new Date().toISOString(),
       };
+      this.lastRemoteFetchAt = 0;
       await this.store.upsert(record);
       if (needsAbsentCheck) {
         this.scheduleLiveVerification(record);

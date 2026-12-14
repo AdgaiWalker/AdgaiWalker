@@ -45,7 +45,10 @@ export function renderArticleHtml(
       const hit = getPostBySlug(target);
       return hit ? localizePath(articleCurrentPath(hit.slug), locale) : undefined;
     },
-    { unresolvedHtml: true },
+    {
+      unresolvedHtml: true,
+      resolveLabel: (target) => getPostBySlug(target)?.title,
+    },
   );
   const sanitized = sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string);
   const html = enhanceArticleMediaHtml(sanitized, { locale });

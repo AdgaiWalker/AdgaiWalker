@@ -13,7 +13,7 @@ form: article
 domain: philosophy
 intent: record
 valueMode: existence
-author: "duola"
+author: "Dora"
 action: "书于"
 location: "行舟"
 environment: "夜雨"

@@ -10,7 +10,7 @@ form: article
 domain: life
 intent: record
 valueMode: existence
-author: "duola"
+author: "Dora"
 action: "落笔于"
 location: "607寝"
 environment: "夜"

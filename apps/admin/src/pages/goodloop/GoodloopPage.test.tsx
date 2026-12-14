@@ -84,6 +84,13 @@ describe("GoodloopPage（目录树管理：只读主页 + 上移/下移/换格�
     expect(screen.getByText("iwalk 文章")).toBeTruthy();
     expect(screen.getAllByText("原有页面").length).toBe(2);
     expect(screen.getByRole("link", { name: "编辑原文" }).getAttribute("href")).toBe("/content/my-bot");
+
+    // 单篇分组（工具）禁止移出或换格子，防止提交后被后端 cannot-empty-group 拦截
+    const removeTools = screen.getByRole("button", { name: "移出 工具" }) as HTMLButtonElement;
+    const moveTools = screen.getByRole("button", { name: "移动 工具" }) as HTMLButtonElement;
+    expect(removeTools.disabled).toBe(true);
+    expect(moveTools.disabled).toBe(true);
+    expect(removeTools.title).toContain("至少保留 1 篇");
   });
 
   it("上移、换格子与移出均需二次确认弹窗；取消零请求，确认传 confirm: true", async () => {

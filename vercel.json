@@ -97,6 +97,10 @@
           "value": "text/markdown; charset=utf-8"
         },
         {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
           "key": "X-Robots-Tag",
           "value": "noindex, follow"
         }

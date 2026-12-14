@@ -97,6 +97,7 @@ export function sanitizeRenderedUrls(html: string): string {
 
 export function createMarkdownRenderer(
   knownSlugs: ReadonlySet<string>,
+  titlesBySlug?: ReadonlyMap<string, string>,
 ): (markdown: string, locale?: SiteLocale) => string {
   const require = createRequire(import.meta.url);
   const markedPackage = path.join(
@@ -119,8 +120,11 @@ export function createMarkdownRenderer(
     });
     const renderer = new Renderer();
     renderer.html = ({ text }) => escapeHtml(text);
-    const expanded = expandWikiLinks(prepared, (slug) =>
-      knownSlugs.has(slug) ? localizePath(`/posts/${encodeURIComponent(slug)}`, locale) : undefined,
+    const expanded = expandWikiLinks(
+      prepared,
+      (slug) =>
+        knownSlugs.has(slug) ? localizePath(`/posts/${encodeURIComponent(slug)}`, locale) : undefined,
+      titlesBySlug ? { resolveLabel: (slug) => titlesBySlug.get(slug) } : undefined,
     );
     const rendered = marked.parse(expanded, { gfm: true, breaks: true, renderer });
     if (typeof rendered !== 'string') {

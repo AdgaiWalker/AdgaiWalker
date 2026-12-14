@@ -182,6 +182,8 @@ export function GoodloopPage() {
           const title = pageTitles[page.doc] || page.doc;
           const docUrl = buildGoodloopDocUrl(siteOrigin, page.doc);
           const rec = data?.recordsByDoc?.[page.doc];
+          const onlyPageInGroup = container.pages.length <= 1;
+          const onlyPageHint = onlyPageInGroup ? "每个分组至少保留 1 篇文章" : undefined;
           return (
             <div key={page.doc} className="article-row" data-doc={page.doc}>
               <div className="article-row-main">
@@ -236,7 +238,8 @@ export function GoodloopPage() {
                   type="button"
                   className="btn btn-ghost"
                   aria-label={`移动 ${title}`}
-                  disabled={busy || containers.length < 2}
+                  title={onlyPageHint}
+                  disabled={busy || containers.length < 2 || onlyPageInGroup}
                   onClick={() => openMoveDialog(page.doc, title, container.id, groupLabel)}
                 >
                   <FolderInput size={14} aria-hidden="true" />换格子
@@ -246,7 +249,8 @@ export function GoodloopPage() {
                   className="btn btn-ghost"
                   style={{ color: "var(--red)" }}
                   aria-label={`移出 ${title}`}
-                  disabled={busy}
+                  title={onlyPageHint}
+                  disabled={busy || onlyPageInGroup}
                   onClick={() =>
                     setPendingAction({
                       kind: "remove",

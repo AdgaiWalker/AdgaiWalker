@@ -462,6 +462,10 @@ async function verifyBotWorkflowNode(): Promise<number> {
     'vercel.json missing CORS header for /.well-known/river.json',
   );
   assert(
+    findHeader('/posts/:slug/index.md', 'Access-Control-Allow-Origin') === '*',
+    'vercel.json missing CORS header for /posts/:slug/index.md',
+  );
+  assert(
     findHeader('/workflows/:slug/index.md', 'Content-Type') === 'text/markdown; charset=utf-8',
     'vercel.json missing UTF-8 Content-Type for /workflows/:slug/index.md',
   );

@@ -103,7 +103,7 @@
 .prose .media-video-frame { --media-ratio: 16 / 9; position: relative; overflow: hidden; border: var(--ux-stroke-w) solid var(--rule); border-radius: var(--radius); background: var(--sheet); aspect-ratio: var(--media-ratio, 16 / 9); margin-inline: auto; }
 .prose .media-video[data-orientation="portrait"] .media-video-frame { max-height: min(72dvh, 38.75rem); width: auto; max-width: 100%; }
 .prose .media-video-frame video { display: block; width: 100%; height: 100%; object-fit: contain; background: #0d0c0a; }
-.prose .media-duration { position: absolute; right: 0.6rem; bottom: 0.6rem; padding: 0.14rem 0.45rem; border-radius: var(--radius); background: rgba(18, 17, 14, 0.72); color: #f7f5ef; font: 400 0.72rem/1.35 var(--mono); font-variant-numeric: tabular-nums; pointer-events: none; transition: opacity var(--t-micro) var(--ease); }
+.prose .media-duration { position: absolute; right: 0.6rem; top: 0.6rem; padding: 0.14rem 0.45rem; border-radius: var(--radius); background: rgba(18, 17, 14, 0.72); color: #f7f5ef; font: 400 0.72rem/1.35 var(--mono); font-variant-numeric: tabular-nums; pointer-events: none; transition: opacity var(--t-micro) var(--ease); }
 .prose .media-video-frame.is-playing .media-duration { opacity: 0; }
 
 .prose .media-embed-shell { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: var(--ux-stroke-w) solid var(--rule); border-radius: var(--radius); background: var(--sheet); }

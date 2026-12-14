@@ -838,4 +838,52 @@ describe('Goodloop 后台发布内核全链路集成测试', () => {
       await ws.cleanup();
     }
   });
+
+  it('7) 远端由其他终端推送新页面后，getTree() 无需本地 git pull 即刻返回最新目录树', async () => {
+    const ws = await createTestWorkspace();
+    try {
+      process.env.WALKER_GOODLOOP_REPO_DIR = ws.wikiDir;
+      process.env.CONTENT_LOG_DIR = ws.contentLogDir;
+
+      const service = new GoodloopSyncService(
+        new GoodloopSyncStore(ws.stateFile),
+        new FsContentFileRepository(),
+        new FsContentLock(ws.lockFile),
+      );
+
+      const before = await service.getTree();
+      expect(before.enabled).toBe(true);
+      expect(before.pageTitles['remote-added']).toBeUndefined();
+
+      // 从独立克隆直接向 bare origin 推送新页面，模拟另一台设备或 GitHub 网页更新
+      const peerDir = path.join(ws.root, 'peer-clone');
+      await git(ws.root, ['clone', ws.bareDir, peerDir]);
+      await git(peerDir, ['config', 'user.email', 'peer@example.com']);
+      await git(peerDir, ['config', 'user.name', 'Peer']);
+      await fs.writeFile(
+        path.join(peerDir, 'docs', 'remote-added.md'),
+        '---\ntitle: 远端新增手册页\n---\n\n# 远端新增手册页\n\n来自另一台设备。\n',
+        'utf8',
+      );
+      const treePath = path.join(peerDir, 'content', 'goodloop-tree.json');
+      const peerTree = JSON.parse(await fs.readFile(treePath, 'utf8'));
+      peerTree.children
+        .find((n: { id: string }) => n.id === 'tools')
+        .pages.push({ doc: 'remote-added' });
+      await fs.writeFile(treePath, `${JSON.stringify(peerTree, null, 2)}\n`, 'utf8');
+      await git(peerDir, ['add', '.']);
+      await git(peerDir, ['commit', '-m', 'feat: add remote page']);
+      await git(peerDir, ['push', 'origin', 'main']);
+
+      // 未对 ws.wikiDir 执行 git pull，getTree() 应直接读取远端最新状态
+      const after = await service.getTree();
+      expect(after.enabled).toBe(true);
+      expect(after.pageTitles['remote-added']).toBe('远端新增手册页');
+      expect(after.pages.some((p) => p.doc === 'remote-added')).toBe(true);
+
+      service.onModuleDestroy();
+    } finally {
+      await ws.cleanup();
+    }
+  });
 });

@@ -10,7 +10,7 @@ intent: reflect
 valueMode: existence
 published: true
 summary: "为了毕业可以忍受上水课，但不能忍受你收手机。技术与时代在变，盲目收手机搞形式主义不仅脱离实际，更是对学生探索方向与时间的抑制。"
-author: "duola"
+author: "Dora"
 aiUsePolicy:
   level: AI-2
   readable: true

@@ -106,6 +106,79 @@ export async function readRemoteGoodloopTree(
   return parsed as GoodloopTree;
 }
 
+export async function readGoodloopDocFromRef(
+  repoRoot: string,
+  ref: string,
+  doc: string,
+): Promise<GoodloopDocFileSnapshot | null> {
+  for (const ext of ['.md', '.mdx'] as const) {
+    const relPath = `docs/${doc}${ext}`;
+    const blob = await gitTry(repoRoot, ['rev-parse', `${ref}:${relPath}`]);
+    if (!blob) continue;
+    const raw = normalizeLf((await gitSpawnBuf(repoRoot, ['cat-file', 'blob', blob])).toString('utf8'));
+    return {
+      doc,
+      relPath,
+      ext,
+      raw,
+      title: extractDocTitle(raw, doc),
+      hasMdxComponents: detectMdxComponents(raw, ext === '.mdx'),
+    };
+  }
+  return null;
+}
+
+export async function readGoodloopRepoSnapshotFromRef(
+  repoRoot: string,
+  ref: string,
+): Promise<GoodloopRepoSnapshot> {
+  const tree = await readRemoteGoodloopTree(repoRoot, ref);
+  const check = validateGoodloopTree(tree);
+  const docsById = new Map<string, GoodloopDocFileSnapshot>();
+  await Promise.all(
+    check.docs.map(async (doc) => {
+      const snap = await readGoodloopDocFromRef(repoRoot, ref, doc);
+      if (snap) docsById.set(doc, snap);
+    }),
+  );
+  return { tree, docsById };
+}
+
+/**
+ * 优先从远端最新跟踪分支读取只读快照（零工作树污染），离线或无远端时平滑回退本地磁盘快照。
+ */
+export async function readFreshGoodloopRepoSnapshot(
+  repoRoot: string,
+  options?: { remote?: string; branch?: string; fetch?: boolean; fetchTimeoutMs?: number },
+): Promise<GoodloopRepoSnapshot> {
+  const remote = options?.remote ?? 'origin';
+  const branch = options?.branch ?? 'main';
+  const remoteUrl = await gitTry(repoRoot, ['remote', 'get-url', remote]);
+  if (remoteUrl) {
+    if (options?.fetch !== false) {
+      try {
+        await gitSpawnBuf(
+          repoRoot,
+          ['fetch', '--no-tags', remote, branch],
+          undefined,
+          options?.fetchTimeoutMs ?? 5_000,
+        );
+      } catch {
+        // 离线或临时网络波动时静默降级，避免阻断后台查看
+      }
+    }
+    const remoteTip = await gitTry(repoRoot, ['rev-parse', `refs/remotes/${remote}/${branch}`]);
+    if (remoteTip) {
+      try {
+        return await readGoodloopRepoSnapshotFromRef(repoRoot, remoteTip);
+      } catch {
+        // 远端树不可读时回退本地工作树
+      }
+    }
+  }
+  return readGoodloopRepoSnapshot(repoRoot);
+}
+
 export async function remoteFileExists(
   repoRoot: string,
   remoteTip: string,

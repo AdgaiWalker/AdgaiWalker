@@ -174,6 +174,8 @@ export function wikiLinkPattern(): RegExp {
 
 export interface ExpandWikiLinksOptions {
   unresolvedHtml?: boolean;
+  /** 无显式 `|别名` 且命中目标时，回查目标文章标题作为显示文本。 */
+  resolveLabel?: (slug: string) => string | undefined;
 }
 
 const WIKI_HTML_ESCAPE: Record<string, string> = {
@@ -193,16 +195,18 @@ export function expandWikiLinks(
     wikiLinkPattern(),
     (full, rawSlug: string, rawLabel?: string) => {
       const slug = rawSlug.trim();
-      const label = (rawLabel ?? slug).trim();
-      if (!slug || !label) return full;
+      const explicitLabel = rawLabel !== undefined ? rawLabel.trim() : undefined;
+      if (!slug || (explicitLabel !== undefined && !explicitLabel)) return full;
       const href = resolveHref(slug);
       if (!href) {
+        const fallbackLabel = explicitLabel ?? slug;
         if (options?.unresolvedHtml) {
-          const safe = label.replace(/[&<>"']/g, (ch) => WIKI_HTML_ESCAPE[ch]!);
+          const safe = fallbackLabel.replace(/[&<>"']/g, (ch) => WIKI_HTML_ESCAPE[ch]!);
           return `<span class="wikilink-unresolved" title="待写词条">${safe}</span>`;
         }
-        return label;
+        return fallbackLabel;
       }
+      const label = explicitLabel ?? (options?.resolveLabel?.(slug)?.trim() || slug);
       return `[${label}](${href})`;
     },
   );

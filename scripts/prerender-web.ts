@@ -77,7 +77,10 @@ const ctx: PrerenderContext = {
   buildId: manifestData.buildId || '',
   gitCommit: manifestData.gitCommit || '',
   contentHashesBySlug,
-  renderMarkdown: createMarkdownRenderer(new Set(allBySlug.keys())),
+  renderMarkdown: createMarkdownRenderer(
+    new Set(allBySlug.keys()),
+    new Map([...allBySlug.entries()].map(([slug, item]) => [slug, item.title])),
+  ),
 };
 
 prerenderStaticPages(ctx);
