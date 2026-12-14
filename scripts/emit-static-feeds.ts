@@ -2,17 +2,21 @@
  * emit-static-feeds — 从同一公开内容集合生成 sitemap、feeds 与 LLM 入口。
  * 触发：build-web（语义预渲染之后）
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   articleCurrentPath,
   buildIwalkStreamManifest,
   getBrowseItems,
+  LOCALE_META,
   localizePath,
   SECONDARY_LOCALES,
   type GeneratedContent,
   type GeneratedContentItem,
   type GeneratedTranslationsBundle,
+  type StreamArticleItem,
+  type StreamArticleTranslation,
 } from '@walker/shared';
 import { contentJsonPath, contentTranslationsJsonPath, webDistDir } from './lib/paths';
 import { escapeHtml as escapeXml, safeDate as isoDate } from './lib/prerender-html';
@@ -167,6 +171,7 @@ fs.writeFileSync(
 );
 
 const translatedRoutes: Array<{ pathname: string; modified: string }> = [];
+const translationsBySlug = new Map<string, StreamArticleTranslation[]>();
 for (const locale of SECONDARY_LOCALES) {
   for (const pathname of INDEXABLE_STATIC_ROUTES) {
     translatedRoutes.push({ pathname: localizePath(pathname, locale), modified: '' });
@@ -178,10 +183,18 @@ for (const locale of SECONDARY_LOCALES) {
     for (const item of browseItems) {
       const tr = bySlug.get(item.slug);
       if (!tr) continue;
-      translatedRoutes.push({
-        pathname: localizePath(articlePath(item), locale),
-        modified: isoDate(tr.updated || item.revisedAt || item.updated || item.date),
+      const localizedPath = localizePath(articlePath(item), locale);
+      const modified = isoDate(tr.updated || item.revisedAt || item.updated || item.date);
+      translatedRoutes.push({ pathname: localizedPath, modified });
+      const list = translationsBySlug.get(item.slug) ?? [];
+      list.push({
+        locale,
+        htmlLang: LOCALE_META[locale].htmlLang,
+        title: tr.title,
+        url: absoluteUrl(localizedPath),
+        ...(modified ? { updated: modified } : {}),
       });
+      translationsBySlug.set(item.slug, list);
     }
   }
 }
@@ -210,16 +223,34 @@ ${sitemapUrls.join('\n')}
 `;
 fs.writeFileSync(path.join(webDistDir, 'sitemap.xml'), sitemap, 'utf8');
 
+const streamItems: StreamArticleItem[] = [];
 for (const item of llmItems) {
   const directory = path.join(webDistDir, 'posts', item.slug);
   if (!fs.existsSync(path.join(directory, 'index.html'))) {
     throw new Error(`Missing prerendered page for ${item.slug}`);
   }
+  const md = markdownDocument(item);
   fs.writeFileSync(
     path.join(directory, 'index.md'),
-    markdownDocument(item),
+    md,
     'utf8',
   );
+  const sha256 = `sha256:${createHash('sha256').update(md, 'utf8').digest('hex')}`;
+  const translations = translationsBySlug.get(item.slug);
+  streamItems.push({
+    slug: item.slug,
+    title: item.title,
+    summary: item.aiUsePolicy.citable ? item.summary : '',
+    url: absoluteUrl(articlePath(item)),
+    rawMdUrl: absoluteUrl(articleMarkdownPath(item)),
+    sha256,
+    lang: SITE_LANGUAGE,
+    date: isoDate(item.date),
+    updated: isoDate(item.revisedAt || item.updated || item.date),
+    tags: item.tags,
+    citable: item.aiUsePolicy.citable,
+    ...(translations?.length ? { translations } : {}),
+  });
 }
 
   for (const pack of workflowPacks) {
@@ -235,7 +266,7 @@ for (const item of llmItems) {
     `${JSON.stringify(botNodeManifest, null, 2)}\n`,
     'utf8',
   );
-  const streamManifest = buildIwalkStreamManifest({ streamOrigin: SITE_ORIGIN });
+  const streamManifest = buildIwalkStreamManifest({ streamOrigin: SITE_ORIGIN, items: streamItems });
   fs.writeFileSync(
     path.join(wellKnownDir, 'river.json'),
     `${JSON.stringify(streamManifest, null, 2)}\n`,

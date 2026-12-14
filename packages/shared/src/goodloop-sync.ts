@@ -33,6 +33,7 @@ export const isGoodloopActionKind = isOneOf(GOODLOOP_ACTION_KINDS);
 export interface GoodloopPageRef {
   doc: string;
   source?: string;
+  sourcePublic?: boolean;
 }
 
 export interface GoodloopHomeNode {
@@ -316,6 +317,9 @@ export function validateGoodloopTree(
       if (page.source !== undefined && !parseStreamSource(typeof page.source === 'string' ? page.source : null)) {
         errors.push(`节点 ${nodeId} 的 pages[${index}].source 必须是合法的 <streamId>:<slug> 坐标`);
       }
+      if (page.sourcePublic !== undefined && typeof page.sourcePublic !== 'boolean') {
+        errors.push(`节点 ${nodeId} 的 pages[${index}].sourcePublic 必须是布尔值`);
+      }
       if (seenDocs.has(page.doc)) {
         errors.push(`存在重复 doc：${page.doc}`);
       } else {
@@ -567,7 +571,7 @@ export type GoodloopTreeMutationResult =
 
 export function applyGoodloopInsert(
   tree: GoodloopTree,
-  input: { doc: string; source: string; groupId: string; position: GoodloopInsertPosition },
+  input: { doc: string; source: string; sourcePublic?: boolean; groupId: string; position: GoodloopInsertPosition },
 ): GoodloopTreeMutationResult {
   if (!isValidGoodloopDocId(input.doc)) {
     return { ok: false, code: 'invalid-doc', message: `非法文档标识：${input.doc}` };
@@ -605,7 +609,11 @@ export function applyGoodloopInsert(
   const pos = resolveInsertionIndex(target.pages, input.position);
   if (!pos.ok) return pos;
 
-  const page: GoodloopPageRef = { doc: existingBySource?.page.doc ?? input.doc, source: input.source };
+  const page: GoodloopPageRef = {
+    doc: existingBySource?.page.doc ?? input.doc,
+    source: input.source,
+    ...(input.sourcePublic === false ? { sourcePublic: false } : {}),
+  };
   target.pages.splice(pos.index, 0, page);
   return {
     ok: true,
@@ -619,7 +627,7 @@ export function applyGoodloopInsert(
 
 export function applyGoodloopReplace(
   tree: GoodloopTree,
-  input: { doc: string; source: string },
+  input: { doc: string; source: string; sourcePublic?: boolean },
 ): GoodloopTreeMutationResult {
   const next = cloneGoodloopTree(tree);
   const match = findGoodloopPageByDoc(next, input.doc);
@@ -643,7 +651,11 @@ export function applyGoodloopReplace(
   if (!container) {
     return { ok: false, code: 'invalid-target-group', message: `目标格子不可写入：${match.groupId}` };
   }
-  const page: GoodloopPageRef = { doc: input.doc, source: input.source };
+  const page: GoodloopPageRef = {
+    doc: input.doc,
+    source: input.source,
+    ...(input.sourcePublic === false ? { sourcePublic: false } : {}),
+  };
   container.pages[match.index] = page;
   return {
     ok: true,

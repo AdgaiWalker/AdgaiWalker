@@ -5,9 +5,11 @@ import {
   findRiverConfluenceForStreamSlug,
   formatStreamSource,
   isValidRiverManifest,
+  isValidStreamManifest,
   parseStreamSource,
   STREAM_RIVER_CONTRACT_VERSION,
   type RiverManifest,
+  type StreamArticleItem,
 } from './stream-river.js';
 
 describe('stream-river/v1 bilateral contract', () => {
@@ -77,5 +79,29 @@ describe('stream-river/v1 bilateral contract', () => {
 
     expect(isValidRiverManifest({ ...manifest, contract: 'stream-river/v999' })).toBe(false);
     expect(isValidRiverManifest({ ...manifest, role: 'stream' })).toBe(false);
+  });
+
+  it('validates pullable stream manifests with items[] and rejects malformed digests or unsafe URLs', () => {
+    const item: StreamArticleItem = {
+      slug: 'ferry-theory',
+      title: '渡论构建',
+      summary: '摘要',
+      url: 'https://www.iwalk.pro/posts/ferry-theory',
+      rawMdUrl: 'https://www.iwalk.pro/posts/ferry-theory/index.md',
+      sha256: `sha256:${'a'.repeat(64)}`,
+      lang: 'zh-CN',
+      date: '2026-12-14',
+      updated: '2026-12-14',
+      tags: ['AI'],
+      citable: true,
+    };
+    const stream = buildIwalkStreamManifest({ items: [item] });
+    expect(isValidStreamManifest(stream)).toBe(true);
+
+    const badDigest = buildIwalkStreamManifest({ items: [{ ...item, sha256: 'sha256:not-hex' }] });
+    expect(isValidStreamManifest(badDigest)).toBe(false);
+
+    const badUrl = buildIwalkStreamManifest({ items: [{ ...item, rawMdUrl: 'javascript:alert(1)' }] });
+    expect(isValidStreamManifest(badUrl)).toBe(false);
   });
 });

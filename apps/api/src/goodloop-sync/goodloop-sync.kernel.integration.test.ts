@@ -378,10 +378,10 @@ describe('Goodloop 后台发布内核全链路集成测试', () => {
         .sort();
       expect(changedFiles).toEqual(['content/goodloop-tree.json', 'docs/secret-draft.md']);
 
-      // 入门分组顺序：secret-draft 在第 1 位，原两篇顺延
+      // 入门分组顺序：secret-draft 在第 1 位，原两篇顺延（私密源稿显式标记 sourcePublic: false 防止 Goodloop 渲染 404 死链）
       const beginner = listGoodloopContainers(published.tree!).find((c) => c.id === 'beginner')!;
       expect(beginner.pages).toEqual([
-        { doc: 'secret-draft', source: 'iwalk:secret-draft' },
+        { doc: 'secret-draft', source: 'iwalk:secret-draft', sourcePublic: false },
         { doc: 'first-task' },
         { doc: 'install' },
       ]);
@@ -481,10 +481,10 @@ describe('Goodloop 后台发布内核全链路集成测试', () => {
       const writtenMd = await fs.readFile(path.join(ws.wikiDir, 'docs/first-task.md'), 'utf8');
       expect(writtenMd).toContain('title: 零基础第一课（新版）');
 
-      // 树中位置不变，仅标记 source: iwalk:new-beginner-guide
+      // 树中位置不变，仅标记 source: iwalk:new-beginner-guide（草稿源自动标 sourcePublic: false）
       const beginner = listGoodloopContainers(res.tree!).find((c) => c.id === 'beginner')!;
       expect(beginner.pages).toEqual([
-        { doc: 'first-task', source: 'iwalk:new-beginner-guide' },
+        { doc: 'first-task', source: 'iwalk:new-beginner-guide', sourcePublic: false },
         { doc: 'install' },
       ]);
 

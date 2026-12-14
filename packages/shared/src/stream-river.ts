@@ -34,6 +34,29 @@ export interface RiverIdentity {
   llmsUrl?: string;
 }
 
+export interface StreamArticleTranslation {
+  locale: string;
+  htmlLang: string;
+  title: string;
+  url: string;
+  updated?: string;
+}
+
+export interface StreamArticleItem {
+  slug: string;
+  title: string;
+  summary: string;
+  url: string;
+  rawMdUrl: string;
+  sha256: string;
+  lang: string;
+  date: string;
+  updated: string;
+  tags: string[];
+  citable: boolean;
+  translations?: StreamArticleTranslation[];
+}
+
 export interface RiverConfluence {
   doc: string;
   title: string;
@@ -44,6 +67,7 @@ export interface RiverConfluence {
   source: string;
   streamId: string;
   slug: string;
+  sourcePublic?: boolean;
   sourceUrl: string | null;
 }
 
@@ -52,6 +76,7 @@ export interface StreamManifest {
   role: 'stream';
   stream: StreamIdentity;
   river: RiverIdentity;
+  items?: StreamArticleItem[];
   updatedAt?: string;
 }
 
@@ -105,6 +130,7 @@ export function buildStreamPostUrl(
 export function buildIwalkStreamManifest(options?: {
   streamOrigin?: string;
   riverOrigin?: string;
+  items?: StreamArticleItem[];
   updatedAt?: string;
 }): StreamManifest {
   const streamOrigin = (options?.streamOrigin || SITE_ORIGIN).replace(/\/+$/, '');
@@ -129,6 +155,7 @@ export function buildIwalkStreamManifest(options?: {
       docBase: 'start',
       llmsUrl: `${riverOrigin}/llms.txt`,
     },
+    items: options?.items ?? [],
     ...(options?.updatedAt ? { updatedAt: options.updatedAt } : {}),
   };
 }
@@ -139,6 +166,38 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function isSafeHttpsUrl(value: unknown): value is string {
   return typeof value === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(value.trim());
+}
+
+const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+
+export function isValidStreamManifest(value: unknown): value is StreamManifest {
+  if (!isPlainRecord(value)) return false;
+  if (value.contract !== STREAM_RIVER_CONTRACT_VERSION || value.role !== 'stream') return false;
+  if (!isPlainRecord(value.stream) || !isSafeHttpsUrl(value.stream.origin)) return false;
+  if (!isPlainRecord(value.river) || !isSafeHttpsUrl(value.river.origin)) return false;
+  if (value.items !== undefined) {
+    if (!Array.isArray(value.items)) return false;
+    const itemsOk = value.items.every(
+      (entry) =>
+        isPlainRecord(entry) &&
+        typeof entry.slug === 'string' &&
+        entry.slug.length > 0 &&
+        typeof entry.title === 'string' &&
+        entry.title.length > 0 &&
+        typeof entry.summary === 'string' &&
+        isSafeHttpsUrl(entry.url) &&
+        isSafeHttpsUrl(entry.rawMdUrl) &&
+        typeof entry.sha256 === 'string' &&
+        SHA256_DIGEST_RE.test(entry.sha256) &&
+        typeof entry.lang === 'string' &&
+        entry.lang.length > 0 &&
+        typeof entry.citable === 'boolean' &&
+        Array.isArray(entry.tags) &&
+        entry.tags.every((tag) => typeof tag === 'string'),
+    );
+    if (!itemsOk) return false;
+  }
+  return true;
 }
 
 export function isValidRiverManifest(value: unknown): value is RiverManifest {

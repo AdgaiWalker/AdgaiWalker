@@ -196,5 +196,26 @@ describe('goodloop-sync shared tree helpers', () => {
     });
     expect(moveOnly.ok).toBe(false);
     if (!moveOnly.ok) expect(moveOnly.code).toBe('cannot-empty-group');
+
+    // sourcePublic: false is preserved for unpublished sources and omitted for public ones
+    const privateIns = applyGoodloopInsert(base, {
+      doc: 'priv-draft',
+      source: 'iwalk:priv-draft',
+      sourcePublic: false,
+      groupId: 'tools',
+      position: 'last',
+    });
+    expect(privateIns.ok).toBe(true);
+    if (privateIns.ok) {
+      expect(privateIns.page).toEqual({ doc: 'priv-draft', source: 'iwalk:priv-draft', sourcePublic: false });
+      expect(validateGoodloopTree(privateIns.tree).ok).toBe(true);
+    }
+
+    const badSourcePublic = structuredClone(base);
+    const logNode = badSourcePublic.children.find((n) => n.id === 'log');
+    if (logNode?.kind === 'section' && logNode.pages) {
+      (logNode.pages[0] as Record<string, unknown>).sourcePublic = 'no';
+    }
+    expect(validateGoodloopTree(badSourcePublic).ok).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 /**
  * verify-geo — 验证构建产物的 GEO/SEO 不变量，阻止 HTML 伪 sitemap 等回归。
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
@@ -11,6 +12,7 @@ import {
   extractLocalMediaFiles,
   getBrowseItems,
   GOODLOOP_RIVER_ORIGIN,
+  isValidStreamManifest,
   IWALK_STREAM_ID,
   LOCALE_META,
   localizePath,
@@ -21,7 +23,6 @@ import {
   validateWorkflowPackParts,
   type GeneratedContent,
   type GeneratedTranslationsBundle,
-  type StreamManifest,
 } from '@walker/shared';
 import { contentJsonPath, contentTranslationsJsonPath, repoRoot, webDistDir, webGeneratedDir } from './lib/paths';
 import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SITE_ORIGIN, SPA_SHELL_ROUTES } from './lib/site';
@@ -420,22 +421,38 @@ async function verifyBotWorkflowNode(): Promise<number> {
     'vercel.json missing CORS header for /.well-known/bot-node.json',
   );
 
-  // 5) 校验 Stream–River 生态契约 .well-known/river.json 与 CORS 响应头
+  // 5) 校验 Stream–River 生态契约 .well-known/river.json（含可拉取 items[] 与 SHA-256 逐字节一致）与 CORS 响应头
   const riverRaw = read('.well-known/river.json');
   assert(!/<html/i.test(riverRaw), '.well-known/river.json is an HTML shell');
-  const riverManifest = JSON.parse(riverRaw) as Partial<StreamManifest>;
+  const riverParsed: unknown = JSON.parse(riverRaw);
+  assert(isValidStreamManifest(riverParsed), '.well-known/river.json failed isValidStreamManifest');
   assert(
-    riverManifest.contract === STREAM_RIVER_CONTRACT_VERSION && riverManifest.role === 'stream',
+    riverParsed.contract === STREAM_RIVER_CONTRACT_VERSION && riverParsed.role === 'stream',
     '.well-known/river.json contract/role mismatch',
   );
   assert(
-    riverManifest.stream?.id === IWALK_STREAM_ID && riverManifest.stream?.origin === SITE_ORIGIN,
+    riverParsed.stream.id === IWALK_STREAM_ID && riverParsed.stream.origin === SITE_ORIGIN,
     '.well-known/river.json stream identity mismatch',
   );
   assert(
-    riverManifest.river?.origin === GOODLOOP_RIVER_ORIGIN,
+    riverParsed.river.origin === GOODLOOP_RIVER_ORIGIN,
     '.well-known/river.json river origin mismatch',
   );
+  const riverItems = riverParsed.items ?? [];
+  assert(
+    riverItems.length === readableItems.length,
+    `.well-known/river.json items count (${riverItems.length}) diverges from readableItems (${readableItems.length})`,
+  );
+  const readableSlugSet = new Set(readableItems.map((item) => item.slug));
+  for (const entry of riverItems) {
+    assert(readableSlugSet.has(entry.slug), `.well-known/river.json leaks non-readable slug ${entry.slug}`);
+    const mdRaw = read(path.join('posts', encodeURIComponent(entry.slug), 'index.md'));
+    const expectedDigest = `sha256:${createHash('sha256').update(mdRaw, 'utf8').digest('hex')}`;
+    assert(
+      entry.sha256 === expectedDigest,
+      `.well-known/river.json sha256 mismatch for ${entry.slug}`,
+    );
+  }
   assert(
     findHeader('/.well-known/river.json', 'Content-Type') === 'application/json; charset=utf-8',
     'vercel.json missing UTF-8 Content-Type for /.well-known/river.json',

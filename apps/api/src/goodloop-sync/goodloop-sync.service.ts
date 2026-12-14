@@ -673,17 +673,20 @@ export class GoodloopSyncService implements OnModuleInit, OnModuleDestroy {
             };
           }
 
+          const sourcePublic = resolveVisibility(article.frontmatter) === 'public';
           const mutated =
             resolved.target.mode === 'insert'
               ? applyGoodloopInsert(tree, {
                   doc: resolved.doc,
                   source: formatGoodloopIwalkSource(article.slug),
+                  sourcePublic,
                   groupId: resolved.target.groupId,
                   position: resolved.target.position,
                 })
               : applyGoodloopReplace(tree, {
                   doc: resolved.doc,
                   source: formatGoodloopIwalkSource(article.slug),
+                  sourcePublic,
                 });
 
           if (!mutated.ok) {
