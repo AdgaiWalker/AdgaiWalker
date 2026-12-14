@@ -185,11 +185,11 @@ describe('MediaService, SigV4 签名与本地媒体原子打包', () => {
     await expect(service.readLocalMedia('evil.svg')).rejects.toMatchObject({ status: 404 });
   });
 
-  it('预签名校验：未配 R2 返回 409；配置后按白名单签发视频/封面直传地址', () => {
+  it('预签名校验：未配 R2 返回 409；配置后按白名单签发视频/封面直传地址并支持 HEAD 秒传去重', async () => {
     const sha = 'a'.repeat(64);
-    expect(() =>
+    await expect(
       service.presignUpload({ kind: 'video', sha256: sha, mime: 'video/mp4', bytes: 1024 }),
-    ).toThrow(ApiError);
+    ).rejects.toBeInstanceOf(ApiError);
 
     service.saveStorageConfig({
       endpoint: 'https://acc123.r2.cloudflarestorage.com',
@@ -199,20 +199,28 @@ describe('MediaService, SigV4 签名与本地媒体原子打包', () => {
       secretAccessKey: 'SK123',
     });
 
-    expect(() =>
+    await expect(
       service.presignUpload({ kind: 'image', sha256: sha, mime: 'image/svg+xml', bytes: 128 }),
-    ).toThrow(ApiError);
+    ).rejects.toBeInstanceOf(ApiError);
 
-    const presign = service.presignUpload({
-      kind: 'video',
-      sha256: sha,
-      mime: 'video/mp4',
-      bytes: 12_000_000,
-    });
+    const notFoundFetch = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    const presign = await service.presignUpload(
+      { kind: 'video', sha256: sha, mime: 'video/mp4', bytes: 12_000_000 },
+      notFoundFetch as unknown as typeof fetch,
+    );
     expect(presign.key).toBe(`media/videos/${sha.slice(0, 24)}.mp4`);
     expect(presign.publicUrl).toBe(`https://media.iwalk.pro/media/videos/${sha.slice(0, 24)}.mp4`);
     expect(presign.method).toBe('PUT');
     expect(presign.uploadUrl).toContain('X-Amz-Signature=');
+    expect(presign.alreadyExists).toBeUndefined();
+
+    const existsFetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    const deduped = await service.presignUpload(
+      { kind: 'video', sha256: sha, mime: 'video/mp4', bytes: 12_000_000 },
+      existsFetch as unknown as typeof fetch,
+    );
+    expect(deduped.alreadyExists).toBe(true);
+    expect(deduped.publicUrl).toBe(presign.publicUrl);
   });
 
   it('单篇与译文原子发布：自动打包正文引用的本地图片进同一提交，缺图时 fail-closed 拦截，sparse-checkout 仍可读回预览', async () => {

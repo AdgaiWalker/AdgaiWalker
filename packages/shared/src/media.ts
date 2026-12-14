@@ -94,6 +94,8 @@ export interface MediaPresignResponse {
   method: 'PUT';
   headers: Record<string, string>;
   expiresInSec: number;
+  /** true 表示内容寻址对象已在 R2 存在，前端可直接跳过 PUT 秒传复用 */
+  alreadyExists?: boolean;
 }
 
 const VIDEO_EXT_RE = /\.(?:mp4|webm|mov|m4v|ogv)(?:$|\?)/i;

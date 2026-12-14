@@ -23,6 +23,7 @@ import {
 import { resolveMediaPreviewUrl } from "../../api/media";
 
 const EXTERNAL_VIDEO_PLUGIN_KEY = new PluginKey("walker-external-video-preview");
+const TRAILING_PARAGRAPH_PLUGIN_KEY = new PluginKey("walker-trailing-paragraph");
 const MAX_POSTER_EDGE = 1280;
 
 export interface WalkerMediaFeatureConfig {
@@ -734,6 +735,20 @@ export const walkerExternalVideoPlugin = $prose(
     }),
 );
 
+/** 当文末停在图片/视频原子块时自动补一个空段落，确保随时可点到视频底下直接打字。 */
+export const walkerTrailingParagraphPlugin = $prose(
+  () =>
+    new Plugin({
+      key: TRAILING_PARAGRAPH_PLUGIN_KEY,
+      appendTransaction: (_transactions, _oldState, newState) => {
+        const last = newState.doc.lastChild;
+        const paragraphType = newState.schema.nodes.paragraph;
+        if (!last || !paragraphType || last.type.name !== "image-block") return null;
+        return newState.tr.insert(newState.doc.content.size, paragraphType.create());
+      },
+    }),
+);
+
 /** CrepeBuilder 扩展特性：在 imageBlock 之后注册，接管图片/视频块视图并挂载外链视频实时预览卡片。 */
 export function walkerMediaFeature(editor: Editor, config?: WalkerMediaFeatureConfig): void {
   editor
@@ -742,5 +757,6 @@ export function walkerMediaFeature(editor: Editor, config?: WalkerMediaFeatureCo
       if (config) ctx.set(walkerMediaFeatureConfig.key, config);
     })
     .use(walkerMediaBlockView)
-    .use(walkerExternalVideoPlugin);
+    .use(walkerExternalVideoPlugin)
+    .use(walkerTrailingParagraphPlugin);
 }

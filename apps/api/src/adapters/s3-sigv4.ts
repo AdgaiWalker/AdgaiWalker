@@ -128,16 +128,16 @@ export function createPresignedPutUrl(input: PresignPutInput): PresignedPutResul
   };
 }
 
-/** 生成只读 HEAD Bucket 签名请求，用于服务端连通性与凭据验证（不写入对象）。 */
-export function createSignedHeadBucketRequest(
+function createSignedHeadPathRequest(
   config: S3ConnectionConfig,
+  key: string,
   now: Date = new Date(),
 ): SignedHeadRequest {
   const endpointUrl = new URL(config.endpoint);
   const { amzDate, dateStamp } = formatAmzDate(now);
   const region = config.region || 'auto';
   const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
-  const canonicalUri = buildCanonicalPath(endpointUrl, config.bucket, '');
+  const canonicalUri = buildCanonicalPath(endpointUrl, config.bucket, key);
   const host = endpointUrl.host;
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
 
@@ -175,4 +175,21 @@ export function createSignedHeadBucketRequest(
       Authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
     },
   };
+}
+
+/** 生成只读 HEAD Bucket 签名请求，用于服务端连通性与凭据验证（不写入对象）。 */
+export function createSignedHeadBucketRequest(
+  config: S3ConnectionConfig,
+  now: Date = new Date(),
+): SignedHeadRequest {
+  return createSignedHeadPathRequest(config, '', now);
+}
+
+/** 生成只读 HEAD Object 签名请求，用于内容寻址秒传去重（对象已存在时免重传）。 */
+export function createSignedHeadObjectRequest(
+  config: S3ConnectionConfig,
+  key: string,
+  now: Date = new Date(),
+): SignedHeadRequest {
+  return createSignedHeadPathRequest(config, key, now);
 }

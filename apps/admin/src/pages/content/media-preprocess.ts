@@ -22,6 +22,12 @@ const MAX_POSTER_EDGE = 1280;
 const WEBP_QUALITY = 0.84;
 const POSTER_QUALITY = 0.82;
 const VIDEO_HEADER_PROBE_BYTES = 2 * 1024 * 1024;
+/** 同会话内对同一本地文件的秒传缓存，避免重复拖入时再次转码与上传。 */
+const sessionUploadCache = new Map<string, UploadedArticleMedia>();
+
+function fileSessionKey(file: File, storageMode: MediaStorageMode): string {
+  return `${storageMode}:${file.name}:${file.size}:${file.lastModified}`;
+}
 
 export interface PreprocessedImage {
   blob: Blob;
@@ -253,7 +259,9 @@ export async function uploadPosterBlob(
       },
       { signal: options.signal },
     );
-    await putPresignedMedia(posterPresign, posterBlob, { signal: options.signal });
+    if (!posterPresign.alreadyExists) {
+      await putPresignedMedia(posterPresign, posterBlob, { signal: options.signal });
+    }
     return posterPresign.publicUrl;
   }
   const uploaded = await uploadLocalMedia(posterBlob, { signal: options.signal });
@@ -325,6 +333,13 @@ export async function uploadArticleMediaFile(
     signal?: AbortSignal;
   },
 ): Promise<UploadedArticleMedia> {
+  const cacheKey = fileSessionKey(file, options.storageMode);
+  const cached = sessionUploadCache.get(cacheKey);
+  if (cached) {
+    options.onStage?.("已秒传复用（无需重复转码与上传）", 100);
+    return cached;
+  }
+
   const caption = cleanCaptionFromFilename(file.name);
 
   if (isVideoFile(file)) {
@@ -352,7 +367,7 @@ export async function uploadArticleMediaFile(
       });
     }
 
-    options.onStage?.("正在直传视频到对象存储…", 10);
+    options.onStage?.("正在检查对象存储秒传并直传视频…", 10);
     const videoPresign = await requestMediaPresign(
       {
         kind: "video",
@@ -362,10 +377,14 @@ export async function uploadArticleMediaFile(
       },
       { signal: options.signal },
     );
-    await putPresignedMedia(videoPresign, prepared.blob, {
-      signal: options.signal,
-      onProgress: (pct) => options.onStage?.(`正在直传视频… ${pct}%`, pct),
-    });
+    if (videoPresign.alreadyExists) {
+      options.onStage?.("视频已在对象存储存在，已秒传复用", 100);
+    } else {
+      await putPresignedMedia(videoPresign, prepared.blob, {
+        signal: options.signal,
+        onProgress: (pct) => options.onStage?.(`正在直传视频… ${pct}%`, pct),
+      });
+    }
 
     const url = formatMediaUrl(videoPresign.publicUrl, {
       width: prepared.width,
@@ -373,12 +392,14 @@ export async function uploadArticleMediaFile(
       duration: prepared.duration,
       poster: posterUrl,
     });
-    return {
+    const result: UploadedArticleMedia = {
       url,
       markdown: `![${caption}](${url})`,
       kind: "video",
       warnings: prepared.warnings,
     };
+    sessionUploadCache.set(cacheKey, result);
+    return result;
   }
 
   // 图片分支
@@ -400,12 +421,16 @@ export async function uploadArticleMediaFile(
       },
       { signal: options.signal },
     );
-    await putPresignedMedia(presign, prepared.blob, {
-      signal: options.signal,
-      onProgress: (pct) => options.onStage?.(`正在上传图片… ${pct}%`, pct),
-    });
+    if (!presign.alreadyExists) {
+      await putPresignedMedia(presign, prepared.blob, {
+        signal: options.signal,
+        onProgress: (pct) => options.onStage?.(`正在上传图片… ${pct}%`, pct),
+      });
+    }
     const url = formatMediaUrl(presign.publicUrl, { width: prepared.width, height: prepared.height });
-    return { url, markdown: `![${caption}](${url})`, kind: "image", warnings: [] };
+    const result: UploadedArticleMedia = { url, markdown: `![${caption}](${url})`, kind: "image", warnings: [] };
+    sessionUploadCache.set(cacheKey, result);
+    return result;
   }
 
   if (prepared.blob.size > MEDIA_MAX_LOCAL_IMAGE_BYTES) {
@@ -414,5 +439,7 @@ export async function uploadArticleMediaFile(
   options.onStage?.("正在上传图片…");
   const uploaded = await uploadLocalMedia(prepared.blob, { signal: options.signal });
   const url = formatMediaUrl(uploaded.url, { width: prepared.width, height: prepared.height });
-  return { url, markdown: `![${caption}](${url})`, kind: "image", warnings: [] };
+  const result: UploadedArticleMedia = { url, markdown: `![${caption}](${url})`, kind: "image", warnings: [] };
+  sessionUploadCache.set(cacheKey, result);
+  return result;
 }

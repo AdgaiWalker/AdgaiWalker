@@ -217,7 +217,8 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
   useEffect(() => {
     const crepe = crepeRef.current;
     if (!crepe || !readyRef.current) return;
-    if (value === lastEmittedRef.current) return;
+    const norm = (s: string) => s.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    if (norm(value) === norm(lastEmittedRef.current)) return;
     lastEmittedRef.current = value;
     syncingExternalRef.current = true;
     try {

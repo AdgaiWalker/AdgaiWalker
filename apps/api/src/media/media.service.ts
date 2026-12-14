@@ -26,7 +26,11 @@ import {
 import { resolveContentRepoRoot } from '../adapters/content-log-dir';
 import { FsMediaStorageConfig } from '../adapters/fs-media-storage-config';
 import { gitSpawnBuf, gitTry } from '../adapters/git-plumbing-core';
-import { createPresignedPutUrl, createSignedHeadBucketRequest } from '../adapters/s3-sigv4';
+import {
+  createPresignedPutUrl,
+  createSignedHeadBucketRequest,
+  createSignedHeadObjectRequest,
+} from '../adapters/s3-sigv4';
 import { atomicWriteFile } from '../common/fs-atomic';
 import { ApiError, validationError } from '../common/http-error';
 
@@ -34,6 +38,7 @@ const BUCKET_NAME_RE = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 const REGION_RE = /^[a-z0-9-]{1,32}$/i;
 const SHA256_RE = /^[a-f0-9]{64}$/i;
 const PROBE_TIMEOUT_MS = 10_000;
+const DEDUPE_HEAD_TIMEOUT_MS = 2_500;
 const PRESIGN_EXPIRES_SEC = 600;
 
 const IMAGE_MIME_TO_EXT: Record<string, string> = {
@@ -299,8 +304,11 @@ export class MediaService {
     return { bytes, mime: sniffed.mime, filename: clean };
   }
 
-  /** 生成对象存储直传预签名 URL（浏览器直传 R2，不经 API 转发二进制）。 */
-  presignUpload(input: MediaPresignRequest): MediaPresignResponse {
+  /** 生成对象存储直传预签名 URL（浏览器直传 R2；先做轻量 HEAD 探测，同 SHA-256 已存在时秒传跳过 PUT）。 */
+  async presignUpload(
+    input: MediaPresignRequest,
+    fetchImpl: typeof fetch = fetch,
+  ): Promise<MediaPresignResponse> {
     const kind = input.kind;
     if (kind !== 'image' && kind !== 'video' && kind !== 'poster') {
       throw validationError('媒体类型仅支持 image、video 或 poster');
@@ -342,6 +350,21 @@ export class MediaService {
 
     const folder = kind === 'video' ? 'videos' : kind === 'poster' ? 'posters' : 'images';
     const key = `media/${folder}/${sha256.slice(0, 24)}${ext}`;
+
+    let alreadyExists = false;
+    try {
+      const headReq = createSignedHeadObjectRequest(cfg, key);
+      const headRes = await fetchImpl(headReq.url, {
+        method: 'HEAD',
+        headers: headReq.headers,
+        signal: AbortSignal.timeout(DEDUPE_HEAD_TIMEOUT_MS),
+      });
+      alreadyExists = headRes.ok;
+    } catch {
+      // fail-open：HEAD 超时或网络抖动时回退正常预签名 PUT，不阻塞上传
+      alreadyExists = false;
+    }
+
     const signed = createPresignedPutUrl({
       endpoint: cfg.endpoint,
       region: cfg.region,
@@ -360,6 +383,7 @@ export class MediaService {
       method: 'PUT',
       headers: signed.headers,
       expiresInSec: signed.expiresInSec,
+      ...(alreadyExists ? { alreadyExists: true } : {}),
     };
   }
 }
