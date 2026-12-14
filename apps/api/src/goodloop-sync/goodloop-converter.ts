@@ -375,15 +375,19 @@ export function convertIwalkArticleToGoodloop(input: ConvertArticleInput): Conve
   }
 
   const convertedBody = convertedLines.join('\n').replace(/^\n+/, '').trimEnd();
+  const hasTopLevelH1 = /^#[ \t]+\S/m.test(stripCodeBlocksForScan(convertedBody));
+  const bodyWithHeading = hasTopLevelH1
+    ? convertedBody
+    : convertedBody
+      ? `# ${title}\n\n${convertedBody}`
+      : `# ${title}`;
   const frontmatterYaml = yaml.dump({ title }, { lineWidth: -1, noRefs: true }).trimEnd();
-  const markdown = convertedBody
-    ? `---\n${frontmatterYaml}\n---\n\n${convertedBody}\n`
-    : `---\n${frontmatterYaml}\n---\n`;
+  const markdown = `---\n${frontmatterYaml}\n---\n\n${bodyWithHeading}\n`;
 
   return {
     title,
     markdown,
-    body: convertedBody,
+    body: bodyWithHeading,
     resolvedWikiLinks,
     unresolvedWikiLinks,
     expectedSnippet: extractPlainSnippetFromBody(convertedBody, title),

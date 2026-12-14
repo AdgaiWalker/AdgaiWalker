@@ -34,6 +34,7 @@ describe('goodloop-converter rich media river crossing', () => {
       publicIwalkSlugs: new Set(),
     });
 
+    expect(result.markdown).toContain('---\ntitle: 视频与图片过河测试\n---\n\n# 视频与图片过河测试\n\n');
     expect(result.markdown).toContain(
       '<video controls playsinline preload="metadata" src="https://media.iwalk.pro/media/2026/demo.mp4" poster="https://media.iwalk.pro/media/2026/poster.webp" width="1280" height="720" style="width:80%;max-width:100%;height:auto;border-radius:10px"></video>',
     );
