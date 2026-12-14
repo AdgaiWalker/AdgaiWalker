@@ -44,6 +44,7 @@ function sampleTree(): GoodloopTree {
       { id: 'information', title: '信息', kind: 'section', pages: [{ doc: 'information' }] },
       { id: 'tools', title: '工具', kind: 'section', pages: [{ doc: 'tools' }] },
       { id: 'log', title: '日志', kind: 'section', pages: [{ doc: 'log' }] },
+      { id: 'about', title: '关于', kind: 'page', route: '/about' },
       {
         id: 'github',
         title: 'GitHub',
@@ -148,5 +149,52 @@ describe('goodloop-sync shared tree helpers', () => {
     if (!removed.ok) return;
     expect(removed.removed).toEqual({ doc: 'first-task', source: 'iwalk:new-first-task' });
     expect(findGoodloopPageByDoc(removed.tree, 'first-task')).toBeNull();
+  });
+
+  it('enforces Goodloop navigation invariants (page route collisions, reserved sidebar IDs, non-empty groups, source format)', () => {
+    const base = sampleTree();
+    expect(applyGoodloopInsert(base, {
+      doc: 'x',
+      source: 'iwalk:x',
+      groupId: 'about',
+      position: 'first',
+    }).ok).toBe(false);
+
+    const routeCollision = structuredClone(base);
+    routeCollision.children.push({ id: 'dup-route', title: 'Dup', kind: 'page', route: '/start/first-task' });
+    expect(validateGoodloopTree(routeCollision).ok).toBe(false);
+
+    const reservedSidebar = structuredClone(base);
+    reservedSidebar.children.push({ id: 'guide', title: 'Reserved', kind: 'section', pages: [{ doc: 'r1' }] });
+    expect(validateGoodloopTree(reservedSidebar).ok).toBe(false);
+
+    const secondHandbook = structuredClone(base);
+    secondHandbook.children.push({
+      id: 'handbook-2',
+      title: 'HB2',
+      kind: 'section',
+      children: [{ id: 'g2', title: 'G2', kind: 'group', pages: [{ doc: 'extra-doc' }] }],
+    });
+    expect(validateGoodloopTree(secondHandbook).ok).toBe(false);
+
+    const badSource = structuredClone(base);
+    const info = badSource.children.find((n) => n.id === 'information');
+    if (info?.kind === 'section' && info.pages) {
+      info.pages[0] = { doc: 'information', source: 'not-a-valid-source' };
+    }
+    expect(validateGoodloopTree(badSource).ok).toBe(false);
+
+    // Cannot empty a single-page group/section via remove or cross-group move
+    const removeOnly = applyGoodloopRemove(base, 'handbook');
+    expect(removeOnly.ok).toBe(false);
+    if (!removeOnly.ok) expect(removeOnly.code).toBe('cannot-empty-group');
+
+    const moveOnly = applyGoodloopMove(base, {
+      doc: 'handbook',
+      targetGroupId: 'tools',
+      position: 'last',
+    });
+    expect(moveOnly.ok).toBe(false);
+    if (!moveOnly.ok) expect(moveOnly.code).toBe('cannot-empty-group');
   });
 });

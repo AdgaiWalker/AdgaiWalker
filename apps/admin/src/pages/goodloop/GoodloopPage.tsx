@@ -285,6 +285,23 @@ export function GoodloopPage() {
       );
     }
 
+    if (node.kind === "page") {
+      return (
+        <section key={node.id} className="panel" data-node-kind="page">
+          <div className="panel-heading" style={{ marginBottom: 0 }}>
+            <div className="action-row">
+              <h2>{node.title}</h2>
+              <span className="badge">单页 · 只读</span>
+              <span className="muted mono">{node.route}</span>
+            </div>
+            <a className="btn btn-ghost" href={`${siteOrigin}${node.route}`} target="_blank" rel="noreferrer">
+              <ExternalLink size={13} aria-hidden="true" />打开页面
+            </a>
+          </div>
+        </section>
+      );
+    }
+
     if (node.kind === "external") {
       return (
         <section key={node.id} className="panel" data-node-kind="external">

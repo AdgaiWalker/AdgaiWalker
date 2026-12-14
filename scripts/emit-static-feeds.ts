@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   articleCurrentPath,
+  buildIwalkStreamManifest,
   getBrowseItems,
   localizePath,
   SECONDARY_LOCALES,
@@ -234,6 +235,12 @@ for (const item of llmItems) {
     `${JSON.stringify(botNodeManifest, null, 2)}\n`,
     'utf8',
   );
+  const streamManifest = buildIwalkStreamManifest({ streamOrigin: SITE_ORIGIN });
+  fs.writeFileSync(
+    path.join(wellKnownDir, 'river.json'),
+    `${JSON.stringify(streamManifest, null, 2)}\n`,
+    'utf8',
+  );
 
   const citableItems = llmItems.filter((item) => item.aiUsePolicy.citable);
   const backgroundItems = llmItems.filter((item) => !item.aiUsePolicy.citable);
@@ -253,6 +260,7 @@ for (const item of llmItems) {
     `- [JSON Feed](${absoluteUrl('/feed.json')})`,
     `- [完整 AI 阅读包](${absoluteUrl('/llms-full.txt')})`,
     `- [Bot 主权节点清单](${absoluteUrl('/.well-known/bot-node.json')})`,
+    `- [水流生态契约（汇入 Goodloop）](${absoluteUrl('/.well-known/river.json')}): 本站作为独立水流与大河 [Goodloop](${streamManifest.river.origin}) 的双向互认清单`,
     '',
     '## 可直接执行的本地工作流模块',
     '',
@@ -310,7 +318,7 @@ for (const item of llmItems) {
   );
 
   console.log(
-    `wrote sitemap.xml, rss.xml, feed.json, llms.txt, llms-full.txt, .well-known/bot-node.json + ${llmItems.length} Markdown alternates + ${workflowPacks.length} workflow packs`,
+    `wrote sitemap.xml, rss.xml, feed.json, llms.txt, llms-full.txt, .well-known/bot-node.json, .well-known/river.json + ${llmItems.length} Markdown alternates + ${workflowPacks.length} workflow packs`,
   );
 }
 

@@ -3,6 +3,7 @@
  * 供 apps/api 与 apps/admin 共同复用，结构与 deepseek-bot-guide/content/goodloop-tree.json 严格一致。
  */
 import { isOneOf } from './guards.js';
+import { parseStreamSource } from './stream-river.js';
 import type { TextDiffSummary } from './text-diff.js';
 
 export const GOODLOOP_DEFAULT_SITE_URL = 'https://goodloop.si';
@@ -41,6 +42,13 @@ export interface GoodloopHomeNode {
   route: string;
 }
 
+export interface GoodloopPageNode {
+  id: string;
+  title: string;
+  kind: 'page';
+  route: string;
+}
+
 export interface GoodloopGroupNode {
   id: string;
   title: string;
@@ -65,6 +73,7 @@ export interface GoodloopExternalNode {
 
 export type GoodloopChildNode =
   | GoodloopHomeNode
+  | GoodloopPageNode
   | GoodloopSectionNode
   | GoodloopGroupNode
   | GoodloopExternalNode;
@@ -235,8 +244,9 @@ export interface GoodloopMutationResponse {
   warnings?: string[];
 }
 
-const VALID_TREE_KINDS = new Set(['home', 'section', 'group', 'external']);
-const GOODLOOP_DOC_ID_RE = /^[a-z0-9][a-z0-9/_-]*$/i;
+const VALID_TREE_KINDS = new Set(['home', 'page', 'section', 'group', 'external']);
+const GOODLOOP_DOC_ID_RE = /^[a-z0-9][\w-]*(?:\/[\w-]+)*$/i;
+const GOODLOOP_PAGE_ROUTE_RE = /^\/[\w-]+(?:\/[\w-]+)*$/;
 
 export function isValidGoodloopDocId(doc: string): boolean {
   return GOODLOOP_DOC_ID_RE.test(doc) && !doc.includes('..');
@@ -267,6 +277,8 @@ export function validateGoodloopTree(
   const docs: string[] = [];
   const seenNodeIds = new Set<string>();
   const seenDocs = new Set<string>();
+  const seenRoutes = new Set<string>();
+  let handbookSections = 0;
 
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return { ok: false, docs, errors: ['根节点必须是 JSON 对象'] };
@@ -287,8 +299,8 @@ export function validateGoodloopTree(
   }
 
   const validatePages = (pages: unknown, nodeId: string): void => {
-    if (!Array.isArray(pages)) {
-      errors.push(`节点 ${nodeId} 的 pages 必须是数组`);
+    if (!Array.isArray(pages) || pages.length === 0) {
+      errors.push(`节点 ${nodeId} 的 pages 必须是非空数组`);
       return;
     }
     for (const [index, entry] of pages.entries()) {
@@ -301,14 +313,20 @@ export function validateGoodloopTree(
         errors.push(`节点 ${nodeId} 的 pages[${index}].doc 非法：${String(page.doc)}`);
         continue;
       }
-      if (page.source !== undefined && (typeof page.source !== 'string' || !page.source.trim())) {
-        errors.push(`节点 ${nodeId} 的 pages[${index}].source 必须是非空字符串`);
+      if (page.source !== undefined && !parseStreamSource(typeof page.source === 'string' ? page.source : null)) {
+        errors.push(`节点 ${nodeId} 的 pages[${index}].source 必须是合法的 <streamId>:<slug> 坐标`);
       }
       if (seenDocs.has(page.doc)) {
         errors.push(`存在重复 doc：${page.doc}`);
       } else {
         seenDocs.add(page.doc);
         docs.push(page.doc);
+      }
+      const docRoute = `/start/${page.doc}`;
+      if (seenRoutes.has(docRoute)) {
+        errors.push(`存在重复 route：${docRoute}`);
+      } else {
+        seenRoutes.add(docRoute);
       }
     }
   };
@@ -345,6 +363,18 @@ export function validateGoodloopTree(
     if (kind === 'home') {
       if (typeof node.route !== 'string' || !node.route.startsWith('/')) {
         errors.push(`home 节点 ${id} 缺少以 / 开头的 route`);
+      } else if (seenRoutes.has(node.route)) {
+        errors.push(`存在重复 route：${node.route}`);
+      } else {
+        seenRoutes.add(node.route);
+      }
+    } else if (kind === 'page') {
+      if (typeof node.route !== 'string' || !GOODLOOP_PAGE_ROUTE_RE.test(node.route)) {
+        errors.push(`page 节点 ${id} 缺少合法 route`);
+      } else if (seenRoutes.has(node.route)) {
+        errors.push(`存在重复 route：${node.route}`);
+      } else {
+        seenRoutes.add(node.route);
       }
     } else if (kind === 'external') {
       if (typeof node.href !== 'string' || !/^https?:\/\//.test(node.href)) {
@@ -358,10 +388,18 @@ export function validateGoodloopTree(
       if (hasChildren === hasPages) {
         errors.push(`section 节点 ${id} 必须且只能包含 children 或 pages 之一`);
       } else if (hasChildren) {
+        handbookSections += 1;
+        if (handbookSections > 1) errors.push('存在多个主手册 section');
+        if ((node.children as unknown[]).length === 0) {
+          errors.push(`section 节点 ${id} 的 children 不能为空`);
+        }
         for (const [idx, child] of (node.children as unknown[]).entries()) {
           validateNode(child, `${pathLabel}.children[${idx}]`, true);
         }
       } else if (hasPages) {
+        if (id === 'guide' || id === 'prototype' || id in Object.prototype) {
+          errors.push(`section 侧栏 ID 保留：${id}`);
+        }
         validatePages(node.pages, id || pathLabel);
       }
     }
@@ -380,6 +418,7 @@ export function cloneGoodloopTree(tree: GoodloopTree): GoodloopTree {
     parentId: tree.parentId,
     children: tree.children.map((node): GoodloopChildNode => {
       if (node.kind === 'home') return { ...node };
+      if (node.kind === 'page') return { ...node };
       if (node.kind === 'external') return { ...node };
       if (node.kind === 'group') {
         return { ...node, pages: node.pages.map((p) => ({ ...p })) };
@@ -640,6 +679,13 @@ export function applyGoodloopMove(
   }
 
   const sourceContainer = findMutablePagesByGroupId(next, existing.groupId)!;
+  if (existing.groupId !== input.targetGroupId && sourceContainer.pages.length <= 1) {
+    return {
+      ok: false,
+      code: 'cannot-empty-group',
+      message: `分组「${existing.groupTitle}」至少需要保留 1 篇文章，无法移空`,
+    };
+  }
   const [moved] = sourceContainer.pages.splice(existing.index, 1);
   if (!moved) {
     return { ok: false, code: 'target-doc-not-found', message: `找不到待移动的页面：${input.doc}` };
@@ -671,6 +717,13 @@ export function applyGoodloopRemove(
     return { ok: false, code: 'target-doc-not-found', message: `找不到待移出的页面：${doc}` };
   }
   const sourceContainer = findMutablePagesByGroupId(next, existing.groupId)!;
+  if (sourceContainer.pages.length <= 1) {
+    return {
+      ok: false,
+      code: 'cannot-empty-group',
+      message: `分组「${existing.groupTitle}」至少需要保留 1 篇文章，无法移空`,
+    };
+  }
   const [removed] = sourceContainer.pages.splice(existing.index, 1);
   return {
     ok: true,

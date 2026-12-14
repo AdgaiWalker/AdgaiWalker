@@ -92,6 +92,7 @@ export interface WebMessages {
     copyLink: string;
     copied: string;
     rawMarkdown: string;
+    riverConfluenceLabel: (path: string) => string;
     seriesNavAria: string;
     prevPost: string;
     nextPost: string;
@@ -299,6 +300,7 @@ const ZH_MESSAGES: WebMessages = {
     copyLink: '复制链接',
     copied: '已复制',
     rawMarkdown: '纯文本 .md',
+    riverConfluenceLabel: (path) => `已汇入 Goodloop · ${path}`,
     seriesNavAria: '系列上下篇',
     prevPost: '上一篇',
     nextPost: '下一篇',
@@ -517,6 +519,7 @@ const EN_MESSAGES: WebMessages = {
     copyLink: 'Copy link',
     copied: 'Copied',
     rawMarkdown: 'Raw .md',
+    riverConfluenceLabel: (path) => `Collected in Goodloop · ${path}`,
     seriesNavAria: 'Series navigation',
     prevPost: 'Previous',
     nextPost: 'Next',

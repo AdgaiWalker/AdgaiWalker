@@ -10,6 +10,7 @@ import { useCopyFeedback } from '../../hooks/useCopyFeedback';
 import { useLike } from '../../hooks/useLike';
 import { useI18n } from '../../i18n/context';
 import { applyTranslationToEntry, useLocaleTranslations } from '../../i18n/translations';
+import { useRiverConfluence } from '../../lib/river-confluence';
 import type { SeriesNeighbors } from '../../shared/content-series';
 import { dualEntry } from '../../shared/dual-entry';
 import { ContentFeedback } from '../ui/ContentFeedback';
@@ -75,6 +76,7 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
   const translations = useLocaleTranslations(locale);
   const like = useLike(`${dualEntry.browse.path}/${post.slug}`);
   const feedback = useContentFeedback(post.slug);
+  const confluence = useRiverConfluence(post.slug);
   const [pendingAsk, setPendingAsk] = useState<{ slug: string; text: string } | null>(null);
   const [graphOpen, setGraphOpen] = useState(false);
   const outgoingList = (outgoing ?? related).map((item) => applyTranslationToEntry(item, translations));
@@ -116,6 +118,14 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
           ) : null}
         </div>
       </div>
+
+      {confluence ? (
+        <p className="article-confluence">
+          <a href={confluence.url} target="_blank" rel="noreferrer">
+            {t.post.riverConfluenceLabel(confluence.groupPath.join(' / '))} ↗
+          </a>
+        </p>
+      ) : null}
 
       {prevNeighbor || nextNeighbor ? (
         <nav className="series-nav" aria-label={t.post.seriesNavAria}>

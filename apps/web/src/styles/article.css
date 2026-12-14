@@ -146,6 +146,9 @@
 .article-end { margin-top: 3.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule-strong); }
 .article-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem 2rem; }
 .article-actions-side { display: flex; align-items: center; gap: 1rem; }
+.article-confluence { margin: 1.15rem 0 0; padding-left: 0.75rem; border-left: 2px solid var(--rule-strong); font: 400 0.82rem/1.5 var(--mono); color: var(--muted); }
+.article-confluence a { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.article-confluence a:hover { color: var(--ink); text-decoration-color: var(--accent); }
 .feedback-quiet h3 { margin: 0 0 0.6rem; font: 500 0.95rem/1.4 var(--sans); }
 .feedback-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .feedback-note { display: grid; gap: 0.5rem; margin-top: 0.75rem; }

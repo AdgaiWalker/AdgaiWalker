@@ -29,6 +29,7 @@ export * from './series.js';
 export * from './activity.js';
 export * from './workflow-pack.js';
 export * from './goodloop-sync.js';
+export * from './stream-river.js';
 export * from './i18n.js';
 export * from './media.js';
 export * from './live-content.js';

@@ -10,14 +10,18 @@ import {
   comparePostsByActivityDesc,
   extractLocalMediaFiles,
   getBrowseItems,
+  GOODLOOP_RIVER_ORIGIN,
+  IWALK_STREAM_ID,
   LOCALE_META,
   localizePath,
   PUBLIC_SUMMARY_PLACEHOLDER,
   SECONDARY_LOCALES,
+  STREAM_RIVER_CONTRACT_VERSION,
   validateBotNodeManifest,
   validateWorkflowPackParts,
   type GeneratedContent,
   type GeneratedTranslationsBundle,
+  type StreamManifest,
 } from '@walker/shared';
 import { contentJsonPath, contentTranslationsJsonPath, repoRoot, webDistDir, webGeneratedDir } from './lib/paths';
 import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SITE_ORIGIN, SPA_SHELL_ROUTES } from './lib/site';
@@ -414,6 +418,31 @@ async function verifyBotWorkflowNode(): Promise<number> {
   assert(
     findHeader('/.well-known/bot-node.json', 'Access-Control-Allow-Origin') === '*',
     'vercel.json missing CORS header for /.well-known/bot-node.json',
+  );
+
+  // 5) 校验 Stream–River 生态契约 .well-known/river.json 与 CORS 响应头
+  const riverRaw = read('.well-known/river.json');
+  assert(!/<html/i.test(riverRaw), '.well-known/river.json is an HTML shell');
+  const riverManifest = JSON.parse(riverRaw) as Partial<StreamManifest>;
+  assert(
+    riverManifest.contract === STREAM_RIVER_CONTRACT_VERSION && riverManifest.role === 'stream',
+    '.well-known/river.json contract/role mismatch',
+  );
+  assert(
+    riverManifest.stream?.id === IWALK_STREAM_ID && riverManifest.stream?.origin === SITE_ORIGIN,
+    '.well-known/river.json stream identity mismatch',
+  );
+  assert(
+    riverManifest.river?.origin === GOODLOOP_RIVER_ORIGIN,
+    '.well-known/river.json river origin mismatch',
+  );
+  assert(
+    findHeader('/.well-known/river.json', 'Content-Type') === 'application/json; charset=utf-8',
+    'vercel.json missing UTF-8 Content-Type for /.well-known/river.json',
+  );
+  assert(
+    findHeader('/.well-known/river.json', 'Access-Control-Allow-Origin') === '*',
+    'vercel.json missing CORS header for /.well-known/river.json',
   );
   assert(
     findHeader('/workflows/:slug/index.md', 'Content-Type') === 'text/markdown; charset=utf-8',
