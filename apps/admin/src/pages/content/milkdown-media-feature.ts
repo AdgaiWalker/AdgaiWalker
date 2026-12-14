@@ -9,7 +9,7 @@
 import type { Editor } from "@milkdown/kit/core";
 import { imageBlockConfig, imageBlockSchema } from "@milkdown/kit/component/image-block";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
-import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $ctx, $prose, $view } from "@milkdown/kit/utils";
 import {
@@ -471,7 +471,12 @@ export const walkerMediaBlockView = $view(imageBlockSchema.node, (ctx) => {
     captionInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
+        const pos = getPos();
         captionInput.blur();
+        if (pos != null) {
+          const node = view.state.doc.nodeAt(pos);
+          if (node && focusParagraphAfterPos(view, pos + node.nodeSize)) return;
+        }
         view.focus();
       }
     });
@@ -735,16 +740,101 @@ export const walkerExternalVideoPlugin = $prose(
     }),
 );
 
-/** 当文末停在图片/视频原子块时自动补一个空段落，确保随时可点到视频底下直接打字。 */
+function needsTrailingParagraph(doc: ProseMirrorNode): boolean {
+  const last = doc.lastChild;
+  if (!last) return false;
+  if (last.type.name === "image-block") return true;
+  if (extractStandaloneExternalVideo(last)) return true;
+  return false;
+}
+
+/** 将光标移到指定位置之后的正文段落；若后面紧邻不是段落则自动补一个空段落。 */
+export function focusParagraphAfterPos(view: EditorView, afterPos: number): boolean {
+  const paragraphType = view.state.schema.nodes.paragraph;
+  if (!paragraphType || !view.editable) return false;
+  let { tr } = view.state;
+  const nextNode = tr.doc.nodeAt(afterPos);
+  if (nextNode && nextNode.type.name === "paragraph") {
+    tr = tr.setSelection(TextSelection.create(tr.doc, afterPos + 1));
+  } else {
+    tr = tr.insert(afterPos, paragraphType.create());
+    tr = tr.setSelection(TextSelection.create(tr.doc, afterPos + 1));
+  }
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
+
+/** 立即补齐文末空段落（用于首次打开纯视频/纯图片文章以及点击文末留白）。 */
+export function ensureTrailingParagraph(view: EditorView): boolean {
+  if (!view.editable || !needsTrailingParagraph(view.state.doc)) return false;
+  const paragraphType = view.state.schema.nodes.paragraph;
+  if (!paragraphType) return false;
+  const tr = view.state.tr
+    .insert(view.state.doc.content.size, paragraphType.create())
+    .setMeta("addToHistory", false);
+  view.dispatch(tr);
+  return true;
+}
+
+/**
+ * 文末媒体续写护栏：
+ * 1) 首次打开纯视频/纯图片文章及每次编辑后，自动保持文末有一个可点击打字的空段落；
+ * 2) 当用户选中视频/图片块后按 Enter、↓ 或直接输入文字/中文输入法，自动把光标落到视频下方段落继续打字，绝不意外覆盖删掉视频（删除仍用 Backspace/Delete 或「删除」按钮）。
+ */
 export const walkerTrailingParagraphPlugin = $prose(
   () =>
     new Plugin({
       key: TRAILING_PARAGRAPH_PLUGIN_KEY,
+      view: (editorView) => {
+        const sync = () => {
+          if (!editorView.isDestroyed) ensureTrailingParagraph(editorView);
+        };
+        queueMicrotask(sync);
+        return {
+          update: () => {
+            if (needsTrailingParagraph(editorView.state.doc)) {
+              queueMicrotask(sync);
+            }
+          },
+        };
+      },
       appendTransaction: (_transactions, _oldState, newState) => {
-        const last = newState.doc.lastChild;
         const paragraphType = newState.schema.nodes.paragraph;
-        if (!last || !paragraphType || last.type.name !== "image-block") return null;
-        return newState.tr.insert(newState.doc.content.size, paragraphType.create());
+        if (!paragraphType || !needsTrailingParagraph(newState.doc)) return null;
+        return newState.tr
+          .insert(newState.doc.content.size, paragraphType.create())
+          .setMeta("addToHistory", false);
+      },
+      props: {
+        handleKeyDown(view, event) {
+          const sel = view.state.selection;
+          if (!(sel instanceof NodeSelection) || sel.node.type.name !== "image-block") return false;
+          if (event.key === "Enter" || event.key === "ArrowDown") {
+            event.preventDefault();
+            return focusParagraphAfterPos(view, sel.to);
+          }
+          // 选中视频/图片时直接打字（含中文输入法 Process 键）：将光标落到媒体下方段落，避免把刚上传的视频覆盖删掉
+          if (
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            (event.key.length === 1 || event.key === "Process")
+          ) {
+            focusParagraphAfterPos(view, sel.to);
+            return false;
+          }
+          return false;
+        },
+        handleDOMEvents: {
+          compositionstart(view) {
+            const sel = view.state.selection;
+            if (sel instanceof NodeSelection && sel.node.type.name === "image-block") {
+              focusParagraphAfterPos(view, sel.to);
+            }
+            return false;
+          },
+        },
       },
     }),
 );

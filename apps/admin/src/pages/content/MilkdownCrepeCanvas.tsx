@@ -23,16 +23,18 @@ import "@milkdown/crepe/theme/common/toolbar.css";
 import "@milkdown/crepe/theme/frame.css";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
+import { TextSelection } from "@milkdown/kit/prose/state";
 import { insert as insertMarkdownMacro, replaceAll } from "@milkdown/kit/utils";
 import { parseExternalVideoUrl } from "@walker/shared";
 import { resolveMediaPreviewUrl } from "../../api/media";
 import { useImeEnterGuard } from "../../shared/useUxGuard";
 import type { LiveMarkdownEditorHandle, LiveMarkdownEditorProps } from "./editor-contract";
 import { normalizeMilkdownMarkdown } from "./milkdown-markdown";
-import { walkerMediaFeature } from "./milkdown-media-feature";
+import { ensureTrailingParagraph, walkerMediaFeature } from "./milkdown-media-feature";
 
 const DEFAULT_PLACEHOLDER = "开始写作，输入 / 插入格式，输入 [[ 链接站内文章，直接粘贴或拖入图片与视频…";
 const MEDIA_FILE_EXT_RE = /\.(?:png|jpe?g|webp|gif|avif|mp4|webm|mov|m4v)$/i;
+const normalizeTrailingNewlines = (s: string) => s.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
 
 function extractMediaFiles(list: DataTransfer | null): File[] {
   if (!list) return [];
@@ -170,7 +172,9 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
         .mounted((ctx) => {
           if (disposed) return;
           try {
-            ctx.get(editorViewCtx).dom.setAttribute("aria-label", ariaLabelRef.current);
+            const view = ctx.get(editorViewCtx);
+            view.dom.setAttribute("aria-label", ariaLabelRef.current);
+            ensureTrailingParagraph(view);
           } catch {
             // 忽略未就绪视图
           }
@@ -178,7 +182,7 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
         .markdownUpdated((_ctx, markdown) => {
           if (!readyRef.current || syncingExternalRef.current || disposed) return;
           const normalized = normalizeMilkdownMarkdown(markdown);
-          if (normalized === lastEmittedRef.current) return;
+          if (normalizeTrailingNewlines(normalized) === normalizeTrailingNewlines(lastEmittedRef.current)) return;
           lastEmittedRef.current = normalized;
           onChangeRef.current(normalized);
         })
@@ -217,12 +221,14 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
   useEffect(() => {
     const crepe = crepeRef.current;
     if (!crepe || !readyRef.current) return;
-    const norm = (s: string) => s.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-    if (norm(value) === norm(lastEmittedRef.current)) return;
+    if (normalizeTrailingNewlines(value) === normalizeTrailingNewlines(lastEmittedRef.current)) return;
     lastEmittedRef.current = value;
     syncingExternalRef.current = true;
     try {
       crepe.editor.action(replaceAll(value, true));
+      crepe.editor.action((ctx) => {
+        ensureTrailingParagraph(ctx.get(editorViewCtx));
+      });
     } finally {
       syncingExternalRef.current = false;
     }
@@ -277,6 +283,30 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
       ref={hostRef}
       className={`walker-crepe${dropActive ? " is-drop-active" : ""}`}
       {...compositionProps}
+      onMouseDown={(e) => {
+        if (e.button !== 0) return;
+        const crepe = crepeRef.current;
+        if (!crepe || !readyRef.current) return;
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
+        // 点击视频/图片下方空白区域时，直接把光标落到文末空段落，省去反复找行尾的困扰
+        if (
+          target === hostRef.current ||
+          target.classList.contains("milkdown") ||
+          target.classList.contains("ProseMirror")
+        ) {
+          crepe.editor.action((ctx) => {
+            const view = ctx.get(editorViewCtx);
+            const lastChildEl = view.dom.lastElementChild;
+            if (lastChildEl && e.clientY <= lastChildEl.getBoundingClientRect().bottom) return;
+            e.preventDefault();
+            ensureTrailingParagraph(view);
+            const endSel = TextSelection.atEnd(view.state.doc);
+            view.dispatch(view.state.tr.setSelection(endSel).scrollIntoView());
+            view.focus();
+          });
+        }
+      }}
       onPasteCapture={(e) => {
         if (onMediaFilesRef.current) {
           const files = extractMediaFiles(e.clipboardData);

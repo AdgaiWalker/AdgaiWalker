@@ -289,7 +289,7 @@ textarea.editor-canvas-body { font-family: inherit; font-size: 15px; line-height
   background: transparent;
   border-radius: 0 0 var(--radius) var(--radius);
 }
-.walker-crepe .milkdown .ProseMirror { padding: 18px 26px 48px; min-height: calc(100dvh - 280px); font-size: 15px; line-height: 1.8; }
+.walker-crepe .milkdown .ProseMirror { padding: 18px 26px 96px; min-height: calc(100dvh - 280px); font-size: 15px; line-height: 1.8; }
 .walker-crepe .milkdown .ProseMirror h1 { font-size: 1.65em; font-weight: 700; margin-top: 24px; line-height: 1.3; }
 .walker-crepe .milkdown .ProseMirror h2 { font-size: 1.38em; font-weight: 700; margin-top: 20px; line-height: 1.35; }
 .walker-crepe .milkdown .ProseMirror h3 { font-size: 1.18em; font-weight: 600; margin-top: 16px; line-height: 1.4; }

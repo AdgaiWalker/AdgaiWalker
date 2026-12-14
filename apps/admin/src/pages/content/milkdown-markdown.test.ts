@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { CrepeBuilder } from "@milkdown/crepe/builder";
 import { imageBlock } from "@milkdown/crepe/feature/image-block";
 import { placeholder } from "@milkdown/crepe/feature/placeholder";
+import { editorViewCtx } from "@milkdown/kit/core";
+import { NodeSelection } from "@milkdown/kit/prose/state";
 import { replaceAll } from "@milkdown/kit/utils";
 import { validateWorkflowPackParts } from "@walker/shared";
 import { describe, expect, it } from "vitest";
@@ -294,6 +296,46 @@ describe("milkdown-markdown（Crepe 往返归一化、双链与 G6-3g 工作流�
         });
         expect(validation, `工作流 ${slug} 往返后校验失败`).toMatchObject({ ok: true });
       }
+    } finally {
+      host.remove();
+    }
+  });
+
+  it("纯视频文章二次打开时自动补齐文末空段落，且选中视频后回车/输入不覆盖视频", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const videoMd =
+      "![DoraZoom 2026-12-14 084318](https://media.iwalk.pro/media/videos/4f06dfed04f0d21a4c7e2cd2.mp4#w=2560&h=1440&d=1&poster=https%3A%2F%2Fmedia.iwalk.pro%2Fmedia%2Fposters%2F4e72b62db3f81a90df8cd7e8.webp&scale=78)";
+
+    try {
+      const crepe = new CrepeBuilder({ root: host, defaultValue: videoMd })
+        .addFeature(imageBlock)
+        .addFeature(walkerMediaFeature)
+        .addFeature(placeholder, { text: "开始写作…" });
+      await crepe.create();
+      // 等待 view() 中的 microtask 补齐文末空段
+      await Promise.resolve();
+
+      crepe.editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        expect(view.state.doc.childCount).toBe(2);
+        expect(view.state.doc.firstChild?.type.name).toBe("image-block");
+        expect(view.state.doc.lastChild?.type.name).toBe("paragraph");
+
+        // 模拟用户误点选中视频块后按 Enter：应将光标落到视频下方段落，而不是覆盖视频
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 0)));
+        const handled = view.someProp("handleKeyDown", (fn) => fn(view, new KeyboardEvent("keydown", { key: "Enter" })));
+        expect(handled).toBe(true);
+        expect(view.state.selection.from).toBeGreaterThan(1);
+
+        // 在视频下方段落写入文字
+        view.dispatch(view.state.tr.insertText("这是补充在视频下方的说明文字。"));
+      });
+
+      const out = normalizeMilkdownMarkdown(crepe.getMarkdown());
+      expect(out).toContain(videoMd);
+      expect(out).toContain("这是补充在视频下方的说明文字。");
+      await crepe.destroy();
     } finally {
       host.remove();
     }
