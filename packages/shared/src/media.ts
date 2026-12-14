@@ -23,6 +23,8 @@ export interface MediaFragmentMeta {
   height?: number;
   duration?: number;
   poster?: string;
+  /** 作者在编辑器中手动拖拽的展示宽度百分比（25-99；100 或缺省表示默认宽度） */
+  scale?: number;
 }
 
 export interface ParsedMediaUrl extends MediaFragmentMeta {
@@ -37,6 +39,7 @@ export interface ExternalVideoEmbed {
   watchUrl: string;
   embedUrl: string;
   posterUrl?: string;
+  scale?: number;
 }
 
 export interface MediaStorageConfigView {
@@ -124,6 +127,7 @@ export function parseMediaUrl(rawUrl: string): ParsedMediaUrl {
   const h = params.get('h');
   const d = params.get('d');
   const poster = params.get('poster');
+  const scale = params.get('scale');
 
   if (w && POSITIVE_INT_RE.test(w)) {
     const parsedW = Number(w);
@@ -139,6 +143,10 @@ export function parseMediaUrl(rawUrl: string): ParsedMediaUrl {
   }
   if (poster && isSafeMediaUrl(poster)) {
     result.poster = poster.trim();
+  }
+  if (scale && /^[1-9]\d{1,2}$/.test(scale)) {
+    const parsedScale = Number(scale);
+    if (parsedScale >= 25 && parsedScale < 100) result.scale = parsedScale;
   }
   return result;
 }
@@ -158,6 +166,12 @@ export function formatMediaUrl(cleanUrl: string, meta: MediaFragmentMeta = {}): 
   }
   if (meta.poster && isSafeMediaUrl(meta.poster)) {
     params.set('poster', meta.poster.trim());
+  }
+  if (typeof meta.scale === 'number' && Number.isFinite(meta.scale)) {
+    const rounded = Math.round(meta.scale);
+    if (rounded >= 25 && rounded < 100) {
+      params.set('scale', String(rounded));
+    }
   }
   const qs = params.toString();
   return qs ? `${base}#${qs}` : base;
@@ -181,8 +195,17 @@ export function mediaOrientation(width?: number, height?: number): 'portrait' | 
   return 'square';
 }
 
-const BILIBILI_BV_RE = /^\/video\/(BV[0-9A-Za-z]{10})(?:\/|$)/;
+const BILIBILI_BV_RE = /^\/video\/(BV[0-9A-Za-z]{8,14})(?:\/|$)/;
 const YOUTUBE_ID_RE = /^[0-9A-Za-z_-]{11}$/;
+
+function parseHashScale(hash: string): number | undefined {
+  if (!hash) return undefined;
+  const params = new URLSearchParams(hash.replace(/^#/, '').replace(/\\&/g, '&'));
+  const raw = params.get('scale');
+  if (!raw || !/^[1-9]\d{1,2}$/.test(raw)) return undefined;
+  const parsed = Number(raw);
+  return parsed >= 25 && parsed < 100 ? parsed : undefined;
+}
 
 /** 严格白名单识别 Bilibili / YouTube 公开视频链接，拒绝任意未知域名 iframe 注入。 */
 export function parseExternalVideoUrl(rawUrl: string): ExternalVideoEmbed | null {
@@ -194,6 +217,7 @@ export function parseExternalVideoUrl(rawUrl: string): ExternalVideoEmbed | null
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
   const host = parsed.hostname.toLowerCase();
+  const scale = parseHashScale(parsed.hash);
 
   if (host === 'www.bilibili.com' || host === 'bilibili.com' || host === 'm.bilibili.com') {
     const match = parsed.pathname.match(BILIBILI_BV_RE);
@@ -206,6 +230,7 @@ export function parseExternalVideoUrl(rawUrl: string): ExternalVideoEmbed | null
       id: bvid,
       watchUrl: `https://www.bilibili.com/video/${bvid}${pageNum !== '1' ? `?p=${pageNum}` : ''}`,
       embedUrl: `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(bvid)}&page=${pageNum}&high_quality=1&danmaku=0&autoplay=1`,
+      ...(scale ? { scale } : {}),
     };
   }
 
@@ -218,6 +243,7 @@ export function parseExternalVideoUrl(rawUrl: string): ExternalVideoEmbed | null
       watchUrl: `https://www.youtube.com/watch?v=${id}`,
       embedUrl: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`,
       posterUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      ...(scale ? { scale } : {}),
     };
   }
 
@@ -235,6 +261,7 @@ export function parseExternalVideoUrl(rawUrl: string): ExternalVideoEmbed | null
       watchUrl: `https://www.youtube.com/watch?v=${id}`,
       embedUrl: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`,
       posterUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      ...(scale ? { scale } : {}),
     };
   }
 
@@ -306,6 +333,7 @@ function renderEnhancedFigure(
   const parsed = parseMediaUrl(rawSrc);
   const orient = mediaOrientation(parsed.width, parsed.height);
   const orientAttr = orient ? ` data-orientation="${orient}"` : '';
+  const scaleAttrs = parsed.scale ? ` data-scaled="true" style="--media-scale:${parsed.scale}%"` : '';
   const ratioStyle =
     parsed.width && parsed.height ? ` style="--media-ratio:${parsed.width}/${parsed.height}"` : '';
   const captionText = title || alt;
@@ -321,7 +349,7 @@ function renderEnhancedFigure(
         : '';
     const playLabel = options.locale === 'en' ? 'Play video' : '播放视频';
     const ariaLabel = captionText ? `${playLabel}：${captionText}` : playLabel;
-    const html = `<figure class="media-figure media-video"${orientAttr}><div class="media-video-frame"${ratioStyle}><video controls playsinline preload="metadata" loading="lazy"${dimAttrs}${posterAttr} src="${escapeAttr(parsed.cleanUrl)}" aria-label="${escapeAttr(ariaLabel)}"></video>${durationHtml}</div>${captionHtml}</figure>`;
+    const html = `<figure class="media-figure media-video"${orientAttr}${scaleAttrs}><div class="media-video-frame"${ratioStyle}><video controls playsinline preload="metadata" loading="lazy"${dimAttrs}${posterAttr} src="${escapeAttr(parsed.cleanUrl)}" aria-label="${escapeAttr(ariaLabel)}"></video>${durationHtml}</div>${captionHtml}</figure>`;
     return { html, consumedFirstImage: false };
   }
 
@@ -331,7 +359,7 @@ function renderEnhancedFigure(
     ? ' fetchpriority="high" decoding="async"'
     : ' loading="lazy" decoding="async"';
   const zoomHint = options.locale === 'en' ? 'Click to enlarge' : '点击放大';
-  const html = `<figure class="media-figure media-image"${orientAttr}><img src="${escapeAttr(parsed.cleanUrl)}" alt="${escapeAttr(alt)}"${dimAttrs}${priorityAttrs} tabindex="0" role="button" aria-haspopup="dialog" data-lightbox-src="${escapeAttr(parsed.cleanUrl)}" data-lightbox-caption="${escapeAttr(captionText)}" title="${escapeAttr(captionText || zoomHint)}" />${captionHtml}</figure>`;
+  const html = `<figure class="media-figure media-image"${orientAttr}${scaleAttrs}><img src="${escapeAttr(parsed.cleanUrl)}" alt="${escapeAttr(alt)}"${dimAttrs}${priorityAttrs} tabindex="0" role="button" aria-haspopup="dialog" data-lightbox-src="${escapeAttr(parsed.cleanUrl)}" data-lightbox-caption="${escapeAttr(captionText)}" title="${escapeAttr(captionText || zoomHint)}" />${captionHtml}</figure>`;
   return { html, consumedFirstImage: true };
 }
 
@@ -339,10 +367,11 @@ function renderExternalVideoFacade(embed: ExternalVideoEmbed, locale: 'zh-CN' | 
   const providerName = embed.provider === 'bilibili' ? 'Bilibili' : 'YouTube';
   const actionLabel = locale === 'en' ? `Play ${providerName} video` : `播放 ${providerName} 视频`;
   const openExternal = locale === 'en' ? `Open on ${providerName}` : `去 ${providerName} 打开`;
+  const scaleAttrs = embed.scale ? ` data-scaled="true" style="--media-scale:${embed.scale}%"` : '';
   const posterImg = embed.posterUrl
     ? `<img class="media-embed-poster" src="${escapeAttr(embed.posterUrl)}" alt="${escapeAttr(actionLabel)}" loading="lazy" decoding="async" width="1280" height="720" />`
     : '';
-  return `<figure class="media-figure media-embed" data-media-embed="${embed.provider}" data-embed-url="${escapeAttr(embed.embedUrl)}" data-watch-url="${escapeAttr(embed.watchUrl)}"><div class="media-embed-shell">${posterImg}<button type="button" class="media-embed-trigger" aria-label="${escapeAttr(actionLabel)}"><span class="media-play-glyph" aria-hidden="true"></span><span class="media-embed-label">${escapeAttr(actionLabel)}</span></button></div><figcaption class="media-caption"><a href="${escapeAttr(embed.watchUrl)}" target="_blank" rel="noopener noreferrer">${escapeAttr(openExternal)} ↗</a></figcaption></figure>`;
+  return `<figure class="media-figure media-embed"${scaleAttrs} data-media-embed="${embed.provider}" data-embed-url="${escapeAttr(embed.embedUrl)}" data-watch-url="${escapeAttr(embed.watchUrl)}"><div class="media-embed-shell">${posterImg}<button type="button" class="media-embed-trigger" aria-label="${escapeAttr(actionLabel)}"><span class="media-play-glyph" aria-hidden="true"></span><span class="media-embed-label">${escapeAttr(actionLabel)}</span></button></div><figcaption class="media-caption"><a href="${escapeAttr(embed.watchUrl)}" target="_blank" rel="noopener noreferrer">${escapeAttr(openExternal)} ↗</a></figcaption></figure>`;
 }
 
 const STANDALONE_LINK_INNER_RE = /^\s*<a\b[^>]*\bhref="([^"]+)"[^>]*>([^<]+)<\/a>\s*$/i;

@@ -24,10 +24,12 @@ import "@milkdown/crepe/theme/frame.css";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
 import { insert as insertMarkdownMacro, replaceAll } from "@milkdown/kit/utils";
+import { parseExternalVideoUrl } from "@walker/shared";
 import { resolveMediaPreviewUrl } from "../../api/media";
 import { useImeEnterGuard } from "../../shared/useUxGuard";
 import type { LiveMarkdownEditorHandle, LiveMarkdownEditorProps } from "./editor-contract";
 import { normalizeMilkdownMarkdown } from "./milkdown-markdown";
+import { walkerMediaFeature } from "./milkdown-media-feature";
 
 const DEFAULT_PLACEHOLDER = "开始写作，输入 / 插入格式，输入 [[ 链接站内文章，直接粘贴或拖入图片与视频…";
 const MEDIA_FILE_EXT_RE = /\.(?:png|jpe?g|webp|gif|avif|mp4|webm|mov|m4v)$/i;
@@ -142,6 +144,7 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
         },
         proxyDomURL: (url: string) => resolveMediaPreviewUrl(url),
       })
+      .addFeature(walkerMediaFeature)
       .addFeature(linkTooltip, {
         inputPlaceholder: "输入或粘贴链接…",
         editButton: "编辑",
@@ -266,12 +269,30 @@ export const MilkdownCrepeCanvas = forwardRef<LiveMarkdownEditorHandle, LiveMark
       className={`walker-crepe${dropActive ? " is-drop-active" : ""}`}
       {...compositionProps}
       onPasteCapture={(e) => {
-        if (!onMediaFilesRef.current) return;
-        const files = extractMediaFiles(e.clipboardData);
-        if (files.length === 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        onMediaFilesRef.current(files);
+        if (onMediaFilesRef.current) {
+          const files = extractMediaFiles(e.clipboardData);
+          if (files.length > 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            onMediaFilesRef.current(files);
+            return;
+          }
+        }
+        // 粘贴独立 B 站 / YouTube 链接时自动清洗跟踪参数（?trackid=&spm_id_from=...）并立刻渲染为视频卡片
+        const plain = e.clipboardData?.getData("text/plain")?.trim() ?? "";
+        if (plain && !/\s/.test(plain)) {
+          const embed = parseExternalVideoUrl(plain);
+          const crepe = crepeRef.current;
+          if (embed && crepe && readyRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            const cleanUrl = embed.scale ? `${embed.watchUrl}#scale=${embed.scale}` : embed.watchUrl;
+            crepe.editor.action((ctx) => {
+              insertMarkdownMacro(cleanUrl, false)(ctx);
+              ctx.get(editorViewCtx).focus();
+            });
+          }
+        }
       }}
       onDragEnterCapture={(e) => {
         if (!onMediaFilesRef.current) return;

@@ -38,9 +38,10 @@ describe('media 富媒体契约、同构增强与二进制安全检验', () => {
       height: 720,
       duration: 92,
       poster: 'https://media.iwalk.pro/media/posters/abc.webp',
+      scale: 72,
     });
     expect(url).toBe(
-      'https://media.iwalk.pro/media/videos/abc.mp4#w=1280&h=720&d=92&poster=https%3A%2F%2Fmedia.iwalk.pro%2Fmedia%2Fposters%2Fabc.webp',
+      'https://media.iwalk.pro/media/videos/abc.mp4#w=1280&h=720&d=92&poster=https%3A%2F%2Fmedia.iwalk.pro%2Fmedia%2Fposters%2Fabc.webp&scale=72',
     );
     const parsed = parseMediaUrl(url);
     expect(parsed.kind).toBe('video');
@@ -49,6 +50,8 @@ describe('media 富媒体契约、同构增强与二进制安全检验', () => {
     expect(parsed.height).toBe(720);
     expect(parsed.duration).toBe(92);
     expect(parsed.poster).toBe('https://media.iwalk.pro/media/posters/abc.webp');
+    expect(parsed.scale).toBe(72);
+    expect(formatMediaUrl('https://media.iwalk.pro/a.webp', { scale: 100 })).toBe('https://media.iwalk.pro/a.webp');
     expect(formatMediaDuration(92)).toBe('1:32');
     expect(formatMediaDuration(3665)).toBe('1:01:05');
 
@@ -58,10 +61,14 @@ describe('media 富媒体契约、同构增强与二进制安全检验', () => {
   });
 
   it('parseExternalVideoUrl 严格白名单识别 Bilibili 与 YouTube', () => {
-    const bili = parseExternalVideoUrl('https://www.bilibili.com/video/BV1xx411c7mD?p=2');
+    const bili = parseExternalVideoUrl(
+      'https://www.bilibili.com/video/BV193JS62EPF/?trackid=web_pegasus_0.router-web-pegasus-2479516&spm_id_from=333.1007.tianma.1-1-1.click#scale=70',
+    );
     expect(bili).toMatchObject({
       provider: 'bilibili',
-      id: 'BV1xx411c7mD',
+      id: 'BV193JS62EPF',
+      watchUrl: 'https://www.bilibili.com/video/BV193JS62EPF',
+      scale: 70,
     });
     expect(bili?.embedUrl).toContain('player.bilibili.com');
 
@@ -78,15 +85,16 @@ describe('media 富媒体契约、同构增强与二进制安全检验', () => {
 
   it('enhanceArticleMediaHtml 正确增强首图优先、双图并排、原生视频与外链 Facade', () => {
     const input = [
-      '<p><img src="/uploads/media/0123456789abcdef.webp#w=1200&amp;h=800" alt="首图说明"></p>',
+      '<p><img src="/uploads/media/0123456789abcdef.webp#w=1200&amp;h=800&amp;scale=65" alt="首图说明"></p>',
       '<p><img src="/uploads/media/1111111111111111.webp#w=800&amp;h=1400" alt="改版前"> <img src="/uploads/media/2222222222222222.webp#w=800&amp;h=1400" alt="改版后"></p>',
       '<p><img src="https://media.iwalk.pro/media/videos/abcdef0123456789.mp4#w=1080&amp;h=1920&amp;d=28&amp;poster=%2Fuploads%2Fmedia%2F0123456789abcdef.webp" alt="手机录屏"></p>',
-      '<p><a href="https://youtu.be/dQw4w9WgXcQ">https://youtu.be/dQw4w9WgXcQ</a></p>',
+      '<p><a href="https://youtu.be/dQw4w9WgXcQ#scale=80">https://youtu.be/dQw4w9WgXcQ#scale=80</a></p>',
     ].join('\n');
 
     const out = enhanceArticleMediaHtml(input, { locale: 'zh-CN' });
-    // 首图 fetchpriority="high" 且无 loading="lazy"
+    // 首图 fetchpriority="high" 且带作者手动拖拽比例 --media-scale:65%
     expect(out).toContain('fetchpriority="high"');
+    expect(out).toContain('data-scaled="true" style="--media-scale:65%"');
     expect(out).toContain('width="1200" height="800"');
     expect(out).toContain('<figcaption class="media-caption">首图说明</figcaption>');
     // 连续双图自动并排且竖幅标注 portrait
@@ -96,8 +104,9 @@ describe('media 富媒体契约、同构增强与二进制安全检验', () => {
     expect(out).toContain('<video controls playsinline preload="metadata" loading="lazy" width="1080" height="1920"');
     expect(out).toContain('poster="/uploads/media/0123456789abcdef.webp"');
     expect(out).toContain('0:28');
-    // 外链视频 Facade（不含直接加载的 iframe）
+    // 外链视频 Facade（不含直接加载的 iframe，且同步 --media-scale:80%）
     expect(out).toContain('data-media-embed="youtube"');
+    expect(out).toContain('style="--media-scale:80%"');
     expect(out).not.toContain('<iframe');
   });
 

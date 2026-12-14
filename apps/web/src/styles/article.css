@@ -85,7 +85,9 @@
 .prose pre { position: relative; padding: 1rem 1.15rem; overflow-x: auto; border-radius: 4px; background: var(--sheet); line-height: 1.6; }
 .prose pre code { padding: 0; background: none; }
 .prose img { height: auto; border-radius: var(--radius); }
-.prose .media-figure { margin: 1.75em 0; }
+.prose .media-figure { --media-scale: 100%; margin: 1.75em 0; }
+.prose .media-figure[data-scaled="true"] { width: min(100%, var(--media-scale)); margin-inline: auto; }
+.prose .media-figure[data-scaled="true"] img { width: 100%; max-height: none; }
 .prose .media-image img { display: block; max-width: 100%; height: auto; margin-inline: auto; border: var(--ux-stroke-w) solid var(--rule); border-radius: var(--radius); cursor: zoom-in; transition: opacity var(--t-micro) var(--ease); }
 .prose .media-image img:hover { opacity: 0.94; }
 .prose .media-image[data-orientation="portrait"] img { max-height: min(72dvh, 38.75rem); width: auto; }
@@ -129,6 +131,7 @@
 
 @media (max-width: 40rem) {
   .prose .media-pair { grid-template-columns: minmax(0, 1fr); }
+  .prose .media-figure[data-scaled="true"] { width: min(100%, max(var(--media-scale), 70%)); }
 }
 .prose hr { margin: 2.5em 0; }
 .prose table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.92rem; }
