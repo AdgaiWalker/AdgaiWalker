@@ -49,6 +49,10 @@ describe('AppShell 纸页壳', () => {
     expect(footer.getByRole('link', { name: '脉络' })).toHaveAttribute('href', WEB_ROUTES.graph);
     expect(footer.getByRole('link', { name: 'RSS' })).toHaveAttribute('href', '/rss.xml');
     expect(footer.getByRole('link', { name: 'llms.txt' })).toHaveAttribute('href', '/llms.txt');
+    expect(footer.getByRole('link', { name: 'CC BY-NC-SA 4.0' })).toHaveAttribute(
+      'href',
+      'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+    );
     expect(screen.getByRole('contentinfo').querySelector(`a[href="${dualEntry.ask.path}"]`)).toBeTruthy();
   });
 

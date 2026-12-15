@@ -93,6 +93,10 @@ export interface WebMessages {
     copied: string;
     rawMarkdown: string;
     riverConfluenceLabel: (path: string) => string;
+    licenseAria: string;
+    licensePrefix: string;
+    licenseSuffix: string;
+    licenseGrant: string;
     seriesNavAria: string;
     prevPost: string;
     nextPost: string;
@@ -301,6 +305,11 @@ const ZH_MESSAGES: WebMessages = {
     copied: '已复制',
     rawMarkdown: '纯文本 .md',
     riverConfluenceLabel: (path) => `已汇入 Goodloop · ${path}`,
+    licenseAria: '版权与授权声明',
+    licensePrefix: '本作品采用 ',
+    licenseSuffix: ' 许可协议。',
+    licenseGrant:
+      '附加商业授权：我倡导知识的公开流动，本人在此向所有人免费开放本作品的商业使用授权，只需保留署名与原文出处；如被用于欺诈、冒充原作者或恶意侵权，本人保留终止该商业授权的权利。',
     seriesNavAria: '系列上下篇',
     prevPost: '上一篇',
     nextPost: '下一篇',
@@ -520,6 +529,11 @@ const EN_MESSAGES: WebMessages = {
     copied: 'Copied',
     rawMarkdown: 'Raw .md',
     riverConfluenceLabel: (path) => `Collected in Goodloop · ${path}`,
+    licenseAria: 'License and commercial grant',
+    licensePrefix: 'Licensed under ',
+    licenseSuffix: '. ',
+    licenseGrant:
+      'Additional commercial grant: I advocate for open knowledge and grant everyone free commercial use of this work, provided attribution and the original source link are kept. I reserve the right to revoke this commercial grant in cases of fraud, impersonation, or malicious infringement.',
     seriesNavAria: 'Series navigation',
     prevPost: 'Previous',
     nextPost: 'Next',

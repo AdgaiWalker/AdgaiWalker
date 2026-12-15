@@ -85,6 +85,9 @@ export function AppShell() {
             ))}
             <a href={SITE_LINKS.rss}>RSS</a>
             <a href={SITE_LINKS.llms}>llms.txt</a>
+            <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="license noreferrer">
+              CC BY-NC-SA 4.0
+            </a>
           </nav>
           <Link to={askHref} className="header-pill" {...prefetchProps(askHref)}>{t.nav.askCta}</Link>
         </div>

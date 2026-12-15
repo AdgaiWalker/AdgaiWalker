@@ -149,6 +149,10 @@
 .article-confluence { margin: 1.15rem 0 0; padding-left: 0.75rem; border-left: 2px solid var(--rule-strong); font: 400 0.82rem/1.5 var(--mono); color: var(--muted); }
 .article-confluence a { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
 .article-confluence a:hover { color: var(--ink); text-decoration-color: var(--accent); }
+.article-license { margin: 1.25rem 0 0; padding-top: 0.9rem; border-top: 1px solid var(--rule); font: 400 0.82rem/1.65 var(--sans); color: var(--muted); }
+.article-license p { margin: 0; }
+.article-license a { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.article-license a:hover { color: var(--ink); text-decoration-color: var(--accent); }
 .feedback-quiet h3 { margin: 0 0 0.6rem; font: 500 0.95rem/1.4 var(--sans); }
 .feedback-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .feedback-note { display: grid; gap: 0.5rem; margin-top: 0.75rem; }

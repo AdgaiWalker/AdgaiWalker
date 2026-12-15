@@ -127,6 +127,21 @@ export function ArticleEnd({ post, neighbors, backlinks = [], outgoing, related 
         </p>
       ) : null}
 
+      <aside className="article-license" aria-label={t.post.licenseAria}>
+        <p>
+          {t.post.licensePrefix}
+          <a
+            href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+            target="_blank"
+            rel="license noreferrer"
+          >
+            CC BY-NC-SA 4.0
+          </a>
+          {t.post.licenseSuffix}
+          {t.post.licenseGrant}
+        </p>
+      </aside>
+
       {prevNeighbor || nextNeighbor ? (
         <nav className="series-nav" aria-label={t.post.seriesNavAria}>
           {prevNeighbor ? (
