@@ -8,9 +8,12 @@ beforeEach(() => {
 });
 
 describe("ConnectedRiversPanel（通用大河插件位配置）", () => {
-  it("支持切换 Goodloop 为独立 Studio 模式，并动态接入第二条独立大河", () => {
+  it("默认启用独立 Studio 模式，支持切回旧版兜底，并动态接入第二条独立大河", () => {
     render(<ConnectedRiversPanel />);
 
+    expect(loadConnectedRivers()[0]?.mode).toBe("studio");
+    fireEvent.click(screen.getByRole("button", { name: "本地仓库直连（兼容模式）" }));
+    expect(loadConnectedRivers()[0]?.mode).toBe("legacy");
     fireEvent.click(screen.getByRole("button", { name: "独立 Studio 控制面（iframe）" }));
     expect(loadConnectedRivers()[0]?.mode).toBe("studio");
 

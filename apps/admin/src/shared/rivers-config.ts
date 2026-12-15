@@ -14,7 +14,7 @@ export const DEFAULT_GOODLOOP_RIVER: ConnectedRiverConfig = {
   origin: GOODLOOP_RIVER_ORIGIN,
   studioOrigin: "https://studio.goodloop.si",
   embedUrl: "https://studio.goodloop.si/embed",
-  mode: "legacy",
+  mode: "studio",
 };
 
 export function loadConnectedRivers(): ConnectedRiverConfig[] {
