@@ -401,6 +401,12 @@ export function renderGraph(
       ctx.globalAlpha = alpha;
       lastAlpha = alpha;
     }
+    if (typeof ctx.strokeText === 'function' && palette.halo) {
+      ctx.strokeStyle = palette.halo;
+      ctx.lineWidth = Math.max(2, 3.5 / scale);
+      ctx.lineJoin = 'round';
+      ctx.strokeText(displayText, node.x, wy);
+    }
     ctx.fillText(displayText, node.x, wy);
   }
 

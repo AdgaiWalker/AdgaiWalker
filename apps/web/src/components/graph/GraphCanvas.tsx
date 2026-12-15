@@ -31,6 +31,7 @@ const PALETTE_VARS: Record<GraphColorKey, string> = {
   arrow: '--graph-arrow',
   text: '--graph-text',
   circle: '--graph-circle',
+  halo: '--ground',
 };
 
 function readPalette(element: HTMLElement): RenderPalette {

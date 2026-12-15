@@ -50,7 +50,8 @@ export type GraphColorKey =
   | 'fillHighlight'
   | 'arrow'
   | 'text'
-  | 'circle';
+  | 'circle'
+  | 'halo';
 
 export const FALLBACK_PALETTE: Record<GraphColorKey, string> = {
   fill: '#9ca3af',
@@ -64,6 +65,7 @@ export const FALLBACK_PALETTE: Record<GraphColorKey, string> = {
   arrow: '#e5e7eb',
   text: '#e5e7eb',
   circle: '#a88bfa',
+  halo: '#f7f5ef',
 };
 
 export const GRAPH_ZH = {

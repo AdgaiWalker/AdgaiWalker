@@ -84,6 +84,67 @@ describe('render formulas', () => {
     expect(strokeCalls).toEqual([15]);
     expect(fontAssignments).toHaveLength(1);
   });
+
+  it('图谱标签：未选中长标题截断为 14 字、重叠标签按权重碰撞避让、越界标签隐藏，选中态显示全文并绘制纸底描边', () => {
+    const drawn: string[] = [];
+    const stroked: string[] = [];
+    const ctx = {
+      clearRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      stroke: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      measureText: (text: string) => ({ width: text.length * 12 }),
+      strokeText: vi.fn((text: string) => { stroked.push(text); }),
+      fillText: vi.fn((text: string) => { drawn.push(text); }),
+      font: '',
+      globalAlpha: 1,
+      strokeStyle: '',
+      fillStyle: '',
+      lineWidth: 1,
+      lineJoin: 'miter',
+      textAlign: 'center',
+      textBaseline: 'top',
+    } as unknown as CanvasRenderingContext2D;
+
+    const longTitle = '生产关系视角下的人机协作信息生产长标题';
+    const nodes = [
+      // 0: 高权重居中长标题（应被截断为 14 字 + …）
+      { x: 0, y: 0, weight: 10, color: '#111', label: longTitle, fadeAlpha: 1, moveText: 0 },
+      // 1: 与节点 0 几乎重合的低权重节点（应被碰撞避让裁掉）
+      { x: 4, y: 2, weight: 1, color: '#111', label: '被重叠遮挡的节点', fadeAlpha: 1, moveText: 0 },
+      // 2: 贴近画布左边界（screenX = 5，标签向左越界应隐藏）
+      { x: -395, y: 0, weight: 5, color: '#111', label: '左边界越界节点', fadeAlpha: 1, moveText: 0 },
+    ];
+    const baseState: RenderState = {
+      nodes,
+      links: [],
+      selected: -1,
+      related: new Uint8Array(3).fill(1),
+      scale: 1,
+      panX: 400,
+      panY: 300,
+      palette: DEFAULT_RENDER_PALETTE,
+      nodeSizes: [10, 8, 8],
+      width: 800,
+      height: 600,
+    };
+
+    renderGraph(ctx, 800, 600, baseState);
+    expect(drawn).toEqual([`${longTitle.slice(0, 14)}…`]);
+    expect(stroked).toEqual([`${longTitle.slice(0, 14)}…`]);
+
+    // 选中节点 0 后应展示完整标题
+    drawn.length = 0;
+    renderGraph(ctx, 800, 600, { ...baseState, selected: 0 });
+    expect(drawn).toContain(longTitle);
+  });
 });
 
 describe('ForceSimulation 单线程物理步进', () => {
