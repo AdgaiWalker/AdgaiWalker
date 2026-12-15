@@ -1,14 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useBlocker, useParams } from "react-router-dom";
+import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { Eye, Network } from "lucide-react";
 import type { ContentPlacementId, OpsContentDetail, SecondaryLocale } from "@walker/shared";
-import { CONTENT_PLACEMENTS, frontmatterForPlacement, placementOf } from "@walker/shared";
+import {
+  CONTENT_PLACEMENTS,
+  exportPortableMarkdown,
+  frontmatterForPlacement,
+  placementOf,
+  SITE_ORIGIN,
+} from "@walker/shared";
 import { useContent, useContentDetail, useContentTranslations } from "../../api/queries";
 import { trackAdminUiEvent } from "../../api/telemetry";
 import { Dialog } from "../../components/Dialog";
 import { ErrorState, LoadingState } from "../../components/States";
 import { parseDocFrontmatter, sanitizeMarkdownBody, updateDocFrontmatter } from "../../shared/frontmatter-core";
 import { applySystemMetadata } from "../../shared/frontmatter-workflows";
+import { useConnectedRivers } from "../../shared/rivers-config";
+import { ADMIN_ROUTES as R } from "../../shared/routes";
+import type { RiverHandoffDraft } from "../rivers/RiverStudioEmbed";
 import { ArticleEditorialPreview } from "./ArticleEditorialPreview";
 import { ContentEditorHeader } from "./ContentEditorHeader";
 import { ContentGraphDrawer } from "./ContentGraphDrawer";
@@ -69,6 +78,11 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     if (!actions.isDirty && item.hash) { setDraft(item.raw); setSavedRaw(item.raw); setBaseHash(item.hash); }
   }, [item.raw, item.hash, actions.isDirty]);
 
+  const navigate = useNavigate();
+  const [rivers] = useConnectedRivers();
+  const goodloopRiver = rivers.find((r) => r.id === "goodloop");
+  const useStudioHandoff = goodloopRiver?.mode === "studio";
+
   const contentQuery = useContent();
   const ledgerItems = contentQuery.data?.data ?? [];
   const existingSlugs = useMemo(() => new Set(ledgerItems.map((i) => i.slug)), [ledgerItems]);
@@ -76,6 +90,30 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
     () => [...new Set(ledgerItems.map((i) => i.series?.trim() ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN")),
     [ledgerItems],
   );
+
+  const handleHandoffToStudio = useCallback(async () => {
+    if (actions.isDirty) {
+      const saved = await actions.performSave(applyMeta);
+      if (!saved) return;
+    }
+    const titlesBySlug = new Map(ledgerItems.map((i) => [i.slug, i.title]));
+    const publicSlugs = new Set(ledgerItems.filter((i) => i.visibility === "public").map((i) => i.slug));
+    const portableMarkdown = exportPortableMarkdown({
+      title: displayTitle,
+      body: parsed.body,
+      siteOrigin: SITE_ORIGIN,
+      titlesBySlug,
+      publicSlugs,
+    });
+    const handoffDraft: RiverHandoffDraft = {
+      slug: item.slug,
+      title: displayTitle,
+      portableMarkdown,
+      sourcePublic: parsed.visibility === "public",
+      lang: "zh-CN",
+    };
+    navigate(R.goodloop, { state: { handoffDraft } });
+  }, [actions, applyMeta, displayTitle, item.slug, ledgerItems, navigate, parsed.body, parsed.visibility]);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => (actions.isDirty || translationDirty) && currentLocation.pathname !== nextLocation.pathname);
 
   useEffect(() => {
@@ -130,14 +168,14 @@ function ContentCanvas({ item }: { item: OpsContentDetail }) {
           copiedShare={actions.copiedShare} rawYamlMode={rawYamlMode} showPublishedConfirm={actions.showPublishedConfirm}
           stage={actions.stage} hasRelease={Boolean(actions.release)} strip={actions.strip} conflict={actions.conflict} draft={draft}
           goodloop={{
-            enabled: actions.goodloop.enabled,
+            enabled: useStudioHandoff || actions.goodloop.enabled,
             location: actions.goodloop.location,
             record: actions.goodloop.record,
             inFlight: actions.goodloop.inFlight,
             showLiveConfirm: actions.goodloop.showLiveConfirm,
             reconciling: actions.goodloop.reconciling,
             actionError: actions.goodloop.actionError,
-            onOpenDialog: actions.goodloop.openDialog,
+            onOpenDialog: useStudioHandoff ? () => void handleHandoffToStudio() : actions.goodloop.openDialog,
             onReconcile: () => void actions.goodloop.reconcile(),
           }}
           onSave={() => void actions.performSave(applyMeta)} onPublish={(note, opts) => void actions.dispatchPublish(applyMeta, note, opts)}

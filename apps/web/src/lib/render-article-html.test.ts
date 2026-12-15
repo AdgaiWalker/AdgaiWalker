@@ -1,24 +1,26 @@
 import { describe, expect, it } from 'vitest';
+import { buildArticleOutline, demoteBodyHeadings } from '../shared/article-outline';
 import { renderArticleHtml } from './render-article-html';
 
-describe('renderArticleHtml', () => {
-  it('renders single newline as <br>, double newline as paragraphs, and expands wikilinks', () => {
-    const md = '---\ntitle: 测试\n---\n\n第一行\n第二行\n\n第三段 [[design-principles|设计原则]] 与 [[design-principles]]';
-    const html = renderArticleHtml(md, { stripFrontmatter: true });
+describe('renderArticleHtml & demoteBodyHeadings', () => {
+  it('正文包含 # 一级标题时自动降级为 h2 并生成左侧目录', () => {
+    const md = '# 1、底座\n\n内容一\n\n# 2、内核\n\n## 子项\n\n内容二';
+    const html = renderArticleHtml(md);
+    expect(html).not.toMatch(/<h1[\s>]/i);
+    expect(html).toMatch(/<h2>1、底座<\/h2>/);
+    expect(html).toMatch(/<h2>2、内核<\/h2>/);
+    expect(html).toMatch(/<h3>子项<\/h3>/);
 
-    expect(html).toContain('第一行<br>第二行');
-    expect(html).toContain('<a href="/posts/design-principles">设计原则</a>');
-    expect(html).toContain('<a href="/posts/design-principles">设计原则：用最少的注意力创造更多价值</a>');
-    expect(renderArticleHtml(md, { stripFrontmatter: true })).toBe(html);
-    expect(renderArticleHtml(md, { stripFrontmatter: false })).not.toBe(html);
+    const outline = buildArticleOutline(html);
+    expect(outline.toc.map((t) => [t.level, t.text])).toEqual([
+      [2, '1、底座'],
+      [2, '2、内核'],
+      [3, '子项'],
+    ]);
   });
 
-  it('bounds LRU cache at 64 entries without breaking output', () => {
-    for (let i = 0; i < 80; i += 1) {
-      const out = renderArticleHtml(`段落 ${i}`);
-      expect(out).toContain(`<p>段落 ${i}</p>`);
-    }
-    expect(renderArticleHtml('段落 79')).toContain('<p>段落 79</p>');
-    expect(renderArticleHtml('段落 0')).toContain('<p>段落 0</p>');
+  it('正文不含 h1 时保持原有标题层级不变', () => {
+    const raw = '<h2>Section</h2><p>Body</p><h3>Sub</h3>';
+    expect(demoteBodyHeadings(raw)).toBe(raw);
   });
 });

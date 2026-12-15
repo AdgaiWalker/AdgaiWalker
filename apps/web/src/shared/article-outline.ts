@@ -23,6 +23,18 @@ function slugifyHeading(text: string, index: number): string {
 }
 
 /**
+ * 若正文 HTML 中包含一级标题 <h1>（文章主标题已由页面 <h1 class="article-title"> 占据），
+ * 将正文内所有标题层级整体下移一级（h1→h2 … h5→h6），保证单 H1 语义并恢复左侧 TOC。
+ */
+export function demoteBodyHeadings(html: string): string {
+  if (!/<h1(?:\s[^>]*)?>/i.test(html)) return html;
+  return html.replace(/<(\/?)h([1-5])(\s[^>]*)?>/gi, (_full, slash: string, levelStr: string, attrs = '') => {
+    const nextLevel = Math.min(6, Number(levelStr) + 1);
+    return `<${slash}h${nextLevel}${attrs}>`;
+  });
+}
+
+/**
  * 为 h2/h3 注入 id（已有 id 则保留），并生成 TOC。
  */
 export function buildArticleOutline(html: string): {

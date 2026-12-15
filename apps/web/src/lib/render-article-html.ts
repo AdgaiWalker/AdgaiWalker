@@ -13,6 +13,7 @@ import {
 } from '@walker/shared';
 import { getPostBySlug } from '../content';
 import { sanitizeHtml } from '../components/ui/SafeMarkdown';
+import { demoteBodyHeadings } from '../shared/article-outline';
 
 export function safeDecodeSlug(raw: string): string {
   try {
@@ -50,7 +51,9 @@ export function renderArticleHtml(
       resolveLabel: (target) => getPostBySlug(target)?.title,
     },
   );
-  const sanitized = sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string);
+  const sanitized = demoteBodyHeadings(
+    sanitizeHtml(marked.parse(expanded, { async: false, gfm: true, breaks: true }) as string),
+  );
   const html = enhanceArticleMediaHtml(sanitized, { locale });
 
   if (htmlCache.size >= HTML_CACHE_MAX_ENTRIES) {

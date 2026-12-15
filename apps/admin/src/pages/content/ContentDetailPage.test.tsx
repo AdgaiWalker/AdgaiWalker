@@ -510,6 +510,19 @@ describe("ContentDetailPage（极简画布 + 统一更新弹窗 + 系列生命�
   });
 
   it("Goodloop 独立发布流：草稿/私密文章也可发到 Goodloop；已在 Goodloop 的文章点「更新」顺带更新且支持未生效重试", async () => {
+    window.localStorage.setItem(
+      "walker_connected_rivers_v1",
+      JSON.stringify([
+        {
+          id: "goodloop",
+          name: "Goodloop",
+          origin: "https://goodloop.si",
+          studioOrigin: "https://studio.goodloop.si",
+          embedUrl: "https://studio.goodloop.si/embed",
+          mode: "legacy",
+        },
+      ]),
+    );
     const sampleTree = {
       id: "goodloop",
       parentId: null,
