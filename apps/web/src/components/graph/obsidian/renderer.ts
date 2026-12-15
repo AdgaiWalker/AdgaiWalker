@@ -325,12 +325,25 @@ export function renderGraph(
     ctx.stroke();
   }
 
-  // Labels
+  // Labels (priority order + truncation + screen-space collision avoidance)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = palette.text;
   let lastFont = '';
-  for (let i = 0; i < nodes.length; i += 1) {
+  const order = Array.from({ length: nodes.length }, (_, idx) => idx).sort((a, b) => {
+    if (a === selected) return -1;
+    if (b === selected) return 1;
+    const ra = related[a] ?? 0;
+    const rb = related[b] ?? 0;
+    if (ra !== rb) return rb - ra;
+    return (nodes[b]?.weight ?? 0) - (nodes[a]?.weight ?? 0);
+  });
+  const placedBoxes: Array<[number, number, number, number]> = [];
+  const MAX_IDLE_LABEL_CHARS = 14;
+  const EDGE_MARGIN_PX = 8;
+
+  for (let o = 0; o < order.length; o += 1) {
+    const i = order[o]!;
     const node = nodes[i]!;
     if (!node.label) continue;
     const isSelected = i === selected;
@@ -345,16 +358,50 @@ export function renderGraph(
     const fontSize = (LABEL_FONT_BASE + worldSize / LABEL_FONT_SIZE_DIVISOR) * fontScale;
     if (!isSelected && !inViewport(state, node.x, node.y, worldSize * nodeScale + fontSize * 3)) continue;
 
-    if (alpha !== lastAlpha) {
-      ctx.globalAlpha = alpha;
-      lastAlpha = alpha;
-    }
+    const displayText =
+      !isSelected && node.label.length > MAX_IDLE_LABEL_CHARS
+        ? `${node.label.slice(0, MAX_IDLE_LABEL_CHARS)}…`
+        : node.label;
+
     const font = getLabelFont(fontSize);
     if (font !== lastFont) {
       ctx.font = font;
       lastFont = font;
     }
-    ctx.fillText(node.label, node.x, node.y + (worldSize + LABEL_OFFSET_PADDING) * nodeScale + nextMove / scale);
+
+    const wy = node.y + (worldSize + LABEL_OFFSET_PADDING) * nodeScale + nextMove / scale;
+    const screenX = node.x * scale + panX;
+    const screenY = wy * scale + panY;
+    const screenFontH = fontSize * scale;
+    const measuredW =
+      (typeof ctx.measureText === 'function' ? ctx.measureText(displayText).width : displayText.length * fontSize * 0.6) *
+      scale;
+    const boxLeft = screenX - measuredW / 2 - 4;
+    const boxRight = screenX + measuredW / 2 + 4;
+    const boxTop = screenY - 2;
+    const boxBottom = screenY + screenFontH + 3;
+
+    if (!isSelected) {
+      if (boxLeft < EDGE_MARGIN_PX || boxRight > width - EDGE_MARGIN_PX || boxTop < 0 || boxBottom > height) {
+        continue;
+      }
+      let collides = false;
+      for (let b = 0; b < placedBoxes.length; b += 1) {
+        const [l, t, r, bot] = placedBoxes[b]!;
+        if (boxLeft < r && boxRight > l && boxTop < bot && boxBottom > t) {
+          collides = true;
+          break;
+        }
+      }
+      if (collides) continue;
+    }
+    placedBoxes.push([boxLeft, boxTop, boxRight, boxBottom]);
+
+    if (alpha !== lastAlpha) {
+      ctx.globalAlpha = alpha;
+      lastAlpha = alpha;
+    }
+    ctx.fillText(displayText, node.x, wy);
   }
 
   ctx.restore();

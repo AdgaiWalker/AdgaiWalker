@@ -224,6 +224,16 @@ ${sitemapUrls.join('\n')}
 `;
 fs.writeFileSync(path.join(webDistDir, 'sitemap.xml'), sitemap, 'utf8');
 
+// Emit styled 404.html so Vercel returns HTTP 404 with Walker's NotFoundPage instead of plain-text NOT_FOUND
+const rootIndexPath = path.join(webDistDir, 'index.html');
+if (fs.existsSync(rootIndexPath)) {
+  const indexHtml = fs.readFileSync(rootIndexPath, 'utf8');
+  const notFoundHtml = indexHtml
+    .replace(/<title>[\s\S]*?<\/title>/i, '<title>页面未找到 · Walker</title>')
+    .replace(/<head>/i, '<head>\n    <meta name="robots" content="noindex" />');
+  fs.writeFileSync(path.join(webDistDir, '404.html'), notFoundHtml, 'utf8');
+}
+
 const titlesBySlug = new Map(browseItems.map((entry) => [entry.slug, entry.title]));
 const publicSlugs = new Set(browseItems.map((entry) => entry.slug));
 

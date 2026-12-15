@@ -85,8 +85,12 @@ export function computeFitViewport(
   if (!Number.isFinite(minX)) return null;
   const w = Math.max(1, canvasWidth);
   const h = Math.max(1, canvasHeight);
+  const spanX = Math.max(1, maxX - minX);
+  const spanY = Math.max(1, maxY - minY);
+  const padX = Math.max(120, spanX * 0.16);
+  const padY = Math.max(90, spanY * 0.16);
   const scale = clamp(
-    Math.min(w / (Math.max(1, maxX - minX) * FIT_PADDING_RATIO), h / (Math.max(1, maxY - minY) * FIT_PADDING_RATIO)),
+    Math.min(w / ((spanX + padX * 2) * FIT_PADDING_RATIO), h / ((spanY + padY * 2) * FIT_PADDING_RATIO)),
     APP_ZOOM_MIN,
     APP_ZOOM_MAX,
   );

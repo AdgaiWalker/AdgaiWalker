@@ -162,6 +162,14 @@ http://127.0.0.1:8790 {
 {$WALKER_ADMIN_HOST} {
   encode zstd gzip
 
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+    X-Robots-Tag "noindex, nofollow"
+  }
+
   route {
     handle_path /api/* {
       reverse_proxy 127.0.0.1:8788

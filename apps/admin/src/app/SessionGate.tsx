@@ -23,7 +23,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
     void adminSession.check().then((result) => {
       if (!active) return;
       setState(result.authenticated ? "ready" : "locked");
-      setMessage(result.error?.name === "AbortError" ? "请验证管理权限后继续" : (result.error?.message ?? ""));
+      const err = result.error as { code?: string; statusCode?: number; name?: string; message?: string } | undefined;
+      const isExpectedUnauth =
+        !err || err.code === "admin-auth-required" || err.statusCode === 401 || err.name === "AbortError";
+      setMessage(isExpectedUnauth ? "" : (err.message ?? ""));
     });
     return () => { active = false; off(); window.removeEventListener("walker:lock", lock); };
   }, []);
