@@ -1,0 +1,12 @@
+{
+  "slug": "stream-river-e2e-test",
+  "versions": [
+    {
+      "version": 1,
+      "contentHash": "c53171ac6b107c450e662f39285a63f6f46dddf5d5c6e6d45a96a50ef602c09f",
+      "note": "初始版本入库",
+      "publishedAt": "2026-12-15T04:46:37.178Z",
+      "releaseId": "backfill_3190a7d3-5dd"
+    }
+  ]
+}
