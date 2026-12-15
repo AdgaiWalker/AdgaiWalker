@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, Globe } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import {
   isValidRiverEmbedMessage,
   IWALK_STREAM_ID,
@@ -41,7 +41,7 @@ function buildEmbedIframeSrc(embedUrl: string): string {
 /**
  * 零耦合大河独立控制面嵌入壳（river-embed/v1）：
  * - 严格校验 event.origin === studioOrigin，拒绝任何未授权来源消息；
- * - 宿主机拿不到大河的 GitHub 令牌，安全边界彻底隔离。
+ * - 无外框双顶栏套娃，直接融入宿主机画布。
  */
 export function RiverStudioEmbed({ river, handoffDraft = null, onSynced }: RiverStudioEmbedProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -123,30 +123,25 @@ export function RiverStudioEmbed({ river, handoffDraft = null, onSynced }: River
   }, [ready, handoffDraft, expectedOrigin]);
 
   return (
-    <section className="stack" style={{ gap: 12 }}>
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <div className="row" style={{ gap: 8, alignItems: "center" }}>
-          <Globe size={16} aria-hidden="true" />
-          <strong>{river.name} 独立控制面</strong>
-          <span className={`badge ${ready ? "green" : ""}`}>
-            {ready ? "river-embed/v1 已握手" : "连接中…"}
-          </span>
-        </div>
-        <a
-          className="btn btn-ghost"
-          href={river.studioOrigin}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <ExternalLink size={14} aria-hidden="true" />独立窗口打开
-        </a>
-      </div>
-
+    <section className="stack" style={{ gap: 8, position: "relative" }} data-embed-ready={ready ? "true" : undefined}>
       {notice ? (
         <div className={`notice ${notice.tone === "err" ? "error-text" : ""}`} role="status">
           {notice.text}
         </div>
       ) : null}
+
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        <a
+          className="btn btn-ghost"
+          href={river.studioOrigin}
+          target="_blank"
+          rel="noreferrer"
+          style={{ fontSize: 12.5, padding: "4px 8px" }}
+        >
+          <ExternalLink size={13} aria-hidden="true" />
+          独立窗口
+        </a>
+      </div>
 
       <iframe
         ref={iframeRef}
@@ -154,10 +149,9 @@ export function RiverStudioEmbed({ river, handoffDraft = null, onSynced }: River
         src={iframeSrc}
         style={{
           width: "100%",
-          minHeight: "76vh",
-          border: "1px solid var(--line)",
-          borderRadius: 10,
-          background: "var(--card, #fff)",
+          minHeight: "calc(100vh - 112px)",
+          border: 0,
+          background: "transparent",
         }}
       />
     </section>
