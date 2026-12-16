@@ -1,0 +1,26 @@
+# Content License (`content/`)
+
+Copyright (c) 2026 Dora (AdgaiWalker).
+
+## 1. Base License: CC BY-NC-SA 4.0
+
+All articles, essays, revision histories, and editorial content under
+`content/` are excluded from the repository's root MIT License and are licensed
+under the **Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+International License (CC BY-NC-SA 4.0)**.
+
+- Full Legal Code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+- Human-Readable Summary: https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+## 2. Additional Commercial Grant (CC+)
+
+> **附加商业授权**：我倡导知识的公开流动，本人在此向所有人免费开放本作品的商业使用授权，只需保留署名与原文出处；如被用于欺诈、冒充原作者或恶意侵权，本人保留终止该商业授权的权利。
+>
+> **Additional Commercial Grant**: I advocate for open knowledge and grant
+> everyone free commercial use of this work, provided attribution and the
+> original source link are kept. I reserve the right to revoke this commercial
+> grant in cases of fraud, impersonation of the original author, or malicious
+> infringement.
+
+Software source code outside `content/` remains licensed under the root
+`LICENSE` (MIT License).
