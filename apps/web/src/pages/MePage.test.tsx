@@ -33,7 +33,7 @@ describe('MePage 关于我', () => {
       'href',
       'https://cuspnow.com',
     );
-    expect(screen.getByRole('link', { name: 'DeepSeek Bot 新手指南' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Goodloop' })).toHaveAttribute(
       'href',
       'https://goodloop.si',
     );

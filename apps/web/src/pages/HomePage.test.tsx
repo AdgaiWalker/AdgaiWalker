@@ -68,7 +68,7 @@ describe('HomePage 一张纸', () => {
       'href',
       'https://cuspnow.com',
     );
-    expect(within(workSection).getByRole('link', { name: 'DeepSeek Bot 新手指南' })).toHaveAttribute(
+    expect(within(workSection).getByRole('link', { name: 'Goodloop' })).toHaveAttribute(
       'href',
       'https://goodloop.si',
     );

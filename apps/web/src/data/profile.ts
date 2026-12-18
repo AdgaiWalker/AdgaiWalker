@@ -55,9 +55,9 @@ export const PROFILE = {
       link: STUDIO_SITE_URL,
     },
     {
-      name: 'DeepSeek Bot 新手指南',
+      name: 'Goodloop',
       years: '2026–',
-      story: '从安装 DeepSeek Bot 开始的私人 AI 助手工作手册：环境搭建、派单与验收记录。',
+      story: '繁琐交给 AI，想象留给你：人握方向与验收标准、换工具也不清零的 AI 实战指南。',
       link: DIY_BOT_WIKI_URL,
     },
     {
@@ -170,9 +170,9 @@ export const PROFILE_EN: typeof PROFILE = {
       link: STUDIO_SITE_URL,
     },
     {
-      name: 'DeepSeek Bot Starter Guide',
+      name: 'Goodloop',
       years: '2026–',
-      story: 'A personal AI assistant field manual starting from DeepSeek Bot installation: setup, dispatching work, and verifying outputs.',
+      story: 'Leave the routine to AI, imagine the rest: a tool-agnostic AI field guide where you hold the rubric and own your data.',
       link: DIY_BOT_WIKI_URL,
     },
     {
