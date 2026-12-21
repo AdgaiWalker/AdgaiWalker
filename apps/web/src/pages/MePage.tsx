@@ -13,6 +13,7 @@ export function MePage() {
   const { locale, t } = useI18n();
   const profile = getProfile(locale);
   const activeWork = profile.work.filter((item) => item.years?.endsWith('–'));
+  const publicProjects = profile.projects.filter((project) => Boolean(project.slug || project.link));
 
   return (
     <div className="measure me-page">
@@ -53,7 +54,7 @@ export function MePage() {
         </p>
         <p>
           {t.me.projectsPrefix}
-          {profile.projects.map((project, index) => (
+          {publicProjects.map((project, index) => (
             <Fragment key={project.name}>
               {index > 0 ? t.me.listJoin : null}
               {project.slug ? (

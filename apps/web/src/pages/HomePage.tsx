@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { comparePostsByActivityDesc, type SiteLocale } from '@walker/shared';
 import { getBrowseItems, useContentRevision } from '../content';
-import { getProfile, getStarterPosts, type WorkEntry } from '../data/profile';
+import { getHomeWorkSections, getProfile, getStarterPosts, STUDIO_SITE_URL, type WorkEntry } from '../data/profile';
 import { BrowseLink, EntryList, postHref } from '../components/paper/EntryList';
 import { OnlineSection } from '../components/paper/OnlineSection';
 import { useI18n } from '../i18n/context';
@@ -15,12 +15,6 @@ import { WEB_ROUTES } from '../shared/routes';
 import { prefetchProps } from '../lib/prefetch-routes';
 
 const INITIAL_POSTS = 8;
-const FEATURED_WORK_LINKS = [
-  'https://usd.goodloop.si',
-  'https://www.xyzidea.com',
-  'https://cuspnow.com',
-  'https://goodloop.si',
-] as const;
 
 function WorkRows({ entries, locale }: { entries: readonly WorkEntry[]; locale: SiteLocale }) {
   return (
@@ -59,14 +53,10 @@ export function HomePage() {
     [path, t.home.homeLabel],
   );
 
-  const featuredWork = useMemo<WorkEntry[]>(() => [
-    ...profile.projects.filter((p) => !p.devOnly),
-    ...FEATURED_WORK_LINKS
-      .map((link) => profile.work.find((w) => w.link === link))
-      .filter((w): w is WorkEntry => Boolean(w)),
-  ], [profile]);
-
-  const devGadgets = useMemo(() => profile.projects.filter((p) => p.devOnly), [profile]);
+  const { featured: featuredWork, more: moreWorks } = useMemo(
+    () => getHomeWorkSections(locale),
+    [locale],
+  );
 
   const essays = useMemo(
     () =>
@@ -91,16 +81,19 @@ export function HomePage() {
         {profile.intro.map((line) => (
           <p key={line} className="hero-dek">{line}</p>
         ))}
-        <Link to={meHref} className="hero-more" {...prefetchProps(meHref)}>{t.home.moreAboutMe}</Link>
+        <div className="hero-links">
+          <Link to={meHref} className="hero-more" {...prefetchProps(meHref)}>{t.home.moreAboutMe}</Link>
+          <a href={STUDIO_SITE_URL} className="hero-more" target="_blank" rel="noopener noreferrer">{t.home.myStudio}</a>
+        </div>
       </section>
 
       <section id="work" className="home-section" aria-labelledby="sec-work">
         <h2 id="sec-work" className="section-title">{t.home.workHeading}</h2>
         <WorkRows entries={featuredWork} locale={locale} />
-        {devGadgets.length > 0 ? (
+        {moreWorks.length > 0 ? (
           <details className="gadgets-fold">
-            <summary className="gadgets-summary">{t.home.openSourceTools(devGadgets.length)}</summary>
-            <WorkRows entries={devGadgets} locale={locale} />
+            <summary className="gadgets-summary">{t.home.moreWorks(moreWorks.length)}</summary>
+            <WorkRows entries={moreWorks} locale={locale} />
           </details>
         ) : null}
       </section>

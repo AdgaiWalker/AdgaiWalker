@@ -21,11 +21,13 @@ describe('HomePage 一张纸', () => {
   it('开场保留个人简介与使命主张，并包含 作品 / 文章 / 在线', () => {
     renderHome();
     expect(screen.getByRole('heading', { level: 1, name: '你好，我是 Dora。' })).toBeInTheDocument();
-    expect(screen.getByText(/05 年生，黑河学院 24 级艺术生，AI 实践主义者/)).toBeInTheDocument();
+    expect(screen.getByText(/05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者/)).toBeInTheDocument();
     expect(screen.queryByText(/Walker 是我给自己的状态/)).toBeNull();
-    expect(screen.getByText(/我致力于探索如何帮人看见、用好 AI/)).toBeInTheDocument();
+    expect(screen.getByText(/我致力于探索如何帮人看见、用好 AI，砍掉不必要环节，多做有趣的事/)).toBeInTheDocument();
+    expect(screen.getByText(/吃美食、和 Bot 合伙造 AI 应用基建、产品出海、探索 Web3 与未来/)).toBeInTheDocument();
     expect(screen.getByText(/记下人生余下 29 年/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '更多关于我' })).toHaveAttribute('href', WEB_ROUTES.me);
+    expect(screen.getByRole('link', { name: '我的工作室' })).toHaveAttribute('href', 'https://cuspnow.com');
     for (const label of ['作品', '文章', '在线']) {
       expect(screen.getByRole('heading', { level: 2, name: label })).toBeInTheDocument();
     }
@@ -49,13 +51,31 @@ describe('HomePage 一张纸', () => {
     );
   });
 
-  it('作品区让版面直接说明，将开源小工具收进折叠栏；在线区包含 X、微信与新邮箱', () => {
+  it('作品区默认展示 4 项核心作品，其余收进更多作品折叠栏且私有仓不挂外链；在线区包含 X、微信与新邮箱', () => {
     renderHome();
     const workSection = screen.getByRole('region', { name: '作品' });
+    const defaultList = workSection.querySelector(':scope > .work-list')!;
+    const defaultTitles = Array.from(defaultList.querySelectorAll('.work-title')).map((el) => el.textContent);
+    expect(defaultTitles).toEqual(['Goodloop', 'DoraZoom', 'OwnLine', 'Minimal UX']);
+    expect(within(workSection).getByRole('link', { name: 'Goodloop' })).toHaveAttribute(
+      'href',
+      'https://goodloop.si',
+    );
     expect(within(workSection).getByRole('link', { name: 'DoraZoom' })).toHaveAttribute(
       'href',
       '/posts/dorazoom',
     );
+    expect(within(workSection).getByRole('link', { name: 'OwnLine' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/VPN-OwnLine',
+    );
+    expect(within(workSection).getByRole('link', { name: 'Minimal UX' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
+    );
+    expect(within(workSection).queryByRole('link', { name: '未然界域' })).toBeNull();
+    expect(within(workSection).queryByText('github.com/AdgaiWalker/dsh-id')).toBeNull();
+    expect(within(workSection).getByText('更多作品（7）')).toBeInTheDocument();
     expect(within(workSection).getByRole('link', { name: '今日新词' })).toHaveAttribute(
       'href',
       'https://usd.goodloop.si',
@@ -64,20 +84,12 @@ describe('HomePage 一张纸', () => {
       'href',
       'https://www.xyzidea.com',
     );
-    expect(within(workSection).getByRole('link', { name: '未然界域' })).toHaveAttribute(
-      'href',
-      'https://cuspnow.com',
-    );
-    expect(within(workSection).getByRole('link', { name: 'Goodloop' })).toHaveAttribute(
-      'href',
-      'https://goodloop.si',
-    );
-    expect(within(workSection).queryByText('github.com/AdgaiWalker/dsh-id')).toBeNull();
-    expect(within(workSection).getByText('开源小工具（7）')).toBeInTheDocument();
     expect(within(workSection).getByRole('link', { name: 'dsh-id' })).toHaveAttribute(
       'href',
       'https://github.com/AdgaiWalker/dsh-id',
     );
+    expect(within(workSection).getByText('dsh-mail')).toBeInTheDocument();
+    expect(within(workSection).queryByRole('link', { name: 'dsh-mail' })).toBeNull();
     expect(within(workSection).getByRole('link', { name: 'poteto-lens' })).toHaveAttribute(
       'href',
       'https://github.com/AdgaiWalker/poteto-lens',
@@ -88,6 +100,14 @@ describe('HomePage 一张纸', () => {
     expect(within(onlineSection).getByRole('link', { name: /^X\b/ })).toHaveAttribute(
       'href',
       'https://x.com/praxiswalker',
+    );
+    expect(within(onlineSection).getByRole('link', { name: /抖音.*哆啦 · 84614099736/ })).toHaveAttribute(
+      'href',
+      'https://www.douyin.com/user/MS4wLjABAAAAtFiVHUkHYOtLfF8ZN6Qdt8j-c4KFVjLN9IpeGuFIestUokW7AGwwTLrHX-PJf6oI',
+    );
+    expect(within(onlineSection).getByRole('link', { name: /小红书.*叫我哆啦/ })).toHaveAttribute(
+      'href',
+      'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e',
     );
     expect(within(onlineSection).getByRole('button', { name: /微信.*wrjy2049/ })).toBeInTheDocument();
     expect(within(onlineSection).getByText('praxiswalker@outlook.com')).toBeInTheDocument();

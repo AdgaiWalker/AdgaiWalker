@@ -19,7 +19,7 @@ import {
 } from '@walker/shared';
 import { buildGraphOutline } from '../../apps/web/src/shared/graph-outline';
 import { WEB_ROUTES } from '../../apps/web/src/shared/routes';
-import { getProfile, PROFILE } from '../../apps/web/src/data/profile';
+import { getHomeWorkSections, getProfile, PROFILE, STUDIO_SITE_URL } from '../../apps/web/src/data/profile';
 import { graphJsonPath } from './paths';
 import { AUTHOR, SPA_SHELL_ROUTES, absoluteUrl } from './site';
 import {
@@ -93,11 +93,25 @@ function renderHomepage(ctx: PrerenderContext, locale: SiteLocale): void {
   const isEn = locale === 'en';
   const navHtml = isEn
     ? `<nav aria-label="Site">
-      <a href="${localizePath('/me', locale)}">About</a> · <a href="${localizePath('/#work', locale)}">Work</a> · <a href="${localizePath('/posts', locale)}">Essays</a> · <a href="${localizePath(WEB_ROUTES.graph, locale)}">Graph</a> · <a href="${localizePath('/tools', locale)}">Ask</a>
+      <a href="${localizePath('/me', locale)}">About</a> · <a href="${STUDIO_SITE_URL}">My studio</a> · <a href="${localizePath('/#work', locale)}">Work</a> · <a href="${localizePath('/posts', locale)}">Essays</a> · <a href="${localizePath(WEB_ROUTES.graph, locale)}">Graph</a> · <a href="${localizePath('/tools', locale)}">Ask</a>
     </nav>`
     : `<nav aria-label="站点">
-      <a href="/me">关于</a> · <a href="/#work">作品</a> · <a href="/posts">文章</a> · <a href="${WEB_ROUTES.graph}">脉络</a> · <a href="/tools">问</a>
+      <a href="/me">关于</a> · <a href="${STUDIO_SITE_URL}">我的工作室</a> · <a href="/#work">作品</a> · <a href="/posts">文章</a> · <a href="${WEB_ROUTES.graph}">脉络</a> · <a href="/tools">问</a>
     </nav>`;
+
+  const { featured: featuredWork } = getHomeWorkSections(locale);
+  const workHtml = `<section id="work" aria-labelledby="sec-work">
+    <h2 id="sec-work">${isEn ? 'Work' : '作品'}</h2>
+    <ul>${featuredWork
+      .map((entry) => {
+        const href = entry.slug ? postHref(entry.slug, locale) : entry.link;
+        const title = href
+          ? `<a href="${escapeHtml(href)}">${escapeHtml(entry.name)}</a>`
+          : escapeHtml(entry.name);
+        return `<li>${title}${entry.years ? ` (${escapeHtml(entry.years)})` : ''} — ${escapeHtml(entry.story)}</li>`;
+      })
+      .join('')}</ul>
+  </section>`;
 
   const body = `<main${isEn ? '' : ' data-pagefind-body'}>
   <header>
@@ -105,6 +119,7 @@ function renderHomepage(ctx: PrerenderContext, locale: SiteLocale): void {
     ${profile.intro.map((line) => `<p>${escapeHtml(line)}</p>`).join('\n    ')}
     ${navHtml}
   </header>
+  ${workHtml}
   ${chapterLists(docs, false, locale, translations)}
 </main>`;
   writeHtmlRoute(

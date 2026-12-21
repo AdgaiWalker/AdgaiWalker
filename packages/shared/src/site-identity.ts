@@ -15,12 +15,12 @@ export const SITE_ORIGIN = 'https://www.iwalk.pro';
 export const SITE_NAME = 'Walker';
 export const SITE_TITLE = 'Walker · Dora';
 export const SITE_DESCRIPTION =
-  '人最贵的是注意力——我致力于探索如何帮人看见、用好 AI，省掉多余步骤，多做有趣的事。';
+  '人最贵的是注意力——我致力于探索如何帮人看见、用好 AI，砍掉不必要环节，多做有趣的事。';
 export const SITE_LANGUAGE = 'zh-CN';
 
 export const SITE_DESCRIPTIONS: Readonly<Record<SiteLocale, string>> = {
   'zh-CN': SITE_DESCRIPTION,
-  en: 'Attention is the scarcest thing we own — I explore how to see AI clearly, use it well, cut needless steps, and make more room for interesting work.',
+  en: 'Attention is the scarcest thing we own — I explore how to help people see and use AI well, cut unnecessary steps, and do more interesting things.',
 };
 
 export const SITE_AUTHOR = {

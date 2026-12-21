@@ -27,8 +27,9 @@ export interface WebMessages {
   };
   home: {
     moreAboutMe: string;
+    myStudio: string;
     workHeading: string;
-    openSourceTools: (count: number) => string;
+    moreWorks: (count: number) => string;
     postsHeading: string;
     allPosts: string;
     starterLabel: string;
@@ -239,8 +240,9 @@ const ZH_MESSAGES: WebMessages = {
   },
   home: {
     moreAboutMe: '更多关于我',
+    myStudio: '我的工作室',
     workHeading: '作品',
-    openSourceTools: (count) => `开源小工具（${count}）`,
+    moreWorks: (count) => `更多作品（${count}）`,
     postsHeading: '文章',
     allPosts: '全部',
     starterLabel: '先读',
@@ -463,8 +465,9 @@ const EN_MESSAGES: WebMessages = {
   },
   home: {
     moreAboutMe: 'More about me',
+    myStudio: 'My studio',
     workHeading: 'Work',
-    openSourceTools: (count) => `Open-source tools (${count})`,
+    moreWorks: (count) => `More works (${count})`,
     postsHeading: 'Essays',
     allPosts: 'All',
     starterLabel: 'Start',

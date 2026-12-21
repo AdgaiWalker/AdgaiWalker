@@ -33,8 +33,8 @@ export const WORDS_SITE_URL = 'https://usd.goodloop.si';
 export const PROFILE = {
   greeting: '你好，我是 Dora。',
   intro: [
-    `05 年生，黑河学院 24 级艺术生，AI 实践主义者。${SITE_DESCRIPTIONS['zh-CN']}`,
-    '吃美食、指挥 AI 干活、出海赚钱、预测未来。这是我的公开笔记本：学说人话，记下人生余下 29 年。',
+    `05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者。${SITE_DESCRIPTIONS['zh-CN']}`,
+    '吃美食、和 Bot 合伙造 AI 应用基建、产品出海、探索 Web3 与未来。这是我的公开笔记本：学说人话，记下人生余下 29 年。',
   ] as readonly string[],
   aboutLead: [
     'Walker 是一种状态：带着自己的目标，准备出发、正在出发、歇会再出发。空乘专业给了我时间，马哲给了我方法，AI 给了我路。',
@@ -57,7 +57,7 @@ export const PROFILE = {
     {
       name: 'Goodloop',
       years: '2026–',
-      story: '繁琐交给 AI，想象留给你：人握方向与验收标准、换工具也不清零的 AI 实战指南。',
+      story: '免登录的 AI 实战手册：人看验收、AI 直接照着干，记录只存本地；工具天天换，你的方法不再跟着清零。',
       link: DIY_BOT_WIKI_URL,
     },
     {
@@ -78,29 +78,28 @@ export const PROFILE = {
       name: 'DoraZoom',
       years: '2026',
       slug: 'dorazoom',
-      link: 'https://dorazoom.iwalk.pro/',
-      story: '演示或共享屏幕时，按一下快捷键指哪放大哪，顺手在画面上画圈、写字、截图。',
+      link: 'https://dorazoom.goodloop.si/',
+      story: '在屏幕上画个圈，AI 就懂你指哪儿，还能顺着本地记录接上你的进度——别再截图粘贴、打半屏字补前情了。',
     },
     {
       name: 'dsh-id',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/dsh-id',
-      story: '让 AI 替我登录网站办事，密码全程隔离、不进对话。',
+      story: '让 AI 替你登录网站办事，密码全程隔离、不进对话。',
     },
     {
       name: 'dsh-mail',
       years: '2026',
       devOnly: true,
-      link: 'https://github.com/AdgaiWalker/dsh-mail',
-      story: '注册网站时不用切回邮箱翻找，AI 自己收验证码并填完。',
+      story: '让 AI 替你读信写草稿，发信先过你手、邮件离线留本机，不用把整个邮箱钥匙交出去（私有开发中）。',
     },
     {
       name: 'OwnLine',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/VPN-OwnLine',
-      story: '两分钟在自己的云服务器上搭一条独享稳线，超额自动断流。',
+      story: '2 分钟把自己的服务器变成零日志独享线，跑超流量自动停。不懂代码也能搭，省得被合租 IP 牵连封号。',
     },
     {
       name: 'Jevify',
@@ -114,7 +113,7 @@ export const PROFILE = {
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
-      story: '做界面时的自检尺：删掉多余说明，做不到 3 秒看懂就返工。',
+      story: '让 AI 写出 3 秒看懂的干净界面，花钱删数据先问你，专治 AI 前端满屏塑料卡片和废话。',
     },
     {
       name: '哥飞 Agent',
@@ -128,7 +127,7 @@ export const PROFILE = {
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/poteto-lens',
-      story: '从 lauren (@poteto) 公开工程实践提炼的工程判断 skill，规则均可追溯出处。',
+      story: '把资深工程师的实战判断提炼成 AI 评审规则，写代码前帮你把关，每条都有出处可查。',
     },
   ] as readonly WorkEntry[],
   thanks: '一路走来要感谢很多人——引我入门的秋芝，带我成长的海哥（海拉鲁编程客），还有陪我一起折腾的朋友们。',
@@ -136,7 +135,12 @@ export const PROFILE = {
     { platform: 'X', href: 'https://x.com/praxiswalker', handle: '@praxiswalker' },
     { platform: 'GitHub', href: 'https://github.com/AdgaiWalker', handle: 'AdgaiWalker' },
     { platform: 'Bilibili', href: 'https://space.bilibili.com/1029612512', handle: 'space.bilibili.com/1029612512' },
-    { platform: '小红书', href: 'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e', handle: '哆啦' },
+    {
+      platform: '抖音',
+      href: 'https://www.douyin.com/user/MS4wLjABAAAAtFiVHUkHYOtLfF8ZN6Qdt8j-c4KFVjLN9IpeGuFIestUokW7AGwwTLrHX-PJf6oI',
+      handle: '哆啦 · 84614099736',
+    },
+    { platform: '小红书', href: 'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e', handle: '叫我哆啦' },
     { platform: '微信', copyValue: 'wrjy2049', handle: 'wrjy2049' },
     { platform: '邮件', href: 'mailto:praxiswalker@outlook.com', handle: 'praxiswalker@outlook.com' },
   ] as ReadonlyArray<{ platform: string; href?: string; copyValue?: string; handle: string }>,
@@ -145,8 +149,8 @@ export const PROFILE = {
 export const PROFILE_EN: typeof PROFILE = {
   greeting: "Hi, I'm Dora.",
   intro: [
-    `Born in 2005, class of '24 art student at Heihe University, and an AI practitioner. ${SITE_DESCRIPTIONS.en}`,
-    'Good food, directing AI agents, shipping global products, and thinking about what comes next. This is my public notebook: learning to speak plainly and documenting the next 29 years.',
+    `Born in 2005, class of '24 art student at Heihe University, and a knowledge-driven AI practitioner. ${SITE_DESCRIPTIONS.en}`,
+    'Good food, teaming up with bots to build AI app infrastructure, shipping global products, and exploring Web3 and what comes next. This is my public notebook: learning to speak plainly and documenting the next 29 years.',
   ] as readonly string[],
   aboutLead: [
     'Walker is a state of motion: carrying a goal of your own, getting ready to set out, already on the road, pausing for breath, then heading out again. Aviation studies gave me time, philosophy gave me a method, and AI gave me a road.',
@@ -172,7 +176,7 @@ export const PROFILE_EN: typeof PROFILE = {
     {
       name: 'Goodloop',
       years: '2026–',
-      story: 'Leave the routine to AI, imagine the rest: a tool-agnostic AI field guide where you hold the rubric and own your data.',
+      story: 'A no-login AI field guide: you hold the rubric, any AI runs the steps, and your records stay local—so weekly tool churn never resets your work.',
       link: DIY_BOT_WIKI_URL,
     },
     {
@@ -193,8 +197,8 @@ export const PROFILE_EN: typeof PROFILE = {
       name: 'DoraZoom',
       years: '2026',
       slug: 'dorazoom',
-      link: 'https://dorazoom.iwalk.pro/',
-      story: 'Hit a shortcut during demos or screen sharing to zoom right where you point, then circle, annotate, and capture.',
+      link: 'https://dorazoom.goodloop.si/',
+      story: 'Circle anything on screen so AI sees what you mean and picks up from your local history—stop screenshotting, pasting, and typing half a page of context.',
     },
     {
       name: 'dsh-id',
@@ -207,15 +211,14 @@ export const PROFILE_EN: typeof PROFILE = {
       name: 'dsh-mail',
       years: '2026',
       devOnly: true,
-      link: 'https://github.com/AdgaiWalker/dsh-mail',
-      story: 'No more tab-switching to dig up verification codes — AI reads the inbox code and fills it in.',
+      story: 'Let AI read chosen emails and draft replies while every send waits for your approval and mail archives locally—without handing over the keys to your whole inbox (private repo).',
     },
     {
       name: 'OwnLine',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/VPN-OwnLine',
-      story: 'Spin up a dedicated line on your own cloud server in two minutes, with automatic cutoff on quota limits.',
+      story: 'Turn your own server into a zero-log private line in two minutes, with automatic cutoff on traffic spikes. No coding needed—and no more shared-IP bans.',
     },
     {
       name: 'Jevify',
@@ -229,7 +232,7 @@ export const PROFILE_EN: typeof PROFILE = {
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
-      story: 'My interface self-check ruler: strip needless explanations; if you cannot tell what to do in 3 seconds, rework it.',
+      story: 'Get AI to ship interfaces clear in 3 seconds that ask before touching money or data—the cure for cookie-cutter AI cards and clutter.',
     },
     {
       name: 'Gefei Agent',
@@ -243,7 +246,7 @@ export const PROFILE_EN: typeof PROFILE = {
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/poteto-lens',
-      story: 'An engineering judgment skill distilled from Lauren (@poteto)’s public engineering notes, with every rule traceable to its source.',
+      story: "Turns a senior engineer's real-world judgment into traceable AI review rules that catch mistakes before code ships.",
     },
   ] as readonly WorkEntry[],
   thanks: 'Grateful to everyone who helped along the way — Qiuzhi who opened the door, Haige who helped me grow, and the friends tinkering alongside me.',
@@ -251,7 +254,12 @@ export const PROFILE_EN: typeof PROFILE = {
     { platform: 'X', href: 'https://x.com/praxiswalker', handle: '@praxiswalker' },
     { platform: 'GitHub', href: 'https://github.com/AdgaiWalker', handle: 'AdgaiWalker' },
     { platform: 'Bilibili', href: 'https://space.bilibili.com/1029612512', handle: 'space.bilibili.com/1029612512' },
-    { platform: 'Xiaohongshu', href: 'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e', handle: 'Dora' },
+    {
+      platform: 'Douyin',
+      href: 'https://www.douyin.com/user/MS4wLjABAAAAtFiVHUkHYOtLfF8ZN6Qdt8j-c4KFVjLN9IpeGuFIestUokW7AGwwTLrHX-PJf6oI',
+      handle: '哆啦 · 84614099736',
+    },
+    { platform: 'Xiaohongshu', href: 'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e', handle: '叫我哆啦' },
     { platform: 'WeChat', copyValue: 'wrjy2049', handle: 'wrjy2049' },
     { platform: 'Email', href: 'mailto:praxiswalker@outlook.com', handle: 'praxiswalker@outlook.com' },
   ] as ReadonlyArray<{ platform: string; href?: string; copyValue?: string; handle: string }>,
@@ -259,4 +267,37 @@ export const PROFILE_EN: typeof PROFILE = {
 
 export function getProfile(locale: SiteLocale): typeof PROFILE {
   return locale === 'en' ? PROFILE_EN : PROFILE;
+}
+
+const HOME_FEATURED_WORK_LINKS = [
+  DIY_BOT_WIKI_URL,
+  'https://dorazoom.goodloop.si/',
+  'https://github.com/AdgaiWalker/VPN-OwnLine',
+  'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
+] as const;
+
+const HOME_MORE_WORK_LINKS = [
+  WORDS_SITE_URL,
+  'https://www.xyzidea.com',
+] as const;
+
+/** 首页作品区单一选择器（React 首页与预渲染首帧共用）：默认 4 项核心作品 + 折叠「更多作品」。 */
+export function getHomeWorkSections(locale: SiteLocale): {
+  featured: readonly WorkEntry[];
+  more: readonly WorkEntry[];
+} {
+  const profile = getProfile(locale);
+  const pool: readonly WorkEntry[] = [...profile.work, ...profile.projects];
+  const featured = HOME_FEATURED_WORK_LINKS
+    .map((link) => pool.find((entry) => entry.link === link))
+    .filter((entry): entry is WorkEntry => Boolean(entry));
+  const featuredSet = new Set(featured);
+  const foldedWork = HOME_MORE_WORK_LINKS
+    .map((link) => profile.work.find((entry) => entry.link === link))
+    .filter((entry): entry is WorkEntry => Boolean(entry));
+  const foldedProjects = profile.projects.filter((entry) => !featuredSet.has(entry));
+  return {
+    featured,
+    more: [...foldedWork, ...foldedProjects],
+  };
 }

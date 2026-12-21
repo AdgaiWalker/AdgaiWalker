@@ -3,7 +3,8 @@
 .hero-title { margin: 0; font: 700 clamp(1.875rem, 4.2vw, 2.875rem) / 1.12 var(--serif); letter-spacing: -0.012em; }
 .hero-dek { margin: 0.65em 0 0; max-width: 34em; font: 400 clamp(1.125rem, 2vw, 1.3125rem) / 1.55 var(--serif); color: var(--soft); }
 .hero-dek + .hero-dek { margin-top: 0.5em; }
-.hero-more { display: inline-block; margin-top: 0.95rem; font: 400 0.78rem/1.4 var(--mono); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.hero-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.25rem; margin-top: 0.95rem; }
+.hero-more { display: inline-block; font: 400 0.78rem/1.4 var(--mono); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
 .hero-more:hover { color: var(--accent); text-decoration-color: var(--accent); }
 
 .postcard { margin: 2.25rem 0 0; }

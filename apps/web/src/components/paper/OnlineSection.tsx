@@ -27,7 +27,7 @@ export function OnlineSection({ id = 'online', headingId = 'sec-online' }: { id?
               >
                 <span className="online-name">{row.platform}</span>
                 <span className="entry-meta">
-                  {isCopied(row.platform) ? t.online.copied(row.handle) : row.handle}
+                  {isCopied(row.platform) ? t.online.copied(row.copyValue!) : row.handle}
                 </span>
               </button>
             ) : (
