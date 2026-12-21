@@ -1,7 +1,7 @@
 ---
 title: "DoraZoom — macOS 屏幕讲解与标注工具"
 date: 2026-08-20
-updated: 2026-12-03
+updated: 2026-12-21
 tags: [macOS, 屏幕缩放, 标注, 录屏]
 type: project
 hall: showcase
@@ -10,7 +10,7 @@ domain: product
 intent: share
 valueMode: utility
 published: true
-summary: "哆啦个人版 macOS 屏幕讲解工具：快速缩放、圈画、白板/黑板、截图、OCR、录屏、摄像头画中画和滚动长截图。已发布 v1.0.0 安装包，Mac App Store 版本审核中。"
+summary: "哆啦个人版 macOS 屏幕讲解与 AI 视觉协作工具：快速缩放、圈画、本地脱敏、智能裁切、OCR、录屏、长截图与本地 MCP 时间线。GitHub 已发布经 Apple 公证的 Universal 安装包（当前 v1.4.0）。"
 status: verified
 series: 桌面项目
 seriesOrder: 2
@@ -21,16 +21,16 @@ aiUsePolicy:
   readable: true
   citable: true
   actionable: true
-  reason: 项目已发布 v1.0.0 可安装版本，并提供官方网站与源码仓库，Mac App Store 审核同步推进中。
+  reason: 项目已发布经 Developer ID 签名与 Apple 公证的 Universal 版本（当前 v1.4.0），并提供官方网站、源码仓库与 Homebrew Cask 安装入口。
 resources:
   - name: 体验 DoraZoom 官网
     url: https://dorazoom.iwalk.pro/
     type: website
     description: 浏览器圈画体验、标注截图生成与产品演示
-  - name: 下载 v1.0.0（GitHub Release）
-    url: https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0
+  - name: 下载最新稳定版（GitHub Releases）
+    url: https://github.com/AdgaiWalker/Dorazoom/releases/latest
     type: download
-    description: DoraZoom 1.0.0 公开发行包与更新说明
+    description: 始终指向最新公开发行包（当前 v1.4.0：Universal DMG/ZIP、Chrome/Edge 扩展与 SHA-256）
   - name: 查看 GitHub 源码
     url: https://github.com/AdgaiWalker/Dorazoom
     type: github
@@ -47,7 +47,7 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 
 ## 当前状态
 
-**已发布 v1.0.0。** 日常版与开发版稳定运行，[GitHub Releases (`v1.0.0`)](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0) 已提供公开安装包，Mac App Store 版本正在审核。
+**当前最新稳定版为 `v1.4.0`。** Universal 安装包（`arm64` / `x86_64`）已启用 Developer ID 签名与 Apple 公证，统一从 [GitHub Releases (`latest`)](https://github.com/AdgaiWalker/Dorazoom/releases/latest) 下载（当前对应 [`v1.4.0`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.4.0)），也可通过 Homebrew Cask（`brew install --cask AdgaiWalker/tap/dorazoom`）安装。包含 [`v1.0.0`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0) 在内的历史发行记录继续保留在 GitHub Releases 页面。
 
 官网同步开放在线体验，无需安装即可试玩圈画和截图。
 
@@ -59,26 +59,27 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 - 白板、黑板、休息计时器和 DemoType；
 - 全屏、区域和窗口录制，支持摄像头画中画；
 - 截图到剪贴板或文件、OCR、滚动长截图；
+- 本地 Vision OCR 自动敏感信息脱敏、智能语境裁切、7 天自动销毁分享链接与配套 Chrome / Edge 扩展；
+- 通过本地 MCP 桥接（`dorazoom_get_latest_capture` / `dorazoom_get_timeline`）与 `~/.personal-context/events.jsonl`（权限 `0600`）向 AI Agent 暴露脱敏时间线与最新标注图；
 - 通过权限中心、状态菜单和可配置快捷键管理日常使用。
 
 ## 怎么使用
 
-网页可直接在线体验圈画与截图；完整的屏幕缩放、全局快捷键与录屏功能可通过 [GitHub Releases (`v1.0.0`)](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0) 获取 Mac 应用，也可等待 Mac App Store 过审后安装。
+网页可直接在线体验圈画与截图；完整的屏幕缩放、全局快捷键与录屏功能可通过 [GitHub Releases (`latest`)](https://github.com/AdgaiWalker/Dorazoom/releases/latest) 获取最新 Mac 应用（当前 `v1.4.0`），或运行 `brew install --cask AdgaiWalker/tap/dorazoom` 安装。
 
-日常版使用 `Control+1` 到 `Control+8` 进入缩放、绘画、计时、录屏、截图、DemoType 和长截图等功能。白板、黑板和文字标注是在画布内使用的工具，零散动作收归单一菜单入口。
+日常版使用 `Control+1` 到 `Control+8` 进入缩放、绘画、计时、录屏、截图、DemoType 和长截图等功能；点击菜单栏图标左键即可直接进画布。白板、黑板和文字标注是在画布内使用的工具，零散动作收归单一菜单入口。
 
 ## 已有证据
 
-2026-08-20 本地复核：`swift test` 构建成功，219 项测试全部通过。测试覆盖缩放、标注、隐私遮挡、多显示器、原生文字编辑、截图、录屏、权限、设置、计时、DemoType、产品身份和生命周期。
-
-`v1.0.0` 已打通打包、签名验证、交付检查与公开发布流水线。
+- **2026-12-21（`v1.4.0` 复核）**：`Scripts/e2e-live-mac.sh --silent` 全绿（378/378 XCTest、21/21 架构不变量、53/53 扩展断言、27/27 Share Worker 断言、18/18 MCP 断言）；Universal App 与 DMG 均通过 Developer ID 签名、Apple 公证装订与 Gatekeeper 校验，并已实跑 `dorazoom_get_timeline` 无界面 DeepSeek Harness MCP 调用留痕验证。
+- **2026-08-20（`v1.0.0` 历史记录）**：`swift test` 构建成功，219 项测试全部通过；`v1.0.0` 打通打包、签名验证、交付检查与公开发布流水线。
 
 ## 当前边界
 
-- 自动化主要通过进程内模拟边界验证，真机系统权限（TCC）、全局快捷键与硬件麦/摄需配合实机手验；
-- Mac App Store 仍在审核窗口，上架前外部下载以 GitHub Release `v1.0.0` 为准；
+- 自动化主要通过进程内模拟边界与静默模式验证，真机系统权限（TCC）、全局快捷键与硬件麦/摄需配合实机手验；
+- Mac App Store 商店状态需独立核实，公开发行下载以 GitHub Releases `latest`（当前 `v1.4.0`）为准；
 - 本项目保留上游 MIT 许可证与归属。
 
 ## 下一步
 
-功能面继续保持克制，重点跟进 Mac App Store 审核反馈与首个正式商店版本上架。
+保持功能面克制，持续按真实日常日志优化标注语义质量与跨模态时间线信噪比，并独立跟进 Mac App Store 发行状态。
