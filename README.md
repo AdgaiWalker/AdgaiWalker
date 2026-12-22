@@ -1,28 +1,29 @@
 # Hi, I'm Dora (AdgaiWalker)
 
-**人最贵的是注意力 · Protect attention first, then spend it.**
+05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者。人最贵的是注意力——我和 Bot 搭档造开源工具，把数据与控制权留回用户本地，砍掉不必要环节，多做有趣的事。
 
-05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者。平时和 Bot 搭档做把数据与控制权留回本地的开源工具；完整经历、首发长文与思考脉络记在个人公开笔记本 [iwalk.pro](https://www.iwalk.pro)（本仓库即站点源码）。
+完整经历、文章与思考脉络记在我的公开笔记本 [iwalk.pro](https://www.iwalk.pro)（本仓库即站点源码）：学说人话，记下人生余下 29 年。
 
-Born in 2005, enrolled in 2024 to study art at Heihe University, and a knowledge-driven AI practitioner. I team up with bots to build local-first open-source tools that keep data and control with the user, and write my primary public notebook at [iwalk.pro](https://www.iwalk.pro).
+*Born in 2005, enrolled in 2024 to study art at Heihe University, knowledge-driven AI practitioner. Building local-first open-source tools with bots; primary public notebook at [iwalk.pro](https://www.iwalk.pro).*
 
-## 核心项目 · Core Projects
+## 正在打磨 · Core Projects
 
-- **[Goodloop](https://goodloop.si)**（[`make-ai-work-for-you`](https://github.com/AdgaiWalker/make-ai-work-for-you) · [`llms.txt`](https://goodloop.si/llms.txt)）— 免登录的人机双读实战手册：人定目标与验收清单、AI 按索引读取任务步骤，核对记录存在浏览器本地，换用不同 AI 时也能沿用同一套核对流程。
-- **[DoraZoom](https://dorazoom.goodloop.si/)**（[`Dorazoom`](https://github.com/AdgaiWalker/Dorazoom)，macOS 14+ · [Releases](https://github.com/AdgaiWalker/Dorazoom/releases/latest)）— 在当前屏幕直接圈出重点，支持本地遮挡常见敏感信息并把裁切画面交给 AI，少敲半屏描述位置的背景字。
-- **[OwnLine](https://github.com/AdgaiWalker/VPN-OwnLine)**（[Releases](https://github.com/AdgaiWalker/VPN-OwnLine/releases/latest)）— 面向个人自有服务器的自动化部署脚本，采用默认不留访问日志配置与流量超限自动停机，以独享自建节点减少共享 IP 带来的连带影响。
-- **[Minimal UX](https://github.com/AdgaiWalker/minimal-ux-motion-guard)** — 以“3 秒内识别主入口”为审查标准，约束 AI 收敛套娃卡片与冗余说明、输出克制界面，并在涉及花钱与删改数据前要求显式确认。
+- **[Goodloop](https://goodloop.si)**（[`make-ai-work-for-you`](https://github.com/AdgaiWalker/make-ai-work-for-you) · [`llms.txt`](https://goodloop.si/llms.txt)）— 免登录的 AI 实战手册：人握方向与验收清单，AI 读索引照着跑步骤，记录只存本地——工具天天换，攒下的方法也不清零。
+- **[DoraZoom](https://dorazoom.goodloop.si/)**（[`Dorazoom`](https://github.com/AdgaiWalker/Dorazoom) · [Releases](https://github.com/AdgaiWalker/Dorazoom/releases/latest)，macOS 14+）— 在屏幕上画个圈，本机自动挡掉常见敏感信息，AI 一眼看懂你指哪儿还能接上本地记录——省得截图粘贴、敲半屏字补前情。
+- **[OwnLine](https://github.com/AdgaiWalker/VPN-OwnLine)**（[Releases](https://github.com/AdgaiWalker/VPN-OwnLine/releases/latest)）— 把自己的服务器配成默认不留访问日志的独享线，跑超流量自动停；不懂代码也能搭，免得被合租 IP 牵连。
+- **[Minimal UX](https://github.com/AdgaiWalker/minimal-ux-motion-guard)** — 按 3 秒盲看标准让 AI 写出干净界面，触及花钱和删改数据时先停下确认——专治 AI 前端满屏套娃卡片与废话。
 
-## 更多公开工具 · More Public Tools
+## 顺手造的工具 · More Public Tools
 
-- **[今日新词 (`usd.goodloop.si`)](https://usd.goodloop.si)** — 每天凌晨自动抓取并初筛海外搜索趋势词，为独立开发与小工具找题提供候选线索，减少拍脑袋定方向的空转。
-- **[dsh-id](https://github.com/AdgaiWalker/dsh-id)** — 将账号凭据存放在对话上下文之外，供 AI 在不直接读取明文密码的前提下辅助完成网站登录与会话复用。
-- **[Jevify](https://github.com/AdgaiWalker/jevify)** — 扫描项目里未设防的大模型调用并接入轻量前置分流，对简单闲聊与高频重复请求做前置过滤，帮助压低不必要的额度消耗。
-- **[poteto-lens](https://github.com/AdgaiWalker/poteto-lens)** — 把公开工程实践里的取舍整理成带原始出处的代码评审规则，供 AI 在改动落盘前对照排查常见工程隐患。
+- **[今日新词](https://usd.goodloop.si)** — 每天凌晨自动扫一遍海外搜索趋势，筛出普通人也能动手做的新需求线索，少靠拍脑袋找题。
+- **[哥飞 Agent](https://github.com/AdgaiWalker/gefei-agent)** — 基于公开出海建站文章整理（非官方），把手头刚冒出来的词拉出来盘一盘值不值得做。
+- **[dsh-id](https://github.com/AdgaiWalker/dsh-id)** — 让 AI 替你登录网站办事，账号凭据隔离在对话之外，不把明文密码塞进 Prompt。
+- **[Jevify](https://github.com/AdgaiWalker/jevify)** — 在大模型调用前加一道轻量分流门卫，先把简单闲聊和重复刷量拦在计费额度之外。
+- **[poteto-lens](https://github.com/AdgaiWalker/poteto-lens)** — 整理自公开工程实践的 AI 评审规则，写代码前先过一遍隐患，每条都带原始出处可查。
 
 **工作室 · Studio** — [未然界域 · CuspNow](https://cuspnow.com)：带着好奇探 AI 边界，也做 Agent 开发，帮你用好 AI。
 
-Reach me on [iwalk.pro](https://www.iwalk.pro) · [X (@praxiswalker)](https://x.com/praxiswalker) · `praxiswalker@outlook.com`
+[iwalk.pro](https://www.iwalk.pro) · [关于我](https://www.iwalk.pro/me) · [DIYBOT 探索群](https://www.iwalk.pro/posts/idea-cocreate) · [X (@praxiswalker)](https://x.com/praxiswalker) · `praxiswalker@outlook.com`
 
 <details>
 <summary>Local development for this repo (<code>iwalk.pro</code> monorepo)</summary>
