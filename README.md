@@ -21,6 +21,8 @@
 - **[Jevify](https://github.com/AdgaiWalker/jevify)** — 在大模型调用前加一道轻量分流门卫，先把简单闲聊和重复刷量拦在计费额度之外。
 - **[poteto-lens](https://github.com/AdgaiWalker/poteto-lens)** — 整理自公开工程实践的 AI 评审规则，写代码前先过一遍隐患，每条都带原始出处可查。
 
+**思考与方法 · Method** — [Ferry](https://github.com/AdgaiWalker/Ferry)（[站内脉络](https://www.iwalk.pro/posts/ferry-theory)）：关于人机协作的底层思考框架——Skill 管流程、Agent 做执行、人做判断、Git 留证据，把单次对话里的经验沉淀成下一轮可复用的方法。
+
 **工作室 · Studio** — [未然界域 · CuspNow](https://cuspnow.com)：带着好奇探 AI 边界，也做 Agent 开发，帮你用好 AI。
 
 [iwalk.pro](https://www.iwalk.pro) · [关于我](https://www.iwalk.pro/me) · [DIYBOT 探索群](https://www.iwalk.pro/posts/idea-cocreate) · [X (@praxiswalker)](https://x.com/praxiswalker) · `praxiswalker@outlook.com`
