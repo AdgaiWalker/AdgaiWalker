@@ -117,3 +117,47 @@ test('prerenderStaticPages strips withdrawn/unreadable dorazoom slug and falls b
     fs.rmSync(tmpUnreadable, { recursive: true, force: true });
   }
 });
+
+test('prerenderStaticPages excludes items with missing visibility from readableSlugs', () => {
+  const tmpMissingVisibility = renderToTmp([
+    makeDoc({
+      slug: 'dorazoom',
+      type: 'project',
+      visibility: undefined as unknown as 'public',
+    }),
+    makeDoc({
+      slug: 'bot-physical-body',
+      visibility: undefined as unknown as 'public',
+    }),
+  ]);
+
+  try {
+    for (const rel of ['index.html', 'en/index.html']) {
+      const html = fs.readFileSync(path.join(tmpMissingVisibility, rel), 'utf8');
+      const match = html.match(/<section id="work"[\s\S]*?<\/section>/);
+      assert.ok(match, `${rel} missing #work section`);
+      assert.equal(match[0].includes('href="/posts/dorazoom"'), false, `${rel} #work leaked /posts/dorazoom`);
+      assert.equal(match[0].includes('href="/en/posts/dorazoom"'), false, `${rel} #work leaked /en/posts/dorazoom`);
+      assert.equal(
+        match[0].includes('href="https://dorazoom.goodloop.si/"'),
+        true,
+        `${rel} #work did not fall back to https://dorazoom.goodloop.si/`,
+      );
+    }
+
+    for (const rel of ['me/index.html', 'en/me/index.html']) {
+      const html = fs.readFileSync(path.join(tmpMissingVisibility, rel), 'utf8');
+      assert.equal(html.includes('href="/posts/dorazoom"'), false, `${rel} leaked /posts/dorazoom`);
+      assert.equal(html.includes('href="/en/posts/dorazoom"'), false, `${rel} leaked /en/posts/dorazoom`);
+      assert.equal(html.includes('href="/posts/bot-physical-body"'), false, `${rel} leaked /posts/bot-physical-body`);
+      assert.equal(html.includes('href="/en/posts/bot-physical-body"'), false, `${rel} leaked /en/posts/bot-physical-body`);
+      assert.equal(
+        html.includes('href="https://dorazoom.goodloop.si/"'),
+        true,
+        `${rel} did not fall back to https://dorazoom.goodloop.si/`,
+      );
+    }
+  } finally {
+    fs.rmSync(tmpMissingVisibility, { recursive: true, force: true });
+  }
+});

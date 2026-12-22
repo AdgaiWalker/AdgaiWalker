@@ -122,4 +122,60 @@ describe('MePage 关于我', () => {
     );
     expect(screen.getByText(/物理 Bot/)).toBeInTheDocument();
   });
+
+  it('A05 回归：dora-gear 或 idea-cocreate 撤回、不可读或缺失 visibility 时降级为纯文本', () => {
+    const baseline = getAllItems();
+    applyLiveContentIndex(
+      baseline
+        .filter((item) => item.slug !== 'dora-gear')
+        .map((item) =>
+          item.slug === 'idea-cocreate'
+            ? { ...item, visibility: undefined as unknown as string }
+            : item,
+        ),
+    );
+    const { container, unmount } = render(
+      <MemoryRouter>
+        <MePage />
+      </MemoryRouter>,
+    );
+    expect(container.querySelectorAll('a[href="/posts/dora-gear"]')).toHaveLength(0);
+    expect(container.querySelectorAll('a[href="/posts/idea-cocreate"]')).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: '生产力装备' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'DIYBOT 探索' })).toBeNull();
+    expect(screen.getByText(/生产力装备/)).toBeInTheDocument();
+    expect(screen.getByText(/DIYBOT 探索/)).toBeInTheDocument();
+    unmount();
+
+    applyLiveContentIndex(
+      baseline.map((item) =>
+        item.slug === 'dora-gear'
+          ? {
+              ...item,
+              aiUsePolicy: {
+                ...(item.aiUsePolicy ?? {
+                  level: 'AI-0',
+                  citable: false,
+                  actionable: false,
+                  reason: 'withdrawn',
+                }),
+                readable: false,
+              },
+            }
+          : item,
+      ),
+    );
+    const second = render(
+      <MemoryRouter>
+        <MePage />
+      </MemoryRouter>,
+    );
+    expect(second.container.querySelectorAll('a[href="/posts/dora-gear"]')).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: '生产力装备' })).toBeNull();
+    expect(screen.getByText(/生产力装备/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'DIYBOT 探索' })).toHaveAttribute(
+      'href',
+      '/posts/idea-cocreate',
+    );
+  });
 });

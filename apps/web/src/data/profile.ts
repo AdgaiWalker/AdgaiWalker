@@ -369,7 +369,7 @@ export function collectReadablePublicSlugs(
 ): Set<string> {
   const slugs = new Set<string>();
   for (const item of items) {
-    if (item.visibility !== undefined && item.visibility !== 'public') continue;
+    if (item.visibility !== 'public') continue;
     if (item.published === false) continue;
     if (item.aiUsePolicy?.readable !== true) continue;
     if (item.slug) slugs.add(item.slug);

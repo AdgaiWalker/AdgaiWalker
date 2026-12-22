@@ -55,9 +55,17 @@ export function MePage() {
         ))}
         <p>
           {t.me.practicePrefix}
-          <Link to={postHref('dora-gear', locale)}>{t.me.gearLink}</Link>
+          {readableSlugs.has('dora-gear') ? (
+            <Link to={postHref('dora-gear', locale)}>{t.me.gearLink}</Link>
+          ) : (
+            t.me.gearLink
+          )}
           {t.me.practiceMid}
-          <Link to={postHref('idea-cocreate', locale)}>{t.me.ideaLink}</Link>
+          {readableSlugs.has('idea-cocreate') ? (
+            <Link to={postHref('idea-cocreate', locale)}>{t.me.ideaLink}</Link>
+          ) : (
+            t.me.ideaLink
+          )}
           {t.me.practiceSuffix}
         </p>
 

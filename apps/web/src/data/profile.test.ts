@@ -85,6 +85,8 @@ describe('profile SSOT', () => {
       { slug: 'ok', visibility: 'public', published: true, aiUsePolicy: { readable: true } },
       { slug: 'unreadable', visibility: 'public', published: true, aiUsePolicy: { readable: false } },
       { slug: 'missing-policy', visibility: 'public', published: true },
+      { slug: 'missing-visibility', published: true, aiUsePolicy: { readable: true } },
+      { slug: 'private-doc', visibility: 'private', published: true, aiUsePolicy: { readable: true } },
       { slug: 'draft-doc', visibility: 'draft', published: true, aiUsePolicy: { readable: true } },
       { slug: 'unpublished-doc', visibility: 'public', published: false, aiUsePolicy: { readable: true } },
     ]);

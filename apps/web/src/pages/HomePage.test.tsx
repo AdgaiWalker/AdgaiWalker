@@ -209,4 +209,61 @@ describe('HomePage 一张纸', () => {
       'https://dorazoom.goodloop.si/',
     );
   });
+
+  it('A05 回归：先读条目撤回、不可读或缺失 visibility 时从先读列表剔除；全部不可读时隐藏整个先读组', () => {
+    const baseline = getAllItems();
+    const starterSlugs = new Set([
+      'future-already-here',
+      'fear-as-fuel',
+      'ideas-beyond-time',
+      'design-for-people',
+    ]);
+
+    // 单个缺失 visibility + 单个 readable: false
+    applyLiveContentIndex(
+      baseline.map((item) => {
+        if (item.slug === 'future-already-here') {
+          return { ...item, visibility: undefined as unknown as string };
+        }
+        if (item.slug === 'fear-as-fuel') {
+          return {
+            ...item,
+            aiUsePolicy: {
+              ...(item.aiUsePolicy ?? {
+                level: 'AI-0',
+                citable: false,
+                actionable: false,
+                reason: 'withdrawn',
+              }),
+              readable: false,
+            },
+          };
+        }
+        return item;
+      }),
+    );
+    const partial = renderHome();
+    const postsSection = screen.getByRole('region', { name: '文章' });
+    expect(within(postsSection).getByText('先读')).toBeInTheDocument();
+    expect(partial.container.querySelectorAll('a[href="/posts/future-already-here"]')).toHaveLength(0);
+    expect(partial.container.querySelectorAll('a[href="/posts/fear-as-fuel"]')).toHaveLength(0);
+    expect(within(postsSection).getByRole('link', { name: '点子是不分时空的资产' })).toHaveAttribute(
+      'href',
+      '/posts/ideas-beyond-time',
+    );
+    expect(within(postsSection).getByRole('link', { name: '设计为人与内容搭桥' })).toHaveAttribute(
+      'href',
+      '/posts/design-for-people',
+    );
+    partial.unmount();
+
+    // 全部先读文章撤回
+    applyLiveContentIndex(baseline.filter((item) => !starterSlugs.has(item.slug)));
+    const empty = renderHome();
+    const postsSection2 = screen.getByRole('region', { name: '文章' });
+    expect(within(postsSection2).queryByText('先读')).toBeNull();
+    for (const slug of starterSlugs) {
+      expect(empty.container.querySelectorAll(`a[href="/posts/${slug}"]`)).toHaveLength(0);
+    }
+  });
 });

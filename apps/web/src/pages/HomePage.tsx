@@ -53,10 +53,20 @@ export function HomePage() {
     [path, t.home.homeLabel],
   );
 
-  const { featured: featuredWork, more: moreWorks } = useMemo(
-    () => getHomeWorkSections(locale, { readableSlugs: getReadablePublicSlugs() }),
+  const readableSlugs = useMemo(
+    () => getReadablePublicSlugs(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locale, contentRev],
+    [contentRev],
+  );
+
+  const visibleStarterPosts = useMemo(
+    () => starterPosts.filter((post) => readableSlugs.has(post.slug)),
+    [starterPosts, readableSlugs],
+  );
+
+  const { featured: featuredWork, more: moreWorks } = useMemo(
+    () => getHomeWorkSections(locale, { readableSlugs }),
+    [locale, readableSlugs],
   );
 
   const essays = useMemo(
@@ -106,19 +116,21 @@ export function HomePage() {
           <Link to={browseHref} className="section-aux" {...prefetchProps(browseHref)}>{t.home.allPosts}</Link>
         </div>
 
-        <div className="year-group">
-          <span className="year-label">{t.home.starterLabel}</span>
-          <div className="entry-list">
-            {starterPosts.map((post) => {
-              const title = translations.get(post.slug)?.title || post.title;
-              return (
-                <BrowseLink key={post.slug} to={postHref(post.slug, locale)} fromBrowse={homeBrowseReturn} className="entry">
-                  <span className="entry-title">{title}</span>
-                </BrowseLink>
-              );
-            })}
+        {visibleStarterPosts.length > 0 ? (
+          <div className="year-group">
+            <span className="year-label">{t.home.starterLabel}</span>
+            <div className="entry-list">
+              {visibleStarterPosts.map((post) => {
+                const title = translations.get(post.slug)?.title || post.title;
+                return (
+                  <BrowseLink key={post.slug} to={postHref(post.slug, locale)} fromBrowse={homeBrowseReturn} className="entry">
+                    <span className="entry-title">{title}</span>
+                  </BrowseLink>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {byYear.map(({ year, items }) => (
           <div key={year || 'unknown'} className="year-group">
