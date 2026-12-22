@@ -62,6 +62,10 @@ describe('MePage 关于我', () => {
       'href',
       'https://github.com/AdgaiWalker/poteto-lens',
     );
+    expect(screen.getByRole('link', { name: 'Ferry（渡轮）' })).toHaveAttribute(
+      'href',
+      '/posts/ferry-theory',
+    );
     expect(screen.getByRole('link', { name: 'DoraZoom' })).toHaveAttribute('href', '/posts/dorazoom');
     expect(screen.queryByText('dsh-mail')).toBeNull();
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(

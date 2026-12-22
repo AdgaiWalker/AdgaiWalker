@@ -88,7 +88,7 @@ describe('HomePage 一张纸', () => {
     );
     expect(within(workSection).queryByRole('link', { name: '未然界域' })).toBeNull();
     expect(within(workSection).queryByText('github.com/AdgaiWalker/dsh-id')).toBeNull();
-    expect(within(workSection).getByText('更多作品（7）')).toBeInTheDocument();
+    expect(within(workSection).getByText('更多作品（8）')).toBeInTheDocument();
     expect(within(workSection).getByRole('link', { name: '今日新词' })).toHaveAttribute(
       'href',
       'https://usd.goodloop.si',
@@ -106,6 +106,10 @@ describe('HomePage 一张纸', () => {
     expect(within(workSection).getByRole('link', { name: 'poteto-lens' })).toHaveAttribute(
       'href',
       'https://github.com/AdgaiWalker/poteto-lens',
+    );
+    expect(within(workSection).getByRole('link', { name: 'Ferry（渡轮）' })).toHaveAttribute(
+      'href',
+      '/posts/ferry-theory',
     );
     expect(document.querySelector('.home-figure')).toBeNull();
 

@@ -25,7 +25,7 @@ describe('profile SSOT', () => {
     }
   });
 
-  it('首页作品区中英文共用同一顺位：默认 4 项核心作品 + 折叠 7 项，四类集合完备互斥，私有仓 dsh-mail 不挂外链', () => {
+  it('首页作品区中英文共用同一顺位：默认 4 项核心作品 + 折叠 8 项，四类集合完备互斥，私有仓 dsh-mail 不挂外链', () => {
     const readableSlugs = getReadablePublicSlugs();
     const zh = getHomeWorkSections('zh-CN', { readableSlugs });
     const en = getHomeWorkSections('en', { readableSlugs });
@@ -41,8 +41,8 @@ describe('profile SSOT', () => {
       'OwnLine',
       'Minimal UX',
     ]);
-    expect(zh.more).toHaveLength(7);
-    expect(en.more).toHaveLength(7);
+    expect(zh.more).toHaveLength(8);
+    expect(en.more).toHaveLength(8);
     expect(zh.more.map((item) => item.id)).toEqual([...HOME_MORE_WORK_IDS]);
     expect(HOME_STANDALONE_WORK_IDS).toEqual(['cuspnow']);
     expect(HOME_HIDDEN_WORK_IDS).toEqual([]);

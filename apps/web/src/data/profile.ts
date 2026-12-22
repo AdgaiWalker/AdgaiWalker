@@ -13,7 +13,8 @@ export type WorkId =
   | 'jevify'
   | 'minimal-ux'
   | 'gefei-agent'
-  | 'poteto-lens';
+  | 'poteto-lens'
+  | 'ferry';
 
 export type WorkEntry = {
   id: WorkId;
@@ -161,6 +162,14 @@ export const PROFILE = {
       link: 'https://github.com/AdgaiWalker/poteto-lens',
       story: '把资深工程师的实战判断提炼成 AI 评审规则，写代码前帮你把关，每条都有出处可查。',
     },
+    {
+      id: 'ferry',
+      name: 'Ferry（渡轮）',
+      years: '2026–',
+      slug: 'ferry-theory',
+      link: 'https://github.com/AdgaiWalker/Ferry',
+      story: '关于人机协作的底层思考与方法探索（Skill 管流程 · Agent 做执行 · 人做判断 · Git 留证据，长期探索验证中）：路漫漫其修远兮，吾将上下而求索。',
+    },
   ] as readonly WorkEntry[],
   thanks: '一路走来要感谢很多人——一直支持我的家人，引我入门的秋芝，带我成长的海哥（海拉鲁编程客），还有陪我一起折腾的朋友们。',
   online: [
@@ -294,6 +303,14 @@ export const PROFILE_EN: typeof PROFILE = {
       link: 'https://github.com/AdgaiWalker/poteto-lens',
       story: "Turns a senior engineer's real-world judgment into traceable AI review rules that catch mistakes before code ships.",
     },
+    {
+      id: 'ferry',
+      name: 'Ferry',
+      years: '2026–',
+      slug: 'ferry-theory',
+      link: 'https://github.com/AdgaiWalker/Ferry',
+      story: 'A long-term exploration into human-AI collaboration principles (skills guide flow, agents execute, humans judge, Git keeps evidence; ongoing real-world verification) — the road ahead is long, and I will keep searching up and down.',
+    },
   ] as readonly WorkEntry[],
   thanks: 'Grateful to everyone who helped along the way — my family who have always supported me, Qiuzhi who opened the door, Haige who helped me grow, and the friends tinkering alongside me.',
   online: [
@@ -330,6 +347,7 @@ export const HOME_MORE_WORK_IDS = [
   'jevify',
   'gefei-agent',
   'poteto-lens',
+  'ferry',
 ] as const satisfies readonly WorkId[];
 
 export const HOME_STANDALONE_WORK_IDS = [
