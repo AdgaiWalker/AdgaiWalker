@@ -41,6 +41,7 @@ export const PROFILE = {
   ] as readonly string[],
   aboutLink: { slug: 'bot-physical-body', title: 'Bot 的精华在物理环境，不在管理方式' },
   did: [
+    '2026 年 12 月，把此前零散的折腾收敛成「数据留本地、控制权归用户」这条主线，把 Goodloop、DoraZoom、OwnLine 和 Minimal UX 陆续打磨成形，同时筹备未然界域工作室，准备长期做下去。',
     '2026 年 11 月，在 Linux 主机上跑顺不关机的 Bot 体系，把日常拆单、执行与交叉复核交给机器。',
     '2026 年 10 月，把哥飞的公开文章蒸馏成出海 Agent 发到 GitHub 和 X，AI 还能替我写推文、回评论。做到后来发现它写的东西我自己判断不了，涨了关注，没赚到钱——注意力得先守住，再花出去。',
     '同一个月，试着把日常选择交给概率决策模型 Jev：口号选哪句、动画改不改。碰到改动画它给了 0.54，几乎在抛硬币。小事可以交给概率，拿不准和改变方向的事，决定权在人。',
@@ -160,6 +161,7 @@ export const PROFILE_EN: typeof PROFILE = {
     title: 'The Essence of a Bot Lies in Its Physical Environment, Not Management Style',
   },
   did: [
+    'In December 2026, I converged those scattered experiments around one thesis — keeping data local and control with the user — shipping Goodloop, DoraZoom, OwnLine, and Minimal UX while getting CuspNow Studio ready for the long haul.',
     'In November 2026, I got an always-on bot setup running cleanly on a Linux box — handing off daily task breakdown, execution, and cross-checks to machines.',
     'In October 2026, I distilled public indie-maker essays into a global-launch agent on GitHub and X that could even draft posts and reply to comments. Soon I realized I could no longer judge the quality of what it wrote — followers grew, revenue did not. Protect attention first, then spend it.',
     'That same month I tried handing everyday choices to a probabilistic decision model (Jev): which slogan to pick, whether to revise an animation. On the animation it returned 0.54 — basically a coin flip. Small calls can go to probability; uncertain or directional calls belong to a human.',

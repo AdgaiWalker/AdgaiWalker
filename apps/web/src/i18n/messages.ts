@@ -46,7 +46,8 @@ export interface WebMessages {
     whatIDoHeading: string;
     whatIDoPrefix: string;
     physicalBotLink: string;
-    whatIDoMid: string;
+    whatIDoStudioLead: string;
+    whatIDoCoreLead: string;
     whatIDoSuffix: string;
     andJoin: string;
     listJoin: string;
@@ -259,11 +260,12 @@ const ZH_MESSAGES: WebMessages = {
     whatIDoHeading: '我做的事',
     whatIDoPrefix: '我致力于探索如何把人的注意力从重复步骤里解放出来：人只定方向、做整体结果的验证，其余交给一台不关机的',
     physicalBotLink: '物理 Bot',
-    whatIDoMid: '。目前在主理',
+    whatIDoStudioLead: '。现在主要打理',
+    whatIDoCoreLead: '，并和 Bot 一起做几件把数据与控制权留给用户的 AI 基建：',
     whatIDoSuffix: '。',
-    andJoin: '和',
+    andJoin: ' 和 ',
     listJoin: '、',
-    projectsPrefix: '我也维护着一串顺手造的开源小工具——',
+    projectsPrefix: '除此之外，也维护着几个顺手造的实验站和开源小工具——',
     projectsSuffix: '，完整列表在 ',
     projectsTail: ' 上。',
     whatIDidHeading: '我做过的事',
@@ -484,11 +486,12 @@ const EN_MESSAGES: WebMessages = {
     whatIDoHeading: 'What I do',
     whatIDoPrefix: 'I explore how to free human attention from repetitive steps: humans set direction and verify the whole outcome, while the rest goes to an always-on ',
     physicalBotLink: 'physical bot',
-    whatIDoMid: '. Currently running ',
+    whatIDoStudioLead: '. Right now I run ',
+    whatIDoCoreLead: ' and team up with bots to build AI infrastructure that keeps data and control with users: ',
     whatIDoSuffix: '.',
-    andJoin: ' and ',
+    andJoin: ', and ',
     listJoin: ', ',
-    projectsPrefix: 'I also maintain a handful of small open-source tools — ',
+    projectsPrefix: 'I also maintain a few side experiments and small open-source tools — ',
     projectsSuffix: '; the full list lives on ',
     projectsTail: '.',
     whatIDidHeading: "What I've done",

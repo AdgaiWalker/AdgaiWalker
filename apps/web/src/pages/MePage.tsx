@@ -5,15 +5,32 @@
 import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { postHref } from '../components/paper/EntryList';
-import { getProfile } from '../data/profile';
+import { getHomeWorkSections, getProfile, STUDIO_SITE_URL, type WorkEntry } from '../data/profile';
 import { useI18n } from '../i18n/context';
 import { SITE_LINKS } from '../shared/constants';
+
+function WorkInlineLink({ entry, locale }: { entry: WorkEntry; locale: 'zh-CN' | 'en' }) {
+  if (entry.slug) {
+    return <Link to={postHref(entry.slug, locale)}>{entry.name}</Link>;
+  }
+  if (entry.link) {
+    return (
+      <a href={entry.link} target="_blank" rel="noopener noreferrer">
+        {entry.name}
+      </a>
+    );
+  }
+  return <>{entry.name}</>;
+}
 
 export function MePage() {
   const { locale, t } = useI18n();
   const profile = getProfile(locale);
-  const activeWork = profile.work.filter((item) => item.years?.endsWith('–'));
-  const publicProjects = profile.projects.filter((project) => Boolean(project.slug || project.link));
+  const studio = profile.work.find((item) => item.link === STUDIO_SITE_URL);
+  const { featured: coreWorks, more } = getHomeWorkSections(locale);
+  const sideWorks = more.filter(
+    (entry) => Boolean(entry.slug || entry.link) && entry.link !== 'https://www.xyzidea.com',
+  );
 
   return (
     <div className="measure me-page">
@@ -37,35 +54,23 @@ export function MePage() {
         <p>
           {t.me.whatIDoPrefix}
           <Link to={postHref(profile.aboutLink.slug, locale)}>{t.me.physicalBotLink}</Link>
-          {t.me.whatIDoMid}
-          {activeWork.map((item, index) => (
+          {t.me.whatIDoStudioLead}
+          {studio ? <WorkInlineLink entry={studio} locale={locale} /> : null}
+          {t.me.whatIDoCoreLead}
+          {coreWorks.map((item, index) => (
             <Fragment key={item.name}>
-              {index > 0 ? (index === activeWork.length - 1 ? t.me.andJoin : t.me.listJoin) : null}
-              {item.link ? (
-                <a href={item.link} target="_blank" rel="noopener noreferrer">
-                  {item.name}
-                </a>
-              ) : (
-                item.name
-              )}
+              {index > 0 ? (index === coreWorks.length - 1 ? t.me.andJoin : t.me.listJoin) : null}
+              <WorkInlineLink entry={item} locale={locale} />
             </Fragment>
           ))}
           {t.me.whatIDoSuffix}
         </p>
         <p>
           {t.me.projectsPrefix}
-          {publicProjects.map((project, index) => (
+          {sideWorks.map((project, index) => (
             <Fragment key={project.name}>
               {index > 0 ? t.me.listJoin : null}
-              {project.slug ? (
-                <Link to={postHref(project.slug, locale)}>{project.name}</Link>
-              ) : project.link ? (
-                <a href={project.link} target="_blank" rel="noopener noreferrer">
-                  {project.name}
-                </a>
-              ) : (
-                project.name
-              )}
+              <WorkInlineLink entry={project} locale={locale} />
             </Fragment>
           ))}
           {t.me.projectsSuffix}

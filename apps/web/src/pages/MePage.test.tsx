@@ -28,6 +28,8 @@ describe('MePage 关于我', () => {
     expect(screen.getByRole('heading', { name: '我做的事' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '我做过的事' })).toBeInTheDocument();
     expect(screen.getByText(/我致力于探索如何把人的注意力从重复步骤里解放出来/)).toBeInTheDocument();
+    expect(screen.getByText(/把数据与控制权留给用户的 AI 基建/)).toBeInTheDocument();
+    expect(screen.getByText(/2026 年 12 月，把此前零散的折腾收敛成/)).toBeInTheDocument();
     expect(screen.getByText(/引我入门的秋芝，带我成长的海哥/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '未然界域' })).toHaveAttribute(
       'href',
@@ -37,11 +39,24 @@ describe('MePage 关于我', () => {
       'href',
       'https://goodloop.si',
     );
+    expect(screen.getByRole('link', { name: 'OwnLine' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/VPN-OwnLine',
+    );
+    expect(screen.getByRole('link', { name: 'Minimal UX' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
+    );
+    expect(screen.getByRole('link', { name: '今日新词' })).toHaveAttribute(
+      'href',
+      'https://usd.goodloop.si',
+    );
     expect(screen.getByRole('link', { name: 'poteto-lens' })).toHaveAttribute(
       'href',
       'https://github.com/AdgaiWalker/poteto-lens',
     );
     expect(screen.getByRole('link', { name: 'DoraZoom' })).toHaveAttribute('href', '/posts/dorazoom');
+    expect(screen.queryByText('dsh-mail')).toBeNull();
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/AdgaiWalker',
