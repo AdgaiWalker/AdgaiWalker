@@ -4,6 +4,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { isBrowsePostType } from '@walker/shared';
+import { collectReadablePublicSlugs } from './data/profile';
 import data from './generated/content-index.json';
 import {
   getContextualBacklinkItems,
@@ -119,6 +120,11 @@ export function getAllItems(): ContentItem[] {
 /** 逛列表唯一数据门面（判定逻辑单一收口于 @walker/shared isBrowsePostType）。 */
 export function getBrowseItems(): ContentItem[] {
   return browseItems;
+}
+
+/** 当前实时索引中公开且可读的文章 slug 集合（用于作品链接等站内入口的 fail-closed 校验）。 */
+export function getReadablePublicSlugs(): Set<string> {
+  return collectReadablePublicSlugs(browseItems);
 }
 
 export function getPostBySlug(slug: string): ContentItem | undefined {

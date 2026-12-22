@@ -1,14 +1,14 @@
 ---
-title: 点子共促与常用 AI 基建
+title: DIYBOT 探索群与常用 AI 基建
 date: 2026-05-01
-updated: 2026-11-27
+updated: 2026-12-22
 tags: [AI, 落地, 社群, 基建, 工具]
 type: knowledge
 hall: condition
 series: 场
 seriesOrder: 1
 published: true
-summary: 我建的免费学习氛围群「点子共促」，以及日常建站、查中转、买域名实际在用的几样基础工具。
+summary: 一起折腾 AI 落地的「DIYBOT 探索」交流群，以及日常建站、查中转、买域名实际在用的几样基础工具。
 form: resource
 domain: community
 intent: connect
@@ -19,18 +19,18 @@ aiUsePolicy:
   readable: true
   citable: true
   actionable: false
-qrCode: /images/qr/dianzi-gongcu.jpg
+qrCode: /images/qr/diybot-explore.png
 ---
 
 ## 这是什么群
 
-我自己建的学习氛围群。核心目的：帮普通人把点子做出来。正如 [[ideas-beyond-time|点子是时间的存款]]——存的时候不用问利息，到期了自己会找上门。
+我自己建的「DIYBOT 探索」交流群。如果你正在拿 AI 解决手头的真实问题，或想把脑子里的点子做出来，欢迎进来一起摸索交流。
 
-如果你有一个点子，想用 AI 把它变成现实但不知道怎么做，这里能找到一起摸索的人。我会在群里分享 AI 落地经验、工具推荐和实战方法。
+**免费加入，不收费，不为任何人带货。**
 
-**免费加入，不收费，不为任何人带货。** 只是为了更好的未来。
+![DIYBOT 探索群二维码](/images/qr/diybot-explore.png)
 
-![点子共促群二维码](/images/qr/dianzi-gongcu.jpg)
+> 二维码 7 天内（12 月 29 日前）有效；若过期，可加微信 `wrjy2049` 备注「DIYBOT」拉群。
 
 ---
 

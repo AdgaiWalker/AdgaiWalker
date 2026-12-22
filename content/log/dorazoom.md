@@ -15,7 +15,7 @@ status: verified
 series: 桌面项目
 seriesOrder: 2
 related: [molan-ai-file-assistant, itab-agent-spaces]
-url: https://dorazoom.iwalk.pro/
+url: https://dorazoom.goodloop.si/
 aiUsePolicy:
   level: AI-4
   readable: true
@@ -24,7 +24,7 @@ aiUsePolicy:
   reason: 项目已发布经 Developer ID 签名与 Apple 公证的 Universal 版本（当前 v1.4.1），并提供官方网站、源码仓库与 Homebrew Cask 安装入口。
 resources:
   - name: 体验 DoraZoom 官网
-    url: https://dorazoom.iwalk.pro/
+    url: https://dorazoom.goodloop.si/
     type: website
     description: 浏览器圈画体验、标注截图生成与产品演示
   - name: 下载最新稳定版（GitHub Releases）
@@ -41,7 +41,7 @@ resources:
 
 DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysinternals ZoomIt for Mac 官方源码改造。它把 Windows ZoomIt 的高频讲解体验带到 Mac，并针对输入法、权限、剪贴板、录屏和多显示器做原生适配。
 
-**[去官网圈一下 ↗](https://dorazoom.iwalk.pro/)**
+**[去官网圈一下 ↗](https://dorazoom.goodloop.si/)**
 
 无需安装，在线体验圈画和截图，也可以观看产品演示。
 

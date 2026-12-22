@@ -1,25 +1,43 @@
 /** 站主资料（SSOT）：首页与 /me 共用。 */
 import { SITE_DESCRIPTIONS, type SiteLocale } from '@walker/shared';
 
+export type WorkId =
+  | 'cuspnow'
+  | 'goodloop'
+  | 'daily-words'
+  | 'xyzidea'
+  | 'dorazoom'
+  | 'dsh-id'
+  | 'dsh-mail'
+  | 'ownline'
+  | 'jevify'
+  | 'minimal-ux'
+  | 'gefei-agent'
+  | 'poteto-lens';
+
 export type WorkEntry = {
+  id: WorkId;
   name: string;
   years?: string;
   story: string;
   slug?: string;
   link?: string;
   devOnly?: boolean;
+  isPrivate?: boolean;
 };
 
 export const STARTER_POSTS = [
+  { slug: 'future-already-here', title: '未来在来了' },
   { slug: 'fear-as-fuel', title: '我的畏惧，也是动力' },
-  { slug: '419a2f', title: '把害怕开始变成可执行动作' },
   { slug: 'ideas-beyond-time', title: '点子是不分时空的资产' },
+  { slug: 'design-for-people', title: '设计为人与内容搭桥' },
 ] as const;
 
 export const STARTER_POSTS_EN = [
+  { slug: 'future-already-here', title: 'The Future Is Already Here' },
   { slug: 'fear-as-fuel', title: 'My Fear Is Also My Fuel' },
-  { slug: '419a2f', title: 'Turning the Fear of Starting Into a Next Step' },
   { slug: 'ideas-beyond-time', title: 'Ideas Are Assets Beyond Time and Space' },
+  { slug: 'design-for-people', title: 'Design Builds Bridges Between People and Content' },
 ] as const;
 
 export function getStarterPosts(locale: SiteLocale) {
@@ -46,28 +64,32 @@ export const PROFILE = {
     '2026 年 10 月，把哥飞的公开文章蒸馏成出海 Agent 发到 GitHub 和 X，AI 还能替我写推文、回评论。做到后来发现它写的东西我自己判断不了，涨了关注，没赚到钱——注意力得先守住，再花出去。',
     '同一个月，试着把日常选择交给概率决策模型 Jev：口号选哪句、动画改不改。碰到改动画它给了 0.54，几乎在抛硬币。小事可以交给概率，拿不准和改变方向的事，决定权在人。',
     '2026 年 3 月，在海拉鲁编程客远程实习写文稿，本想帮海哥减负，结果成了负担，就结束了。更早做过找资源平台、在抖音直播聊 AI、建过学习群——现在觉得不用站上讲台，把验证过的做法留成公开笔记本就够了。',
-    '2025 年夏天开始用 AI 写代码，11 月独立上线第一个网站 xyzidea.com；2026 年 5 月搭起这个站（iwalk.pro），一直记到现在。',
+    '2025 年 8 月底，作为大创项目负责人，我尝试自己用 AI 写代码，正式开始了这条路；11 月上线第一个网站 xyzidea.com；2026 年 5 月搭起这个站（iwalk.pro），一直记到现在。',
   ] as readonly string[],
   work: [
     {
+      id: 'cuspnow',
       name: '未然界域',
       years: '2026–',
       story: '未然界域科技工作室：带着好奇探 AI 边界，也做 Agent 开发，帮你用好 AI。',
       link: STUDIO_SITE_URL,
     },
     {
+      id: 'goodloop',
       name: 'Goodloop',
       years: '2026–',
       story: '免登录的 AI 实战手册：人看验收、AI 直接照着干，记录只存本地；工具天天换，你的方法不再跟着清零。',
       link: DIY_BOT_WIKI_URL,
     },
     {
+      id: 'daily-words',
       name: '今日新词',
       years: '2026–',
       story: '每天凌晨自动扫一遍海外搜索趋势，筛出普通人也能动手做的新需求。',
       link: WORDS_SITE_URL,
     },
     {
+      id: 'xyzidea',
       name: 'xyzidea.com',
       years: '2025',
       story: '大二上线的第一个网站：碰到问题不知道找什么工具，说句大白话帮你指路。',
@@ -76,6 +98,7 @@ export const PROFILE = {
   ] as readonly WorkEntry[],
   projects: [
     {
+      id: 'dorazoom',
       name: 'DoraZoom',
       years: '2026',
       slug: 'dorazoom',
@@ -83,6 +106,7 @@ export const PROFILE = {
       story: '在屏幕上画个圈，AI 就懂你指哪儿，还能顺着本地记录接上你的进度——别再截图粘贴、打半屏字补前情了。',
     },
     {
+      id: 'dsh-id',
       name: 'dsh-id',
       years: '2026',
       devOnly: true,
@@ -90,19 +114,23 @@ export const PROFILE = {
       story: '让 AI 替你登录网站办事，密码全程隔离、不进对话。',
     },
     {
+      id: 'dsh-mail',
       name: 'dsh-mail',
       years: '2026',
       devOnly: true,
+      isPrivate: true,
       story: '让 AI 替你读信写草稿，发信先过你手、邮件离线留本机，不用把整个邮箱钥匙交出去（私有开发中）。',
     },
     {
+      id: 'ownline',
       name: 'OwnLine',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/VPN-OwnLine',
-      story: '2 分钟把自己的服务器变成零日志独享线，跑超流量自动停。不懂代码也能搭，省得被合租 IP 牵连封号。',
+      story: '把自己的服务器一键配成默认不留访问日志的独享线，跑超流量自动停。不懂代码也能搭，省得被合租 IP 牵连。',
     },
     {
+      id: 'jevify',
       name: 'Jevify',
       years: '2026',
       devOnly: true,
@@ -110,13 +138,15 @@ export const PROFILE = {
       story: '在大模型前加一道门卫，先把闲聊和刷量拦在计费之外。',
     },
     {
+      id: 'minimal-ux',
       name: 'Minimal UX',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
-      story: '让 AI 写出 3 秒看懂的干净界面，花钱删数据先问你，专治 AI 前端满屏塑料卡片和废话。',
+      story: '按 3 秒盲看标准让 AI 写出干净界面，花钱删数据先问你，专治 AI 前端满屏塑料卡片和废话。',
     },
     {
+      id: 'gefei-agent',
       name: '哥飞 Agent',
       years: '2026',
       devOnly: true,
@@ -124,6 +154,7 @@ export const PROFILE = {
       story: '拿海外建站实战案例盘一盘：手头这个词值不值得做。',
     },
     {
+      id: 'poteto-lens',
       name: 'poteto-lens',
       years: '2026',
       devOnly: true,
@@ -131,7 +162,7 @@ export const PROFILE = {
       story: '把资深工程师的实战判断提炼成 AI 评审规则，写代码前帮你把关，每条都有出处可查。',
     },
   ] as readonly WorkEntry[],
-  thanks: '一路走来要感谢很多人——引我入门的秋芝，带我成长的海哥（海拉鲁编程客），还有陪我一起折腾的朋友们。',
+  thanks: '一路走来要感谢很多人——一直支持我的家人，引我入门的秋芝，带我成长的海哥（海拉鲁编程客），还有陪我一起折腾的朋友们。',
   online: [
     { platform: 'X', href: 'https://x.com/praxiswalker', handle: '@praxiswalker' },
     { platform: 'GitHub', href: 'https://github.com/AdgaiWalker', handle: 'AdgaiWalker' },
@@ -150,7 +181,7 @@ export const PROFILE = {
 export const PROFILE_EN: typeof PROFILE = {
   greeting: "Hi, I'm Dora.",
   intro: [
-    `Born in 2005, class of '24 art student at Heihe University, and a knowledge-driven AI practitioner. ${SITE_DESCRIPTIONS.en}`,
+    `Born in 2005, enrolled in 2024 to study art at Heihe University, and a knowledge-driven AI practitioner. ${SITE_DESCRIPTIONS.en}`,
     'Good food, teaming up with bots to build AI app infrastructure, shipping global products, and exploring Web3 and what comes next. This is my public notebook: learning to speak plainly and documenting the next 29 years.',
   ] as readonly string[],
   aboutLead: [
@@ -166,28 +197,32 @@ export const PROFILE_EN: typeof PROFILE = {
     'In October 2026, I distilled public indie-maker essays into a global-launch agent on GitHub and X that could even draft posts and reply to comments. Soon I realized I could no longer judge the quality of what it wrote — followers grew, revenue did not. Protect attention first, then spend it.',
     'That same month I tried handing everyday choices to a probabilistic decision model (Jev): which slogan to pick, whether to revise an animation. On the animation it returned 0.54 — basically a coin flip. Small calls can go to probability; uncertain or directional calls belong to a human.',
     'In March 2026, I did a remote writing internship hoping to lighten the workload for a mentor, realized I was adding overhead instead, and stepped away cleanly. Earlier I had tried building resource sites, livestreaming AI on Douyin, and running study groups — now I would rather leave a clean public notebook of tested practices than stand on a podium.',
-    'I started coding with AI in summer 2025, launched my first solo site xyzidea.com that November, and started this site (iwalk.pro) in May 2026 — still writing here today.',
+    'At the end of August 2025, while leading a college innovation project, I tried writing code with AI myself and officially got started; that November I launched my first website xyzidea.com, and in May 2026 I built this site (iwalk.pro) and have been writing here since.',
   ] as readonly string[],
   work: [
     {
+      id: 'cuspnow',
       name: 'CuspNow Studio',
       years: '2026–',
       story: 'CuspNow AI Studio: exploring the frontier of AI with curiosity, building practical agents, and helping people put AI to work.',
       link: STUDIO_SITE_URL,
     },
     {
+      id: 'goodloop',
       name: 'Goodloop',
       years: '2026–',
       story: 'A no-login AI field guide: you hold the rubric, any AI runs the steps, and your records stay local—so weekly tool churn never resets your work.',
       link: DIY_BOT_WIKI_URL,
     },
     {
+      id: 'daily-words',
       name: 'Daily New Words',
       years: '2026–',
       story: 'Scans overseas search trends automatically every morning to surface fresh needs ordinary builders can ship for.',
       link: WORDS_SITE_URL,
     },
     {
+      id: 'xyzidea',
       name: 'xyzidea.com',
       years: '2025',
       story: 'My first website launched in sophomore year: describe your problem in plain language and get pointed to the right tool.',
@@ -196,6 +231,7 @@ export const PROFILE_EN: typeof PROFILE = {
   ] as readonly WorkEntry[],
   projects: [
     {
+      id: 'dorazoom',
       name: 'DoraZoom',
       years: '2026',
       slug: 'dorazoom',
@@ -203,6 +239,7 @@ export const PROFILE_EN: typeof PROFILE = {
       story: 'Circle anything on screen so AI sees what you mean and picks up from your local history—stop screenshotting, pasting, and typing half a page of context.',
     },
     {
+      id: 'dsh-id',
       name: 'dsh-id',
       years: '2026',
       devOnly: true,
@@ -210,19 +247,23 @@ export const PROFILE_EN: typeof PROFILE = {
       story: 'Lets AI sign into websites for you while keeping passwords strictly isolated outside the prompt.',
     },
     {
+      id: 'dsh-mail',
       name: 'dsh-mail',
       years: '2026',
       devOnly: true,
+      isPrivate: true,
       story: 'Let AI read chosen emails and draft replies while every send waits for your approval and mail archives locally—without handing over the keys to your whole inbox (private repo).',
     },
     {
+      id: 'ownline',
       name: 'OwnLine',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/VPN-OwnLine',
-      story: 'Turn your own server into a zero-log private line in two minutes, with automatic cutoff on traffic spikes. No coding needed—and no more shared-IP bans.',
+      story: 'Turn your own server into a private line configured without access logs and with automatic traffic cutoff. No coding needed—and no more shared-IP fallout.',
     },
     {
+      id: 'jevify',
       name: 'Jevify',
       years: '2026',
       devOnly: true,
@@ -230,13 +271,15 @@ export const PROFILE_EN: typeof PROFILE = {
       story: 'A lightweight gatekeeper in front of LLMs that stops chitchat and spam before they burn tokens.',
     },
     {
+      id: 'minimal-ux',
       name: 'Minimal UX',
       years: '2026',
       devOnly: true,
       link: 'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
-      story: 'Get AI to ship interfaces clear in 3 seconds that ask before touching money or data—the cure for cookie-cutter AI cards and clutter.',
+      story: 'Guides AI by a 3-second blind-read standard to ship clean interfaces that ask before touching money or data—the cure for cookie-cutter AI cards and clutter.',
     },
     {
+      id: 'gefei-agent',
       name: 'Gefei Agent',
       years: '2026',
       devOnly: true,
@@ -244,6 +287,7 @@ export const PROFILE_EN: typeof PROFILE = {
       story: 'Evaluates whether a keyword is worth building for, grounded in real global indie-site case studies.',
     },
     {
+      id: 'poteto-lens',
       name: 'poteto-lens',
       years: '2026',
       devOnly: true,
@@ -251,7 +295,7 @@ export const PROFILE_EN: typeof PROFILE = {
       story: "Turns a senior engineer's real-world judgment into traceable AI review rules that catch mistakes before code ships.",
     },
   ] as readonly WorkEntry[],
-  thanks: 'Grateful to everyone who helped along the way — Qiuzhi who opened the door, Haige who helped me grow, and the friends tinkering alongside me.',
+  thanks: 'Grateful to everyone who helped along the way — my family who have always supported me, Qiuzhi who opened the door, Haige who helped me grow, and the friends tinkering alongside me.',
   online: [
     { platform: 'X', href: 'https://x.com/praxiswalker', handle: '@praxiswalker' },
     { platform: 'GitHub', href: 'https://github.com/AdgaiWalker', handle: 'AdgaiWalker' },
@@ -271,35 +315,203 @@ export function getProfile(locale: SiteLocale): typeof PROFILE {
   return locale === 'en' ? PROFILE_EN : PROFILE;
 }
 
-const HOME_FEATURED_WORK_LINKS = [
-  DIY_BOT_WIKI_URL,
-  'https://dorazoom.goodloop.si/',
-  'https://github.com/AdgaiWalker/VPN-OwnLine',
-  'https://github.com/AdgaiWalker/minimal-ux-motion-guard',
-] as const;
+export const HOME_FEATURED_WORK_IDS = [
+  'goodloop',
+  'dorazoom',
+  'ownline',
+  'minimal-ux',
+] as const satisfies readonly WorkId[];
 
-const HOME_MORE_WORK_LINKS = [
-  WORDS_SITE_URL,
-  'https://www.xyzidea.com',
-] as const;
+export const HOME_MORE_WORK_IDS = [
+  'daily-words',
+  'xyzidea',
+  'dsh-id',
+  'dsh-mail',
+  'jevify',
+  'gefei-agent',
+  'poteto-lens',
+] as const satisfies readonly WorkId[];
 
-/** 首页作品区单一选择器（React 首页与预渲染首帧共用）：默认 4 项核心作品 + 折叠「更多作品」。 */
-export function getHomeWorkSections(locale: SiteLocale): {
+export const HOME_STANDALONE_WORK_IDS = [
+  'cuspnow',
+] as const satisfies readonly WorkId[];
+
+export const HOME_HIDDEN_WORK_IDS = [] as const satisfies readonly WorkId[];
+
+export type ReadableSlugSourceItem = {
+  slug: string;
+  visibility?: string;
+  published?: boolean;
+  aiUsePolicy?: { readable?: boolean };
+};
+
+/** 从内容列表提取公开且可读（允许站内跳转 /posts/<slug>）的文章 slug 集合（fail-closed）。 */
+export function collectReadablePublicSlugs(
+  items: readonly ReadableSlugSourceItem[],
+): Set<string> {
+  const slugs = new Set<string>();
+  for (const item of items) {
+    if (item.visibility !== undefined && item.visibility !== 'public') continue;
+    if (item.published === false) continue;
+    if (item.aiUsePolicy?.readable !== true) continue;
+    if (item.slug) slugs.add(item.slug);
+  }
+  return slugs;
+}
+
+export type WorkSectionOptions = {
+  readableSlugs: ReadonlySet<string>;
+};
+
+/** 解析单个作品条目：私有项剥离外链/slug；撤回或不可读 slug 剥离并回落到公开 link。 */
+export function resolveWorkEntry(
+  entry: WorkEntry,
+  options?: { readableSlugs?: ReadonlySet<string> },
+): WorkEntry {
+  if (entry.isPrivate) {
+    if (!entry.slug && !entry.link) return entry;
+    const { slug: _slug, link: _link, ...rest } = entry;
+    return rest;
+  }
+  if (!entry.slug) return entry;
+  if (options?.readableSlugs && !options.readableSlugs.has(entry.slug)) {
+    const { slug: _slug, ...rest } = entry;
+    return rest;
+  }
+  return entry;
+}
+
+export type WorkCatalogValidationInput = {
+  work: readonly WorkEntry[];
+  projects: readonly WorkEntry[];
+  featuredIds?: readonly string[];
+  moreWorkIds?: readonly string[];
+  standaloneIds?: readonly string[];
+  hiddenIds?: readonly string[];
+  withdrawnSlugs?: ReadonlySet<string> | readonly string[];
+  allowedSlugs?: ReadonlySet<string>;
+};
+
+/** 校验作品目录不变量：无重复 ID、四类去向完备且互斥、无撤回/不可读 slug、私有项不挂 link/slug。 */
+export function validateWorkCatalog({
+  work,
+  projects,
+  featuredIds = HOME_FEATURED_WORK_IDS,
+  moreWorkIds = HOME_MORE_WORK_IDS,
+  standaloneIds = HOME_STANDALONE_WORK_IDS,
+  hiddenIds = HOME_HIDDEN_WORK_IDS,
+  withdrawnSlugs,
+  allowedSlugs,
+}: WorkCatalogValidationInput): void {
+  const pool: readonly WorkEntry[] = [...work, ...projects];
+  const byId = new Map<string, WorkEntry>();
+  const duplicates: string[] = [];
+
+  for (const entry of pool) {
+    if (byId.has(entry.id)) {
+      duplicates.push(entry.id);
+    } else {
+      byId.set(entry.id, entry);
+    }
+    if (entry.isPrivate && (entry.link || entry.slug)) {
+      throw new Error(`Private work entry "${entry.id}" must not expose link or slug`);
+    }
+  }
+
+  if (duplicates.length > 0) {
+    throw new Error(`Duplicate work entry id(s): ${[...new Set(duplicates)].join(', ')}`);
+  }
+
+  const buckets: ReadonlyArray<{
+    name: 'featured' | 'more' | 'standalone' | 'hidden';
+    label: string;
+    ids: readonly string[];
+  }> = [
+    { name: 'featured', label: 'featured', ids: featuredIds },
+    { name: 'more', label: 'folded', ids: moreWorkIds },
+    { name: 'standalone', label: 'standalone', ids: standaloneIds },
+    { name: 'hidden', label: 'hidden', ids: hiddenIds },
+  ];
+
+  const assigned = new Map<string, string>();
+  for (const bucket of buckets) {
+    const seen = new Set<string>();
+    for (const id of bucket.ids) {
+      if (seen.has(id)) {
+        throw new Error(`Duplicate ${bucket.label} work id: ${id}`);
+      }
+      const prevBucket = assigned.get(id);
+      if (prevBucket) {
+        throw new Error(`Work id "${id}" cannot appear in both ${prevBucket} and ${bucket.name}`);
+      }
+      if (!byId.has(id)) {
+        throw new Error(`Missing ${bucket.label} work id: ${id}`);
+      }
+      seen.add(id);
+      assigned.set(id, bucket.name);
+    }
+  }
+
+  const unassigned = pool.filter((entry) => !assigned.has(entry.id)).map((entry) => entry.id);
+  if (unassigned.length > 0) {
+    throw new Error(
+      `Unassigned work entry id(s): ${unassigned.join(', ')} (must appear in featured, more, standalone, or hidden)`,
+    );
+  }
+
+  const withdrawnSet = withdrawnSlugs instanceof Set
+    ? withdrawnSlugs
+    : withdrawnSlugs
+      ? new Set(withdrawnSlugs)
+      : undefined;
+
+  for (const entry of pool) {
+    if (!entry.slug) continue;
+    if (withdrawnSet?.has(entry.slug)) {
+      throw new Error(`Work entry "${entry.id}" references withdrawn/unreadable slug "${entry.slug}"`);
+    }
+    if (allowedSlugs && !allowedSlugs.has(entry.slug)) {
+      throw new Error(`Work entry "${entry.id}" references unknown or non-public slug "${entry.slug}"`);
+    }
+  }
+}
+
+export function selectHomeWorkSections(
+  work: readonly WorkEntry[],
+  projects: readonly WorkEntry[],
+  featuredIds: readonly string[] = HOME_FEATURED_WORK_IDS,
+  moreWorkIds: readonly string[] = HOME_MORE_WORK_IDS,
+  standaloneIds: readonly string[] = HOME_STANDALONE_WORK_IDS,
+  hiddenIds: readonly string[] = HOME_HIDDEN_WORK_IDS,
+  options?: { readableSlugs?: ReadonlySet<string> },
+): {
+  featured: readonly WorkEntry[];
+  more: readonly WorkEntry[];
+} {
+  validateWorkCatalog({ work, projects, featuredIds, moreWorkIds, standaloneIds, hiddenIds });
+  const pool: readonly WorkEntry[] = [...work, ...projects];
+  const byId = new Map<string, WorkEntry>(pool.map((entry) => [entry.id, entry]));
+  const featured = featuredIds.map((id) => resolveWorkEntry(byId.get(id)!, options));
+  const more = moreWorkIds.map((id) => resolveWorkEntry(byId.get(id)!, options));
+  return { featured, more };
+}
+
+/** 首页作品区单一选择器（React 首页/关于页与预渲染共用）：强校验目录完备性并按实时可读集合解析链接。 */
+export function getHomeWorkSections(
+  locale: SiteLocale,
+  options: WorkSectionOptions,
+): {
   featured: readonly WorkEntry[];
   more: readonly WorkEntry[];
 } {
   const profile = getProfile(locale);
-  const pool: readonly WorkEntry[] = [...profile.work, ...profile.projects];
-  const featured = HOME_FEATURED_WORK_LINKS
-    .map((link) => pool.find((entry) => entry.link === link))
-    .filter((entry): entry is WorkEntry => Boolean(entry));
-  const featuredSet = new Set(featured);
-  const foldedWork = HOME_MORE_WORK_LINKS
-    .map((link) => profile.work.find((entry) => entry.link === link))
-    .filter((entry): entry is WorkEntry => Boolean(entry));
-  const foldedProjects = profile.projects.filter((entry) => !featuredSet.has(entry));
-  return {
-    featured,
-    more: [...foldedWork, ...foldedProjects],
-  };
+  return selectHomeWorkSections(
+    profile.work,
+    profile.projects,
+    HOME_FEATURED_WORK_IDS,
+    HOME_MORE_WORK_IDS,
+    HOME_STANDALONE_WORK_IDS,
+    HOME_HIDDEN_WORK_IDS,
+    options,
+  );
 }

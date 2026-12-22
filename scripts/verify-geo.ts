@@ -19,11 +19,18 @@ import {
   PUBLIC_SUMMARY_PLACEHOLDER,
   SECONDARY_LOCALES,
   STREAM_RIVER_CONTRACT_VERSION,
+  SUPPORTED_LOCALES,
   validateBotNodeManifest,
   validateWorkflowPackParts,
   type GeneratedContent,
   type GeneratedTranslationsBundle,
 } from '@walker/shared';
+import {
+  collectReadablePublicSlugs,
+  getHomeWorkSections,
+  getProfile,
+  STUDIO_SITE_URL,
+} from '../apps/web/src/data/profile';
 import { contentJsonPath, contentTranslationsJsonPath, repoRoot, webDistDir, webGeneratedDir } from './lib/paths';
 import { absoluteUrl, INDEXABLE_STATIC_ROUTES, SITE_ORIGIN, SPA_SHELL_ROUTES } from './lib/site';
 import { HOMEPAGE_HEADLINE } from './lib/prerender-pages';
@@ -180,6 +187,69 @@ for (const item of browseItems) {
     assert(!fs.existsSync(path.join(webDistDir, markdownPath)), `${item.slug} leaked Markdown alternate`);
     assert(!html.includes('type="text/markdown"'), `${item.slug} advertises forbidden Markdown`);
   }
+}
+
+const publicReadableSlugs = collectReadablePublicSlugs(browseItems);
+for (const locale of SUPPORTED_LOCALES) {
+  const meRoute = localizePath('/me', locale);
+  const meRel = path.join(meRoute.replace(/^\//, ''), 'index.html');
+  const meHtml = read(meRel);
+  const homeRoute = localizePath('/', locale);
+  const homeRel = homeRoute === '/' ? 'index.html' : path.join(homeRoute.replace(/^\//, ''), 'index.html');
+  const homeHtml = read(homeRel);
+  const homeWorkSection = homeHtml.match(/<section id="work"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert(homeWorkSection.length > 0, `${homeRel} missing #work section`);
+  assert(
+    meHtml.includes(`href="${STUDIO_SITE_URL}"`),
+    `${meRel} missing studio URL ${STUDIO_SITE_URL}`,
+  );
+  const rawProfile = getProfile(locale);
+  for (const entry of [...rawProfile.work, ...rawProfile.projects]) {
+    if (entry.slug && !publicReadableSlugs.has(entry.slug)) {
+      const withdrawnHref = localizePath(`/posts/${encodeURIComponent(entry.slug)}`, locale);
+      assert(
+        !meHtml.includes(`href="${withdrawnHref}"`),
+        `${meRel} leaked withdrawn work link ${withdrawnHref}`,
+      );
+      assert(
+        !homeWorkSection.includes(`href="${withdrawnHref}"`),
+        `${homeRel} #work leaked withdrawn work link ${withdrawnHref}`,
+      );
+    }
+  }
+  const { featured, more } = getHomeWorkSections(locale, { readableSlugs: publicReadableSlugs });
+  for (const entry of featured) {
+    const href = entry.slug
+      ? localizePath(`/posts/${encodeURIComponent(entry.slug)}`, locale)
+      : entry.link;
+    if (href) {
+      assert(
+        meHtml.includes(`href="${href}"`),
+        `${meRel} missing featured work link for ${entry.id} (${href})`,
+      );
+      assert(
+        homeWorkSection.includes(`href="${href}"`),
+        `${homeRel} #work missing featured work link for ${entry.id} (${href})`,
+      );
+    } else {
+      assert(
+        meHtml.includes(entry.name),
+        `${meRel} missing featured work name for ${entry.id} (${entry.name})`,
+      );
+    }
+  }
+  for (const entry of more) {
+    if (entry.isPrivate || entry.id === 'xyzidea') continue;
+    const href = entry.slug
+      ? localizePath(`/posts/${encodeURIComponent(entry.slug)}`, locale)
+      : entry.link;
+    if (!href) continue;
+    assert(
+      meHtml.includes(`href="${href}"`),
+      `${meRel} missing side work link for ${entry.id} (${href})`,
+    );
+  }
+  assert(!meHtml.includes('dsh-mail'), `${meRel} leaked private project dsh-mail`);
 }
 
 const secondarySitemapLocs: string[] = [];

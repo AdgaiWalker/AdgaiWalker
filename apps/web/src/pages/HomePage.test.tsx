@@ -1,11 +1,15 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { comparePostsByActivityDesc } from '@walker/shared';
-import { getBrowseItems } from '../content';
+import { applyLiveContentIndex, getAllItems, getBrowseItems, resetContentIndexToStatic } from '../content';
 import { WEB_ROUTES } from '../shared/routes';
 import { HomePage } from './HomePage';
+
+afterEach(() => {
+  resetContentIndexToStatic();
+});
 
 function renderHome() {
   return render(
@@ -37,23 +41,32 @@ describe('HomePage 一张纸', () => {
       WEB_ROUTES.browse,
     );
     expect(within(postsSection).getByText('先读')).toBeInTheDocument();
+    expect(within(postsSection).getByRole('link', { name: '未来在来了' })).toHaveAttribute(
+      'href',
+      '/posts/future-already-here',
+    );
     expect(within(postsSection).getByRole('link', { name: '我的畏惧，也是动力' })).toHaveAttribute(
       'href',
       '/posts/fear-as-fuel',
     );
-    expect(within(postsSection).getByRole('link', { name: '把害怕开始变成可执行动作' })).toHaveAttribute(
-      'href',
-      '/posts/419a2f',
-    );
     expect(within(postsSection).getByRole('link', { name: '点子是不分时空的资产' })).toHaveAttribute(
       'href',
       '/posts/ideas-beyond-time',
+    );
+    expect(within(postsSection).getByRole('link', { name: '设计为人与内容搭桥' })).toHaveAttribute(
+      'href',
+      '/posts/design-for-people',
     );
   });
 
   it('作品区默认展示 4 项核心作品，其余收进更多作品折叠栏且私有仓不挂外链；在线区包含 X、微信与新邮箱', () => {
     renderHome();
     const workSection = screen.getByRole('region', { name: '作品' });
+    expect(document.getElementById('work')).toBe(workSection);
+    const makeAnchor = document.getElementById('make');
+    expect(makeAnchor).not.toBeNull();
+    expect(makeAnchor).toHaveAttribute('aria-hidden', 'true');
+    expect(workSection.contains(makeAnchor)).toBe(true);
     const defaultList = workSection.querySelector(':scope > .work-list')!;
     const defaultTitles = Array.from(defaultList.querySelectorAll('.work-title')).map((el) => el.textContent);
     expect(defaultTitles).toEqual(['Goodloop', 'DoraZoom', 'OwnLine', 'Minimal UX']);
@@ -152,5 +165,44 @@ describe('HomePage 一张纸', () => {
       '首发 2026-11-19 · 修订 2026-12-01',
     );
     expect(within(revisedItem).getByText(/12\.01/)).toBeInTheDocument();
+  });
+
+  it('A05 回归：dorazoom 从实时公开索引撤回或 readable:false 时，首页零 /posts/dorazoom 并降级为外链', () => {
+    const baseline = getAllItems();
+    applyLiveContentIndex(baseline.filter((item) => item.slug !== 'dorazoom'));
+    const { container, unmount } = renderHome();
+    expect(container.querySelectorAll('a[href="/posts/dorazoom"]')).toHaveLength(0);
+    const workSection = screen.getByRole('region', { name: '作品' });
+    expect(within(workSection).getByRole('link', { name: 'DoraZoom' })).toHaveAttribute(
+      'href',
+      'https://dorazoom.goodloop.si/',
+    );
+    unmount();
+
+    applyLiveContentIndex(
+      baseline.map((item) =>
+        item.slug === 'dorazoom'
+          ? {
+              ...item,
+              aiUsePolicy: {
+                ...(item.aiUsePolicy ?? {
+                  level: 'AI-0',
+                  citable: false,
+                  actionable: false,
+                  reason: 'withdrawn',
+                }),
+                readable: false,
+              },
+            }
+          : item,
+      ),
+    );
+    const second = renderHome();
+    expect(second.container.querySelectorAll('a[href="/posts/dorazoom"]')).toHaveLength(0);
+    const workSection2 = screen.getByRole('region', { name: '作品' });
+    expect(within(workSection2).getByRole('link', { name: 'DoraZoom' })).toHaveAttribute(
+      'href',
+      'https://dorazoom.goodloop.si/',
+    );
   });
 });

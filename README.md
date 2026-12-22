@@ -1,24 +1,26 @@
 # Hi, I'm Dora (AdgaiWalker)
 
-**繁琐交给 AI，想象留给你 · Leave the routine to AI. Imagine the rest.**
+**人最贵的是注意力 · Protect attention first, then spend it.**
 
-AI 实践主义者。平时做两件事：在自己的公开笔记本里记录真踩过坑的做法，把验证过能跑通的方法沉淀进谁都能用、换工具也不清零的公共水系。
+05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者。平时和 Bot 搭档做把数据与控制权留回本地的开源工具；完整经历、首发长文与思考脉络记在个人公开笔记本 [iwalk.pro](https://www.iwalk.pro)（本仓库即站点源码）。
 
-AI practitioner building calm, tool-agnostic workflows and utilities — keeping human attention on direction and judgment while handing repeatable steps to machines.
+Born in 2005, enrolled in 2024 to study art at Heihe University, and a knowledge-driven AI practitioner. I team up with bots to build local-first open-source tools that keep data and control with the user, and write my primary public notebook at [iwalk.pro](https://www.iwalk.pro).
 
-## 正在做的事 · Active Projects
+## 核心项目 · Core Projects
 
-- **[Goodloop](https://goodloop.si)**（[`make-ai-work-for-you`](https://github.com/AdgaiWalker/make-ai-work-for-you)）— 既给人读、也给 AI 读（[`llms.txt`](https://goodloop.si/llms.txt)）的实战指南与开放水系（`stream-river/v1`）。人握标准，数据自持，办完事人能自由离席。
-- **[Walker · Dora (`iwalk.pro`)](https://www.iwalk.pro)** — 个人公开笔记本与 0 号源流（Stream）：学说人话，记录 AI 协作、产品实践与思考。
-- **[今日新词 (`usd.goodloop.si`)](https://usd.goodloop.si)** — 每天自动扫描海外搜索趋势，筛出普通人也能动手做的新需求。
+- **[Goodloop](https://goodloop.si)**（[`make-ai-work-for-you`](https://github.com/AdgaiWalker/make-ai-work-for-you) · [`llms.txt`](https://goodloop.si/llms.txt)）— 免登录的人机双读实战手册：人定目标与验收清单、AI 按索引读取任务步骤，核对记录存在浏览器本地，换用不同 AI 时也能沿用同一套核对流程。
+- **[DoraZoom](https://dorazoom.goodloop.si/)**（[`Dorazoom`](https://github.com/AdgaiWalker/Dorazoom)，macOS 14+ · [Releases](https://github.com/AdgaiWalker/Dorazoom/releases/latest)）— 在当前屏幕直接圈出重点，支持本地遮挡常见敏感信息并把裁切画面交给 AI，少敲半屏描述位置的背景字。
+- **[OwnLine](https://github.com/AdgaiWalker/VPN-OwnLine)**（[Releases](https://github.com/AdgaiWalker/VPN-OwnLine/releases/latest)）— 面向个人自有服务器的自动化部署脚本，采用默认不留访问日志配置与流量超限自动停机，以独享自建节点减少共享 IP 带来的连带影响。
+- **[Minimal UX](https://github.com/AdgaiWalker/minimal-ux-motion-guard)** — 以“3 秒内识别主入口”为审查标准，约束 AI 收敛套娃卡片与冗余说明、输出克制界面，并在涉及花钱与删改数据前要求显式确认。
 
-## 开源小工具 · Open-Source Tools
+## 更多公开工具 · More Public Tools
 
-- **[DoraZoom](https://dorazoom.iwalk.pro/)** — macOS 屏幕演示辅助：快捷键指哪放大哪，顺手画圈、标注、截图。
-- **[Minimal UX](https://github.com/AdgaiWalker/minimal-ux-motion-guard)** — 界面与状态动效自检尺：删掉多余说明，做不到 3 秒看懂就返工。
-- **[Jevify](https://github.com/AdgaiWalker/jevify)** — 大模型前的轻量门卫，先把闲聊和刷量拦在计费之外。
-- **[dsh-id](https://github.com/AdgaiWalker/dsh-id)** & **[dsh-mail](https://github.com/AdgaiWalker/dsh-mail)** — 让 AI 代登录与收填验证码，密码全程隔离不进上下文。
-- **[poteto-lens](https://github.com/AdgaiWalker/poteto-lens)** — 从公开工程实践提炼的工程判断 skill，每条规则均可追溯原始出处。
+- **[今日新词 (`usd.goodloop.si`)](https://usd.goodloop.si)** — 每天凌晨自动抓取并初筛海外搜索趋势词，为独立开发与小工具找题提供候选线索，减少拍脑袋定方向的空转。
+- **[dsh-id](https://github.com/AdgaiWalker/dsh-id)** — 将账号凭据存放在对话上下文之外，供 AI 在不直接读取明文密码的前提下辅助完成网站登录与会话复用。
+- **[Jevify](https://github.com/AdgaiWalker/jevify)** — 扫描项目里未设防的大模型调用并接入轻量前置分流，对简单闲聊与高频重复请求做前置过滤，帮助压低不必要的额度消耗。
+- **[poteto-lens](https://github.com/AdgaiWalker/poteto-lens)** — 把公开工程实践里的取舍整理成带原始出处的代码评审规则，供 AI 在改动落盘前对照排查常见工程隐患。
+
+**工作室 · Studio** — [未然界域 · CuspNow](https://cuspnow.com)：带着好奇探 AI 边界，也做 Agent 开发，帮你用好 AI。
 
 Reach me on [iwalk.pro](https://www.iwalk.pro) · [X (@praxiswalker)](https://x.com/praxiswalker) · `praxiswalker@outlook.com`
 

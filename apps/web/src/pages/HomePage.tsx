@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { comparePostsByActivityDesc, type SiteLocale } from '@walker/shared';
-import { getBrowseItems, useContentRevision } from '../content';
+import { getBrowseItems, getReadablePublicSlugs, useContentRevision } from '../content';
 import { getHomeWorkSections, getProfile, getStarterPosts, STUDIO_SITE_URL, type WorkEntry } from '../data/profile';
 import { BrowseLink, EntryList, postHref } from '../components/paper/EntryList';
 import { OnlineSection } from '../components/paper/OnlineSection';
@@ -20,7 +20,7 @@ function WorkRows({ entries, locale }: { entries: readonly WorkEntry[]; locale: 
   return (
     <ul className="work-list">
       {entries.map((entry) => (
-        <li key={entry.name} className="work-item">
+        <li key={entry.id} className="work-item">
           <div className="work-head">
             {entry.slug ? (
               <Link to={postHref(entry.slug, locale)} className="work-title">{entry.name}</Link>
@@ -54,8 +54,9 @@ export function HomePage() {
   );
 
   const { featured: featuredWork, more: moreWorks } = useMemo(
-    () => getHomeWorkSections(locale),
-    [locale],
+    () => getHomeWorkSections(locale, { readableSlugs: getReadablePublicSlugs() }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale, contentRev],
   );
 
   const essays = useMemo(
@@ -88,6 +89,7 @@ export function HomePage() {
       </section>
 
       <section id="work" className="home-section" aria-labelledby="sec-work">
+        <span id="make" aria-hidden="true" />
         <h2 id="sec-work" className="section-title">{t.home.workHeading}</h2>
         <WorkRows entries={featuredWork} locale={locale} />
         {moreWorks.length > 0 ? (

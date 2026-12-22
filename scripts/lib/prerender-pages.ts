@@ -19,7 +19,15 @@ import {
 } from '@walker/shared';
 import { buildGraphOutline } from '../../apps/web/src/shared/graph-outline';
 import { WEB_ROUTES } from '../../apps/web/src/shared/routes';
-import { getHomeWorkSections, getProfile, PROFILE, STUDIO_SITE_URL } from '../../apps/web/src/data/profile';
+import {
+  collectReadablePublicSlugs,
+  getHomeWorkSections,
+  getProfile,
+  PROFILE,
+  resolveWorkEntry,
+  STUDIO_SITE_URL,
+  type WorkEntry,
+} from '../../apps/web/src/data/profile';
 import { graphJsonPath } from './paths';
 import { AUTHOR, SPA_SHELL_ROUTES, absoluteUrl } from './site';
 import {
@@ -99,7 +107,8 @@ function renderHomepage(ctx: PrerenderContext, locale: SiteLocale): void {
       <a href="/me">关于</a> · <a href="${STUDIO_SITE_URL}">我的工作室</a> · <a href="/#work">作品</a> · <a href="/posts">文章</a> · <a href="${WEB_ROUTES.graph}">脉络</a> · <a href="/tools">问</a>
     </nav>`;
 
-  const { featured: featuredWork } = getHomeWorkSections(locale);
+  const readableSlugs = collectReadablePublicSlugs(docs);
+  const { featured: featuredWork } = getHomeWorkSections(locale, { readableSlugs });
   const workHtml = `<section id="work" aria-labelledby="sec-work">
     <h2 id="sec-work">${isEn ? 'Work' : '作品'}</h2>
     <ul>${featuredWork
@@ -254,9 +263,36 @@ function renderMe(ctx: PrerenderContext, locale: SiteLocale): void {
   const meMeta = getSiteRouteMetadata('/me', locale)!;
   const profile = getProfile(locale);
   const isEn = locale === 'en';
+  const readableSlugs = collectReadablePublicSlugs(ctx.docs);
+  const rawStudio = profile.work.find((entry) => entry.id === 'cuspnow');
+  const studio = rawStudio ? resolveWorkEntry(rawStudio, { readableSlugs }) : undefined;
+  const { featured: coreWorks, more } = getHomeWorkSections(locale, { readableSlugs });
+  const sideWorks = more.filter(
+    (entry) => !entry.isPrivate && Boolean(entry.slug || entry.link) && entry.id !== 'xyzidea',
+  );
+  const renderWorkLink = (entry: WorkEntry): string => {
+    const href = entry.slug ? postHref(entry.slug, locale) : entry.link;
+    return href
+      ? `<a href="${escapeHtml(href)}">${escapeHtml(entry.name)}</a>`
+      : escapeHtml(entry.name);
+  };
+  const aboutLinkHtml = readableSlugs.has(profile.aboutLink.slug)
+    ? `<a href="${postHref(profile.aboutLink.slug, locale)}">${escapeHtml(profile.aboutLink.title)}</a>`
+    : escapeHtml(profile.aboutLink.title);
+  const studioHtml = studio
+    ? renderWorkLink(studio)
+    : `<a href="${STUDIO_SITE_URL}">${isEn ? 'CuspNow Studio' : '未然界域'}</a>`;
+  const coreListHtml = `<ul>${coreWorks
+    .map((entry) => `<li>${renderWorkLink(entry)}${entry.years ? ` (${escapeHtml(entry.years)})` : ''} — ${escapeHtml(entry.story)}</li>`)
+    .join('')}</ul>`;
+  const sideListHtml = sideWorks.length > 0
+    ? `<ul>${sideWorks
+        .map((entry) => `<li>${renderWorkLink(entry)}${entry.years ? ` (${escapeHtml(entry.years)})` : ''} — ${escapeHtml(entry.story)}</li>`)
+        .join('')}</ul>`
+    : '';
   const body = isEn
-    ? `<main><article><h1>About</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>Latest notes on human-AI division of labor and physical setups: <a href="${postHref(profile.aboutLink.slug, locale)}">${escapeHtml(profile.aboutLink.title)}</a>.</p><p><a href="${localizePath('/posts', locale)}">Browse all essays</a> · <a href="${localizePath('/tools', locale)}">Ask a question</a></p></article></main>`
-    : `<main data-pagefind-body><article><h1>关于我</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>关于人机分工与物理载体的最新想法，记在《<a href="${postHref(profile.aboutLink.slug, locale)}">${escapeHtml(profile.aboutLink.title)}</a>》里。</p><p><a href="${absoluteUrl('/posts')}">浏览 Wiki 全部条目</a> · <a href="/tools">问一步</a></p></article></main>`;
+    ? `<main><article><h1>About</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>Latest notes on human-AI division of labor and physical setups: ${aboutLinkHtml}.</p><section aria-labelledby="me-work"><h2 id="me-work">What I'm working on</h2><p>Studio: ${studioHtml}</p>${coreListHtml}${sideListHtml}</section><p><a href="${localizePath('/posts', locale)}">Browse all essays</a> · <a href="${localizePath('/tools', locale)}">Ask a question</a></p></article></main>`
+    : `<main data-pagefind-body><article><h1>关于我</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>关于人机分工与物理载体的最新想法，记在《${aboutLinkHtml}》里。</p><section aria-labelledby="me-work"><h2 id="me-work">我做的事</h2><p>工作室：${studioHtml}</p>${coreListHtml}${sideListHtml}</section><p><a href="${localizePath('/posts', locale)}">全部文章</a> · <a href="${localizePath('/tools', locale)}">问一步</a></p></article></main>`;
 
   writeHtmlRoute(
     distDir,
