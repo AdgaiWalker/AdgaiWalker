@@ -21,7 +21,7 @@ aiUsePolicy:
   readable: true
   citable: true
   actionable: true
-  reason: 项目已发布经 Developer ID 签名与 Apple 公证的 Universal 版本（当前 v1.5.0），并提供官方网站、源码仓库与 GitHub Releases 稳定下载入口。
+  reason: 项目已发布经 Developer ID 签名与 Apple 公证的 Universal 版本（当前 v1.5.0），并提供官方网站、源码仓库与 Homebrew Cask 安装入口。
 resources:
   - name: 体验 DoraZoom 官网
     url: https://dorazoom.goodloop.si/
@@ -47,7 +47,7 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 
 ## 当前状态
 
-**当前最新稳定版为 `v1.5.0`。** Universal 安装包（`arm64` / `x86_64`）已启用 Developer ID 签名与 Apple 公证，统一从 [GitHub Releases (`latest`)](https://github.com/AdgaiWalker/Dorazoom/releases/latest) 下载（当前对应 [`v1.5.0`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.5.0)）。独立 Homebrew Tap（`brew install --cask AdgaiWalker/tap/dorazoom`）尚待从 `v1.4.1` 同步至 `v1.5.0`，下载最新包优先使用 GitHub Releases。包含 [`v1.0.0`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0) 与 [`v1.4.1`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.4.1) 在内的历史发行记录继续保留在 GitHub Releases 页面。
+**当前最新稳定版为 `v1.5.0`。** Universal 安装包（`arm64` / `x86_64`）已启用 Developer ID 签名与 Apple 公证，统一从 [GitHub Releases (`latest`)](https://github.com/AdgaiWalker/Dorazoom/releases/latest) 下载（当前对应 [`v1.5.0`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.5.0)），也可通过已同步至 `v1.5.0` 的 Homebrew Cask（`brew install --cask AdgaiWalker/tap/dorazoom`）安装。包含 [`v1.0.0`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.0.0) 与 [`v1.4.1`](https://github.com/AdgaiWalker/Dorazoom/releases/tag/v1.4.1) 在内的历史发行记录继续保留在 GitHub Releases 页面。
 
 官网同步开放在线体验，无需安装即可试玩圈画和截图。
 
@@ -65,7 +65,7 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 
 ## 怎么使用
 
-网页可直接在线体验圈画与截图；完整的屏幕缩放、全局快捷键与录屏功能可通过 [GitHub Releases (`latest`)](https://github.com/AdgaiWalker/Dorazoom/releases/latest) 获取最新 Mac 应用（当前 `v1.5.0`），或关注后续同步的 Homebrew Cask（`brew install --cask AdgaiWalker/tap/dorazoom`）。
+网页可直接在线体验圈画与截图；完整的屏幕缩放、全局快捷键与录屏功能可通过 [GitHub Releases (`latest`)](https://github.com/AdgaiWalker/Dorazoom/releases/latest) 获取最新 Mac 应用（当前 `v1.5.0`），或运行 `brew install --cask AdgaiWalker/tap/dorazoom` 安装。
 
 日常版使用 `Control+1` 到 `Control+8` 进入缩放、绘画、计时、录屏、截图、DemoType 和长截图等功能；点击菜单栏图标左键即可直接进画布。白板、黑板和文字标注是在画布内使用的工具，零散动作收归单一菜单入口。
 
@@ -79,7 +79,7 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 ## 当前边界
 
 - 自动化主要通过进程内模拟边界与静默模式验证，真机系统权限（TCC）、全局快捷键与硬件麦/摄需配合实机手验；
-- Mac App Store 商店状态需独立核实，公开发行下载以 GitHub Releases `latest`（当前 `v1.5.0`）为准；独立 Homebrew Tap 尚未同步至 `v1.5.0`；
+- Mac App Store 商店状态需独立核实，公开发行下载以 GitHub Releases `latest` 与独立 Homebrew Tap（当前均已同步至 `v1.5.0`）为准；
 - 本项目保留上游 MIT 许可证与归属。
 
 ## 下一步
