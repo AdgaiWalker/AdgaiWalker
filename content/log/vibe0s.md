@@ -73,3 +73,5 @@ vibe0s 解决的不是“再做一个万能 Skill”，而是一个更靠前的�
 ## 下一步
 
 继续用不同类型的真实任务验证三件套，记录失败、返工和人为裁决点，再决定哪些规则应该稳定下来，哪些只适合保留为实验。
+
+关联脉络：协议承接自 [[ferry-spec|Ferry 渡轮]] 与 [[walkcraft-skill-craft|Walkcraft-Skill-Craft]]，对 Skill 边界的思考见 [[on-people-and-skill|关于人与 Skill]]，刚柔分工架构见 [[lobster-core-value|龙虾的核心价值]]。

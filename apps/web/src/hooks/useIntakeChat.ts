@@ -1,7 +1,7 @@
 /**
  * useIntakeChat — 「问」的对话编排：流式提交 `/intake/stream`、可随时收回、AI 异常时无声接管。
  */
-import { isValidClueBody } from '@walker/shared';
+import { isValidClueBody, type SiteLocale } from '@walker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api/http';
 import { publicApi, type IntakeResult } from '../api/public-api';
@@ -25,7 +25,7 @@ function extractIntakeErrorCode(err: unknown): string {
   return 'request-failed';
 }
 
-export function useIntakeChat() {
+export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<IntakeChatTurn[]>(() => loadStoredTurns());
@@ -137,7 +137,7 @@ export function useIntakeChat() {
           return;
         }
 
-        const fallback = buildLocalIntakeFallback(raw, errorCode);
+        const fallback = buildLocalIntakeFallback(raw, errorCode, locale);
         setTurns((prev) =>
           prev.map((turn) =>
             turn.id === id
@@ -160,7 +160,7 @@ export function useIntakeChat() {
         if (abortControllerRef.current === controller) abortControllerRef.current = null;
       }
     },
-    [draft],
+    [draft, locale],
   );
 
   const reset = useCallback(() => {

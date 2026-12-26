@@ -54,7 +54,7 @@ OpenClaw（龙虾架构）的价值核心，不在「壳」，而在连接四面
 
 ## 刚柔一体：不同环节，选不同要素
 
-我最近在做一套让小白不用学习、直接调用 Skill 的 Skill——[vibe0s](https://github.com/AdgaiWalker/vibe0s)。
+我最近在做一套让小白不用学习、直接调用 Skill 的 Skill——[vibe0s](https://github.com/AdgaiWalker/vibe0s)（站内项目记录见 [[vibe0s|vibe0s]]）。
 
 开发时碰到一个关键难点：
 
@@ -102,3 +102,5 @@ Agent 才能真正从「软件聊天」，走向「物理世界生产力」。
 ---
 
 **文字驱动创造性，代码给予确定结果，规则予以兜底。**
+
+延伸脉络：网关落地到物理载体见 [[bot-physical-body|Bot 的精华在物理环境]]，确定性代码与 LLM 分工的实操案例见 [[goout|GoOut]]，生产关系层面的抽象见 [[2026-11-19|人机协作信息生产]]。

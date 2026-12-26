@@ -5,7 +5,6 @@ updated: 2026-06-17
 type: learn
 hall: kit
 level: 入门
-emoji: 🤖
 summary: 做一件以前做不到的事——从零驾驭 Claude Code 命令行 agent，自动化装好全栈开发环境。
 series: 跟学
 seriesOrder: 1
@@ -37,7 +36,7 @@ aiUsePolicy:
 3. 后缀 `.md` 文档打不开或阅读困难——应用商店下载 Typedown。
 4. 看不到做的界面——默认浏览器为 Chrome，提示词「帮我启动项目」，如果没有画面，打开开发者模式修 bug。
 
-> 后续用 AI 更顺畅，推荐看 [0、得到一台好用的电脑](https://lcndccjmtf4f.feishu.cn/wiki/J8jDwimY9ieoxSktXpCccVKhngf)，并推荐截图勾画软件 ZoomIt。
+> 后续用 AI 更顺畅，推荐看 [0、得到一台好用的电脑](https://lcndccjmtf4f.feishu.cn/wiki/J8jDwimY9ieoxSktXpCccVKhngf)，并推荐截图勾画软件 ZoomIt（macOS 版改造记录见 [[dorazoom|DoraZoom]]）。
 
 ## 0、token 渠道
 
@@ -48,7 +47,7 @@ aiUsePolicy:
 
 先从一个身边触手可及的小事开始：一个个人博客、一个梦想中的马里奥、一个粒子交互的花朵——一件别人能做到、原来你做不到的事情。
 
-如果没想到，可以到 https://www.iwalk.pro/ 抽（Spark）一个点子！
+如果没想到，可以翻翻 https://www.iwalk.pro/posts 找找灵感。
 
 ## 2、下载 CodeBuddy
 
@@ -150,4 +149,4 @@ Claude Code 自由奔跑模式，不用点授权，但也有概率误删重要�
 
 ---
 
-做到这，相信你不仅敢信、也敢干了吧！加入我们一起做学徒，为了做得更好。一直更新的 [iwalk.pro](https://www.iwalk.pro/about)。
+做到这，相信你不仅敢信、也敢干了吧！下一步可继续看 [[codex-intro|Codex入门]]，低价模型渠道见 [[ai-low-cost-access|我每个月在 AI 模型上的花销]]；欢迎进 [[idea-cocreate|DIYBOT 探索群]] 一起交流，或看 [关于我](/me)。

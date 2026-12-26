@@ -67,3 +67,5 @@ GoOut 是一个单人自用的个人统筹 Agent。它不把创作、外出和�
 ## 下一步
 
 先修复当天开始时间回归并恢复全绿，再完成带 PostgreSQL 的集成复核；之后继续用真实日程验证局部重排、长期记忆和移动端体验，而不是先扩更多场景名词。
+
+关联脉络：LLM 理解与确定性代码分工的架构思路见 [[lobster-core-value|龙虾的核心价值]]，同系列桌面探索见 [[vibe0s|vibe0s]]、[[itab-agent-spaces|iTab Agent Spaces]] 与 [[molan-ai-file-assistant|墨览]]。

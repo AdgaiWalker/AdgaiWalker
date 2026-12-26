@@ -1,7 +1,7 @@
 ---
 title: DIYBOT 探索群与常用 AI 基建
 date: 2026-05-01
-updated: 2026-12-22
+updated: 2026-12-26
 tags: [AI, 落地, 社群, 基建, 工具]
 type: knowledge
 hall: condition
@@ -30,7 +30,7 @@ qrCode: /images/qr/diybot-explore.png
 
 ![DIYBOT 探索群二维码](/images/qr/diybot-explore.png)
 
-> 二维码 7 天内（12 月 29 日前）有效；若过期，可加微信 `wrjy2049` 备注「DIYBOT」拉群。
+> 二维码 7 天内（1 月 2 日前）有效；若过期，可加微信 `wrjy2049` 备注「DIYBOT」拉群。
 
 ---
 

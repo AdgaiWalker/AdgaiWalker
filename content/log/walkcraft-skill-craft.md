@@ -36,9 +36,9 @@ resources:
 
 ## 来自 Ferry 的实践
 
-Skill-Craft 不是凭空发明的。它来自 Ferry 五公理的实践落地：
+Skill-Craft 来自 [[ferry-theory|Ferry 五公理]] 的实践落地：
 
-- **做减法** → Phase 5 三把刀（离去/转化/迁移）
+- **[[subtraction-dialogue|做减法]]** → Phase 5 三把刀（离去/转化/迁移）
 - **熵减命令** → 经验库把混乱经验变成有序规则
 - **螺旋进化** → 案例→模式→新案例→更精确的模式，每转一圈 f 本身变强
 - **否定之否定** → 每个被证伪的假设都是进化燃料
@@ -73,6 +73,8 @@ Phase 6: 通用化
 
 当前积累：
 - 案例 001：astro-component-diagnosis（React→Astro 组件诊断适配）
-- 案例 002：side-hustle-blueprint（副业蓝图技能的架构进化）
+- 案例 002：[[side-hustle-blueprint|side-hustle-blueprint]]（副业蓝图技能的架构进化）
 - 模式 1：框架组件评估
 - 模式 2：技能即守门员
+
+关于 Skill 为什么来自经验判断而不止是单文件提示词，见 [[on-people-and-skill|关于人与 Skill]]；多 Skill 编排实验见 [[vibe0s|vibe0s]]。

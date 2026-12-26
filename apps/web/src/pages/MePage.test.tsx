@@ -32,7 +32,7 @@ describe('MePage 关于我', () => {
     );
     expect(screen.getByRole('heading', { name: '我做的事' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '我做过的事' })).toBeInTheDocument();
-    expect(screen.getByText(/我致力于用 AI 帮人省下瞎折腾的功夫，花更少的注意力，去做更有价值的事/)).toBeInTheDocument();
+    expect(screen.getByText(/我致力于探索并搭建普通人用得上的 AI 基建、工具与实践，帮人花更少的注意力，去做自己真正感兴趣、也面向未来的事/)).toBeInTheDocument();
     expect(screen.getByText(/帮人用好手头的算力、训自己的私有模型、存好自己的私人数据、看清什么东西真值得学/)).toBeInTheDocument();
     expect(screen.getByText(/目前先暂停，等 token 便宜得像水电一样再开/)).toBeInTheDocument();
     expect(screen.getByText(/2026 年 12 月，把此前零散的折腾收敛成/)).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('MePage 关于我', () => {
     const whatIDoHeading = screen.getByRole('heading', { name: '我做的事' });
     const whatIDoParagraph = whatIDoHeading.nextElementSibling;
     expect(whatIDoParagraph?.textContent).toBe(
-      '我致力于用 AI 帮人省下瞎折腾的功夫，花更少的注意力，去做更有价值的事。现在主要在做四块：帮人用好手头的算力、训自己的私有模型、存好自己的私人数据、看清什么东西真值得学。平时也打理未然界域，做出来能直接用的有 Goodloop、DoraZoom、OwnLine 和 Minimal UX；之前搭过一台不关机的物理 Bot，目前先暂停，等 token 便宜得像水电一样再开。',
+      '我致力于探索并搭建普通人用得上的 AI 基建、工具与实践，帮人花更少的注意力，去做自己真正感兴趣、也面向未来的事。现在主要在做四块：帮人用好手头的算力、训自己的私有模型、存好自己的私人数据、看清什么东西真值得学。平时也打理未然界域，做出来能直接用的有 Goodloop、DoraZoom、OwnLine 和 Minimal UX；之前搭过一台不关机的物理 Bot，目前先暂停，等 token 便宜得像水电一样再开。',
     );
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',

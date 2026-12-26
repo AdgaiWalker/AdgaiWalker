@@ -73,7 +73,7 @@ x 和 y 之间的差距是驱动力。差距归零，任务完成；差距再生
 
 Ferry 不是一个孤立的项目，它是一棵树：
 
-- **根**：Ferry 理论本身（本仓库）
+- **根**：[[ferry-theory|Ferry 理论建构]]（以 [[subtraction-dialogue|做减法]] 等核心公理立根）
 - **干**：[Walkcraft-Skill-Craft](/posts/walkcraft-skill-craft) — 从 Ferry 实践中提炼的技能制作方法论
 - **枝**：[副业蓝图](/posts/side-hustle-blueprint) — 用 Skill-Craft 方法论产出的具体技能
 - **果**：经验回流 — 每个枝的实践反哺 Skill-Craft 的经验库，方法论越转越强

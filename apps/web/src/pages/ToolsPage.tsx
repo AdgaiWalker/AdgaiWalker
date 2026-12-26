@@ -15,8 +15,8 @@ export function ToolsPage() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { t } = useI18n();
-  const chat = useIntakeChat();
+  const { locale, t } = useI18n();
+  const chat = useIntakeChat(locale);
   const { turns, loading, onDraftChange, send, stop, reset } = chat;
   const consumedAskRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);

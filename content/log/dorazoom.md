@@ -85,3 +85,5 @@ DoraZoom 是哆啦个人版的 macOS 屏幕讲解工具，基于 Microsoft Sysin
 ## 下一步
 
 保持功能面克制，持续按真实日常日志优化标注语义质量与跨模态时间线信噪比，并独立跟进 Mac App Store 发行状态。
+
+关联脉络：桌面与多屏实战环境见 [[dora-gear|我的生产力装备]]，同属本地文件与视觉上下文探索的还有 [[molan-ai-file-assistant|墨览]] 与 [[itab-agent-spaces|iTab Agent Spaces]]。

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as articleVersions from '../article-versions';
+import * as contentBodies from '../content-bodies';
 import { PostDetailPage } from './PostDetailPage';
 import { PostHistoryPage } from './PostHistoryPage';
 import { PostVersionPage } from './PostVersionPage';
@@ -87,10 +88,13 @@ describe('Wiki 详情 / 版本历史 / 归档页', () => {
   });
 
   it('未成篇双链在详情页渲染为待写态 span 而不是裸 [[...]]', () => {
+    vi.spyOn(contentBodies, 'getPostBodyBySlug').mockReturnValue(
+      '这里引用一篇 [[not-yet-written-note|待写示例]]。',
+    );
     const { container } = renderRoute('/posts/419a2f');
     const unresolved = container.querySelector('span.wikilink-unresolved[title="待写词条"]');
     expect(unresolved).not.toBeNull();
-    expect(unresolved?.textContent).toBe('工具库');
+    expect(unresolved?.textContent).toBe('待写示例');
     expect(container.textContent).not.toContain('[[');
   });
 

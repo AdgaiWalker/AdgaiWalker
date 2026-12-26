@@ -74,3 +74,5 @@ iTab Agent Spaces 把熟悉的新标签页改造成一个本地 Agent 任务空�
 ## 下一步
 
 先把当前 Page/Card/Presentation 改造收成可回退的提交，再验证长任务、失败恢复和多桌切换；插件化只接真实出现的第三类能力，不提前造空扩展点。
+
+关联脉络：早期交互槽位设想见 [[cli-command-palette|CLI 命令面板]]，本地文件与视觉协同见 [[molan-ai-file-assistant|墨览]]、[[dorazoom|DoraZoom]]，底层任务编排见 [[vibe0s|vibe0s]] 与 [[bot|个人 BOT 技术栈]]。

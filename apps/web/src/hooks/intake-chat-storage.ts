@@ -1,6 +1,8 @@
 import {
   DEFAULT_QUICK_REPLIES,
   ruleNextStep,
+  type NextStepBucketId,
+  type SiteLocale,
 } from '@walker/shared';
 import type { IntakeResult } from '../api/public-api';
 import { getAllItems } from '../content';
@@ -88,31 +90,77 @@ export function clearStoredIntakeChat(): void {
   } catch {}
 }
 
+const EN_FALLBACK_NEXT_STEPS: Record<NextStepBucketId, string> = {
+  'learn-ai':
+    'Pick one tiny real task (e.g. summarizing a note), run it with the same AI tool 3 times, and note where you get stuck each time.',
+  writing:
+    'Write one sentence naming who the reader is and what they should take away; sketch 5 outline bullets before drafting a paragraph.',
+  coding:
+    'Reproduce the bug and write down expected vs. actual behavior; fix the smallest verifiable path first before widening scope.',
+  form:
+    'List up to 5 required fields and where submissions go; draft a plain-text schema before picking a tool.',
+  productivity:
+    'Pick your most repetitive task this week, note its trigger and time cost, and automate or template just one step first.',
+  default:
+    'Describe one concrete scene in a sentence: who you are, what you are trying to do, and the exact step blocking you.',
+};
+
+const EN_FALLBACK_QUICK_REPLIES: Record<NextStepBucketId, string[]> = {
+  'learn-ai': ['Which tool fits best?', 'Prompts feel too vague', 'How to fit AI into my routine'],
+  writing: ['Stuck on the opening', 'Structure feels scattered', 'How to trim it down'],
+  coding: ['Environment error', 'Unsure which approach', 'Logic is not working'],
+  productivity: ['Too many tools to pick', 'Workflow feels clunky', 'Hard to keep the habit'],
+  form: ['Requirements are fuzzy', 'How to scope an MVP', 'What is step one?'],
+  default: ['What is step one?', 'Any lower-cost path?', 'What if I stay stuck?'],
+};
+
+function resolveEnglishBucketFallback(raw: string, matched: NextStepBucketId): NextStepBucketId {
+  if (matched !== 'default') return matched;
+  const lower = raw.toLowerCase();
+  if (/learn ai|start|beginner/.test(lower)) return 'learn-ai';
+  if (/write|writing|essay|article|note|draft|outline/.test(lower)) return 'writing';
+  if (/bug|code|debug|tool|build|error|app|ui/.test(lower)) return 'coding';
+  if (/workflow|repeat|repetitive|automate|automation|productivity/.test(lower)) return 'productivity';
+  if (/form|signup|survey|collect/.test(lower)) return 'form';
+  return 'default';
+}
+
 /** 构造本地无阻塞规则拆解兜底及站内初始检索结果。 */
 export function buildLocalIntakeFallback(
   raw: string,
   errorCode: string | null | undefined,
+  locale: SiteLocale = 'zh-CN',
 ): {
   answer: IntakeResult;
   relatedPosts: IntakeRelatedPost[];
   degradedNotice: string | null;
 } {
   const local = ruleNextStep(raw);
+  const bucketId = locale === 'en' ? resolveEnglishBucketFallback(raw, local.bucketId) : local.bucketId;
   const answer: IntakeResult = {
     clueId: 'local-fallback',
-    nextStep: local.nextStep,
-    bucketId: local.bucketId,
+    nextStep: locale === 'en' ? EN_FALLBACK_NEXT_STEPS[bucketId] : local.nextStep,
+    bucketId,
     aiUsedFlag: false,
     poolStatus: 'local',
-    quickReplies: DEFAULT_QUICK_REPLIES[local.bucketId] ?? DEFAULT_QUICK_REPLIES.default,
+    quickReplies:
+      locale === 'en'
+        ? (EN_FALLBACK_QUICK_REPLIES[bucketId] ?? EN_FALLBACK_QUICK_REPLIES.default)
+        : (DEFAULT_QUICK_REPLIES[bucketId] ?? DEFAULT_QUICK_REPLIES.default),
   };
   const relatedPosts: IntakeRelatedPost[] = searchContentItems(getAllItems(), raw, 3)
     .map((hit) => ({ title: hit.title, url: hit.url }));
   const degradedNotice =
-    errorCode === 'guest-quota-exceeded'
-      ? '免费 AI 次数已用完，已切换为本地拆解'
-      : errorCode === 'rate-limited'
-        ? '提问较频繁，先提供本地拆解'
-        : null;
+    locale === 'en'
+      ? errorCode === 'guest-quota-exceeded'
+        ? 'Free AI quota used up — switched to local breakdown'
+        : errorCode === 'rate-limited'
+          ? 'Too many requests — showing a local breakdown for now'
+          : null
+      : errorCode === 'guest-quota-exceeded'
+        ? '免费 AI 次数已用完，已切换为本地拆解'
+        : errorCode === 'rate-limited'
+          ? '提问较频繁，先提供本地拆解'
+          : null;
   return { answer, relatedPosts, degradedNotice };
 }

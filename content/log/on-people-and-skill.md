@@ -56,3 +56,7 @@ layout: immersive
 
 6 月 9 日丙寅时 封键
 一个 walker
+
+---
+
+延伸脉络：方法论沉淀见 [[walkcraft-skill-craft|Walkcraft-Skill-Craft]]，底层映射见 [[ferry-theory|Ferry 理论建构]]，多 Skill 编排实验见 [[vibe0s|vibe0s]]。
