@@ -3,6 +3,12 @@ import { PrismaClient } from '@prisma/client';
 import { storageUnavailable } from '../common/http-error';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 
+export function normalizeSqliteClientUrl(url: string): string {
+  if (!url.startsWith('file:')) return url;
+  if (/(?:[?&])connection_limit=/.test(url)) return url;
+  return url.includes('?') ? `${url}&connection_limit=1` : `${url}?connection_limit=1`;
+}
+
 @Injectable()
 export class PrismaAdapter implements OnModuleInit, OnModuleDestroy {
   private client: PrismaClient | null = null;
@@ -12,7 +18,7 @@ export class PrismaAdapter implements OnModuleInit, OnModuleDestroy {
     const url = config.getDatabaseUrl();
     this.databaseUrl = url;
     if (url) {
-      this.client = new PrismaClient({ datasources: { db: { url } } });
+      this.client = new PrismaClient({ datasources: { db: { url: normalizeSqliteClientUrl(url) } } });
     }
   }
 

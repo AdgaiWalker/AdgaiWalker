@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
-import { PrismaAdapter } from './prisma.adapter';
+import { PrismaAdapter, normalizeSqliteClientUrl } from './prisma.adapter';
 
 function fakeConfig(databaseUrl: string | undefined): AppConfigPort {
   return {
@@ -25,7 +25,20 @@ describe('PrismaAdapter SQLite WAL 初始化', () => {
     }
   });
 
-  it('file: SQLite 库在 onModuleInit 时开启 WAL、synchronous=NORMAL 与 busy_timeout=5000', async () => {
+  it('normalizeSqliteClientUrl 仅为无 connection_limit 的 file: URL 补齐单连接参数', () => {
+    expect(normalizeSqliteClientUrl('file:/tmp/a.db')).toBe('file:/tmp/a.db?connection_limit=1');
+    expect(normalizeSqliteClientUrl('file:/tmp/a.db?socket_timeout=5')).toBe(
+      'file:/tmp/a.db?socket_timeout=5&connection_limit=1',
+    );
+    expect(normalizeSqliteClientUrl('file:/tmp/a.db?connection_limit=2')).toBe(
+      'file:/tmp/a.db?connection_limit=2',
+    );
+    expect(normalizeSqliteClientUrl('postgresql://user:pass@localhost:5432/db')).toBe(
+      'postgresql://user:pass@localhost:5432/db',
+    );
+  });
+
+  it('file: SQLite 库在 onModuleInit 时开启 WAL、synchronous=NORMAL 与 busy_timeout=5000，且并发读取仍保持同一连接 PRAGMA', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walker-prisma-wal-'));
     tempDirs.push(dir);
     const dbFile = path.join(dir, 'wal.db');
@@ -36,19 +49,23 @@ describe('PrismaAdapter SQLite WAL 初始化', () => {
     await adapter.onModuleInit();
 
     const client = adapter.getClient()!;
-    const journal = await client.$queryRawUnsafe<Array<{ journal_mode: string }>>('PRAGMA journal_mode;');
-    const sync = await client.$queryRawUnsafe<Array<{ synchronous: number }>>('PRAGMA synchronous;');
-    const timeout = await client.$queryRawUnsafe<Array<{ timeout: number }>>('PRAGMA busy_timeout;');
-    const tempStore = await client.$queryRawUnsafe<Array<{ temp_store: number }>>('PRAGMA temp_store;');
-    const cacheSize = await client.$queryRawUnsafe<Array<{ cache_size: number }>>('PRAGMA cache_size;');
-    const mmapSize = await client.$queryRawUnsafe<Array<{ mmap_size: number }>>('PRAGMA mmap_size;');
+    for (let round = 0; round < 3; round += 1) {
+      const [journal, sync, timeout, tempStore, cacheSize, mmapSize] = await Promise.all([
+        client.$queryRawUnsafe<Array<{ journal_mode: string }>>('PRAGMA journal_mode;'),
+        client.$queryRawUnsafe<Array<{ synchronous: number }>>('PRAGMA synchronous;'),
+        client.$queryRawUnsafe<Array<{ timeout: number }>>('PRAGMA busy_timeout;'),
+        client.$queryRawUnsafe<Array<{ temp_store: number }>>('PRAGMA temp_store;'),
+        client.$queryRawUnsafe<Array<{ cache_size: number }>>('PRAGMA cache_size;'),
+        client.$queryRawUnsafe<Array<{ mmap_size: number }>>('PRAGMA mmap_size;'),
+      ]);
 
-    expect(journal[0]?.journal_mode?.toLowerCase()).toBe('wal');
-    expect(Number(sync[0]?.synchronous)).toBe(1);
-    expect(Number(timeout[0]?.timeout)).toBe(5000);
-    expect(Number(tempStore[0]?.temp_store)).toBe(2);
-    expect(Number(cacheSize[0]?.cache_size)).toBe(-16000);
-    expect(Number(mmapSize[0]?.mmap_size)).toBe(67108864);
+      expect(journal[0]?.journal_mode?.toLowerCase()).toBe('wal');
+      expect(Number(sync[0]?.synchronous)).toBe(1);
+      expect(Number(timeout[0]?.timeout)).toBe(5000);
+      expect(Number(tempStore[0]?.temp_store)).toBe(2);
+      expect(Number(cacheSize[0]?.cache_size)).toBe(-16000);
+      expect(Number(mmapSize[0]?.mmap_size)).toBe(67108864);
+    }
   });
 
   it('未配置数据库或非 file: URL 时跳过 PRAGMA 且不报错', async () => {
