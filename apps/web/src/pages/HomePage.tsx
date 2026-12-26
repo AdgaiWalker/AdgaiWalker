@@ -72,7 +72,7 @@ export function HomePage() {
   const essays = useMemo(
     () =>
       [...getBrowseItems()]
-        .filter((item) => item.type !== 'project' && item.type !== 'idea')
+        .filter((item) => item.type !== 'project' && item.type !== 'idea' && item.slug !== 'idea-cocreate')
         .sort(comparePostsByActivityDesc)
         .map((item) => applyTranslationToEntry(item, translations)),
     // eslint-disable-next-line react-hooks/exhaustive-deps

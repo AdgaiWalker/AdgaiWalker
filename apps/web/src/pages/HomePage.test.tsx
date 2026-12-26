@@ -27,8 +27,8 @@ describe('HomePage 一张纸', () => {
     expect(screen.getByRole('heading', { level: 1, name: '你好，我是 Dora。' })).toBeInTheDocument();
     expect(screen.getByText(/05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者/)).toBeInTheDocument();
     expect(screen.queryByText(/Walker 是我给自己的状态/)).toBeNull();
-    expect(screen.getByText(/我致力于探索如何帮人看见、用好 AI，砍掉不必要环节，多做有趣的事/)).toBeInTheDocument();
-    expect(screen.getByText(/吃美食、和 Bot 合伙造 AI 应用基建、产品出海、探索 Web3 与未来/)).toBeInTheDocument();
+    expect(screen.getByText(/我致力于通过自己实测好用的 AI 工具与教程，帮人花更少的注意力，做更有价值的事/)).toBeInTheDocument();
+    expect(screen.getByText(/吃美食、和 Bot 合伙搞算力、模型、存数据与 AI 教程，也做产品出海、探索 Web3 与未来/)).toBeInTheDocument();
     expect(screen.getByText(/记下人生余下 29 年/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '更多关于我' })).toHaveAttribute('href', WEB_ROUTES.me);
     expect(screen.getByRole('link', { name: '我的工作室' })).toHaveAttribute('href', 'https://cuspnow.com');
@@ -49,13 +49,17 @@ describe('HomePage 一张纸', () => {
       'href',
       '/posts/fear-as-fuel',
     );
-    expect(within(postsSection).getByRole('link', { name: '点子是不分时空的资产' })).toHaveAttribute(
-      'href',
-      '/posts/ideas-beyond-time',
-    );
     expect(within(postsSection).getByRole('link', { name: '设计为人与内容搭桥' })).toHaveAttribute(
       'href',
       '/posts/design-for-people',
+    );
+    expect(within(postsSection).getByRole('link', { name: '我每个月在 AI 模型上的花销，不到正常价格的三分之一' })).toHaveAttribute(
+      'href',
+      '/posts/ai-low-cost-access',
+    );
+    expect(within(postsSection).getByRole('link', { name: '我的生产力装备：选装备三步法与实测清单' })).toHaveAttribute(
+      'href',
+      '/posts/dora-gear',
     );
   });
 
@@ -135,25 +139,27 @@ describe('HomePage 一张纸', () => {
     expect(screen.queryByRole('button', { name: '寄出' })).toBeNull();
   });
 
-  it('文章区块默认只露最新 8 篇，点展开按钮原地显示其余全部文章', async () => {
+  it('文章区块默认只露最新 8 篇，排除 idea-cocreate 资源页，点展开按钮原地显示其余全部文章', async () => {
     const user = userEvent.setup();
     renderHome();
     const essaysTotal = getBrowseItems().filter(
-      (item) => item.type !== 'project' && item.type !== 'idea',
+      (item) => item.type !== 'project' && item.type !== 'idea' && item.slug !== 'idea-cocreate',
     ).length;
     const section = screen.getByRole('region', { name: '文章' });
     expect(within(section).getAllByRole('listitem')).toHaveLength(Math.min(8, essaysTotal));
+    expect(section.querySelectorAll('a[href="/posts/idea-cocreate"]')).toHaveLength(0);
     const expand = within(section).getByRole('button', {
       name: `展开其余 ${essaysTotal - 8} 篇`,
     });
     await user.click(expand);
     expect(within(section).getAllByRole('listitem')).toHaveLength(essaysTotal);
+    expect(section.querySelectorAll('a[href="/posts/idea-cocreate"]')).toHaveLength(0);
   });
 
   it('里程碑修订文章按活跃度排在前面，并展示有效日期与修订标记', () => {
     renderHome();
     const expected = getBrowseItems()
-      .filter((item) => item.type !== 'project' && item.type !== 'idea')
+      .filter((item) => item.type !== 'project' && item.type !== 'idea' && item.slug !== 'idea-cocreate')
       .sort(comparePostsByActivityDesc);
     const section = screen.getByRole('region', { name: '文章' });
     const listItems = within(section).getAllByRole('listitem');
@@ -215,8 +221,9 @@ describe('HomePage 一张纸', () => {
     const starterSlugs = new Set([
       'future-already-here',
       'fear-as-fuel',
-      'ideas-beyond-time',
       'design-for-people',
+      'ai-low-cost-access',
+      'dora-gear',
     ]);
 
     // 单个缺失 visibility + 单个 readable: false
@@ -247,13 +254,17 @@ describe('HomePage 一张纸', () => {
     expect(within(postsSection).getByText('先读')).toBeInTheDocument();
     expect(partial.container.querySelectorAll('a[href="/posts/future-already-here"]')).toHaveLength(0);
     expect(partial.container.querySelectorAll('a[href="/posts/fear-as-fuel"]')).toHaveLength(0);
-    expect(within(postsSection).getByRole('link', { name: '点子是不分时空的资产' })).toHaveAttribute(
-      'href',
-      '/posts/ideas-beyond-time',
-    );
     expect(within(postsSection).getByRole('link', { name: '设计为人与内容搭桥' })).toHaveAttribute(
       'href',
       '/posts/design-for-people',
+    );
+    expect(within(postsSection).getByRole('link', { name: '我每个月在 AI 模型上的花销，不到正常价格的三分之一' })).toHaveAttribute(
+      'href',
+      '/posts/ai-low-cost-access',
+    );
+    expect(within(postsSection).getByRole('link', { name: '我的生产力装备：选装备三步法与实测清单' })).toHaveAttribute(
+      'href',
+      '/posts/dora-gear',
     );
     partial.unmount();
 

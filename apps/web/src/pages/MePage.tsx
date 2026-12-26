@@ -72,12 +72,6 @@ export function MePage() {
         <h2>{t.me.whatIDoHeading}</h2>
         <p>
           {t.me.whatIDoPrefix}
-          {readableSlugs.has(profile.aboutLink.slug) ? (
-            <Link to={postHref(profile.aboutLink.slug, locale)}>{t.me.physicalBotLink}</Link>
-          ) : (
-            t.me.physicalBotLink
-          )}
-          {t.me.whatIDoStudioLead}
           {studio ? <WorkInlineLink entry={studio} locale={locale} /> : null}
           {t.me.whatIDoCoreLead}
           {coreWorks.map((item, index) => (
@@ -86,6 +80,12 @@ export function MePage() {
               <WorkInlineLink entry={item} locale={locale} />
             </Fragment>
           ))}
+          {t.me.whatIDoPausedLead}
+          {readableSlugs.has(profile.aboutLink.slug) ? (
+            <Link to={postHref(profile.aboutLink.slug, locale)}>{t.me.physicalBotLink}</Link>
+          ) : (
+            t.me.physicalBotLink
+          )}
           {t.me.whatIDoSuffix}
         </p>
         <p>

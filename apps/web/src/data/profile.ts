@@ -30,15 +30,17 @@ export type WorkEntry = {
 export const STARTER_POSTS = [
   { slug: 'future-already-here', title: '未来在来了' },
   { slug: 'fear-as-fuel', title: '我的畏惧，也是动力' },
-  { slug: 'ideas-beyond-time', title: '点子是不分时空的资产' },
   { slug: 'design-for-people', title: '设计为人与内容搭桥' },
+  { slug: 'ai-low-cost-access', title: '我每个月在 AI 模型上的花销，不到正常价格的三分之一' },
+  { slug: 'dora-gear', title: '我的生产力装备：选装备三步法与实测清单' },
 ] as const;
 
 export const STARTER_POSTS_EN = [
   { slug: 'future-already-here', title: 'The Future Is Already Here' },
   { slug: 'fear-as-fuel', title: 'My Fear Is Also My Fuel' },
-  { slug: 'ideas-beyond-time', title: 'Ideas Are Assets Beyond Time and Space' },
   { slug: 'design-for-people', title: 'Design Builds Bridges Between People and Content' },
+  { slug: 'ai-low-cost-access', title: 'How I Cut My Monthly AI Model Spend to Under a Third' },
+  { slug: 'dora-gear', title: 'My Productivity Gear: A 3-Step Method and Tested Kit' },
 ] as const;
 
 export function getStarterPosts(locale: SiteLocale) {
@@ -53,7 +55,7 @@ export const PROFILE = {
   greeting: '你好，我是 Dora。',
   intro: [
     `05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者。${SITE_DESCRIPTIONS['zh-CN']}`,
-    '吃美食、和 Bot 合伙造 AI 应用基建、产品出海、探索 Web3 与未来。这是我的公开笔记本：学说人话，记下人生余下 29 年。',
+    '吃美食、和 Bot 合伙搞算力、模型、存数据与 AI 教程，也做产品出海、探索 Web3 与未来。这是我的公开笔记本：学说人话，记下人生余下 29 年。',
   ] as readonly string[],
   aboutLead: [
     'Walker 是一种状态：带着自己的目标，准备出发、正在出发、歇会再出发。空乘专业给了我时间，马哲给了我方法，AI 给了我路。',
@@ -191,7 +193,7 @@ export const PROFILE_EN: typeof PROFILE = {
   greeting: "Hi, I'm Dora.",
   intro: [
     `Born in 2005, enrolled in 2024 to study art at Heihe University, and a knowledge-driven AI practitioner. ${SITE_DESCRIPTIONS.en}`,
-    'Good food, teaming up with bots to build AI app infrastructure, shipping global products, and exploring Web3 and what comes next. This is my public notebook: learning to speak plainly and documenting the next 29 years.',
+    'Good food, teaming up with bots on compute, models, data storage, and AI tutorials, plus shipping global products and exploring Web3 and what comes next. This is my public notebook: learning to speak plainly and documenting the next 29 years.',
   ] as readonly string[],
   aboutLead: [
     'Walker is a state of motion: carrying a goal of your own, getting ready to set out, already on the road, pausing for breath, then heading out again. Aviation studies gave me time, philosophy gave me a method, and AI gave me a road.',

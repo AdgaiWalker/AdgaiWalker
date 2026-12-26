@@ -32,9 +32,9 @@ describe('MePage 关于我', () => {
     );
     expect(screen.getByRole('heading', { name: '我做的事' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '我做过的事' })).toBeInTheDocument();
-    expect(screen.getByText(/我致力于探索如何把人的注意力从重复步骤里解放出来/)).toBeInTheDocument();
-    expect(screen.getByText(/目前先暂停，等 token 便宜得像水电一样再重启/)).toBeInTheDocument();
-    expect(screen.getByText(/把数据与控制权留给用户的 AI 基建/)).toBeInTheDocument();
+    expect(screen.getByText(/我致力于用 AI 帮人省下瞎折腾的功夫，花更少的注意力，去做更有价值的事/)).toBeInTheDocument();
+    expect(screen.getByText(/帮人用好手头的算力、训自己的私有模型、存好自己的私人数据、看清什么东西真值得学/)).toBeInTheDocument();
+    expect(screen.getByText(/目前先暂停，等 token 便宜得像水电一样再开/)).toBeInTheDocument();
     expect(screen.getByText(/2026 年 12 月，把此前零散的折腾收敛成/)).toBeInTheDocument();
     expect(screen.getByText(/2025 年 8 月底/)).toBeInTheDocument();
     expect(screen.getByText(/一直支持我的家人，引我入门的秋芝，带我成长的海哥/)).toBeInTheDocument();
@@ -68,6 +68,11 @@ describe('MePage 关于我', () => {
     );
     expect(screen.getByRole('link', { name: 'DoraZoom' })).toHaveAttribute('href', '/posts/dorazoom');
     expect(screen.queryByText('dsh-mail')).toBeNull();
+    const whatIDoHeading = screen.getByRole('heading', { name: '我做的事' });
+    const whatIDoParagraph = whatIDoHeading.nextElementSibling;
+    expect(whatIDoParagraph?.textContent).toBe(
+      '我致力于用 AI 帮人省下瞎折腾的功夫，花更少的注意力，去做更有价值的事。现在主要在做四块：帮人用好手头的算力、训自己的私有模型、存好自己的私人数据、看清什么东西真值得学。平时也打理未然界域，做出来能直接用的有 Goodloop、DoraZoom、OwnLine 和 Minimal UX；之前搭过一台不关机的物理 Bot，目前先暂停，等 token 便宜得像水电一样再开。',
+    );
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/AdgaiWalker',

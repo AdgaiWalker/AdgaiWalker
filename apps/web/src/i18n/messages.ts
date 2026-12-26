@@ -45,9 +45,9 @@ export interface WebMessages {
     practiceSuffix: string;
     whatIDoHeading: string;
     whatIDoPrefix: string;
-    physicalBotLink: string;
-    whatIDoStudioLead: string;
     whatIDoCoreLead: string;
+    whatIDoPausedLead: string;
+    physicalBotLink: string;
     whatIDoSuffix: string;
     andJoin: string;
     listJoin: string;
@@ -258,11 +258,11 @@ const ZH_MESSAGES: WebMessages = {
     ideaLink: 'DIYBOT 探索',
     practiceSuffix: '群一起交流。',
     whatIDoHeading: '我做的事',
-    whatIDoPrefix: '我致力于探索如何把人的注意力从重复步骤里解放出来：人只定方向、做整体结果的验证，其余交给一台不关机的',
+    whatIDoPrefix: '我致力于用 AI 帮人省下瞎折腾的功夫，花更少的注意力，去做更有价值的事。现在主要在做四块：帮人用好手头的算力、训自己的私有模型、存好自己的私人数据、看清什么东西真值得学。平时也打理',
+    whatIDoCoreLead: '，做出来能直接用的有 ',
+    whatIDoPausedLead: '；之前搭过一台不关机的',
     physicalBotLink: '物理 Bot',
-    whatIDoStudioLead: '（目前先暂停，等 token 便宜得像水电一样再重启）。现在主要打理',
-    whatIDoCoreLead: '，并和 Bot 一起做几件把数据与控制权留给用户的 AI 基建：',
-    whatIDoSuffix: '。',
+    whatIDoSuffix: '，目前先暂停，等 token 便宜得像水电一样再开。',
     andJoin: ' 和 ',
     listJoin: '、',
     projectsPrefix: '除此之外，也维护着几个顺手造的实验站和开源小工具——',
@@ -484,11 +484,11 @@ const EN_MESSAGES: WebMessages = {
     ideaLink: 'DIYBOT Explore',
     practiceSuffix: ' group.',
     whatIDoHeading: 'What I do',
-    whatIDoPrefix: 'I explore how to free human attention from repetitive steps: humans set direction and verify the whole outcome, while the rest goes to an always-on ',
+    whatIDoPrefix: "I'm working on using AI to save people from pointless busywork, so you can spend less attention and get more valuable things done. Right now I'm focused on four things: helping people put their own compute to good use, train their own private models, keep their own personal data organized, and figure out what's actually worth learning. Day to day I also run ",
+    whatIDoCoreLead: ', and the tools you can already use are ',
+    whatIDoPausedLead: '; the always-on ',
     physicalBotLink: 'physical bot',
-    whatIDoStudioLead: ' (currently paused until tokens are as cheap and abundant as water and electricity). Right now I run ',
-    whatIDoCoreLead: ' and team up with bots to build AI infrastructure that keeps data and control with users: ',
-    whatIDoSuffix: '.',
+    whatIDoSuffix: ' I built earlier is paused for now until tokens get as cheap as water and electricity.',
     andJoin: ', and ',
     listJoin: ', ',
     projectsPrefix: 'I also maintain a few side experiments and small open-source tools — ',
