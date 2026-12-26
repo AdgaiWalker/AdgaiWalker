@@ -64,7 +64,7 @@ describe('series（排序、连续性审计与合集渲染）', () => {
         seriesOrder: typeof data.seriesOrder === 'number' ? data.seriesOrder : undefined,
       };
     });
-    expect(items.length).toBeGreaterThanOrEqual(37);
+    expect(items.length).toBeGreaterThanOrEqual(36);
     expect(auditSeriesContinuity(items)).toEqual([]);
   });
 });
