@@ -27,7 +27,7 @@ describe('HomePage 一张纸', () => {
     expect(screen.getByRole('heading', { level: 1, name: '你好，我是 Dora。' })).toBeInTheDocument();
     expect(screen.getByText(/05 年生，黑河学院 24 级艺术生，用知识的 AI 实践主义者/)).toBeInTheDocument();
     expect(screen.queryByText(/Walker 是我给自己的状态/)).toBeNull();
-    expect(screen.getByText(/我致力于通过自己实测好用的 AI 工具与教程，帮人花更少的注意力，做更有价值的事/)).toBeInTheDocument();
+    expect(screen.getByText(/我致力于探索并搭建普通人用得上的 AI 基建、工具与实践，帮人花更少的注意力，去做自己真正感兴趣、也面向未来的事/)).toBeInTheDocument();
     expect(screen.getByText(/吃美食、和 Bot 合伙搞算力、模型、存数据与 AI 教程，也做产品出海、探索 Web3 与未来/)).toBeInTheDocument();
     expect(screen.getByText(/记下人生余下 29 年/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '更多关于我' })).toHaveAttribute('href', WEB_ROUTES.me);
@@ -126,7 +126,7 @@ describe('HomePage 一张纸', () => {
       'href',
       'https://www.douyin.com/user/MS4wLjABAAAAtFiVHUkHYOtLfF8ZN6Qdt8j-c4KFVjLN9IpeGuFIestUokW7AGwwTLrHX-PJf6oI',
     );
-    expect(within(onlineSection).getByRole('link', { name: /小红书.*叫我哆啦/ })).toHaveAttribute(
+    expect(within(onlineSection).getByRole('link', { name: /小红书.*叫我哆啦 · 18938448161/ })).toHaveAttribute(
       'href',
       'https://www.xiaohongshu.com/user/profile/689dd905000000001802921e',
     );
