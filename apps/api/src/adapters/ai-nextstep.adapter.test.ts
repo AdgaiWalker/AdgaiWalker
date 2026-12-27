@@ -8,6 +8,7 @@ import {
   it } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
 import type { AgentRunInput, DshAgentRunner } from './dsh-agent.runner';
+import type { GeminiDirectRunInput, GeminiDirectRunner } from './gemini-direct.runner';
 import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
 import {
   AiNextStepAdapter,
@@ -260,5 +261,49 @@ describe('AiNextStepAdapter', () => {
     });
     expect(chunks).toEqual(['先看日志', '；再修接口']);
     expect(r.nextStep).toBe('先看日志；再修接口');
+  });
+
+  it('Gemini 直连激活时跳过 dsh runner，走原生 schema 与流式增量', async () => {
+    const dshCalls = { prompts: [] as string[] };
+    const geminiInputs: GeminiDirectRunInput[] = [];
+    const gemini = {
+      isActive: () => true,
+      async run(input: GeminiDirectRunInput) {
+        geminiInputs.push(input);
+        input.onText?.('{"bucketId":"learn-ai","nextStep":"先用 Flash-Lite 跑通');
+        input.onText?.('站内问答。","citations":["ai-low-cost-access"],"quickReplies":["继续"]}');
+        return {
+          output: JSON.stringify({
+            bucketId: 'learn-ai',
+            nextStep: '先用 Flash-Lite 跑通站内问答。',
+            citations: ['ai-low-cost-access'],
+            quickReplies: ['继续'],
+          }),
+          sessionId: 'v1_gemini_tools',
+          elapsedMs: 12,
+          usage: { inputTokens: 10, outputTokens: 8, cacheReadTokens: 0 },
+          model: 'gemini-3.5-flash-lite',
+          fallbackUsed: false,
+        };
+      },
+    } as unknown as GeminiDirectRunner;
+    const chunks: string[] = [];
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'coding', nextStep: '不应调用 dsh' }, dshCalls),
+      makeIndex(ENTRIES),
+      undefined,
+      undefined,
+      gemini,
+    );
+    const res = await adapter.generate('低成本用上 AI', {
+      onNextStepDelta: (d) => chunks.push(d),
+    });
+    expect(dshCalls.prompts).toHaveLength(0);
+    expect(geminiInputs).toHaveLength(1);
+    expect(chunks.join('')).toBe('先用 Flash-Lite 跑通站内问答。');
+    expect(res.aiUsedFlag).toBe(true);
+    expect(res.sessionId).toBe('v1_gemini_tools');
+    expect(res.citations).toEqual([{ slug: 'ai-low-cost-access', title: '低成本用上 AI' }]);
   });
 });

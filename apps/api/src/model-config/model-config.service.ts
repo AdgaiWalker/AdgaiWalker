@@ -68,9 +68,9 @@ function buildProtocolProbeRequest(
   if (protocol === 'google-generative-ai') {
     headers['x-goog-api-key'] = apiKey;
     return {
-      url: `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      url: `${base}/v1/interactions`,
       headers,
-      body: { contents: [{ parts: [{ text: 'ping' }] }], generationConfig: { maxOutputTokens: 16 } },
+      body: { model, input: 'ping', store: false },
     };
   }
   return null;

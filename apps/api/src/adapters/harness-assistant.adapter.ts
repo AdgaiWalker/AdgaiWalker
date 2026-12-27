@@ -31,6 +31,7 @@ import {
 } from '../runtime/resident-dsh-broker';
 import { readNotificationUsage, textDelta } from './harness-protocol';
 import { FsModelDirectory } from './fs-model-directory';
+import { ASSISTANT_RESPONSE_SCHEMA, GeminiDirectRunner } from './gemini-direct.runner';
 import { buildFirstTurnPrompt } from './assistant-prompt';
 export { buildFirstTurnPrompt } from './assistant-prompt';
 export type { HarnessRuntimeFactory, HarnessRuntimeLike };
@@ -64,6 +65,7 @@ export class HarnessAssistantAdapter
     runtimeFactoryOrBroker: HarnessRuntimeFactory | ResidentDshBroker | null = null,
     private readonly timeoutMs: number = ASSISTANT_ASK_TIMEOUT_MS,
     @Optional() modelDirectory?: FsModelDirectory | null,
+    @Optional() private readonly gemini?: GeminiDirectRunner | null,
   ) {
     if (runtimeFactoryOrBroker instanceof ResidentDshBroker) {
       this.broker = runtimeFactoryOrBroker;
@@ -97,6 +99,7 @@ export class HarnessAssistantAdapter
     onText?: (delta: string) => void,
   ): Promise<AssistantRunResult> {
     if (!this.config.isAiEnabled()) return this.fallbackWith(input, 'ai-disabled');
+    if (this.gemini?.isActive()) return this.runGeminiDirect(input, onText);
 
     try {
       return await this.broker.run(async (runtime, { enqueuedAt, lockedAt, waitMs }) => {
@@ -193,6 +196,69 @@ export class HarnessAssistantAdapter
         return this.fallbackWith(input, 'queue-full');
       }
       throw error;
+    }
+  }
+
+  private async runGeminiDirect(
+    input: AssistantAskInput,
+    onText?: (delta: string) => void,
+  ): Promise<AssistantRunResult> {
+    if (input.signal?.aborted) return this.fallbackWith(input, 'client-abort');
+    let entries: readonly SiteContentFullEntry[] = input.citableEntries ?? [];
+    if (!input.citableEntries) {
+      try {
+        entries = await this.index.loadCitableFull();
+      } catch {
+        entries = [];
+      }
+    }
+    const citableSlugs = new Set(entries.map((e) => e.slug));
+    const resumingGemini = Boolean(input.sessionId && input.sessionId.startsWith('v1_'));
+    const prompt = resumingGemini
+      ? input.text
+      : buildFirstTurnPrompt(entries, input.text, undefined, { focusSlug: input.focusSlug });
+    const emitAnswerDelta = onText
+      ? createIncrementalFieldEmitter(extractStreamedAnswer, onText)
+      : undefined;
+
+    try {
+      const run = await this.gemini!.run({
+        prompt,
+        responseSchema: ASSISTANT_RESPONSE_SCHEMA,
+        timeoutMs: this.timeoutMs,
+        sessionId: input.sessionId,
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(emitAnswerDelta ? { onText: emitAnswerDelta } : {}),
+      });
+      const diagnosis = diagnoseAssistantOutput(run.output, citableSlugs);
+      if (!diagnosis.ok) {
+        console.error(
+          `[assistant] Gemini 降级(bad-output)：${diagnosis.reason} · 原始输出前 200 字：${diagnosis.preview}`,
+        );
+        return this.fallbackWith(input, 'bad-output');
+      }
+      return {
+        answer: diagnosis.value.answer,
+        citations: diagnosis.value.citations,
+        sessionId: run.sessionId ?? input.sessionId ?? 'gemini-session',
+        aiUsedFlag: true,
+        elapsedMs: run.elapsedMs,
+        usage: run.usage,
+        ...(run.firstChunkMs !== undefined ? { firstChunkMs: run.firstChunkMs } : {}),
+        queueWaitMs: 0,
+        degradeReason: null,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const reason: DegradeReason = input.signal?.aborted
+        ? 'client-abort'
+        : /timeout|timed out|abort/i.test(message)
+          ? 'timeout'
+          : 'runtime-error';
+      if (!input.signal?.aborted) {
+        console.error(`[assistant] Gemini 降级(${reason})：`, message);
+      }
+      return this.fallbackWith(input, reason);
     }
   }
 

@@ -98,9 +98,9 @@ const RAW_PRESETS: Record<string, readonly PresetTuple[]> = {
     ['gpt-5.6-luna', 'GPT-5.6 Luna', 'openai-responses', 1_050_000],
   ],
   google: [
-    ['gemini-3.8-flash', 'Gemini 3.8 Flash', 'google-generative-ai', 1_048_576],
-    ['gemini-3.5-flash', 'Gemini 3.5 Flash', 'google-generative-ai', 1_048_576],
-    ['gemini-2.5-pro', 'Gemini 2.5 Pro', 'google-generative-ai', 1_048_576],
+    ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', 'google-generative-ai', 1_048_576, 'Free Tier 稳定低延迟，默认推荐'],
+    ['gemini-helium', 'Gemini Helium', 'google-generative-ai', 1_048_576, '高负载时自动回退至 3.5 Flash-Lite'],
+    ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'google-generative-ai', 1_048_576, '推理较强，高负载时自动回退至 3.5 Flash-Lite'],
   ],
   zai: [
     ['glm-5.3', 'GLM-5.3', 'openai-completions', 1_000_000],

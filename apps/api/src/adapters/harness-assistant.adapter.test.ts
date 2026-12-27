@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
 import type { AssistantRunnerPort } from '../ports/assistant-runner.port';
 import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
+import type { GeminiDirectRunInput, GeminiDirectRunner } from './gemini-direct.runner';
 import {
   ASSISTANT_MAX_QUEUE_WAITERS,
   HarnessAssistantAdapter,
@@ -459,5 +460,57 @@ describe('观测 P1 采集（token / 首字 / 排队 / 降级原因）', () => {
     expect(second.degradeReason).toBe('timeout');
     // 慢回复两次都超时是预期；关键是实例**没有**被重建
     expect(created).toBe(1);
+  });
+
+  it('Gemini 直连激活时跳过 dsh broker，校验 citable 并透传 v1_* 多轮与 usage', async () => {
+    let brokerSpawned = 0;
+    const seen: GeminiDirectRunInput[] = [];
+    const gemini = {
+      isActive: () => true,
+      async run(input: GeminiDirectRunInput) {
+        seen.push(input);
+        input.onText?.('{"answer":"Dora 在《我的 MacBook M1 Pro》里写过 2800 块闲鱼购买经验。","citations":["used-macbook-guide","private-draft"]}');
+        return {
+          output: JSON.stringify({
+            answer: 'Dora 在《我的 MacBook M1 Pro》里写过 2800 块闲鱼购买经验。',
+            citations: ['used-macbook-guide', 'private-draft'],
+          }),
+          sessionId: 'v1_gemini_turn_2',
+          elapsedMs: 18,
+          usage: { inputTokens: 90, outputTokens: 25, cacheReadTokens: 10 },
+          firstChunkMs: 6,
+          model: 'gemini-3.5-flash-lite',
+          fallbackUsed: false,
+        };
+      },
+    } as unknown as GeminiDirectRunner;
+    const adapter = new HarnessAssistantAdapter(
+      config(true),
+      index,
+      fallback,
+      () => {
+        brokerSpawned += 1;
+        return makeRuntime('ok');
+      },
+      80,
+      null,
+      gemini,
+    );
+    const deltas: string[] = [];
+    const first = await adapter.askStream(
+      { sessionId: null, text: 'MacBook 多少钱', visitorKey: 'v1', focusSlug: 'used-macbook-guide' },
+      (d) => deltas.push(d),
+    );
+    expect(brokerSpawned).toBe(0);
+    expect(first.aiUsedFlag).toBe(true);
+    expect(first.sessionId).toBe('v1_gemini_turn_2');
+    expect(first.citations).toEqual([{ slug: 'used-macbook-guide' }]);
+    expect(first.usage).toEqual({ inputTokens: 90, outputTokens: 25, cacheReadTokens: 10 });
+    expect(deltas.join('')).toContain('2800 块闲鱼购买经验');
+    expect(seen[0]!.prompt).toContain('闲鱼购买 MacBook 的完整攻略');
+
+    // v1_* 会话续接时仅传问题本身
+    await adapter.ask({ sessionId: 'v1_gemini_turn_2', text: '它有多重？', visitorKey: 'v1' });
+    expect(seen[1]!.prompt).toBe('它有多重？');
   });
 });

@@ -16,6 +16,7 @@ import type { AppConfigPort } from '../config/config.port';
 import { createIncrementalFieldEmitter } from '../runtime/harness-execution';
 import { buildSiteToolsPrompt } from './assistant-prompt';
 import { DshAgentRunner } from './dsh-agent.runner';
+import { GeminiDirectRunner, SITE_TOOLS_RESPONSE_SCHEMA } from './gemini-direct.runner';
 import {
   type NextStepOptions,
   type NextStepResult,
@@ -46,6 +47,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     private readonly index: FsSiteContentIndex,
     private readonly fallback: NextStepStrategyPort = new RuleNextStepAdapter(),
     private readonly timeoutMs: number = AI_NEXT_STEP_TIMEOUT_MS,
+    private readonly gemini?: GeminiDirectRunner | null,
   ) {}
 
   private async fallbackWith(
@@ -82,14 +84,24 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
         )
       : undefined;
     try {
-      const run = await this.runner.run({
-        prompt: buildSiteToolsPrompt(entries, body, options?.history),
-        cwd: process.cwd(),
-        timeoutMs: this.timeoutMs,
-        sessionId: options?.sessionId,
-        ...(options?.signal ? { signal: options.signal } : {}),
-        ...(onText ? { onText } : {}),
-      });
+      const prompt = buildSiteToolsPrompt(entries, body, options?.history);
+      const run = this.gemini?.isActive()
+        ? await this.gemini.run({
+            prompt,
+            responseSchema: SITE_TOOLS_RESPONSE_SCHEMA,
+            timeoutMs: this.timeoutMs,
+            sessionId: options?.sessionId,
+            ...(options?.signal ? { signal: options.signal } : {}),
+            ...(onText ? { onText } : {}),
+          })
+        : await this.runner.run({
+            prompt,
+            cwd: process.cwd(),
+            timeoutMs: this.timeoutMs,
+            sessionId: options?.sessionId,
+            ...(options?.signal ? { signal: options.signal } : {}),
+            ...(onText ? { onText } : {}),
+          });
       const parsed = parseAiNextStepOutput(run.output, citableSlugs);
       if (!parsed) return this.fallbackWith(body, options, 'bad-output');
       const citations = (parsed.citations ?? []).map(({ slug }) => ({

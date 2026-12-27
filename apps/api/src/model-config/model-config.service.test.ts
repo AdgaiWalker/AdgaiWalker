@@ -134,4 +134,25 @@ describe('ModelConfigService（模型连接配置）', () => {
       expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body)).model).toBe('claude-test');
     } finally { fetcher.mockRestore(); }
   });
+
+  it('test：Google Gemini 使用 Interactions API /v1/interactions 探活', async () => {
+    const { service } = makeService({ credentials: 'GEMINI_API_KEY=g-secret\n' });
+    service.save({
+      providerId: 'google',
+      baseURL: 'https://generativelanguage.googleapis.com',
+      models: [{ id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite' }],
+    });
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+    try {
+      const result = await service.test('google');
+      expect(result).toMatchObject({ ok: true, model: 'gemini-3.5-flash-lite' });
+      expect(fetcher.mock.calls[0]?.[0]).toBe('https://generativelanguage.googleapis.com/v1/interactions');
+      expect(fetcher.mock.calls[0]?.[1]?.headers).toMatchObject({ 'x-goog-api-key': 'g-secret' });
+      expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+        model: 'gemini-3.5-flash-lite',
+        input: 'ping',
+        store: false,
+      });
+    } finally { fetcher.mockRestore(); }
+  });
 });

@@ -3,6 +3,7 @@ import { AiNextStepAdapter } from '../adapters/ai-nextstep.adapter';
 import { DshAgentRunner } from '../adapters/dsh-agent.runner';
 import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
+import { GeminiDirectRunner } from '../adapters/gemini-direct.runner';
 import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
 import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
 import { RuleAssistantAdapter } from '../adapters/rule-assistant.adapter';
@@ -12,7 +13,7 @@ import { CONVERSATION_ABORTER, ConversationAbortRegistry } from '../ports/conver
 import { NEXT_STEP_STRATEGY } from '../ports/nextstep.port';
 import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
 
-/** 访客助手与提问卡口共享的底层运行时（常驻 dsh、规则/Harness 适配器、配额与会话中止注册表） */
+/** 访客助手与提问卡口共享的底层运行时（常驻 dsh、Gemini 直连、规则/Harness 适配器、配额与会话中止注册表） */
 @Module({
   providers: [
     {
@@ -27,24 +28,41 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
         new DshAgentRunner(config, broker, directory),
     },
     {
+      provide: GeminiDirectRunner,
+      inject: [FsModelDirectory],
+      useFactory: (directory: FsModelDirectory) => new GeminiDirectRunner(directory),
+    },
+    {
       provide: NEXT_STEP_STRATEGY,
-      inject: [APP_CONFIG, DshAgentRunner, FsSiteContentIndex],
-      useFactory: (config: AppConfigPort, runner: DshAgentRunner, index: FsSiteContentIndex) =>
-        new AiNextStepAdapter(config, runner, index),
+      inject: [APP_CONFIG, DshAgentRunner, FsSiteContentIndex, GeminiDirectRunner],
+      useFactory: (
+        config: AppConfigPort,
+        runner: DshAgentRunner,
+        index: FsSiteContentIndex,
+        gemini: GeminiDirectRunner,
+      ) => new AiNextStepAdapter(config, runner, index, undefined, undefined, gemini),
     },
     FsSiteContentIndex,
     { provide: RuleAssistantAdapter, useClass: RuleAssistantAdapter },
     { provide: RULE_ASSISTANT, useExisting: RuleAssistantAdapter },
     {
       provide: ASSISTANT_RUNNER,
-      inject: [APP_CONFIG, FsSiteContentIndex, RuleAssistantAdapter, ResidentDshBroker, FsModelDirectory],
+      inject: [
+        APP_CONFIG,
+        FsSiteContentIndex,
+        RuleAssistantAdapter,
+        ResidentDshBroker,
+        FsModelDirectory,
+        GeminiDirectRunner,
+      ],
       useFactory: (
         config: AppConfigPort,
         index: FsSiteContentIndex,
         rule: RuleAssistantAdapter,
         broker: ResidentDshBroker,
         directory: FsModelDirectory,
-      ) => new HarnessAssistantAdapter(config, index, rule, broker, undefined, directory),
+        gemini: GeminiDirectRunner,
+      ) => new HarnessAssistantAdapter(config, index, rule, broker, undefined, directory, gemini),
     },
     PrismaGuestQuotaAdapter,
     ConversationAbortRegistry,
@@ -53,6 +71,7 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
   exports: [
     ResidentDshBroker,
     DshAgentRunner,
+    GeminiDirectRunner,
     NEXT_STEP_STRATEGY,
     FsSiteContentIndex,
     RuleAssistantAdapter,
