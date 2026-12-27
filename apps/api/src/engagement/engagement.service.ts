@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { newId } from '../common/ids';
+import { newId } from '../common/crypto';
 import { validationError } from '../common/http-error';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';

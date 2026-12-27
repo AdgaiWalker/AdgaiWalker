@@ -1,6 +1,8 @@
 /**
  * 公开站诊断报告与动态 chunk 404 自愈守卫（零外部请求、无内存事件环）。
  */
+import { installPreloadRecovery } from '@walker/browser/telemetry';
+
 export const PRELOAD_RELOAD_SESSION_KEY = 'walker:web-preload-reloaded';
 
 export function getWebBuildVersion(): string {
@@ -22,18 +24,8 @@ export function formatDiagnosticsReport(error?: { message?: string; stack?: stri
 
 /** 安装动态 chunk 404 自愈监听（返回清理函数方便单测与严格模式卸载）。 */
 export function installGlobalWebErrorHandlers(): () => void {
-  if (typeof window === 'undefined') return () => {};
-  const onPreloadError = (event: Event) => {
-    try {
-      const current = getWebBuildVersion();
-      if (window.sessionStorage.getItem(PRELOAD_RELOAD_SESSION_KEY) === current) return;
-      window.sessionStorage.setItem(PRELOAD_RELOAD_SESSION_KEY, current);
-      event.preventDefault();
-      window.location.reload();
-    } catch {
-      /* sessionStorage unavailable */
-    }
-  };
-  window.addEventListener('vite:preloadError', onPreloadError);
-  return () => window.removeEventListener('vite:preloadError', onPreloadError);
+  return installPreloadRecovery({
+    sessionKey: PRELOAD_RELOAD_SESSION_KEY,
+    getVersion: getWebBuildVersion,
+  });
 }

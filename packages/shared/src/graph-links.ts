@@ -2,7 +2,7 @@ import { wikiLinkPattern } from './content.js';
 import { GRAPH_DEFAULT_BROWSE_PATH } from './graph-types.js';
 
 /** 判断链接是否带 URI 协议（http:/https:/mailto:...）或协议相对 //host。 */
-export function isExternalHref(href: string): boolean {
+function isExternalHref(href: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//');
 }
 

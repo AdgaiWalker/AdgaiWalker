@@ -7,9 +7,9 @@ import { parseStreamSource } from './stream-river.js';
 import type { TextDiffSummary } from './text-diff.js';
 
 export const GOODLOOP_DEFAULT_SITE_URL = 'https://goodloop.si';
-export const GOODLOOP_IWALK_SOURCE_PREFIX = 'iwalk:';
+const GOODLOOP_IWALK_SOURCE_PREFIX = 'iwalk:';
 
-export const GOODLOOP_PUBLISH_STATES = [
+const GOODLOOP_PUBLISH_STATES = [
   'IDLE',
   'COMMITTING',
   'VERIFYING',
@@ -22,11 +22,11 @@ export const GOODLOOP_PUBLISH_STATES = [
 export type GoodloopPublishState = (typeof GOODLOOP_PUBLISH_STATES)[number];
 export const isGoodloopPublishState = isOneOf(GOODLOOP_PUBLISH_STATES);
 
-export const GOODLOOP_IN_PROGRESS_STATES = ['COMMITTING', 'VERIFYING'] as const;
+const GOODLOOP_IN_PROGRESS_STATES = ['COMMITTING', 'VERIFYING'] as const;
 export type GoodloopInProgressState = (typeof GOODLOOP_IN_PROGRESS_STATES)[number];
 export const isGoodloopInProgressState = isOneOf(GOODLOOP_IN_PROGRESS_STATES);
 
-export const GOODLOOP_ACTION_KINDS = ['publish', 'move', 'remove'] as const;
+const GOODLOOP_ACTION_KINDS = ['publish', 'move', 'remove'] as const;
 export type GoodloopActionKind = (typeof GOODLOOP_ACTION_KINDS)[number];
 export const isGoodloopActionKind = isOneOf(GOODLOOP_ACTION_KINDS);
 
@@ -416,7 +416,7 @@ export function validateGoodloopTree(
   return { ok: errors.length === 0, docs, errors };
 }
 
-export function cloneGoodloopTree(tree: GoodloopTree): GoodloopTree {
+function cloneGoodloopTree(tree: GoodloopTree): GoodloopTree {
   return {
     id: tree.id,
     parentId: tree.parentId,
@@ -505,7 +505,7 @@ export interface GoodloopPageMatch {
   index: number;
 }
 
-export function findGoodloopPageByDoc(tree: GoodloopTree, doc: string): GoodloopPageMatch | null {
+function findGoodloopPageByDoc(tree: GoodloopTree, doc: string): GoodloopPageMatch | null {
   for (const container of listGoodloopContainers(tree)) {
     const index = container.pages.findIndex((p) => p.doc === doc);
     if (index !== -1) {

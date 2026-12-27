@@ -6,9 +6,9 @@ import { normalizeLf } from './content.js';
 const textEncoder = new TextEncoder();
 const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
-export const MAX_WORKFLOW_BYTES = 65_536;
+const MAX_WORKFLOW_BYTES = 65_536;
 
-export function decodeStrictUtf8(input: Uint8Array | string): string {
+function decodeStrictUtf8(input: Uint8Array | string): string {
   if (typeof input === 'string') return input;
   return strictUtf8Decoder.decode(input);
 }
@@ -126,7 +126,7 @@ function isEscapedAt(text: string, index: number): boolean {
  * - 支持同段落内跨行代码片段，并保留换行结构以免影响后续行首锚点；
  * - 失败长度缓存确保对抗性大量反引号输入保持线性时间。
  */
-export function stripCommonMarkCodeSpans(block: string): string {
+function stripCommonMarkCodeSpans(block: string): string {
   if (!block.includes('`')) return block;
   let out = '';
   let i = 0;
@@ -260,7 +260,7 @@ function isUnsafeLinkProtocol(normalizedUrl: string): boolean {
 }
 
 /** O(N) 栈匹配扫描段落内全部内联/引用链接与图片（支持任意层嵌套方括号、反斜杠转义与跨行目的地）。 */
-export function scanMarkdownLinksAndImages(block: string, issues: WorkflowPackIssue[]): void {
+function scanMarkdownLinksAndImages(block: string, issues: WorkflowPackIssue[]): void {
   if (!block.includes('[')) return;
   const closeFor = new Int32Array(block.length).fill(-1);
   const stack: number[] = [];

@@ -1,5 +1,5 @@
 import { supportsDefaultPublicRunner, type AssistantRunResult } from '@walker/shared/assistant';
-import { newId } from '../common/ids';
+import { newId } from '../common/crypto';
 import type { AssistantCitableEntry, AssistantRunnerPort } from '../ports/assistant-runner.port';
 import type { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
 import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';

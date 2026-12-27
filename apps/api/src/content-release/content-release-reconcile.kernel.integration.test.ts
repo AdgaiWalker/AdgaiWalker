@@ -8,7 +8,7 @@ import {
   StubReleaseRunner,
   seedPreparedRelease,
   setupContentReleaseHarness,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const SITE = 'https://reconcile-test.example';
 const SLUG = 'c18-reconcile-post';

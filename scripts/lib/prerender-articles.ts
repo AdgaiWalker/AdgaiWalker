@@ -16,15 +16,11 @@ import {
 } from '@walker/shared/content';
 import { deriveRelatedSlugs } from '@walker/shared/graph';
 import {
-  buildAlternateLinks,
-  buildBlogPostingJsonLdGraph,
-  buildCommonJsonLdNodes,
   DEFAULT_LOCALE,
   LOCALE_META,
   localizePath,
-  resolveSiteAssetUrl,
+  resolvePageHead,
   SECONDARY_LOCALES,
-  wrapJsonLdGraph,
   type SiteLocale,
 } from '@walker/shared/i18n';
 import type {
@@ -81,9 +77,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
     const contentHash = contentHashesBySlug.get(doc.slug) || '';
     const published = safeDate(doc.date);
     const revised = isSubstantiallyRevised(doc);
-    const modified = safeDate(doc.revisedAt || doc.updated || doc.date) || published;
     const authorName = doc.author || AUTHOR.name;
-    const image = resolveSiteAssetUrl(doc.image);
     const articleHtml = renderMarkdown(doc.body);
     const related = deriveRelatedSlugs(publicItems, doc.slug)
       .map((slug) => allBySlug.get(slug))
@@ -131,50 +125,38 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
         availableLocales.push(secLocale);
       }
     }
-    const alternates = availableLocales.length > 1 ? buildAlternateLinks(pathname, availableLocales) : [];
 
     const postShard = readJsonShard<PrecomputedPostShard>(postShardJsonPath(doc.slug));
     const zhPageData: WalkerPageDataIsland | undefined = postShard
       ? { kind: 'post', slug: doc.slug, locale: DEFAULT_LOCALE, data: postShard }
       : undefined;
+    const zhHead = resolvePageHead({
+      kind: 'post',
+      slug: doc.slug,
+      title: doc.title,
+      summary: doc.summary,
+      date: doc.date,
+      updated: doc.updated,
+      revisedAt: doc.revisedAt,
+      author: authorName,
+      image: doc.image,
+      section: doc.series || doc.domain || doc.type,
+      tags: doc.tags,
+      isBrowse,
+      readable: doc.aiUsePolicy.readable,
+      locale: DEFAULT_LOCALE,
+      availableLocales,
+    });
 
     writeHtmlRoute(
       distDir,
       pathname,
       renderHtmlPage(viteTemplate, {
-        htmlLang: LOCALE_META[DEFAULT_LOCALE].htmlLang,
-        head: renderMetaTags({
-          title: `${doc.title} · Walker`,
-          description: doc.summary,
-          pathname,
-          type: 'article',
-          image,
-          published,
-          modified,
-          tags: doc.tags,
-          indexable: isBrowse,
-          markdownPath: isBrowse && doc.aiUsePolicy.readable ? `${pathname}/index.md` : '',
-          contentHash,
-          buildId,
-          gitCommit,
-          locale: DEFAULT_LOCALE,
-          alternates,
-        }),
+        htmlLang: zhHead.htmlLang,
+        head: renderMetaTags(zhHead, { contentHash, buildId, gitCommit }),
         body: articleBody,
         pageData: zhPageData,
-        schema: buildBlogPostingJsonLdGraph({
-          pathname,
-          browsePath: '/posts',
-          title: doc.title,
-          summary: doc.summary,
-          published,
-          modified,
-          authorName,
-          image,
-          section: doc.series || doc.domain || doc.type,
-          tags: doc.tags,
-          locale: DEFAULT_LOCALE,
-        }),
+        schema: zhHead.schema,
       }),
     );
 
@@ -187,7 +169,6 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
       const locBrowse = localizePath('/posts', secLocale);
       const locTitle = tr?.title || doc.title;
       const locSummary = tr?.summary || doc.summary;
-      const locModified = safeDate(tr?.updated || doc.revisedAt || doc.updated || doc.date) || published;
       const locArticleHtml = hasTranslation
         ? renderMarkdown(tr!.body, secLocale)
         : articleHtml;
@@ -212,46 +193,34 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
       const locPageData: WalkerPageDataIsland | undefined = postShard
         ? { kind: 'post', slug: doc.slug, locale: secLocale, data: postShard }
         : undefined;
+      const locHead = resolvePageHead({
+        kind: 'post',
+        slug: doc.slug,
+        title: doc.title,
+        summary: doc.summary,
+        date: doc.date,
+        updated: doc.updated,
+        revisedAt: doc.revisedAt,
+        author: authorName,
+        image: doc.image,
+        section: doc.series || doc.domain || doc.type,
+        tags: doc.tags,
+        isBrowse,
+        readable: doc.aiUsePolicy.readable,
+        locale: secLocale,
+        availableLocales,
+        translation: tr,
+      });
 
       writeHtmlRoute(
         distDir,
         locPath,
         renderHtmlPage(viteTemplate, {
-          htmlLang: LOCALE_META[secLocale].htmlLang,
-          head: renderMetaTags({
-            title: `${locTitle} · Walker`,
-            description: locSummary,
-            pathname: locPath,
-            canonicalPath: hasTranslation ? locPath : pathname,
-            type: 'article',
-            image,
-            published,
-            modified: locModified,
-            tags: doc.tags,
-            indexable: hasTranslation && isBrowse,
-            contentHash,
-            buildId,
-            gitCommit,
-            locale: secLocale,
-            alternates: hasTranslation ? alternates : [],
-          }),
+          htmlLang: locHead.htmlLang,
+          head: renderMetaTags(locHead, { contentHash, buildId, gitCommit }),
           body: locBody,
           pageData: locPageData,
-          schema: buildBlogPostingJsonLdGraph({
-            pathname: hasTranslation ? locPath : pathname,
-            browsePath: locBrowse,
-            browseLabel: 'Essays',
-            title: locTitle,
-            summary: locSummary,
-            published,
-            modified: locModified,
-            authorName,
-            image,
-            section: doc.series || doc.domain || doc.type,
-            tags: doc.tags,
-            locale: secLocale,
-            contentLanguage: hasTranslation ? LOCALE_META[secLocale].htmlLang : LOCALE_META[DEFAULT_LOCALE].htmlLang,
-          }),
+          schema: locHead.schema,
         }),
       );
     }
@@ -303,20 +272,26 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
       ? { kind: 'versions', slug: versionSlug, data: versionsShard }
       : undefined;
 
+    const historyHead = resolvePageHead({
+      kind: 'history',
+      slug: versionSlug,
+      title: docTitle,
+      versionCount: versionList.length,
+      isRemoved,
+      locale: DEFAULT_LOCALE,
+      historyTitleText: `版本历史 · ${docTitle}`,
+      historyDescText: `${docTitle} 的公开版本演进史，共 ${versionList.length} 个版本`,
+      summaryOverride: docSummary,
+    });
+
     writeHtmlRoute(
       distDir,
       historyPath,
       renderHtmlPage(viteTemplate, {
-        head: renderMetaTags({
-          title: `版本历史 · ${docTitle} · Walker`,
-          description: `${docTitle} 的公开版本演进史，共 ${versionList.length} 个版本`,
-          pathname: historyPath,
-          canonicalPath: isRemoved ? historyPath : currentPath,
-          indexable: !isRemoved,
-        }),
+        head: renderMetaTags(historyHead),
         body: historyBody,
         pageData: historyPageData,
-        schema: wrapJsonLdGraph(buildCommonJsonLdNodes(historyPath, `版本历史 · ${docTitle}`, docSummary)),
+        schema: historyHead.schema,
       }),
     );
 
@@ -341,20 +316,25 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
       const versionPageData: WalkerPageDataIsland | undefined = versionsShard
         ? { kind: 'versions', slug: versionSlug, version: v.version, data: versionsShard }
         : undefined;
+      const versionHead = resolvePageHead({
+        kind: 'version',
+        slug: versionSlug,
+        title: vTitle,
+        version: v.version,
+        publishedAt: v.publishedAt,
+        isRemoved,
+        locale: DEFAULT_LOCALE,
+        versionDescText: `${vTitle} 的历史版本 v${v.version}（发布于 ${v.publishedAt.slice(0, 10)}）`,
+        summaryOverride: docSummary,
+      });
       writeHtmlRoute(
         distDir,
         versionPath,
         renderHtmlPage(viteTemplate, {
-          head: renderMetaTags({
-            title: `${vTitle} v${v.version} · Walker`,
-            description: `${vTitle} 的历史版本 v${v.version}（发布于 ${v.publishedAt.slice(0, 10)}）`,
-            pathname: versionPath,
-            canonicalPath: isRemoved ? versionPath : currentPath,
-            indexable: !isRemoved,
-          }),
+          head: renderMetaTags(versionHead),
           body: versionBody,
           pageData: versionPageData,
-          schema: wrapJsonLdGraph(buildCommonJsonLdNodes(versionPath, `${vTitle} v${v.version}`, docSummary)),
+          schema: versionHead.schema,
         }),
       );
     }

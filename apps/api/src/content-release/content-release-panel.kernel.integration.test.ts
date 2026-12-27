@@ -7,7 +7,7 @@ import {
   buildTestPostRaw,
   createStubGitStatus,
   setupContentReleaseHarness,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const token = 'c20-panel-token';
 const runner = new StubReleaseRunner();

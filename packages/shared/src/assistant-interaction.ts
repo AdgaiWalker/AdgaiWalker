@@ -12,7 +12,7 @@ export type PublicPlacementManifest = {
   members: Array<{ key: string; name: string; revision: number; isDefault: boolean }>;
 };
 
-export const REGISTERED_PLACEMENTS = [
+const REGISTERED_PLACEMENTS = [
   { key: 'post-detail', scopeKind: 'post', label: '文章详情' },
   { key: 'site-search', scopeKind: 'site', label: '全站检索问答' },
 ] as const;

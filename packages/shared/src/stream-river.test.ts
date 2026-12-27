@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildIwalkStreamManifest,
-  buildStreamPostUrl,
   findRiverConfluenceForStreamSlug,
-  formatStreamSource,
   isValidRiverManifest,
   isValidStreamManifest,
   parseStreamSource,
@@ -13,7 +11,7 @@ import {
 } from './stream-river.js';
 
 describe('stream-river/v1 bilateral contract', () => {
-  it('parses and formats general <streamId>:<slug> coordinates', () => {
+  it('parses general <streamId>:<slug> coordinates', () => {
     expect(parseStreamSource('iwalk:ferry-theory')).toEqual({
       streamId: 'iwalk',
       slug: 'ferry-theory',
@@ -22,14 +20,13 @@ describe('stream-river/v1 bilateral contract', () => {
       streamId: 'second-blog',
       slug: '2026/field-note',
     });
-    expect(formatStreamSource('iwalk', 'ferry-theory')).toBe('iwalk:ferry-theory');
 
     for (const invalid of [null, undefined, '', 'iwalk', 'iwalk:', ':slug', 'IWALK:slug', 'iwalk:../secret', 'iwalk:a//b']) {
       expect(parseStreamSource(invalid)).toBeNull();
     }
   });
 
-  it('emits deterministic iwalk stream manifest and resolves post URLs', () => {
+  it('emits deterministic iwalk stream manifest', () => {
     const a = buildIwalkStreamManifest();
     const b = buildIwalkStreamManifest();
     expect(a).toEqual(b);
@@ -38,7 +35,6 @@ describe('stream-river/v1 bilateral contract', () => {
     expect(a.stream.id).toBe('iwalk');
     expect(a.river.id).toBe('goodloop');
     expect(a.river.manifestUrl).toBe('https://goodloop.si/.well-known/river.json');
-    expect(buildStreamPostUrl(a.stream, 'ferry-theory')).toBe('https://www.iwalk.pro/posts/ferry-theory');
   });
 
   it('validates river manifest fail-closed and looks up stream confluences', () => {

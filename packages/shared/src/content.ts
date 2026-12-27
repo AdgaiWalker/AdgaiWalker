@@ -4,7 +4,7 @@
 
 export type ContentVisibility = 'public' | 'draft' | 'private';
 
-export const CONTENT_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CONTENT_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function isValidContentSlug(slug: string): boolean {
   return CONTENT_SLUG_RE.test(slug);
@@ -166,7 +166,7 @@ export function validatePublishablePost(input: {
 export type WikiLinkResolver = (slug: string) => string | undefined;
 
 /** 每次返回新 RegExp 实例：带 /g 标志有 lastIndex 状态，不可跨调用共享。 */
-export const WIKI_LINK_SOURCE = '\\[\\[([^\\]|\\n]+)(?:\\|([^\\]\\n]+))?\\]\\]';
+const WIKI_LINK_SOURCE = '\\[\\[([^\\]|\\n]+)(?:\\|([^\\]\\n]+))?\\]\\]';
 
 export function wikiLinkPattern(): RegExp {
   return new RegExp(WIKI_LINK_SOURCE, 'g');

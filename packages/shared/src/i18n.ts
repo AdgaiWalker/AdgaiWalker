@@ -50,24 +50,8 @@ export const LOCALE_META: Readonly<Record<SiteLocale, LocaleMeta>> = {
   },
 };
 
-export function isSiteLocale(value: unknown): value is SiteLocale {
-  return typeof value === 'string' && (SUPPORTED_LOCALES as readonly string[]).includes(value);
-}
-
 export function isSecondaryLocale(value: unknown): value is SecondaryLocale {
   return typeof value === 'string' && (SECONDARY_LOCALES as readonly string[]).includes(value);
-}
-
-export function normalizeLocale(value: string | null | undefined): SiteLocale {
-  if (!value) return DEFAULT_LOCALE;
-  const trimmed = value.trim().toLowerCase();
-  if (!trimmed) return DEFAULT_LOCALE;
-  if (trimmed === 'en' || trimmed.startsWith('en-')) return 'en';
-  if (trimmed === 'zh' || trimmed.startsWith('zh-')) return 'zh-CN';
-  for (const locale of SUPPORTED_LOCALES) {
-    if (locale.toLowerCase() === trimmed) return locale;
-  }
-  return DEFAULT_LOCALE;
 }
 
 function splitPathParts(rawPath: string): { pathname: string; suffix: string } {
@@ -233,41 +217,4 @@ export function buildTranslationTemplate(input: {
     (input.body ?? '').replace(/\r\n?/g, '\n').trimStart(),
   ];
   return `${lines.join('\n').trimEnd()}\n`;
-}
-
-/** 校验并更新译文原文本中的 `sourceHash` 与 `updated` 字段（不触碰正文）。 */
-export function stampTranslationSourceHash(
-  raw: string,
-  sourceHash: string,
-  updated = new Date().toISOString().slice(0, 10),
-): string {
-  const normalized = raw.replace(/\r\n?/g, '\n');
-  const match = normalized.match(/^---\n([\s\S]*?)\n---(\n[\s\S]*)?$/);
-  if (!match) {
-    return buildTranslationTemplate({
-      title: '',
-      summary: '',
-      sourceHash,
-      updated,
-      body: normalized,
-    });
-  }
-  const fmLines = match[1]!.split('\n');
-  let replacedHash = false;
-  let replacedUpdated = false;
-  const nextLines = fmLines.map((line) => {
-    if (/^\s*sourceHash\s*:/.test(line)) {
-      replacedHash = true;
-      return `sourceHash: ${yamlQuote(sourceHash)}`;
-    }
-    if (/^\s*updated\s*:/.test(line)) {
-      replacedUpdated = true;
-      return `updated: ${yamlQuote(updated)}`;
-    }
-    return line;
-  });
-  if (!replacedHash) nextLines.push(`sourceHash: ${yamlQuote(sourceHash)}`);
-  if (!replacedUpdated) nextLines.push(`updated: ${yamlQuote(updated)}`);
-  const rest = match[2] ?? '\n';
-  return `---\n${nextLines.join('\n')}\n---${rest}`;
 }

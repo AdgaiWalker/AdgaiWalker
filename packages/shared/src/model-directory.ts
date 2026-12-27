@@ -42,7 +42,7 @@ export interface ParseModelDirectoryInput {
 }
 
 /** 解析模型目录项：只接受有非空 id 的条目，名称缺省回落到 id。 */
-export function parseModelDirectoryModels(raw: unknown): ModelDirectoryModel[] {
+function parseModelDirectoryModels(raw: unknown): ModelDirectoryModel[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const models: ModelDirectoryModel[] = [];

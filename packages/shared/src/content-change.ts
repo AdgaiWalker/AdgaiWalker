@@ -2,13 +2,13 @@ import type { PublishedPostRequiredField } from './content.js';
 import { isOneOf, isRecord } from './guards.js';
 
 /** ContentChange only describes an approved file mutation. A saved candidate is never a release. */
-export const CONTENT_CHANGE_STATES = [
+const CONTENT_CHANGE_STATES = [
   'PROPOSED', 'APPROVED', 'APPLYING', 'APPLIED', 'REJECTED', 'EXPIRED', 'CONFLICT', 'UNKNOWN',
 ] as const;
 export type ContentChangeState = (typeof CONTENT_CHANGE_STATES)[number];
 
 /** The website and assistant index are separate approval targets and version facts. */
-export const CONTENT_APPROVAL_ACTIONS = ['apply-candidate', 'publish-website'] as const;
+const CONTENT_APPROVAL_ACTIONS = ['apply-candidate', 'publish-website'] as const;
 export type ContentApprovalAction = (typeof CONTENT_APPROVAL_ACTIONS)[number];
 
 export type ContentTarget = {
@@ -53,24 +53,13 @@ export interface ContentChange {
   updatedAt: string;
 }
 
-export const CONTENT_RELEASE_STAGES = [
+const CONTENT_RELEASE_STAGES = [
   'PREPARED', 'COMMITTING', 'PUSHED', 'VERIFYING', 'PUBLISHED', 'FAILED', 'UNKNOWN',
 ] as const;
 export type ContentReleaseStage = (typeof CONTENT_RELEASE_STAGES)[number];
 
-export const CONTENT_INDEX_SYNC_STATES = ['PENDING', 'SYNCING', 'SYNCED', 'FAILED', 'UNKNOWN'] as const;
+const CONTENT_INDEX_SYNC_STATES = ['PENDING', 'SYNCING', 'SYNCED', 'FAILED', 'UNKNOWN'] as const;
 export type ContentIndexSyncState = (typeof CONTENT_INDEX_SYNC_STATES)[number];
-
-const CONTENT_CHANGE_TRANSITIONS: Record<ContentChangeState, readonly ContentChangeState[]> = {
-  PROPOSED: ['APPROVED', 'REJECTED', 'EXPIRED', 'CONFLICT'],
-  APPROVED: ['APPLYING', 'REJECTED', 'EXPIRED', 'CONFLICT'],
-  APPLYING: ['APPLIED', 'CONFLICT', 'UNKNOWN'],
-  APPLIED: [],
-  REJECTED: [],
-  EXPIRED: [],
-  CONFLICT: [],
-  UNKNOWN: [],
-};
 
 const CONTENT_RELEASE_TRANSITIONS: Record<ContentReleaseStage, readonly ContentReleaseStage[]> = {
   PREPARED: ['COMMITTING', 'FAILED', 'UNKNOWN'],
@@ -209,7 +198,6 @@ export function isContentOpaqueId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 }
 
-export const isContentChangeState = isOneOf(CONTENT_CHANGE_STATES);
 export const isContentReleaseStage = isOneOf(CONTENT_RELEASE_STAGES);
 export const isContentIndexSyncState = isOneOf(CONTENT_INDEX_SYNC_STATES);
 

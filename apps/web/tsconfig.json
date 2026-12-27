@@ -13,6 +13,9 @@
     "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": {
+      "@walker/browser/ux-guard": ["../../packages/browser/src/ux-guard.ts"],
+      "@walker/browser/http": ["../../packages/browser/src/http.ts"],
+      "@walker/browser/telemetry": ["../../packages/browser/src/telemetry.ts"],
       "@walker/shared/content": ["../../packages/shared/src/entry-content.ts"],
       "@walker/shared/graph": ["../../packages/shared/src/graph.ts"],
       "@walker/shared/assistant": ["../../packages/shared/src/entry-assistant.ts"],

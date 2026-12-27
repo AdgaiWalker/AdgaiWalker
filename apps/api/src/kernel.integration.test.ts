@@ -13,7 +13,7 @@ import { PrismaGuestQuotaAdapter } from './adapters/prisma-guest-quota.adapter';
 import { RuleNextStepAdapter } from './adapters/rule-nextstep.adapter';
 import { InMemoryRateLimiter } from './adapters/memory-rate-limit.adapter';
 import { PrismaFeatureEventAdapter } from './adapters/prisma-feature-event.adapter';
-import { newId } from './common/ids';
+import { newId } from './common/crypto';
 
 const url = process.env.DATABASE_URL;
 

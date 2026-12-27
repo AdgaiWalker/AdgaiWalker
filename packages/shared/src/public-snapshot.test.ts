@@ -2,10 +2,9 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buildKnowledgeGraph } from './graph.js';
 import {
-  parsePublicDenyList,
-  publicItemHash,
+  computePublicItemHashSafe,
   publicManifest,
-  toPublicSnapshotSource,
+  resolvePublicDenyStateFromRead,
   verifyPublicSnapshot,
   type PublicSnapshotSource,
 } from './public-snapshot.js';
@@ -50,10 +49,12 @@ describe('公开快照', () => {
     }
   });
 
-  it('parsePublicDenyList 解析并去重 slugs，遇非法输入 fail-closed 返回 null', () => {
-    expect(parsePublicDenyList({ slugs: ['post-a', 'post-b', 'post-a'] })).toEqual({ slugs: ['post-a', 'post-b'] });
+  it('resolvePublicDenyStateFromRead 解析并去重 slugs，遇非法输入 fail-closed 返回 deny-all', () => {
+    expect(resolvePublicDenyStateFromRead({ found: true, raw: { slugs: ['post-a', 'post-b', 'post-a'] } })).toEqual(
+      new Set(['post-a', 'post-b']),
+    );
     for (const bad of [null, {}, { slugs: 'invalid' }, { slugs: ['valid', 123] }, { slugs: ['valid', ''] }]) {
-      expect(parsePublicDenyList(bad)).toBeNull();
+      expect(resolvePublicDenyStateFromRead({ found: true, raw: bad })).toBe('deny-all');
     }
   });
 });
@@ -61,11 +62,11 @@ describe('公开快照', () => {
 describe('版本证明身份唯一性与公开图谱不分裂', () => {
   it('投影 hash 与文件 hash 命名空间隔离，同标题改正文必变且 CRLF/LF 一致', () => {
     const data = { title: '身份测试', type: 'knowledge', updated: '2026-09-26', summary: '摘要', aiUsePolicy: { readable: true, citable: true } };
-    const source = toPublicSnapshotSource({ slug: 'identity-post', data, body: '# 正文\n\n内容' });
-    const projectionHash = publicItemHash(source, sha256);
+    const projectionHash = computePublicItemHashSafe('identity-post', data, '# 正文\n\n内容', sha256);
+    expect(projectionHash).not.toBeNull();
     expect(projectionHash).not.toBe(sha256('---\ntitle: 身份测试\n---\n# 正文\n\n内容'));
-    expect(projectionHash).toBe(publicManifest([source], sha256).items[0]!.hash);
-    expect(publicItemHash(toPublicSnapshotSource({ slug: 'identity-post', data, body: '# 正文\r\n\r\n内容' }), sha256)).toBe(projectionHash);
+    expect(computePublicItemHashSafe('identity-post', data, '# 正文\r\n\r\n内容', sha256)).toBe(projectionHash);
+    expect(computePublicItemHashSafe('draft-post', { ...data, visibility: 'draft' }, '# 正文', sha256)).toBeNull();
 
     const v1 = publicManifest([article({ slug: 'same-title', body: '# 第一版' })], sha256);
     const v2 = publicManifest([article({ slug: 'same-title', body: '# 第二版' })], sha256);

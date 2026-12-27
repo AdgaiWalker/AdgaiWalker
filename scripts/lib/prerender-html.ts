@@ -18,6 +18,7 @@ import {
   SITE_NAME,
   siteAbsoluteUrl,
   type GeneratedTranslationItem,
+  type ResolvedPageHead,
   type SecondaryLocale,
   type SiteLocale,
 } from '@walker/shared/i18n';
@@ -142,82 +143,57 @@ export function createMarkdownRenderer(
   };
 }
 
-export function renderMetaTags({
-  title,
-  description,
-  pathname,
-  type = 'website',
-  image = SITE_DEFAULT_IMAGE,
-  published = '',
-  modified = '',
-  tags = [],
-  markdownPath = '',
-  indexable = true,
-  contentHash = '',
-  buildId = '',
-  gitCommit = '',
-  canonicalPath = '',
-  locale = DEFAULT_LOCALE,
-  alternates = [],
-}: {
-  title: string;
-  description: string;
-  pathname: string;
-  /** canonical 覆盖（默认 = pathname 自身；历史版本页指向当前版） */
-  canonicalPath?: string;
-  type?: 'website' | 'article' | 'profile';
-  image?: string;
-  published?: string;
-  modified?: string;
-  tags?: string[];
-  markdownPath?: string;
-  indexable?: boolean;
-  contentHash?: string;
-  buildId?: string;
-  gitCommit?: string | null;
-  locale?: SiteLocale;
-  alternates?: ReadonlyArray<{ hrefLang: string; href: string }>;
-}): string {
-  const canonical = siteAbsoluteUrl(canonicalPath || pathname);
-  const socialImage = image || SITE_DEFAULT_IMAGE;
-  const ogLocale = LOCALE_META[locale].ogLocale;
-  const articleMeta = type === 'article'
+export function renderMetaTags(
+  head: ResolvedPageHead,
+  buildMeta?: {
+    contentHash?: string;
+    buildId?: string;
+    gitCommit?: string | null;
+  },
+): string {
+  const canonical = siteAbsoluteUrl(head.canonicalPath);
+  const socialImage = head.image || SITE_DEFAULT_IMAGE;
+  const ogLocale = LOCALE_META[head.locale].ogLocale;
+  const contentHash = buildMeta?.contentHash ?? '';
+  const buildId = buildMeta?.buildId ?? '';
+  const gitCommit = buildMeta?.gitCommit ?? '';
+  const articleMeta = head.type === 'article' && head.articleMeta
     ? [
-        published ? `<meta property="article:published_time" content="${escapeHtml(published)}" />` : '',
-        modified ? `<meta property="article:modified_time" content="${escapeHtml(modified)}" />` : '',
-        `<meta property="article:author" content="${escapeHtml(SITE_AUTHOR.url)}" />`,
-        ...tags.map((tag) => `<meta property="article:tag" content="${escapeHtml(tag)}" />`),
+        head.articleMeta.published ? `<meta property="article:published_time" content="${escapeHtml(head.articleMeta.published)}" />` : '',
+        head.articleMeta.modified ? `<meta property="article:modified_time" content="${escapeHtml(head.articleMeta.modified)}" />` : '',
+        `<meta property="article:author" content="${escapeHtml(head.articleMeta.authorUrl)}" />`,
+        ...head.articleMeta.tags.map((tag) => `<meta property="article:tag" content="${escapeHtml(tag)}" />`),
       ]
         .filter(Boolean)
         .join('\n  ')
     : '';
-  const markdownAlternate = markdownPath
-    ? `<link rel="alternate" type="text/markdown" href="${escapeHtml(siteAbsoluteUrl(markdownPath))}" />`
+  const markdownAlternate = head.markdownPath
+    ? `<link rel="alternate" type="text/markdown" href="${escapeHtml(siteAbsoluteUrl(head.markdownPath))}" />`
     : '';
-  const hrefLangAlternates = alternates
+  const hrefLangAlternates = head.alternates
     .map((alt) => `<link rel="alternate" hreflang="${escapeHtml(alt.hrefLang)}" href="${escapeHtml(alt.href)}" />`)
     .join('\n  ');
 
-  return `<title>${escapeHtml(title)}</title>
-  <meta name="description" content="${escapeHtml(description)}" />
+  return `<title>${escapeHtml(head.title)}</title>
+  <meta name="description" content="${escapeHtml(head.description)}" />
   ${contentHash ? `<meta name="content-hash" content="${escapeHtml(contentHash)}" />\n  ` : ''}${buildId ? `<meta name="build-id" content="${escapeHtml(buildId)}" />\n  ` : ''}${gitCommit ? `<meta name="git-commit" content="${escapeHtml(gitCommit)}" />\n  ` : ''}
   <meta name="author" content="${escapeHtml(SITE_AUTHOR.name)}" />
-  <meta name="robots" content="${indexable ? 'index, follow' : 'noindex, follow'}" />
+  <meta name="robots" content="${head.indexable ? 'index, follow' : 'noindex, follow'}" />
   <link rel="canonical" href="${escapeHtml(canonical)}" />
   ${hrefLangAlternates ? `${hrefLangAlternates}\n  ` : ''}<link rel="alternate" type="application/rss+xml" title="${SITE_NAME} RSS" href="${siteAbsoluteUrl('/rss.xml')}" />
   <link rel="alternate" type="application/feed+json" title="${SITE_NAME} JSON Feed" href="${siteAbsoluteUrl('/feed.json')}" />
   ${markdownAlternate}
   <link rel="describedby" href="${siteAbsoluteUrl('/llms.txt')}" />
-  <meta property="og:type" content="${type === 'profile' ? 'profile' : type}" />
+  <meta property="og:type" content="${head.type}" />
   <meta property="og:site_name" content="${SITE_NAME}" />
   <meta property="og:locale" content="${escapeHtml(ogLocale)}" />
-  <meta property="og:title" content="${escapeHtml(title)}" />
-  <meta property="og:description" content="${escapeHtml(description)}" />
+  <meta property="og:title" content="${escapeHtml(head.title)}" />
+  <meta property="og:description" content="${escapeHtml(head.description)}" />
   <meta property="og:url" content="${escapeHtml(canonical)}" />
   <meta property="og:image" content="${escapeHtml(socialImage)}" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${escapeHtml(title)}" />
-  <meta name="twitter:description" content="${escapeHtml(description)}" />
+  <meta name="twitter:title" content="${escapeHtml(head.title)}" />
+  <meta name="twitter:description" content="${escapeHtml(head.description)}" />
   <meta name="twitter:image" content="${escapeHtml(socialImage)}" />
   ${articleMeta}`;
 }

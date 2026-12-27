@@ -5,7 +5,7 @@ import type { ContentVisibility, PublishedPostRequiredField } from './content.js
 import type { ContentReleaseStage } from './content-change.js';
 import type { ContentTranslationStatus, SecondaryLocale } from './i18n.js';
 
-export const CONTENT_STAGES = ['draft', 'review', 'ready', 'live'] as const;
+const CONTENT_STAGES = ['draft', 'review', 'ready', 'live'] as const;
 export type ContentStage = (typeof CONTENT_STAGES)[number];
 
 export interface DeriveContentStageInput {
@@ -20,7 +20,7 @@ export function deriveContentStage(input: DeriveContentStageInput): ContentStage
   return input.dirty ? 'ready' : 'live';
 }
 
-export const CONTENT_GROUPS = ['product', 'article', 'idea', 'shop'] as const;
+const CONTENT_GROUPS = ['product', 'article', 'idea', 'shop'] as const;
 export type ContentGroup = (typeof CONTENT_GROUPS)[number];
 
 const CONTENT_TYPE_TO_GROUP: Record<string, ContentGroup> = {

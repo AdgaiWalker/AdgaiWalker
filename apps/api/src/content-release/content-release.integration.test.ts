@@ -8,7 +8,7 @@ import {
   buildTestPostRaw,
   createStubGitStatus,
   setupContentReleaseHarness,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const COMPLETE_POST = buildTestPostRaw({
   title: '演示文', summary: '摘要', updated: '2026-09-15', body: '\n正文内容。\n',

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
-  parsePublicDenyList,
+  isPublicSlugDenied,
   projectPublicItems,
   publicManifest,
+  resolvePublicDenyStateFromRead,
   stableJson,
   verifyPublicSnapshot,
   type PublicSnapshotSource,
@@ -38,19 +39,21 @@ const source: PublicSnapshotSource[] = [
   },
 ];
 
-describe('parsePublicDenyList（公开内容撤销集合）', () => {
-  it('合法集合去重后通过；未知字段不撤销额外内容', () => {
-    expect(parsePublicDenyList({ slugs: ['a', 'b', 'a'], extra: true })).toEqual({ slugs: ['a', 'b'] });
-    expect(parsePublicDenyList({ slugs: [] })).toEqual({ slugs: [] });
+describe('resolvePublicDenyStateFromRead（公开内容撤销集合 fail-closed）', () => {
+  it('合法集合去重后通过；未知字段不撤销额外内容；未找到为空集', () => {
+    expect(resolvePublicDenyStateFromRead({ found: false })).toEqual(new Set());
+    const state = resolvePublicDenyStateFromRead({ found: true, raw: { slugs: ['a', 'b', 'a'], extra: true } });
+    expect(isPublicSlugDenied(state, 'a')).toBe(true);
+    expect(isPublicSlugDenied(state, 'b')).toBe(true);
+    expect(isPublicSlugDenied(state, 'c')).toBe(false);
+    expect(resolvePublicDenyStateFromRead({ found: true, raw: { slugs: [] } })).toEqual(new Set());
   });
 
-  it('形状不符一律 null：非对象、非数组、空串、非字符串、缺字段', () => {
-    expect(parsePublicDenyList(null)).toBeNull();
-    expect(parsePublicDenyList('a')).toBeNull();
-    expect(parsePublicDenyList({ slugs: 'a' })).toBeNull();
-    expect(parsePublicDenyList({ slugs: [''] })).toBeNull();
-    expect(parsePublicDenyList({ slugs: [1] })).toBeNull();
-    expect(parsePublicDenyList({})).toBeNull();
+  it('形状不符或读错一律 fail-closed 为 deny-all', () => {
+    for (const raw of [null, 'a', { slugs: 'a' }, { slugs: [''] }, { slugs: [1] }, {}]) {
+      expect(resolvePublicDenyStateFromRead({ found: true, raw })).toBe('deny-all');
+    }
+    expect(resolvePublicDenyStateFromRead({ found: true, error: true })).toBe('deny-all');
   });
 });
 

@@ -5,7 +5,6 @@ import {
   applyGoodloopRemove,
   applyGoodloopReplace,
   buildGoodloopDocUrl,
-  findGoodloopPageByDoc,
   findGoodloopPageByIwalkSlug,
   formatGoodloopIwalkSource,
   listGoodloopContainers,
@@ -127,7 +126,7 @@ describe('goodloop-sync shared tree helpers', () => {
     });
     expect(replaced.ok).toBe(true);
     if (!replaced.ok) return;
-    const found = findGoodloopPageByDoc(replaced.tree, 'first-task');
+    const found = findGoodloopPageByIwalkSlug(replaced.tree, 'new-first-task');
     expect(found?.page).toEqual({ doc: 'first-task', source: 'iwalk:new-first-task' });
     expect(parseGoodloopSource(found?.page.source)).toEqual({ kind: 'iwalk', slug: 'new-first-task' });
     expect(buildGoodloopDocUrl('https://goodloop.si/', 'first-task')).toBe(
@@ -148,7 +147,7 @@ describe('goodloop-sync shared tree helpers', () => {
     expect(removed.ok).toBe(true);
     if (!removed.ok) return;
     expect(removed.removed).toEqual({ doc: 'first-task', source: 'iwalk:new-first-task' });
-    expect(findGoodloopPageByDoc(removed.tree, 'first-task')).toBeNull();
+    expect(listGoodloopContainers(removed.tree).flatMap((c) => c.pages).some((p) => p.doc === 'first-task')).toBe(false);
   });
 
   it('enforces Goodloop navigation invariants (page route collisions, reserved sidebar IDs, non-empty groups, source format)', () => {

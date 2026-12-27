@@ -14,7 +14,7 @@ export interface AssistantTokenUsage {
   cacheReadTokens?: number;
 }
 
-export const DEGRADE_REASONS = [
+const DEGRADE_REASONS = [
   'ai-disabled',
   'budget-exceeded',
   'timeout',
@@ -61,10 +61,10 @@ export interface AiAssistantOutput {
   citations: AssistantCitation[];
 }
 
-export const ASSISTANT_ANSWER_MIN_LENGTH = 4;
-export const ASSISTANT_ANSWER_MAX_LENGTH = 1200;
-export const ASSISTANT_MAX_CITATIONS = 3;
-export const ASSISTANT_BODY_MIN_LENGTH = 2;
+const ASSISTANT_ANSWER_MIN_LENGTH = 4;
+const ASSISTANT_ANSWER_MAX_LENGTH = 1200;
+const ASSISTANT_MAX_CITATIONS = 3;
+const ASSISTANT_BODY_MIN_LENGTH = 2;
 
 export function isValidAssistantBody(body: string): boolean {
   return body.trim().length >= ASSISTANT_BODY_MIN_LENGTH;
@@ -79,13 +79,9 @@ export function sanitizePlainText(raw: string, singleLine = false): string {
   return base.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').trim();
 }
 
-export function sanitizeAnswerText(raw: string): string {
-  return sanitizePlainText(raw, false);
-}
-
 const JSON_ESCAPES: Record<string, string> = { n: '\n', '"': '"', '\\': '\\', r: '', t: '\t' };
 
-export function extractStreamedJsonField(buffer: string, fieldName: string): string {
+function extractStreamedJsonField(buffer: string, fieldName: string): string {
   const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const startMatch = buffer.match(new RegExp(`"${escaped}"\\s*:\\s*"`));
   if (!startMatch || startMatch.index === undefined) return '';
@@ -172,7 +168,7 @@ export function diagnoseAssistantOutput(
   if (typeof obj.answer !== 'string') {
     return { ok: false, reason: '缺 answer 字段（或不是字符串）', preview };
   }
-  const answer = sanitizeAnswerText(obj.answer);
+  const answer = sanitizePlainText(obj.answer, false);
   if (answer.length < ASSISTANT_ANSWER_MIN_LENGTH) {
     return { ok: false, reason: `answer 过短（${answer.length} < ${ASSISTANT_ANSWER_MIN_LENGTH}）`, preview };
   }

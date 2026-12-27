@@ -11,11 +11,10 @@ import {
 } from '@walker/shared/ops';
 import { randomUUID } from 'node:crypto';
 import { hashAnonId } from '../auth/anon-cookie';
-import { sha256Hex } from '../common/crypto';
+import { newId, sha256Hex } from '../common/crypto';
 import { ApiError,
   rateLimited,
   validationError } from '../common/http-error';
-import { newId } from '../common/ids';
 import type { AssistantEventRecorder,
 } from './assistant-event-recorder.service';
 import type { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';

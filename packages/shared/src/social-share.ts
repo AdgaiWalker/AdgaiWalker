@@ -23,8 +23,6 @@ export interface ContentSocialStats {
   records: SocialShareRecord[];
 }
 
-export type AllContentSocialStats = Record<string, { shareCount: number; lastSharedAt: string | null }>;
-
 export interface SocialSharePayload {
   title: string;
   slug: string;
@@ -36,7 +34,7 @@ export interface SocialSharePayload {
 }
 
 export const DEFAULT_SITE_BASE_URL = SITE_ORIGIN;
-export const DEFAULT_SHARE_TAGS = ['Walker', 'AI'];
+const DEFAULT_SHARE_TAGS = ['Walker', 'AI'];
 
 export function getPublicPostUrl(slug: string, siteBaseUrl = DEFAULT_SITE_BASE_URL): string {
   return `${siteBaseUrl.trim().replace(/\/+$/, '')}/posts/${encodeURIComponent(slug.trim())}`;
@@ -101,14 +99,6 @@ function formatShareText(payload: SocialSharePayload, angle: SocialShareAngle, i
   }
   if (tags) lines.push(tags);
   return lines.join('\n');
-}
-
-export function buildXShareText(payload: SocialSharePayload): string {
-  return formatShareText(payload, 'overview', false);
-}
-
-export function buildAngleShareText(payload: SocialSharePayload, angle: SocialShareAngle = 'overview'): string {
-  return formatShareText(payload, angle, false);
 }
 
 export function buildXShareIntentUrl(payload: SocialSharePayload): string {

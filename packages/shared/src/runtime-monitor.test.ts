@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADMIN_UI_EVENT_NAMES,
   formatAdminUiEventLine,
   isAdminUiEventName,
 } from './runtime-log.js';
 import {
-  RUNTIME_LOG_LINE_MAX_BYTES,
   RUNTIME_REQUEST_PAGE_LIMIT_MAX,
-  RUNTIME_UNMATCHED_ROUTE,
-  channelForContext,
-  combineRuntimeLogLevel,
   computeRuntimeMetrics,
-  flattenRuntimeLogText,
   formatRuntimeDuration,
   formatRuntimeRatio,
   isHumanRuntimeRequest,
@@ -19,15 +13,11 @@ import {
   isRuntimeRequestError,
   isRuntimeRequestInterrupted,
   isRuntimeWarningEntry,
-  levelForText,
   outcomeForStatus,
   parseRuntimeFlag,
   parseRuntimePageLimit,
   prepareRuntimeLogEntry,
-  rateOrNull,
   routeTemplate,
-  truncateRuntimeLogText,
-  utf8Length,
 } from './runtime-monitor.js';
 
 describe('运行监控：日志频道、级别与截断', () => {
@@ -44,26 +34,21 @@ describe('运行监控：日志频道、级别与截断', () => {
     ['', 'sys'],
     [null, 'sys'],
     [undefined, 'sys'],
-  ] as const)('channelForContext(%s) = %s', (ctx, expected) => {
-    expect(channelForContext(ctx)).toBe(expected);
+  ] as const)('prepareRuntimeLogEntry(%s) 频道 = %s', (ctx, expected) => {
+    expect(prepareRuntimeLogEntry({ ts: new Date('2026-10-12T00:00:00.000Z'), context: ctx, text: 'ok' }).channel).toBe(expected);
   });
 
   it('文本级别判定、合并与报错/警告归类', () => {
+    const ts = new Date('2026-10-12T00:00:00.000Z');
     expect([
-      levelForText('TypeError: x is not a function'),
-      levelForText('发布运行异常结束：超时'),
-      levelForText('写入失败'),
-      levelForText('AI 已降级为规则回答'),
-      levelForText('账号冷却中'),
-      levelForText('api_started'),
-    ]).toEqual(['error', 'error', 'error', 'warn', 'warn', 'info']);
-
-    expect([
-      combineRuntimeLogLevel('warn', '保存失败'),
-      combineRuntimeLogLevel('error', '一切正常'),
-      combineRuntimeLogLevel('info', '已降级'),
-      combineRuntimeLogLevel('info', '一切正常'),
-    ]).toEqual(['error', 'error', 'warn', 'info']);
+      prepareRuntimeLogEntry({ ts, text: 'TypeError: x is not a function' }).level,
+      prepareRuntimeLogEntry({ ts, text: '发布运行异常结束：超时' }).level,
+      prepareRuntimeLogEntry({ ts, level: 'warn', text: '保存失败' }).level,
+      prepareRuntimeLogEntry({ ts, level: 'error', text: '一切正常' }).level,
+      prepareRuntimeLogEntry({ ts, text: 'AI 已降级为规则回答' }).level,
+      prepareRuntimeLogEntry({ ts, text: '账号冷却中' }).level,
+      prepareRuntimeLogEntry({ ts, text: 'api_started' }).level,
+    ]).toEqual(['error', 'error', 'error', 'error', 'warn', 'warn', 'info']);
 
     expect(isRuntimeErrorEntry({ level: 'error', text: '普通文案' })).toBe(true);
     expect(isRuntimeErrorEntry({ level: 'info', text: '读取失败' })).toBe(true);
@@ -73,21 +58,23 @@ describe('运行监控：日志频道、级别与截断', () => {
   });
 
   it('单行扁平化、字节截断与先脱敏后截断', () => {
-    expect(flattenRuntimeLogText('第一行\n第二行')).toBe('第一行 ⏎ 第二行');
-    expect(flattenRuntimeLogText('  前后留白  ')).toBe('前后留白');
-    expect(truncateRuntimeLogText('api_started')).toEqual({ text: 'api_started', truncated: false });
+    const ts = new Date('2026-10-12T00:00:00.000Z');
+    expect(prepareRuntimeLogEntry({ ts, text: '  第一行\n第二行  ' })).toMatchObject({
+      text: '第一行 ⏎ 第二行',
+      truncated: false,
+    });
 
-    const asciiCut = truncateRuntimeLogText('a'.repeat(RUNTIME_LOG_LINE_MAX_BYTES + 50));
+    const asciiCut = prepareRuntimeLogEntry({ ts, text: 'a'.repeat(2_100) });
     expect(asciiCut.truncated).toBe(true);
-    expect(utf8Length(asciiCut.text)).toBeLessThanOrEqual(RUNTIME_LOG_LINE_MAX_BYTES);
+    expect(Buffer.byteLength(asciiCut.text, 'utf8')).toBeLessThanOrEqual(2_048);
 
-    const zhCut = truncateRuntimeLogText('中'.repeat(1_000));
+    const zhCut = prepareRuntimeLogEntry({ ts, text: '中'.repeat(1_000) });
     expect(zhCut.truncated).toBe(true);
     expect(zhCut.text.endsWith('…')).toBe(true);
-    expect(utf8Length(zhCut.text)).toBeLessThanOrEqual(RUNTIME_LOG_LINE_MAX_BYTES);
+    expect(Buffer.byteLength(zhCut.text, 'utf8')).toBeLessThanOrEqual(2_048);
 
     const entry = prepareRuntimeLogEntry({
-      ts: new Date('2026-10-12T00:00:00.000Z'),
+      ts,
       context: 'ModelConfigService',
       text: '调用模型 sk-abcdefghijklmnopqrstuvwxyz 失败',
       requestId: 'req-1',
@@ -115,7 +102,7 @@ describe('运行监控：请求结果、指标与参数', () => {
       routeTemplate(undefined, '/health'),
       routeTemplate('/ops', undefined),
       routeTemplate(undefined, undefined),
-    ]).toEqual(['/ops/runtime/logs', '/health', RUNTIME_UNMATCHED_ROUTE, RUNTIME_UNMATCHED_ROUTE]);
+    ]).toEqual(['/ops/runtime/logs', '/health', '[unmatched]', '[unmatched]']);
   });
 
   it('指标计算与格式化（分母为 0 显示 —）', () => {
@@ -132,7 +119,6 @@ describe('运行监控：请求结果、指标与参数', () => {
     expect(populated).toMatchObject({ successRate: 0.75, avgDurationMs: 25, interrupted: 2, droppedLogLines: 3, droppedRequests: 1 });
     expect([formatRuntimeRatio(null), formatRuntimeRatio(1), formatRuntimeRatio(0.75), formatRuntimeRatio(0.8333)]).toEqual(['—', '100%', '75%', '83.3%']);
     expect(formatRuntimeDuration(null)).toBe('—');
-    expect([rateOrNull(3, 4), rateOrNull(1, 0), rateOrNull(1, -2), rateOrNull(Number.NaN, 2)]).toEqual([0.75, null, null, null]);
   });
 
   it.each([
@@ -151,7 +137,7 @@ describe('运行监控：请求结果、指标与参数', () => {
   });
 
   it('锁定 Admin UI 埋点事件白名单（8 项）并裁剪标量载荷', () => {
-    expect([...ADMIN_UI_EVENT_NAMES]).toEqual([
+    for (const name of [
       'admin.page_view',
       'editor.save_completed',
       'publish.flow_started',
@@ -160,8 +146,9 @@ describe('运行监控：请求结果、指标与参数', () => {
       'drawer.opened',
       'ai.silent_degraded',
       'app.version_drift_refreshed',
-    ]);
-    expect(isAdminUiEventName('admin.page_view')).toBe(true);
+    ]) {
+      expect(isAdminUiEventName(name)).toBe(true);
+    }
     expect(isAdminUiEventName('unknown.event')).toBe(false);
     expect(formatAdminUiEventLine('drawer.opened', { section: 'meta', nested: { bad: true } })).toBe('[ui] drawer.opened section=meta');
   });

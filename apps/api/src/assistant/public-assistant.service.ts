@@ -9,7 +9,7 @@ import {
   type PublicAssistantStopStatus,
   type PublicPlacementManifest,
 } from '@walker/shared/assistant';
-import { newId } from '../common/ids';
+import { newId } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
 import { hashAnonId } from '../auth/anon-cookie';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';

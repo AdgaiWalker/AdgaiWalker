@@ -5,11 +5,14 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { queryClient } from "./api/session";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { SessionGate } from "./app/SessionGate";
-import { installAdminPreloadRecovery } from "./app/preload-recovery";
+import { installPreloadRecovery } from "@walker/browser/telemetry";
 import { AppRoutes } from "./app/router";
 import "./styles/tokens.css";
 
-installAdminPreloadRecovery();
+installPreloadRecovery({
+  sessionKey: "walker:admin-preload-reloaded",
+  getVersion: () => (typeof __ADMIN_BUILD_VERSION__ !== "undefined" ? __ADMIN_BUILD_VERSION__ : "dev"),
+});
 
 const router = createBrowserRouter([
   {

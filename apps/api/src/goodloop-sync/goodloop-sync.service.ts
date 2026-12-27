@@ -35,8 +35,7 @@ import {
 } from '@walker/shared/goodloop';
 import { SITE_ORIGIN } from '@walker/shared/i18n';
 import { FsContentFileRepository, type ContentDocument } from '../adapters/fs-content-file.repository';
-import { FsContentLock } from '../adapters/fs-content-lock';
-import { runWithContentLock } from '../common/content-lock-helper';
+import { FsContentLock, runWithContentLock } from '../adapters/fs-content-lock';
 import { createKeyedLock } from '../common/fs-atomic';
 import { ApiError, validationError } from '../common/http-error';
 import {

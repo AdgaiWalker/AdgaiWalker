@@ -72,7 +72,7 @@ export interface ContentImportResult {
   items: ContentImportItemResult[];
 }
 
-export function computeBundleDigest(
+function computeBundleDigest(
   items: ReadonlyArray<Pick<ContentBundleItem, 'slug' | 'sha256'>>,
   exportedAt: string,
   sha: ContentBundleSha256,

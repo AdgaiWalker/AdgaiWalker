@@ -24,6 +24,7 @@
     "@milkdown/crepe": "7.23.1",
     "@milkdown/kit": "7.23.1",
     "@tanstack/react-query": "5.81.5",
+    "@walker/browser": "workspace:*",
     "@walker/shared": "workspace:^",
     "dompurify": "3.4.12",
     "lucide-react": "1.25.0",

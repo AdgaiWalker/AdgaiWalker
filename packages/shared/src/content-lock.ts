@@ -15,7 +15,7 @@ export interface ContentLockPayload {
 }
 
 export const CONTENT_LOCK_DEFAULT_TTL_MS = 5 * 60 * 1000; // 默认 5 分钟超时，防止崩溃死锁
-export const CONTENT_LOCK_RECOVERY_STALE_MS = 30_000;
+const CONTENT_LOCK_RECOVERY_STALE_MS = 30_000;
 
 export function createContentLockPayload(input: {
   lockId: string;

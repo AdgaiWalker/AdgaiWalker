@@ -8,7 +8,7 @@ import {
   createStubGitStatus,
   seedPreparedRelease,
   setupContentReleaseHarness,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const SITE = 'https://cancel-test.example';
 const SLUG = 'c19-cancel-post';

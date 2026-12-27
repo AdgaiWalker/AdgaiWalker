@@ -18,8 +18,8 @@ import {
 import { NodeGitStatusRepository, type ContentLogGitStatus } from '../adapters/node-git-status.repository';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { PrismaContentReleaseRepository } from '../adapters/prisma-content-release.repository';
-import { applyEnvOverrides, bootKernelTestContext, createTempDir, removeTempDirs } from '../test-support/kernel-test-harness';
-import { ContentReleaseService } from './content-release.service';
+import { applyEnvOverrides, bootKernelTestContext, createTempDir, removeTempDirs } from './kernel-test-harness';
+import { ContentReleaseService } from '../content-release/content-release.service';
 
 export const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 

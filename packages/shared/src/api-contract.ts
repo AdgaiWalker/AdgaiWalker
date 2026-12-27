@@ -27,13 +27,6 @@ export interface IntakeResult {
   quickReplies?: string[];
 }
 
-export interface IntakePublicConfig {
-  guestQuota: number;
-  quotaMinLength: number;
-  rateLimit: number;
-  rateWindowMinutes: number;
-}
-
 export type IntakeStreamEvent =
   | { type: 'delta'; delta: string }
   | { type: 'done'; result: IntakeResult }

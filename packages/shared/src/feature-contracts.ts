@@ -21,7 +21,7 @@ export const RATE_WINDOW_MINUTES = RATE_LIMITS.windowSeconds / 60;
 
 export const ASSISTANT_INTERACTION_FEATURE_KEY = 'assistant.interaction';
 
-export const FEATURE_KEYS = {
+const FEATURE_KEYS = {
   'nav.home': '首页主壳渲染',
   'post.list': '文章列表',
   'post.read': '文章详情',
@@ -53,9 +53,9 @@ export const FEATURE_FAIL_CODES = {
   missingClue: 'missing-clue',
 } as const satisfies Record<string, ErrorCode>;
 
-export type FeatureFailCode = (typeof FEATURE_FAIL_CODES)[number extends keyof typeof FEATURE_FAIL_CODES ? never : keyof typeof FEATURE_FAIL_CODES];
+type FeatureFailCode = (typeof FEATURE_FAIL_CODES)[number extends keyof typeof FEATURE_FAIL_CODES ? never : keyof typeof FEATURE_FAIL_CODES];
 
-export const LEGACY_FAIL_CODE_ALIASES: Record<string, FeatureFailCode> = {
+const LEGACY_FAIL_CODE_ALIASES: Record<string, FeatureFailCode> = {
   server_error: FEATURE_FAIL_CODES.storageUnavailable,
   rate_limited: FEATURE_FAIL_CODES.rateLimited,
   quota_exceeded: FEATURE_FAIL_CODES.guestQuotaExceeded,

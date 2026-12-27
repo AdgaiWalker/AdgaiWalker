@@ -9,7 +9,13 @@
     "skipLibCheck": true,
     "noEmit": true,
     "isolatedModules": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "baseUrl": ".",
+    "paths": {
+      "@walker/browser/ux-guard": ["../../packages/browser/src/ux-guard.ts"],
+      "@walker/browser/http": ["../../packages/browser/src/http.ts"],
+      "@walker/browser/telemetry": ["../../packages/browser/src/telemetry.ts"]
+    }
   },
   "include": ["src"]
 }

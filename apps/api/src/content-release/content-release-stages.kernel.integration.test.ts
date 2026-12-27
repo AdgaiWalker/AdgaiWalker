@@ -11,7 +11,7 @@ import {
   seedPreparedRelease,
   setupContentReleaseHarness,
   sha256,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const runner = new StubReleaseRunner();
 runner.mode = 'controllable';

@@ -2,6 +2,9 @@
  * 公开站 HTTP 门面传输
  * 职责：fetch + JSON 解析，/api 前缀 + 抛 ApiError。
  */
+import { ApiError, parseJsonResponse, readApiErrorPayload } from '@walker/browser/http';
+
+export { ApiError };
 
 export type JsonRequestOk<T> = { ok: true; data: T };
 export type JsonRequestFail = {
@@ -47,15 +50,11 @@ export async function fetchJson<T>(
     };
   }
 
-  let data: unknown = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
+  const parsed = await parseJsonResponse(res);
+  const data = parsed.ok ? parsed.data : null;
 
   if (!res.ok) {
-    const body = data as { code?: string; message?: string } | null;
+    const body = readApiErrorPayload(data);
     const fallbackCode =
       res.status === 404
         ? 'api-not-found'
@@ -71,16 +70,6 @@ export async function fetchJson<T>(
   }
 
   return { ok: true, data: data as T };
-}
-
-export class ApiError extends Error {
-  constructor(
-    readonly code: string,
-    message?: string,
-  ) {
-    super(message ?? code);
-    this.name = 'ApiError';
-  }
 }
 
 export async function publicRequest<T>(

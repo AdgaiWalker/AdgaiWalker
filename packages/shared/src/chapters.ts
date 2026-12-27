@@ -15,13 +15,13 @@ export type ChapterDef = {
   dek: string;
 };
 
-export const CHAPTERS: readonly ChapterDef[] = [
+const CHAPTERS: readonly ChapterDef[] = [
   { id: 'see', no: '01', label: '看见', dek: '为什么注意力是第一资源，以及我怎么看人和 AI。' },
   { id: 'use', no: '02', label: '用好', dek: '上手、省钱、避坑：把 AI 和工具真正用顺。' },
   { id: 'make', no: '03', label: '造物', dek: '用更少的注意力，做出来的点子和项目。' },
 ];
 
-export const CHAPTERS_EN: readonly ChapterDef[] = [
+const CHAPTERS_EN: readonly ChapterDef[] = [
   { id: 'see', no: '01', label: 'See', dek: 'Why attention is the scarcest resource, and how I think about humans and AI.' },
   { id: 'use', no: '02', label: 'Use', dek: 'Getting started, cutting cost, avoiding pitfalls: putting AI and tools to work.' },
   { id: 'make', no: '03', label: 'Make', dek: 'Ideas and small tools built with less attention.' },
@@ -36,7 +36,7 @@ export function getChapterById(id: ChapterId, locale: SiteLocale): ChapterDef {
   return list.find((c) => c.id === id) ?? list[0]!;
 }
 
-export const CHAPTER_IDS: readonly ChapterId[] = CHAPTERS.map((c) => c.id);
+const CHAPTER_IDS: readonly ChapterId[] = CHAPTERS.map((c) => c.id);
 
 const MAKE_TYPES = new Set(['project', 'idea', 'tool']);
 const MAKE_HALLS = new Set(['showcase', 'exchange']);
@@ -50,10 +50,6 @@ export function chapterOf(item: ChapterSource): ChapterId {
   if (MAKE_TYPES.has(item.type) || MAKE_HALLS.has(hall)) return 'make';
   if (USE_TYPES.has(item.type) || USE_HALLS.has(hall)) return 'use';
   return 'see';
-}
-
-export function chapterById(id: ChapterId): ChapterDef {
-  return CHAPTERS.find((c) => c.id === id) ?? CHAPTERS[0]!;
 }
 
 export function parseChapterId(raw: string | null | undefined): ChapterId | null {

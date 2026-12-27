@@ -11,9 +11,9 @@ export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
   search: '搜空词',
 };
 
-export const isActivityKind = isOneOf(ACTIVITY_KINDS);
+const isActivityKind = isOneOf(ACTIVITY_KINDS);
 
-export const ACTIVITY_SEVERITIES = ['info', 'warn', 'error'] as const;
+const ACTIVITY_SEVERITIES = ['info', 'warn', 'error'] as const;
 export type ActivitySeverity = (typeof ACTIVITY_SEVERITIES)[number];
 
 export const ACTIVITY_SEVERITY_LABELS: Record<ActivitySeverity, string> = {
@@ -62,7 +62,7 @@ export interface ActivityCounts {
   releaseWorkingAhead: number | null;
 }
 
-export function compareActivity(a: ActivityEvent, b: ActivityEvent): number {
+function compareActivity(a: ActivityEvent, b: ActivityEvent): number {
   if (a.ts !== b.ts) return a.ts < b.ts ? 1 : -1;
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
@@ -85,7 +85,7 @@ export function beforeCursor(events: readonly ActivityEvent[], before?: string |
   return events.filter((event) => event.ts < before);
 }
 
-export const ACTIVITY_PAGE_LIMIT_MAX = 50;
+const ACTIVITY_PAGE_LIMIT_MAX = 50;
 
 export function parseActivityLimit(raw: unknown): number | null {
   return parseBoundedInt(raw, 1, ACTIVITY_PAGE_LIMIT_MAX, ACTIVITY_PAGE_LIMIT_MAX);

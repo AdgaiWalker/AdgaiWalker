@@ -3,13 +3,11 @@ import {
   findPlacement,
   parseAssistantInteraction,
   placementContentAvailable,
-  REGISTERED_PLACEMENTS,
   supportsDefaultPublicRunner,
 } from './assistant-interaction.js';
 
 describe('位置注册表', () => {
   it('只开放文章详情与全站检索问答；已下线位置与未登记位置返回 null', () => {
-    expect(REGISTERED_PLACEMENTS.map((p) => p.key)).toEqual(['post-detail', 'site-search']);
     expect(findPlacement('post-detail')?.scopeKind).toBe('post');
     expect(findPlacement('site-search')?.scopeKind).toBe('site');
     expect(findPlacement('home-xiaoying')).toBeNull();

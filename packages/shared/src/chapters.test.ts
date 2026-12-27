@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHAPTERS,
   CONTENT_PLACEMENTS,
-  chapterById,
   chapterOf,
   frontmatterForPlacement,
+  getChapterById,
+  getChapters,
   groupByChapter,
   parseChapterId,
   placementOf,
@@ -53,9 +53,9 @@ describe('chapters & placements SSOT', () => {
     expect(placementOf({ type: 'idea', hall: 'lab' })).toBe('make-idea');
   });
 
-  it('groupByChapter / parseChapterId / chapterById 保持不变', () => {
-    expect(CHAPTERS).toHaveLength(3);
-    expect(chapterById('use').no).toBe('02');
+  it('groupByChapter / parseChapterId / getChapterById 保持不变', () => {
+    expect(getChapters('zh-CN')).toHaveLength(3);
+    expect(getChapterById('use', 'zh-CN').no).toBe('02');
     expect(parseChapterId('USE')).toBe('use');
     expect(parseChapterId('lab')).toBeNull();
     expect(parseChapterId(null)).toBeNull();

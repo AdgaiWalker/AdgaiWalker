@@ -7,7 +7,7 @@ import { isFeatureKey } from '@walker/shared/ops';
 import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { storageUnavailable, validationError } from '../common/http-error';
-import { newId } from '../common/ids';
+import { newId } from '../common/crypto';
 import { recordUxEpisodeFromFeatureEvent } from './ux-episode-log';
 
 const EVENT_KINDS = ['expose', 'attempt', 'success', 'fail'] as const;

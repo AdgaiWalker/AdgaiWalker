@@ -7,3 +7,8 @@ export * from './live-content.js';
 export * from './portable-markdown.js';
 export * from './social-share.js';
 export * from './content-bundle.js';
+export {
+  resolvePageHead,
+  type ResolvePageHeadInput,
+  type ResolvedPageHead,
+} from './site-identity.js';

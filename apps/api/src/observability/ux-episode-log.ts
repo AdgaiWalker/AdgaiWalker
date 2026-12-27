@@ -9,7 +9,7 @@
  */
 import { appendFileSync, chmodSync, mkdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { newId } from '../common/ids';
+import { newId } from '../common/crypto';
 
 export const UX_EPISODE_LOG_ENV = 'WALKER_UX_EPISODE_LOG_PATH';
 export const UX_EPISODE_MAX_BYTES = 5 * 1024 * 1024;

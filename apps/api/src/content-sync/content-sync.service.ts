@@ -10,7 +10,7 @@ import type {
   ContentSyncPullResult,
   ContentSyncStatus,
 } from '@walker/shared/ops';
-import { FsContentLock } from '../adapters/fs-content-lock';
+import { FsContentLock, runWithContentLock } from '../adapters/fs-content-lock';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import { R2LiveContentPublisher } from '../adapters/r2-live-content.publisher';
 import { resolveContentRepoRoot } from '../adapters/content-log-dir';
@@ -21,7 +21,6 @@ import {
   syncFromRemote,
 } from '../adapters/git-content-plumbing';
 import { fetchVerifiedPublicManifest } from '../adapters/live-public-manifest';
-import { runWithContentLock } from '../common/content-lock-helper';
 import { KeyedRetryScheduler } from '../common/retry-scheduler';
 
 const CACHE_TTL_MS = 30_000;

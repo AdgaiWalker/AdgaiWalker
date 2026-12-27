@@ -134,7 +134,7 @@ const RAW_PRESETS: Record<string, readonly PresetTuple[]> = {
   ],
 };
 
-export const MODEL_PRESETS_BY_PROVIDER: Readonly<Record<string, readonly ModelPreset[]>> = Object.fromEntries(
+const MODEL_PRESETS_BY_PROVIDER: Readonly<Record<string, readonly ModelPreset[]>> = Object.fromEntries(
   Object.entries(RAW_PRESETS).map(([k, list]) => [k, list.map(preset)]),
 );
 

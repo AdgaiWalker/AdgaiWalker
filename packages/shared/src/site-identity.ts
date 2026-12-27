@@ -286,3 +286,288 @@ export function buildBlogPostingJsonLdGraph(options: {
     },
   ]);
 }
+
+export type ResolvePageHeadInput =
+  | {
+      kind: 'static';
+      basePath: string;
+      locale: SiteLocale;
+      collectionItems?: ReadonlyArray<{ url: string; name: string }>;
+      headingFallback?: string;
+      notFoundTitle: string;
+      notFoundDesc: string;
+      indexable?: boolean;
+    }
+  | {
+      kind: 'post';
+      slug: string;
+      title: string;
+      summary: string;
+      date: string;
+      updated: string;
+      revisedAt?: string;
+      author?: string;
+      image?: string;
+      section: string;
+      tags: readonly string[];
+      isBrowse: boolean;
+      readable: boolean;
+      locale: SiteLocale;
+      availableLocales: readonly SiteLocale[];
+      translation?: { title?: string; summary?: string; updated?: string };
+    }
+  | {
+      kind: 'history';
+      slug: string;
+      title: string;
+      versionCount: number;
+      isRemoved: boolean;
+      locale: SiteLocale;
+      historyTitleText: string;
+      historyDescText: string;
+      summaryOverride?: string;
+    }
+  | {
+      kind: 'version';
+      slug: string;
+      title: string;
+      version: number;
+      publishedAt: string;
+      isRemoved: boolean;
+      locale: SiteLocale;
+      versionDescText: string;
+      summaryOverride?: string;
+    }
+  | {
+      kind: 'not-found';
+      pathname: string;
+      locale: SiteLocale;
+      title: string;
+      description: string;
+    };
+
+export interface ResolvedPageHead {
+  htmlLang: string;
+  title: string;
+  description: string;
+  pathname: string;
+  canonicalPath: string;
+  type: 'website' | 'article' | 'profile';
+  indexable: boolean;
+  image: string;
+  locale: SiteLocale;
+  alternates: Array<{ hrefLang: string; href: string }>;
+  markdownPath: string;
+  contentLanguage: string;
+  articleMeta?: {
+    published: string;
+    modified: string;
+    authorUrl: string;
+    tags: readonly string[];
+  };
+  schema: { '@context': 'https://schema.org'; '@graph': readonly Record<string, unknown>[] };
+}
+
+function safeIsoDate(value: string | undefined): string {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+}
+
+function formatSiteTitle(baseTitle: string): string {
+  return baseTitle.endsWith(`· ${SITE_NAME}`) ? baseTitle : `${baseTitle} · ${SITE_NAME}`;
+}
+
+function resolveNotFoundHead(
+  pathname: string,
+  locale: SiteLocale,
+  rawTitle: string,
+  description: string,
+): ResolvedPageHead {
+  const normalizedPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  const htmlLang = LOCALE_META[locale].htmlLang;
+  const title = formatSiteTitle(rawTitle);
+  return {
+    htmlLang,
+    title,
+    description,
+    pathname: normalizedPath,
+    canonicalPath: normalizedPath,
+    type: 'website',
+    indexable: false,
+    image: SITE_DEFAULT_IMAGE,
+    locale,
+    alternates: [],
+    markdownPath: '',
+    contentLanguage: htmlLang,
+    schema: wrapJsonLdGraph(buildCommonJsonLdNodes(normalizedPath, title, description, locale)),
+  };
+}
+
+/**
+ * 公开站页面 `<head>` 与 JSON-LD 单一解析器（SPA RouteMetadata 与构建期预渲染共用）。
+ */
+export function resolvePageHead(input: ResolvePageHeadInput): ResolvedPageHead {
+  const htmlLang = LOCALE_META[input.locale].htmlLang;
+
+  if (input.kind === 'not-found') {
+    return resolveNotFoundHead(input.pathname, input.locale, input.title, input.description);
+  }
+
+  if (input.kind === 'static') {
+    const cleanBase = stripLocalePrefix(input.basePath);
+    const pathname = localizePath(cleanBase, input.locale);
+    const meta = getSiteRouteMetadata(cleanBase, input.locale);
+    if (!meta) {
+      return resolveNotFoundHead(pathname, input.locale, input.notFoundTitle, input.notFoundDesc);
+    }
+    const type = meta.type ?? 'website';
+    const indexable = input.indexable ?? (meta.indexable !== false);
+    const image = type === 'profile' ? SITE_AUTHOR.image : SITE_DEFAULT_IMAGE;
+    const nodes = buildCommonJsonLdNodes(pathname, meta.title, meta.description, input.locale);
+    if (input.collectionItems) {
+      nodes.push(
+        buildCollectionJsonLdNode({
+          pathname,
+          title: meta.title,
+          description: meta.description,
+          items: input.collectionItems,
+        }),
+      );
+    } else if (type === 'profile') {
+      nodes.push(buildProfilePageJsonLdNode(pathname, meta.title));
+    }
+    return {
+      htmlLang,
+      title: meta.title,
+      description: meta.description,
+      pathname,
+      canonicalPath: pathname,
+      type,
+      indexable,
+      image,
+      locale: input.locale,
+      alternates: buildAlternateLinks(cleanBase),
+      markdownPath: '',
+      contentLanguage: htmlLang,
+      schema: wrapJsonLdGraph(nodes),
+    };
+  }
+
+  if (input.kind === 'post') {
+    const zhPath = `/posts/${encodeURIComponent(input.slug)}`;
+    const isDefaultLocale = input.locale === DEFAULT_LOCALE;
+    const hasTranslation = !isDefaultLocale && Boolean(input.translation);
+    const isPrimaryOrTranslated = isDefaultLocale || hasTranslation;
+    const pathname = isDefaultLocale ? zhPath : localizePath(zhPath, input.locale);
+    const canonicalPath = isPrimaryOrTranslated ? pathname : zhPath;
+    const postTitle = (isDefaultLocale ? undefined : input.translation?.title) || input.title;
+    const description = (isDefaultLocale ? undefined : input.translation?.summary) || input.summary;
+    const published = safeIsoDate(input.date);
+    const modified =
+      safeIsoDate(
+        (isDefaultLocale ? undefined : input.translation?.updated) ||
+          input.revisedAt ||
+          input.updated ||
+          input.date,
+      ) || published;
+    const contentLanguage = isPrimaryOrTranslated
+      ? htmlLang
+      : LOCALE_META[DEFAULT_LOCALE].htmlLang;
+    const alternates =
+      isPrimaryOrTranslated && input.availableLocales.length > 1
+        ? buildAlternateLinks(zhPath, input.availableLocales)
+        : [];
+    const markdownPath = input.readable && input.isBrowse && isDefaultLocale ? `${zhPath}/index.md` : '';
+
+    return {
+      htmlLang,
+      title: `${postTitle} · ${SITE_NAME}`,
+      description,
+      pathname,
+      canonicalPath,
+      type: 'article',
+      indexable: input.isBrowse && isPrimaryOrTranslated,
+      image: resolveSiteAssetUrl(input.image) || SITE_DEFAULT_IMAGE,
+      locale: input.locale,
+      alternates,
+      markdownPath,
+      contentLanguage,
+      articleMeta: {
+        published,
+        modified,
+        authorUrl: SITE_AUTHOR.url,
+        tags: input.tags,
+      },
+      schema: buildBlogPostingJsonLdGraph({
+        pathname: canonicalPath,
+        browsePath: localizePath('/posts', input.locale),
+        title: postTitle,
+        summary: description,
+        published,
+        modified,
+        authorName: input.author,
+        image: input.image,
+        section: input.section,
+        tags: input.tags,
+        locale: input.locale,
+        contentLanguage,
+      }),
+    };
+  }
+
+  if (input.kind === 'history') {
+    const currentPath = `/posts/${encodeURIComponent(input.slug)}`;
+    const selfPath = localizePath(`${currentPath}/history`, input.locale);
+    const canonicalPath = input.isRemoved ? selfPath : currentPath;
+    return {
+      htmlLang,
+      title: `${input.historyTitleText} · ${SITE_NAME}`,
+      description: input.historyDescText,
+      pathname: selfPath,
+      canonicalPath,
+      type: 'website',
+      indexable: !input.isRemoved && input.locale === DEFAULT_LOCALE,
+      image: SITE_DEFAULT_IMAGE,
+      locale: input.locale,
+      alternates: [],
+      markdownPath: '',
+      contentLanguage: htmlLang,
+      schema: wrapJsonLdGraph(
+        buildCommonJsonLdNodes(
+          selfPath,
+          input.historyTitleText,
+          input.summaryOverride || input.historyDescText,
+          input.locale,
+        ),
+      ),
+    };
+  }
+
+  const currentPath = `/posts/${encodeURIComponent(input.slug)}`;
+  const selfPath = localizePath(`${currentPath}/v/${input.version}`, input.locale);
+  const canonicalPath = input.isRemoved ? selfPath : currentPath;
+  const baseTitle = `${input.title} v${input.version}`;
+  return {
+    htmlLang,
+    title: `${baseTitle} · ${SITE_NAME}`,
+    description: input.versionDescText,
+    pathname: selfPath,
+    canonicalPath,
+    type: 'website',
+    indexable: !input.isRemoved && input.locale === DEFAULT_LOCALE,
+    image: SITE_DEFAULT_IMAGE,
+    locale: input.locale,
+    alternates: [],
+    markdownPath: '',
+    contentLanguage: htmlLang,
+    schema: wrapJsonLdGraph(
+      buildCommonJsonLdNodes(
+        selfPath,
+        baseTitle,
+        input.summaryOverride || input.versionDescText,
+        input.locale,
+      ),
+    ),
+  };
+}

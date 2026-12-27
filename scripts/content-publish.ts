@@ -20,7 +20,7 @@ import {
   releaseScriptLock,
   resolveContentLockPath,
   tryAcquireScriptLock,
-} from './lib/script-content-lock';
+} from '../apps/api/src/adapters/fs-content-lock';
 
 export { releaseScriptLock, resolveContentLockPath, tryAcquireScriptLock };
 

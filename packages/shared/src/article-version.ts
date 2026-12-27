@@ -89,11 +89,11 @@ export function stripFrontmatterBlock(raw: string): string {
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
 
-export function isArticleVersionNumber(value: unknown): value is ArticleVersionNumber {
+function isArticleVersionNumber(value: unknown): value is ArticleVersionNumber {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1;
 }
 
-export function isArticleVersion(value: unknown): value is ArticleVersion {
+function isArticleVersion(value: unknown): value is ArticleVersion {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
   return (

@@ -10,7 +10,7 @@ import {
   seedPreparedRelease,
   setupContentReleaseHarness,
   sha256,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const SITE = 'https://snapshot-sync-test.example';
 const SLUG = 'c17-sync-post';

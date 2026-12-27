@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FIRST_TURN_MIN_SCORE,
-  entryRelevance,
   packFirstTurnContext,
-  questionTerms,
   type GroundedEntry,
 } from './assistant-context';
 
@@ -80,16 +77,11 @@ describe('首轮上下文打包（整库倾泻 → 目录 + 相关正文）', ()
     expect(a.includedSlugs).toEqual(['apple-pay-cross-region', 'ai-low-cost-access']);
   });
 
-  it('词元与打分是纯函数：汉字取二元组、拉丁取整词；标题/标签命中是摘要的两倍', () => {
-    const terms = questionTerms('Apple Pay 跨区');
-    expect(terms).toContain('apple');
-    expect(terms).toContain('pay');
-    expect(terms).toContain('跨区');
-    // 「花销」在标题、「省钱」在标签 → 各记 2 分
-    expect(entryRelevance(entries[0]!, ['花销', '省钱'])).toBe(4);
-    // 摘要命中只记 1 分；完全不命中记 0
-    expect(entryRelevance(entries[0]!, ['闲鱼'])).toBe(1);
-    expect(entryRelevance(entries[2]!, ['花销'])).toBe(0);
-    expect(FIRST_TURN_MIN_SCORE).toBe(2);
+  it('标题/标签命中优先于仅摘要命中，且单字摘要不误触发正文打包', () => {
+    const apple = packFirstTurnContext(entries, 'Apple Pay 跨区');
+    expect(apple.includedSlugs[0]).toBe('apple-pay-cross-region');
+    // 仅摘要出现一次「闲鱼」（score=1 < 2）不足以携带正文
+    const summaryOnly = packFirstTurnContext(entries, '闲鱼');
+    expect(summaryOnly.includedSlugs).toEqual([]);
   });
 });

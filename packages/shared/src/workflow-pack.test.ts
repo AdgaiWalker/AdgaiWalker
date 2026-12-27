@@ -3,15 +3,11 @@ import {
   bytesToBase64Url,
   canonicalizeJsonRfc8785,
   canonicalizeWorkflowMarkdown,
-  hashWorkflowMarkdown,
   isSafeRelativeWorkspacePath,
-  scanMarkdownLinksAndImages,
   scanWorkflowMarkdownBody,
   scanWorkflowRawSecurity,
   signEd25519CanonicalBytes,
-  stripCommonMarkCodeSpans,
   validateBotNodeManifest,
-  validateWorkflowFrontmatter,
   validateWorkflowPackParts,
   type BotNodeManifest,
   type BotNodeManifestUnsigned,
@@ -84,11 +80,22 @@ describe('workflow-pack 规范化与 RFC 8785 序列化', () => {
     const messy = '\uFEFF---\r\nid: demo\r\n---\r\ncafee\u0301\r\n\r\n';
     const expected = '---\nid: demo\n---\ncafe\u00e9\n';
     expect(canonicalizeWorkflowMarkdown(clean)).toBe(expected);
-    const a = await hashWorkflowMarkdown('---\nid: demo\n---\n\u00e9\n');
-    const b = await hashWorkflowMarkdown('\uFEFF---\r\nid: demo\r\n---\r\ne\u0301\r\n\r\n');
-    expect(a.canonical).toBe(b.canonical);
-    expect(a.canonicalSha256).toBe(b.canonicalSha256);
-    expect(a.canonicalSha256).toMatch(/^sha256:[a-f0-9]{64}$/);
+    const a = await validateWorkflowPackParts({
+      rawInput: `---\nid: demo\n---\n\u00e9\n`,
+      frontmatter: VALID_FRONTMATTER,
+      body: VALID_BODY,
+    });
+    const b = await validateWorkflowPackParts({
+      rawInput: `\uFEFF---\r\nid: demo\r\n---\r\ne\u0301\r\n\r\n`,
+      frontmatter: VALID_FRONTMATTER,
+      body: VALID_BODY,
+    });
+    expect(a.ok && b.ok).toBe(true);
+    if (a.ok && b.ok) {
+      expect(a.canonical).toBe(b.canonical);
+      expect(a.canonicalSha256).toBe(b.canonicalSha256);
+      expect(a.canonicalSha256).toMatch(/^sha256:[a-f0-9]{64}$/);
+    }
     expect(canonicalizeWorkflowMarkdown(messy).endsWith('\n')).toBe(true);
   });
 
@@ -110,18 +117,22 @@ describe('workflow-pack 安全与四要素校验', () => {
     expect(res.ok).toBe(true);
   });
 
-  it('拦截路径穿越、未知高危能力、禁止 Unicode、原始 HTML、外链图片与缺失验收项', () => {
+  it('拦截路径穿越、未知高危能力、禁止 Unicode、原始 HTML、外链图片与缺失验收项', async () => {
     expect(isSafeRelativeWorkspacePath('./inputs/sources/*.md')).toBe(true);
     expect(isSafeRelativeWorkspacePath('../.ssh/id_rsa')).toBe(false);
     expect(isSafeRelativeWorkspacePath('/etc/passwd')).toBe(false);
     expect(isSafeRelativeWorkspacePath('~/.aws/credentials')).toBe(false);
 
-    const unknownCap = validateWorkflowFrontmatter({
-      ...VALID_FRONTMATTER,
-      capabilities: {
-        ...(VALID_FRONTMATTER.capabilities as Record<string, unknown>),
-        allowEnvRead: true,
+    const unknownCap = await validateWorkflowPackParts({
+      rawInput: `---\npackSpec: "0.1"\n---\n${VALID_BODY}`,
+      frontmatter: {
+        ...VALID_FRONTMATTER,
+        capabilities: {
+          ...(VALID_FRONTMATTER.capabilities as Record<string, unknown>),
+          allowEnvRead: true,
+        },
       },
+      body: VALID_BODY,
     });
     expect(unknownCap.ok).toBe(false);
     if (!unknownCap.ok) {
@@ -139,10 +150,10 @@ describe('workflow-pack 安全与四要素校验', () => {
       ),
     ).toBe(true);
 
-    expect(stripCommonMarkCodeSpans('a `<script>` b')).toBe('a   b');
-    const linkIssues: Array<{ code: string; message: string }> = [];
-    scanMarkdownLinksAndImages('[x](javascript:alert(1))', linkIssues as never);
-    expect(linkIssues.some((i) => i.code === 'UNSAFE_LINK_PROTOCOL')).toBe(true);
+    expect(scanWorkflowMarkdownBody(`${VALID_BODY}\n\`<script>\``).some((i) => i.code === 'RAW_HTML_NODE')).toBe(false);
+    expect(
+      scanWorkflowMarkdownBody(`${VALID_BODY}\n[x](javascript:alert(1))`).some((i) => i.code === 'UNSAFE_LINK_PROTOCOL'),
+    ).toBe(true);
   });
 });
 

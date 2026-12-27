@@ -74,7 +74,7 @@ export interface LiveTranslationsPayload {
 
 const HALL_IDS = new Set(['condition', 'kit', 'lab', 'showcase', 'exchange']);
 
-export function inferContentHall(input: {
+function inferContentHall(input: {
   hall?: string;
   type?: string;
   form?: string;

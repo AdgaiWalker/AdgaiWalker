@@ -8,7 +8,7 @@ import {
   createStubGitStatus,
   seedPreparedRelease,
   setupContentReleaseHarness,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const SITE = 'https://verify-test.example';
 const SLUG = 'c16-verify-post';

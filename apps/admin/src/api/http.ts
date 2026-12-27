@@ -1,9 +1,6 @@
-export class ApiError extends Error {
-  constructor(public code: string, message: string, public statusCode = 0, public requestId?: string) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
+import { ApiError, parseJsonResponse, readApiErrorPayload } from "@walker/browser/http";
+
+export { ApiError };
 
 let token: string | undefined;
 let username: string | undefined;
@@ -68,16 +65,21 @@ export async function requestJson<T>(
       authListeners.forEach((fn) => fn());
       throw new ApiError("admin-auth-required", "请验证管理权限后继续", 401, requestId);
     }
-    if (!res.headers.get("content-type")?.includes("application/json"))
-      throw new ApiError("invalid-response", "服务未返回数据，请检查 API 连接", res.status, requestId);
-    let data: unknown;
-    try { data = await res.json(); } catch { throw new ApiError("invalid-response", "服务返回的数据无法解析", res.status, requestId); }
+    const parsed = await parseJsonResponse(res, { requireJsonContentType: true });
+    if (!parsed.ok) {
+      throw new ApiError(
+        "invalid-response",
+        parsed.reason === "non-json" ? "服务未返回数据，请检查 API 连接" : "服务返回的数据无法解析",
+        res.status,
+        requestId,
+      );
+    }
     if (!res.ok) {
-      const body = data as { code?: string; message?: string } | null;
+      const body = readApiErrorPayload(parsed.data);
       throw new ApiError(body?.code ?? "request-failed", body?.message ?? "请求失败，请稍后重试", res.status, requestId);
     }
     if (version !== sessionVersion || controller.signal.aborted) throw new DOMException("请求已取消", "AbortError");
-    return data as T;
+    return parsed.data as T;
   } catch (error) {
     if (timedOut) throw new ApiError("request-timeout", "等待超时：服务可能仍在后台执行，请稍后刷新查看结果，不要重复提交");
     if (error instanceof ApiError) throw error;

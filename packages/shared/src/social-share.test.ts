@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildAngleShareText,
   buildSocialCopyText,
   buildXShareIntentUrl,
-  buildXShareText,
   extractSummaryFromRaw,
   getPublicPostUrl,
 } from './social-share';
@@ -15,45 +13,33 @@ describe('social-share 单一真相源工具', () => {
     expect(getPublicPostUrl('vibe0s', 'https://custom.domain/')).toBe('https://custom.domain/posts/vibe0s');
   });
 
-  it('生成适合 X (Twitter) 的推文结构（标题、清洗后摘要与标签）', () => {
-    const text = buildXShareText({
+  it('构建标准合法的 X Web Intent URL，清洗摘要、安全截断并保留标签', () => {
+    const intentUrl = buildXShareIntentUrl({
       title: '从零搭建 AI 运营样板',
       slug: 'ai-ops-sample',
       summary: '面向真实业务场景：**消除孤岛**，沉淀自动化规则。',
       tags: ['AI', 'IndieHacker'],
     });
 
+    expect(intentUrl.startsWith('https://x.com/intent/tweet?')).toBe(true);
+    const parsed = new URL(intentUrl);
+    expect(parsed.searchParams.get('url')).toBe('https://www.iwalk.pro/posts/ai-ops-sample');
+    const text = parsed.searchParams.get('text') ?? '';
     expect(text).toContain('【从零搭建 AI 运营样板】');
-    // Markdown ** 符号被平滑剥离
     expect(text).toContain('消除孤岛');
     expect(text).not.toContain('**');
     expect(text).toContain('#AI #IndieHacker');
-  });
 
-  it('过长摘要自动安全截断，防止推文超长', () => {
     const longSummary = '这是一段非常非常长的文字摘要'.repeat(20);
-    const text = buildXShareText({
+    const longIntent = new URL(buildXShareIntentUrl({
       title: '短标题',
       slug: 'test-slug',
       summary: longSummary,
-    });
-    expect(text.length).toBeLessThan(160);
-    expect(text).toContain('…');
-    expect(text).toContain('#Walker #AI');
-  });
-
-  it('构建标准合法的 X Web Intent URL', () => {
-    const intentUrl = buildXShareIntentUrl({
-      title: 'vibe0s 体验指南',
-      slug: 'vibe0s',
-      summary: '让 AI 帮你选 Skill、排流程、留方法',
-    });
-
-    expect(intentUrl.startsWith('https://x.com/intent/tweet?')).toBe(true);
-    const parsed = new URL(intentUrl);
-    expect(parsed.searchParams.get('url')).toBe('https://www.iwalk.pro/posts/vibe0s');
-    expect(parsed.searchParams.get('text')).toContain('vibe0s 体验指南');
-    expect(parsed.searchParams.get('text')).toContain('#Walker');
+    }));
+    const longText = longIntent.searchParams.get('text') ?? '';
+    expect(longText.length).toBeLessThan(160);
+    expect(longText).toContain('…');
+    expect(longText).toContain('#Walker #AI');
   });
 
   it('生成全渠道一键复制文案，格式完整清晰', () => {
@@ -103,7 +89,7 @@ description: "这是 description 中的摘要"
     expect(extractSummaryFromRaw(null)).toBe('');
   });
 
-  it('支持根据不同角度（金句引用/实战技巧/概览）生成推文文案', () => {
+  it('支持根据不同角度（金句引用/实战技巧/概览）生成分享文案', () => {
     const payload = {
       title: '设计深模块',
       slug: 'deep-module',
@@ -111,18 +97,15 @@ description: "这是 description 中的摘要"
       tags: ['架构', 'APoSD'],
     };
 
-    const quoteText = buildAngleShareText(payload, 'quote');
+    const quoteUrl = new URL(buildXShareIntentUrl({ ...payload, angle: 'quote' }));
+    const quoteText = quoteUrl.searchParams.get('text') ?? '';
     expect(quoteText).toContain('“最好的模块是深模块：接口简单，实现强大。”');
     expect(quoteText).toContain('—— 摘自《设计深模块》');
     expect(quoteText).toContain('#架构 #APoSD');
 
-    const practicalText = buildAngleShareText(payload, 'practical');
+    const practicalText = buildSocialCopyText({ ...payload, angle: 'practical' });
     expect(practicalText).toContain('💡 实战技巧与要点速查：');
     expect(practicalText).toContain('【设计深模块】');
     expect(practicalText).toContain('最好的模块是深模块');
-
-    const intentQuote = buildXShareIntentUrl({ ...payload, angle: 'quote' });
-    const parsedQuoteUrl = new URL(intentQuote);
-    expect(parsedQuoteUrl.searchParams.get('text')).toContain('—— 摘自《设计深模块》');
   });
 });

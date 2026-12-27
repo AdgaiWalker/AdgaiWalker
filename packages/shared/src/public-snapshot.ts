@@ -72,7 +72,7 @@ function inlineAttr(tag: string, name: string): string {
  * 线上 content-hash 与 public-manifest.json 条目 hash 都由本函数产出的对象再哈希而来；
  * 任何一处另写一份映射，都会让线上核验永远对不上已经批准的正本版本。
  */
-export function toPublicSnapshotSource(input: {
+function toPublicSnapshotSource(input: {
   slug: string;
   data: Record<string, unknown>;
   body: string;
@@ -95,7 +95,7 @@ export function toPublicSnapshotSource(input: {
 }
 
 /** 单篇公开条目 hash：线上 content-hash / manifest item hash 的同一口径。 */
-export function publicItemHash(source: PublicSnapshotSource, hash: (text: string) => string): string {
+function publicItemHash(source: PublicSnapshotSource, hash: (text: string) => string): string {
   const projected = projectPublicItems([source])[0];
   if (!projected) throw new Error('public-item-not-public');
   return hash(stableJson(projected));
@@ -188,10 +188,10 @@ export function verifyPublicSnapshot(snapshot: unknown, hash: (text: string) => 
 }
 
 /** 公开内容撤销集合：撤销信息存放在快照目录根的 deny.json，不改动不可变快照本体。 */
-export type PublicDenyList = { slugs: string[] };
+type PublicDenyList = { slugs: string[] };
 
 /** 严格解析 deny.json 内容；任何形状不符返回 null，由调用方按 fail-closed 决定（一律视为全部撤销）。 */
-export function parsePublicDenyList(value: unknown): PublicDenyList | null {
+function parsePublicDenyList(value: unknown): PublicDenyList | null {
   if (!value || typeof value !== 'object') return null;
   const slugs = (value as { slugs?: unknown }).slugs;
   if (!Array.isArray(slugs)) return null;

@@ -8,7 +8,7 @@ import {
   StubReleaseRunner,
   buildTestPostRaw,
   setupContentReleaseHarness,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const token = 'c12-preflight-token';
 const authHeaders = { 'x-admin-token': token, 'content-type': 'application/json' };

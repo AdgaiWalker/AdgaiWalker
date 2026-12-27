@@ -3,10 +3,9 @@ import {
   Inject,
   Injectable,
   Optional } from '@nestjs/common';
-import { sha256Hex } from '../common/crypto';
+import { newId, sha256Hex } from '../common/crypto';
 import { ApiError,
   getApiErrorCode } from '../common/http-error';
-import { newId } from '../common/ids';
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';

@@ -6,7 +6,6 @@ import {
   findWireProtocol,
   modelPresetsFor,
   parseModelDirectory,
-  parseModelDirectoryModels,
 } from './model-directory.js';
 
 const base = { home: '/Users/tester/.dsh', now: '2026-09-23T00:00:00.000Z' };
@@ -45,9 +44,11 @@ describe('parseModelDirectory（复用 dsh 原生管理）', () => {
   });
 
   it('模型目录去重、名称回落及接口路由唯一性', () => {
-    expect(parseModelDirectoryModels([{ id: 'a' }, { id: 'a', name: '重复' }, { id: 'b', name: '  ' }, { name: '无 id' }, null])).toEqual([
-      { id: 'a', name: 'a' }, { id: 'b', name: 'b' },
-    ]);
+    const deduped = findProvider(
+      snap({ 'llm-deepseek': { models: [{ id: 'a' }, { id: 'a', name: '重复' }, { id: 'b', name: '  ' }, { name: '无 id' }, null] } }),
+      'deepseek-official',
+    )!;
+    expect(deduped.models).toEqual([{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }]);
     const routes = KNOWN_PROVIDER_INTERFACES.map((i) => i.route);
     expect(new Set(routes).size).toBe(routes.length);
     expect(routes).toContain('deepseek-official');

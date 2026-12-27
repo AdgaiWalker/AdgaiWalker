@@ -4,7 +4,7 @@
 import { stripFrontmatterBlock } from './article-version.js';
 import type { ContentBundleSha256 } from './content-bundle.js';
 
-export const SERIES_MARKDOWN_FORMAT = 'walker-series-markdown/v1' as const;
+const SERIES_MARKDOWN_FORMAT = 'walker-series-markdown/v1' as const;
 
 export type SeriesMutationOp =
   | { action: 'reorder'; series: string; orderedSlugs: string[] }
@@ -22,7 +22,7 @@ export interface SeriesMutationResult {
 }
 
 export interface SeriesMarkdownExport {
-  format: typeof SERIES_MARKDOWN_FORMAT;
+  format: 'walker-series-markdown/v1';
   series: string;
   count: number;
   exportedAt: string;

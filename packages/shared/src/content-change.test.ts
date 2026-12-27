@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   contentApprovalBindingMatches,
   isContentApprovalBinding,
-  isContentChangeState,
   isContentIndexSyncState,
   isContentOpaqueId,
   isContentReleaseTransitionAllowed,
@@ -52,8 +51,6 @@ describe('内容候选与发布合同', () => {
 
   it('状态机与线上核验转移规则', () => {
     const hash = 'e'.repeat(64);
-    expect(isContentChangeState('APPLIED')).toBe(true);
-    expect(isContentChangeState('PUBLISHED')).toBe(false);
     expect(isContentIndexSyncState('SYNCED')).toBe(true);
     expect(isContentIndexSyncState('PUBLISHED')).toBe(false);
 

@@ -13,10 +13,14 @@ export interface ViteAliasEntry {
   replacement: string;
 }
 
-/** 精确正则匹配 @walker/shared/* 各子路径，避免前缀误命中。 */
+/** 精确正则匹配 @walker/shared/* 与 @walker/browser/* 各子路径，避免前缀误命中。 */
 export function sharedPackageAliases(repoRootDir: string): ViteAliasEntry[] {
   const sharedSrc = path.resolve(repoRootDir, 'packages/shared/src');
+  const browserSrc = path.resolve(repoRootDir, 'packages/browser/src');
   return [
+    { find: /^@walker\/browser\/ux-guard$/, replacement: path.join(browserSrc, 'ux-guard.ts') },
+    { find: /^@walker\/browser\/http$/, replacement: path.join(browserSrc, 'http.ts') },
+    { find: /^@walker\/browser\/telemetry$/, replacement: path.join(browserSrc, 'telemetry.ts') },
     { find: /^@walker\/shared\/content$/, replacement: path.join(sharedSrc, 'entry-content.ts') },
     { find: /^@walker\/shared\/graph$/, replacement: path.join(sharedSrc, 'graph.ts') },
     { find: /^@walker\/shared\/assistant$/, replacement: path.join(sharedSrc, 'entry-assistant.ts') },

@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ApiError } from '../common/http-error';
-import { newId } from '../common/ids';
+import { newId } from '../common/crypto';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
 import { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';

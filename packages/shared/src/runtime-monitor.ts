@@ -6,12 +6,12 @@ import { parseBoundedInt } from './guards.js';
 export * from './runtime-log.js';
 
 /** 比率只在分母有意义时给出。 */
-export function rateOrNull(numerator: number, denominator: number): number | null {
+function rateOrNull(numerator: number, denominator: number): number | null {
   if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) return null;
   return numerator / denominator;
 }
 
-export const RUNTIME_REQUEST_OUTCOMES = [
+const RUNTIME_REQUEST_OUTCOMES = [
   'success',
   'redirect',
   'client_error',
@@ -32,7 +32,7 @@ export const RUNTIME_REQUEST_BUFFER_LIMIT = 200;
 export const RUNTIME_REQUEST_PAGE_LIMIT_MAX = 200;
 
 /** 未匹配到路由时的占位：只记形状，不记 URL（query 永不入库、永不上界面）。 */
-export const RUNTIME_UNMATCHED_ROUTE = '[unmatched]';
+const RUNTIME_UNMATCHED_ROUTE = '[unmatched]';
 
 export interface RuntimeRequestEntry {
   ts: string;

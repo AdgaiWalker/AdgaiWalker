@@ -125,21 +125,6 @@ export function parseStreamSource(source?: string | null): ParsedStreamSource | 
   return { streamId, slug };
 }
 
-export function formatStreamSource(streamId: string, slug: string): string {
-  return `${streamId.trim()}:${slug.trim()}`;
-}
-
-export function buildStreamPostUrl(
-  stream: Pick<StreamIdentity, 'origin' | 'postUrlTemplate'>,
-  slug: string,
-): string {
-  const encoded = slug.split('/').map(encodeURIComponent).join('/');
-  if (stream.postUrlTemplate.includes('{slug}')) {
-    return stream.postUrlTemplate.replace('{slug}', encoded);
-  }
-  return `${stream.origin.replace(/\/+$/, '')}/posts/${encoded}`;
-}
-
 export function buildIwalkStreamManifest(options?: {
   streamOrigin?: string;
   riverOrigin?: string;

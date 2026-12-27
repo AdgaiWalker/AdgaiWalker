@@ -19,13 +19,11 @@ import {
   isTrackedInHead,
   removeRemoteVersionTag,
   } from '../adapters/git-content-plumbing';
-import { sha256Hex } from '../common/crypto';
-import { runWithContentLock } from '../common/content-lock-helper';
+import { newId, sha256Hex } from '../common/crypto';
 import { ApiError } from '../common/http-error';
-import { newId } from '../common/ids';
 import { ContentSyncService } from '../content-sync/content-sync.service';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
-import { FsContentLock } from '../adapters/fs-content-lock';
+import { FsContentLock, runWithContentLock } from '../adapters/fs-content-lock';
 import { ContentMutationService } from '../content-mutation/content-mutation.service';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';
 import { PrismaAdapter } from '../adapters/prisma.adapter';

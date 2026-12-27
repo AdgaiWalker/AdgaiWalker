@@ -29,12 +29,12 @@ export interface PackFirstTurnContextOptions {
   minScore?: number; // 默认 2 = 标题/标签/slug 命中一次，或摘要命中两次
 }
 
-export const FIRST_TURN_MAX_BODIES = 6;
-export const FIRST_TURN_BODY_BUDGET_CHARS = 8_000;
-export const FIRST_TURN_MIN_SCORE = 2;
+const FIRST_TURN_MAX_BODIES = 6;
+const FIRST_TURN_BODY_BUDGET_CHARS = 8_000;
+const FIRST_TURN_MIN_SCORE = 2;
 
 /** 把问题切成可比较的词元：拉丁/数字词整词 + 汉字二元组。 */
-export function questionTerms(question: string): string[] {
+function questionTerms(question: string): string[] {
   const terms = new Set<string>();
   for (const word of question.match(/[A-Za-z0-9]+/g) ?? []) {
     if (word.length > 1) terms.add(word.toLowerCase());
@@ -46,7 +46,7 @@ export function questionTerms(question: string): string[] {
 }
 
 /** 相关度打分：标题 / 标签 / slug 命中记 2 分，摘要命中记 1 分（一个词只记一次）。 */
-export function entryRelevance(entry: GroundedEntry, terms: readonly string[]): number {
+function entryRelevance(entry: GroundedEntry, terms: readonly string[]): number {
   const strong = `${entry.slug} ${entry.title} ${entry.tags.join(' ')}`.toLowerCase();
   const weak = entry.summary.toLowerCase();
   let score = 0;

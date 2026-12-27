@@ -1,6 +1,6 @@
 /** 业务会话合同（V07）：turn/attempt/run/message/event 稳定 ID 与投递状态。 */
 
-export const MESSAGE_DELIVERY_STATES = ['pending', 'partial', 'sent', 'ack', 'unknown'] as const;
+const MESSAGE_DELIVERY_STATES = ['pending', 'partial', 'sent', 'ack', 'unknown'] as const;
 export type MessageDelivery = (typeof MESSAGE_DELIVERY_STATES)[number];
 
 export type ConversationMessageView = {

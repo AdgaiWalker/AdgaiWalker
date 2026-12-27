@@ -3,13 +3,13 @@
  */
 import type { GraphNodeKind } from './graph-types.js';
 
-export const GRAPH_QUERY_OPERATORS = [
+const GRAPH_QUERY_OPERATORS = [
   'file', 'path', 'content', 'tag',
   'line', 'block', 'section', 'task', 'task-todo', 'task-done',
   'match-case', 'ignore-case',
 ] as const;
 
-export type GraphQueryOperator = (typeof GRAPH_QUERY_OPERATORS)[number];
+type GraphQueryOperator = (typeof GRAPH_QUERY_OPERATORS)[number];
 export type GraphQueryField = 'any' | 'file' | 'path' | 'content' | 'tag';
 export type GraphQueryScope = 'line' | 'block' | 'section' | 'task' | 'task-todo' | 'task-done';
 
@@ -34,7 +34,7 @@ export type GraphQueryDoc = {
 };
 
 export type GraphQueryParseResult = { ok: true; query: GraphQueryNode } | { ok: false; error: string };
-export class GraphQuerySyntaxError extends Error {}
+class GraphQuerySyntaxError extends Error {}
 
 const OPERATORS = new Set<string>(GRAPH_QUERY_OPERATORS);
 const FIELD_OPERATORS = new Set(['file', 'path', 'content', 'tag']);
@@ -83,7 +83,7 @@ function readBracketed(input: string, start: number): { value: string; end: numb
   throw new GraphQuerySyntaxError('方括号没有闭合');
 }
 
-export function tokenizeGraphQuery(input: string): Token[] {
+function tokenizeGraphQuery(input: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   outer: while (i < input.length) {

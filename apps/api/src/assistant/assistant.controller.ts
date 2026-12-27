@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared/assistant';
-import { newId } from '../common/ids';
+import { newId } from '../common/crypto';
 import { extractHttpErrorMeta, openSseStream } from '../common/sse';
 import {
   extractClientIpKey,

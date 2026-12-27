@@ -16,7 +16,7 @@ export * from './workflow-pack-scanner.js';
 
 const textEncoder = new TextEncoder();
 
-export const WORKFLOW_PACK_SPEC_VERSION = '0.1' as const;
+const WORKFLOW_PACK_SPEC_VERSION = '0.1' as const;
 
 const BASE64URL_PUBKEY_RE = /^[A-Za-z0-9_-]{43,44}$/;
 const SHA256_RE = /^sha256:[a-f0-9]{64}$/;
@@ -146,7 +146,7 @@ export function bytesToBase64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-export function base64UrlToBytes(input: string): Uint8Array {
+function base64UrlToBytes(input: string): Uint8Array {
   const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
   const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
   const binary = atob(padded);
@@ -162,12 +162,12 @@ function toCopyBuffer(input: Uint8Array | string): Uint8Array<ArrayBuffer> {
   return copy;
 }
 
-export async function sha256Prefixed(input: Uint8Array | string): Promise<string> {
+async function sha256Prefixed(input: Uint8Array | string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', toCopyBuffer(input));
   return `sha256:${bytesToHex(new Uint8Array(digest))}`;
 }
 
-export async function hashWorkflowMarkdown(
+async function hashWorkflowMarkdown(
   input: Uint8Array | string,
 ): Promise<{ canonical: string; canonicalSha256: string }> {
   const canonical = canonicalizeWorkflowMarkdown(input);
@@ -207,7 +207,7 @@ export async function signEd25519CanonicalBytes(payload: Uint8Array | string, pr
   return bytesToBase64Url(new Uint8Array(sig));
 }
 
-export async function verifyEd25519CanonicalBytes(
+async function verifyEd25519CanonicalBytes(
   payload: Uint8Array | string,
   signatureBase64Url: string,
   publicKeyRawBase64Url: string,
@@ -223,7 +223,7 @@ export async function verifyEd25519CanonicalBytes(
   }
 }
 
-export function buildKeyRotationPayload(origin: string, previousPublicKey: string, newPublicKey: string, rotatedAt: string): string {
+function buildKeyRotationPayload(origin: string, previousPublicKey: string, newPublicKey: string, rotatedAt: string): string {
   return canonicalizeJsonRfc8785({ type: 'bot-node-key-rotation-v0.1', origin, previousPublicKey, newPublicKey, rotatedAt });
 }
 
@@ -366,7 +366,7 @@ function validateIoContract(ioRaw: unknown, issues: WorkflowPackIssue[]): Workfl
   return { immutableInputs: true, onMissingInput: 'halt_and_report', inputs, outputs };
 }
 
-export function validateWorkflowFrontmatter(
+function validateWorkflowFrontmatter(
   data: Record<string, unknown>,
 ): { ok: true; frontmatter: WorkflowPackFrontmatter } | { ok: false; issues: WorkflowPackIssue[] } {
   const issues: WorkflowPackIssue[] = [];

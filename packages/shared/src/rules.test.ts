@@ -3,13 +3,11 @@ import {
   assertClueBody,
   consumesGuestQuota,
   isValidClueBody,
-  matchNextStepBucket,
   ruleNextStep,
 } from './nextstep.js';
 import { expandWikiLinks, resolveVisibility } from './content.js';
 import {
   FEATURE_FAIL_CODES,
-  FEATURE_KEYS,
   GUEST_INTAKE_QUOTA,
   RATE_LIMITS,
   RATE_WINDOW_MINUTES,
@@ -55,7 +53,7 @@ describe('规则 nextStep 与内容工具', () => {
     ['重复加班提效', 'productivity'],
     ['随便说说', 'default'],
   ] as const)('ruleNextStep(%j) -> %s 且非空', (body, expectedBucket) => {
-    expect(matchNextStepBucket(body)).toBe(expectedBucket);
+    expect(ruleNextStep(body).bucketId).toBe(expectedBucket);
     expect(ruleNextStep(body).nextStep.trim().length).toBeGreaterThanOrEqual(4);
   });
 
@@ -73,7 +71,7 @@ describe('feature_key / 限流 / failCode SSOT', () => {
   it('关键配置与词表一致', () => {
     expect(isFeatureKey('match.intake')).toBe(true);
     expect(isFeatureKey('seed.promote')).toBe(true);
-    expect(FEATURE_KEYS['content.feedback']).toBeTruthy();
+    expect(isFeatureKey('content.feedback')).toBe(true);
     expect(RATE_LIMITS).toMatchObject({ guestPerWindow: 20, userPerWindow: 60, windowSeconds: 600 });
     expect(RATE_WINDOW_MINUTES).toBe(10);
     expect(GUEST_INTAKE_QUOTA).toBe(15);

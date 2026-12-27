@@ -1,15 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ConversationDeletionController } from './conversation-deletion.controller';
+import { ConversationController } from './conversation.controller';
 import type { ConversationDeletionService } from './conversation-deletion.service';
+import type { ConversationQueryService } from './conversation-query.service';
 
-describe('ConversationDeletionController', () => {
+describe('ConversationController', () => {
   it('deletes by logical conversation ID', async () => {
-    const service = {
+    const deletionService = {
       requestDelete: vi.fn(async () => ({ id: 'tombstone-1', conversationId: 'conversation-1', state: 'completed' })),
     } as unknown as ConversationDeletionService;
-    const controller = new ConversationDeletionController(service);
+    const queryService = {
+      detail: vi.fn(async () => ({ conversationId: 'conversation-1' })),
+    } as unknown as ConversationQueryService;
+    const controller = new ConversationController(deletionService, queryService);
 
     await expect(controller.deleteConversation('conversation-1')).resolves.toMatchObject({ state: 'completed' });
-    expect(service.requestDelete).toHaveBeenCalledWith('conversation-1', 'owner');
+    expect(deletionService.requestDelete).toHaveBeenCalledWith('conversation-1', 'owner');
+
+    await expect(controller.detail('conversation-1')).resolves.toMatchObject({ conversationId: 'conversation-1' });
+    expect(queryService.detail).toHaveBeenCalledWith('conversation-1');
   });
 });

@@ -10,7 +10,7 @@ import {
   buildTestPostRaw,
   createStubGitStatus,
   setupContentReleaseHarness,
-} from './content-release.test-harness';
+} from '../test-support/content-release.test-harness';
 
 const VALID_POST = buildTestPostRaw({ title: '锁定文章', summary: '锁定文章摘要', body: '# 正文内容\n' });
 let ctx: Awaited<ReturnType<typeof setupContentReleaseHarness>>;

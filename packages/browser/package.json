@@ -1,0 +1,42 @@
+{
+  "name": "@walker/browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./ux-guard": {
+      "types": "./dist/ux-guard.d.ts",
+      "import": "./dist/ux-guard.js",
+      "default": "./dist/ux-guard.js"
+    },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "import": "./dist/http.js",
+      "default": "./dist/http.js"
+    },
+    "./telemetry": {
+      "types": "./dist/telemetry.d.ts",
+      "import": "./dist/telemetry.js",
+      "default": "./dist/telemetry.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "ux-guard": ["./dist/ux-guard.d.ts"],
+      "http": ["./dist/http.d.ts"],
+      "telemetry": ["./dist/telemetry.d.ts"]
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.8",
+    "react": "^19.1.0",
+    "typescript": "^5.9.3"
+  }
+}

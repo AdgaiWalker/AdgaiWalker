@@ -11,12 +11,12 @@ export const RUNTIME_LOG_CHANNEL_LABELS: Record<RuntimeLogChannel, string> = {
 
 export const isRuntimeLogChannel = isOneOf(RUNTIME_LOG_CHANNELS);
 
-export const RUNTIME_LOG_LEVELS = ['info', 'warn', 'error'] as const;
+const RUNTIME_LOG_LEVELS = ['info', 'warn', 'error'] as const;
 export type RuntimeLogLevel = (typeof RUNTIME_LOG_LEVELS)[number];
 
 /** 内存纪律（2C2G 起家的约束）：800 行 × 单行 2KB 上限约 2MB。 */
 export const RUNTIME_LOG_BUFFER_LIMIT = 800;
-export const RUNTIME_LOG_LINE_MAX_BYTES = 2_048;
+const RUNTIME_LOG_LINE_MAX_BYTES = 2_048;
 export const RUNTIME_LOG_PAGE_LIMIT_MAX = 500;
 
 export interface RuntimeLogEntry {
@@ -59,7 +59,7 @@ const CHAT_CONTEXT_HINTS = [
   'nextstep',
 ];
 
-export function channelForContext(context: string | null | undefined): RuntimeLogChannel {
+function channelForContext(context: string | null | undefined): RuntimeLogChannel {
   const value = (context ?? '').trim().toLowerCase();
   if (!value) return 'sys';
   if (TASK_CONTEXT_HINTS.some((hint) => value.includes(hint))) return 'task';
@@ -70,14 +70,14 @@ export function channelForContext(context: string | null | undefined): RuntimeLo
 const ERROR_TEXT_PATTERN = /error|exception|failed|failure|fatal|crash|panic|unhandled|错误|失败|异常|崩溃|拒绝/iu;
 const WARN_TEXT_PATTERN = /warn|warning|degrad|deprecated|retry|timeout|警告|降级|冷却|熔断|超时|重试|重连|兜底/iu;
 
-export function levelForText(text: string): RuntimeLogLevel {
+function levelForText(text: string): RuntimeLogLevel {
   if (ERROR_TEXT_PATTERN.test(text)) return 'error';
   if (WARN_TEXT_PATTERN.test(text)) return 'warn';
   return 'info';
 }
 
 /** 调用点等级与文本等级取更高者：logger.warn 里写了"失败"，它在界面上就是报错。 */
-export function combineRuntimeLogLevel(
+function combineRuntimeLogLevel(
   callSite: RuntimeLogLevel,
   text: string,
 ): RuntimeLogLevel {
@@ -104,14 +104,14 @@ function utf8SizeOf(ch: string): number {
   return 4;
 }
 
-export function utf8Length(text: string): number {
+function utf8Length(text: string): number {
   let bytes = 0;
   for (const ch of text) bytes += utf8SizeOf(ch);
   return bytes;
 }
 
 /** 超长行按 UTF-8 字节截断，留一个省略号位置；返回值必须告诉调用方"这只是半句"。 */
-export function truncateRuntimeLogText(
+function truncateRuntimeLogText(
   text: string,
   maxBytes: number = RUNTIME_LOG_LINE_MAX_BYTES,
 ): { text: string; truncated: boolean } {
@@ -130,7 +130,7 @@ export function truncateRuntimeLogText(
 }
 
 /** 一条日志压成一行：换行会破坏"一行一条"的流式观感，这里统一压平。 */
-export function flattenRuntimeLogText(text: string): string {
+function flattenRuntimeLogText(text: string): string {
   return text.replace(/\s*\r?\n\s*/gu, ' ⏎ ').trim();
 }
 
@@ -160,7 +160,7 @@ export function prepareRuntimeLogEntry(input: {
 }
 
 /** 极简后台 UI 埋点事件白名单（与 docs/admin-telemetry-events.md 唯一对齐）。 */
-export const ADMIN_UI_EVENT_NAMES = [
+const ADMIN_UI_EVENT_NAMES = [
   'admin.page_view',
   'editor.save_completed',
   'publish.flow_started',

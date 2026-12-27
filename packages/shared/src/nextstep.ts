@@ -14,7 +14,7 @@ export function consumesGuestQuota(body: string): boolean {
   return body.trim().length >= CLUE_QUOTA_MIN_LENGTH;
 }
 
-export const CLUE_SOURCES: readonly ClueSource[] = [
+const CLUE_SOURCES: readonly ClueSource[] = [
   'manual-self', 'tools-visitor', 'wechat', 'live', 'other-external',
 ] as const;
 
@@ -28,12 +28,10 @@ export function assertClueBody(body: string): void {
   if (!isValidClueBody(body)) throw new Error('validation-error:clue-body-too-short');
 }
 
-export type SourceBucket = 'visitor' | 'self' | 'external';
-
 const NEXT_STEP_BUCKET_IDS = ['learn-ai', 'writing', 'coding', 'form', 'productivity', 'default'] as const;
 export type NextStepBucketId = (typeof NEXT_STEP_BUCKET_IDS)[number];
 
-export interface NextStepBucket {
+interface NextStepBucket {
   id: NextStepBucketId;
   label: string;
   triggers: string[];
@@ -59,7 +57,7 @@ function matchedNextStepTrigger(body: string): { bucketId: NextStepBucketId; tri
   return null;
 }
 
-export function matchNextStepBucket(body: string): NextStepBucketId {
+function matchNextStepBucket(body: string): NextStepBucketId {
   return matchedNextStepTrigger(body)?.bucketId ?? 'default';
 }
 
@@ -69,13 +67,13 @@ export function ruleNextStep(body: string): { bucketId: NextStepBucketId; nextSt
   return { bucketId, nextStep: bucket.nextStep };
 }
 
-export const isNextStepBucketId = isOneOf(NEXT_STEP_BUCKET_IDS);
+const isNextStepBucketId = isOneOf(NEXT_STEP_BUCKET_IDS);
 
-export function sanitizeNextStepText(raw: string): string {
+function sanitizeNextStepText(raw: string): string {
   return sanitizePlainText(raw, true);
 }
 
-export const AI_NEXT_STEP_MAX_LENGTH = 200;
+const AI_NEXT_STEP_MAX_LENGTH = 200;
 
 export interface AiNextStepOutput {
   bucketId: NextStepBucketId;

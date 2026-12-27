@@ -5,9 +5,8 @@ import { PrismaConversationDeletionRepository } from '../adapters/prisma-convers
 import { PrismaConversationQueryRepository } from '../adapters/prisma-conversation-query.repository';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
-import { ConversationDeletionController } from '../log-resources/conversation-deletion.controller';
+import { ConversationController } from '../log-resources/conversation.controller';
 import { ConversationDeletionService } from '../log-resources/conversation-deletion.service';
-import { ConversationQueryController } from '../log-resources/conversation-query.controller';
 import { ConversationQueryService } from '../log-resources/conversation-query.service';
 import { DeletionManifestReplayService } from '../log-resources/deletion-manifest-replay.service';
 import { LogResourceService } from '../log-resources/log-resource.service';
@@ -18,8 +17,7 @@ import { AssistantRuntimeModule } from './assistant-runtime.module';
 @Module({
   imports: [AssistantRuntimeModule],
   controllers: [
-    ConversationDeletionController,
-    ConversationQueryController,
+    ConversationController,
   ],
   providers: [
     PrismaConversationRepository,
