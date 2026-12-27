@@ -1,24 +1,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { DEFAULT_WIKI_ASSISTANT } from '../assistant/public-assistant-completion';
 import { agentHomeDir, isSafeAgentId, resolveModelHomeDir } from '../runtime/dsh-home-paths';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 import { resolveSessionHome } from '../runtime/harness-launch';
-import { FsAssistantEventSpool } from './fs-assistant-event-spool';
 import type { LogResourceRecord } from './prisma-log-resource.repository';
 
 @Injectable()
 export class FsLogResourceCleaner {
-  constructor(
-    @Inject(FsAssistantEventSpool) private readonly spool: FsAssistantEventSpool,
-  ) {}
-
   async remove(resource: LogResourceRecord): Promise<void> {
     switch (resource.resourceType) {
-      case 'assistant-event-spool':
-        await this.spool.remove([resource.resourceKey]);
-        return;
       case 'native-session':
         await this.removeNativeSession(resource.resourceKey, resource.agentRevisionId);
         return;

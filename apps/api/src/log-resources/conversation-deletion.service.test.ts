@@ -3,7 +3,6 @@ import type { PrismaOperationsJournal } from '../adapters/prisma-operations-jour
 import type { PrismaLogResourceRepository, LogResourceRecord, DeletionTombstoneRecord } from '../adapters/prisma-log-resource.repository';
 import type { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import type { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
-import type { FsAssistantEventSpool, AssistantEventSpoolResource } from '../adapters/fs-assistant-event-spool';
 import { LogResourceService } from './log-resource.service';
 import { ConversationDeletionService } from './conversation-deletion.service';
 import type { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
@@ -13,7 +12,6 @@ const now = new Date('2026-09-25T00:00:00.000Z');
 const conversation = { id: 'conversation-1', anonId: 'anon-hash', placementKey: 'post-detail', scopeSlug: 'post-a' };
 const initialResources: LogResourceRecord[] = [
   { id: 'message-resource', conversationId: conversation.id, resourceType: 'message', resourceKey: 'message-1', agentRevisionId: null, parentKey: 'turn-1', resourceCreatedAt: now, registeredAt: now },
-  { id: 'spool-resource', conversationId: conversation.id, resourceType: 'assistant-event-spool', resourceKey: 'spool-1', agentRevisionId: null, parentKey: null, resourceCreatedAt: now, registeredAt: now },
   { id: 'native-resource', conversationId: conversation.id, resourceType: 'native-session', resourceKey: 'sdk-session-1', agentRevisionId: 'default-wiki-assistant', parentKey: null, resourceCreatedAt: now, registeredAt: now },
 ];
 
@@ -25,7 +23,6 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
   } : null;
   let resources = [...initialResources];
   let failCleanup = options.failFirstCleanup ?? false;
-  const queuedResources: AssistantEventSpoolResource[] = [];
   const resourceRepository = {
     register: vi.fn(async () => {}),
     forConversation: vi.fn(async () => resources),
@@ -43,15 +40,17 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     }),
     deleteResourceRecord: vi.fn(async (id: string) => { resources = resources.filter((resource) => resource.id !== id); }),
   } as unknown as PrismaLogResourceRepository;
-  const spool = { listResources: vi.fn(async () => queuedResources), remove: vi.fn(async () => {}) } as unknown as FsAssistantEventSpool;
-  const logs = new LogResourceService(resourceRepository, spool);
+  const logs = new LogResourceService(resourceRepository);
   const deletionRepository = {
     conversation: vi.fn(async () => conversation),
     deleteDatabaseResource: vi.fn(async (resource: LogResourceRecord) => {
       order.push(`db:${resource.resourceType}`);
-      if (resource.resourceType === 'execution-run') resources = resources.filter((candidate) => candidate.resourceType !== 'execution-event' || candidate.parentKey !== resource.resourceKey);
     }),
-    finalizeConversation: vi.fn(async () => { order.push('finalize'); tombstone = { ...tombstone!, state: 'completed', completedAt: now, updatedAt: now }; }),
+    finalizeConversationAtomic: vi.fn(async () => {
+      order.push('finalize');
+      resources = [];
+      tombstone = { ...tombstone!, state: 'completed', completedAt: now, updatedAt: now };
+    }),
   } as unknown as PrismaConversationDeletionRepository;
   const fileCleaner = {
     remove: vi.fn(async (resource: LogResourceRecord) => {
@@ -81,7 +80,6 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
     abortConversation: vi.fn(() => { order.push('stop'); }),
   } satisfies ConversationAbortPort;
   const manifest = {
-    health: vi.fn(async () => {}),
     record: vi.fn(async () => {
       order.push('manifest');
       if (options.manifestFailure) throw new Error('manifest unavailable');
@@ -102,7 +100,7 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
 }
 
 describe('ConversationDeletionService', () => {
-  it('writes the audit+tombstone before stopping and removes every registered resource', async () => {
+  it('writes the audit+tombstone before stopping, cleans files, and finalizes atomically', async () => {
     const h = createService();
     const task = await h.service.requestDelete(conversation.id, 'owner');
 
@@ -110,10 +108,10 @@ describe('ConversationDeletionService', () => {
     expect(h.order[1]).toBe('audit');
     expect(h.order.indexOf('manifest')).toBeLessThan(h.order.indexOf('stop'));
     expect(h.order.indexOf('stop')).toBeLessThan(h.order.indexOf('file:native-session'));
+    expect(h.order.indexOf('file:native-session')).toBeLessThan(h.order.indexOf('finalize'));
     expect(h.publicAssistant.abortConversation).toHaveBeenCalledWith(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
     expect(task.state).toBe('completed');
-    expect(h.deletionRepository.deleteDatabaseResource).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'message' }));
-    expect(h.deletionRepository.finalizeConversation).toHaveBeenCalled();
+    expect(h.deletionRepository.finalizeConversationAtomic).toHaveBeenCalledWith(conversation.id, task.id);
   });
 
   it('keeps a tombstone and resumes a failed cleanup on a later DELETE retry', async () => {
@@ -121,24 +119,26 @@ describe('ConversationDeletionService', () => {
     const blocked = await h.service.requestDelete(conversation.id, 'owner');
     expect(blocked.state).toBe('blocked');
     expect(h.getTombstone()?.lastErrorCode).toBe('resource-cleanup-failed');
+    expect(h.deletionRepository.finalizeConversationAtomic).not.toHaveBeenCalled();
 
     const retried = await h.service.requestDelete(conversation.id, 'owner');
     expect(retried.state).toBe('completed');
     expect(h.journal.transaction).toHaveBeenCalledTimes(1);
+    expect(h.deletionRepository.finalizeConversationAtomic).toHaveBeenCalledTimes(1);
   });
 
-  it('resumes an interrupted deleting tombstone after a service restart', async () => {
+  it('resumes an interrupted legacy deleting tombstone after a service restart', async () => {
     const h = createService({ initialState: 'deleting' });
     await h.service.resumePending();
     expect(h.getTombstone()?.state).toBe('completed');
-    expect(h.deletionRepository.finalizeConversation).toHaveBeenCalledWith(conversation.id, 'existing-tombstone');
+    expect(h.deletionRepository.finalizeConversationAtomic).toHaveBeenCalledWith(conversation.id, 'existing-tombstone');
   });
 
   it('refuses to start deletion when the durable audit cannot be committed', async () => {
     const h = createService({ auditFailure: true });
     await expect(h.service.requestDelete(conversation.id, 'owner')).rejects.toThrow(/audit unavailable/);
     expect(h.publicAssistant.abortConversation).not.toHaveBeenCalled();
-    expect(h.deletionRepository.deleteDatabaseResource).not.toHaveBeenCalled();
+    expect(h.deletionRepository.finalizeConversationAtomic).not.toHaveBeenCalled();
   });
 
   it('does not stop or erase data when the recovery manifest cannot be committed', async () => {
@@ -148,7 +148,52 @@ describe('ConversationDeletionService', () => {
 
     expect(task).toMatchObject({ state: 'blocked', lastErrorCode: 'deletion-manifest-write-failed' });
     expect(h.publicAssistant.abortConversation).not.toHaveBeenCalled();
-    expect(h.deletionRepository.deleteDatabaseResource).not.toHaveBeenCalled();
+    expect(h.deletionRepository.finalizeConversationAtomic).not.toHaveBeenCalled();
     expect(h.fileCleaner.remove).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates concurrent requestDelete calls via inFlight so cleanup and finalization run once', async () => {
+    const h = createService();
+    let releaseClean!: () => void;
+    vi.mocked(h.fileCleaner.remove).mockImplementationOnce(() => new Promise<void>((resolve) => {
+      releaseClean = resolve;
+    }));
+
+    const first = h.service.requestDelete(conversation.id, 'owner');
+    await vi.waitFor(() => expect(h.fileCleaner.remove).toHaveBeenCalledTimes(1));
+    const second = h.service.requestDelete(conversation.id, 'owner');
+    releaseClean();
+
+    const [r1, r2] = await Promise.all([first, second]);
+    expect(r1).toEqual(r2);
+    expect(r1.state).toBe('completed');
+    expect(h.manifest.record).toHaveBeenCalledTimes(1);
+    expect(h.fileCleaner.remove).toHaveBeenCalledTimes(1);
+    expect(h.deletionRepository.finalizeConversationAtomic).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'resource-path-symlink',
+    'resource-path-outside-root',
+    'native-session-revision-missing',
+    'resource-root-not-directory',
+  ])('preserves exact cleaner errorCode (%s) as blocked and leaves SQLite rows intact', async (errorCode) => {
+    const h = createService();
+    vi.mocked(h.fileCleaner.remove).mockRejectedValueOnce(new Error(errorCode));
+
+    const blocked = await h.service.requestDelete(conversation.id, 'owner');
+
+    expect(blocked).toMatchObject({ state: 'blocked', lastErrorCode: errorCode });
+    expect(h.deletionRepository.finalizeConversationAtomic).not.toHaveBeenCalled();
+  });
+
+  it('marks tombstone blocked (resource-cleanup-failed) when finalizeConversationAtomic fails', async () => {
+    const h = createService();
+    vi.mocked(h.deletionRepository.finalizeConversationAtomic).mockRejectedValueOnce(new Error('sqlite-busy'));
+
+    const blocked = await h.service.requestDelete(conversation.id, 'owner');
+
+    expect(blocked).toMatchObject({ state: 'blocked', lastErrorCode: 'resource-cleanup-failed' });
+    expect(h.getTombstone()?.state).toBe('blocked');
   });
 });

@@ -14,15 +14,7 @@ import { CONVERSATION_ABORTER, type ConversationAbortPort } from '../ports/conve
 import { LogResourceService } from './log-resource.service';
 
 const RESUME_INTERVAL_MS = 30_000;
-const FILE_RESOURCE_TYPES = new Set(['native-session', 'assistant-event-spool']);
-const RESOURCE_ORDER: Record<string, number> = {
-  'native-session': 1,
-  'assistant-event-spool': 2,
-  event: 3,
-  message: 4,
-  'assistant-run': 5,
-  'daily-aggregate': 6,
-};
+const FILE_RESOURCE_TYPES = new Set(['native-session']);
 
 export type DeletionTaskView = Pick<DeletionTombstoneRecord,
   'id' | 'conversationId' | 'state' | 'attempts' | 'lastErrorCode' | 'requestedAt' | 'updatedAt' | 'completedAt'>;
@@ -125,7 +117,7 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
     }
 
     tombstone = await this.resources.updateTombstone({
-      id, state: 'stopping', incrementAttempts: true, lastErrorCode: null,
+      id, state: 'pending', incrementAttempts: true, lastErrorCode: null,
     });
     try {
       const conversation = await this.deletionRepository.conversation(tombstone.conversationId);
@@ -133,16 +125,14 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
         this.aborter.abortConversation(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
       }
 
-      await this.resources.updateTombstone({ id, state: 'deleting', lastErrorCode: null });
-      const resources = (await this.logResources.resourcesForConversation(tombstone.conversationId))
-        .sort((left, right) => (RESOURCE_ORDER[left.resourceType] ?? 100) - (RESOURCE_ORDER[right.resourceType] ?? 100));
+      const resources = await this.logResources.resourcesForConversation(tombstone.conversationId);
       for (const resource of resources) {
-        await this.removeResource(resource);
+        if (FILE_RESOURCE_TYPES.has(resource.resourceType)) {
+          await this.fileCleaner.remove(resource);
+        }
       }
 
-      const remaining = await this.logResources.resourcesForConversation(tombstone.conversationId);
-      if (remaining.length > 0) throw new Error('conversation-resources-remain');
-      await this.deletionRepository.finalizeConversation(tombstone.conversationId, id);
+      await this.deletionRepository.finalizeConversationAtomic(tombstone.conversationId, id);
       return this.view((await this.resources.tombstone(id))!);
     } catch (error) {
       const lastErrorCode = deletionErrorCode(error);

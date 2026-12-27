@@ -1,107 +1,115 @@
-import {
-  describe,
-  expect,
-  it,
-  vi } from 'vitest';
-import type { PrismaConversationRepository,
-} from '../adapters/prisma-conversation.repository';
-import type { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssistantEventRecorder } from './assistant-event-recorder.service';
 
 const input = {
-  id: 'recorder-event-1', eventId: 'v16-recorder-event-1', featureKey: 'assistant.interaction',
-  event: 'open', actorType: 'visitor', conversationId: null, props: { scopeSlug: 'post-a' },
+  id: 'recorder-event-1',
+  eventId: 'v16-recorder-event-1',
+  featureKey: 'assistant.interaction',
+  event: 'open',
+  actorType: 'visitor',
+  conversationId: null,
+  props: { scopeSlug: 'post-a' },
 };
 const noTombstone = { hasDeletionTombstone: vi.fn(async () => false) };
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
 describe('AssistantEventRecorder', () => {
-  it('queues a failed database write and replays it idempotently when storage recovers', async () => {
-    const repository = { recordEvent: vi.fn().mockRejectedValueOnce(new Error('database unavailable')).mockResolvedValue('recorded') };
-    const spool = {
-      enqueue: vi.fn(async () => 'queued' as const),
-      readBatch: vi.fn(async () => [{ event: input, queuedAt: '2026-09-25T00:00:00.000Z' }]),
-      listResources: vi.fn(async () => []),
-      remove: vi.fn(async () => {}),
-      health: vi.fn(async () => ({ status: 'healthy' as const, queuedCount: 0, queuedBytes: 0, oldestQueuedAt: null, droppedCount: 0 })),
+  it('persists events directly and reports duplicate event IDs', async () => {
+    const repository = {
+      recordEvent: vi.fn().mockResolvedValueOnce('recorded').mockResolvedValueOnce('duplicate'),
     };
-    const recorder = new AssistantEventRecorder(repository as never, spool as unknown as FsAssistantEventSpool, noTombstone as never);
+    const recorder = new AssistantEventRecorder(repository as never, noTombstone as never);
 
-    expect(await recorder.record(input)).toEqual({ recorded: false, duplicate: false, queued: true });
-    expect(spool.enqueue).toHaveBeenCalledWith(input);
-    expect(await recorder.replayOnce()).toEqual({ replayed: 1, pending: 0 });
-    expect(repository.recordEvent).toHaveBeenNthCalledWith(2, input);
-    expect(spool.remove).toHaveBeenCalledWith([input.eventId]);
+    await expect(recorder.record(input)).resolves.toEqual({ recorded: true, duplicate: false, queued: false });
+    await expect(recorder.record(input)).resolves.toEqual({ recorded: false, duplicate: true, queued: false });
+    expect(repository.recordEvent).toHaveBeenCalledTimes(2);
   });
 
-  it('reports dropped telemetry honestly without throwing into the caller', async () => {
+  it('logs a warning and fails open without throwing on database error', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
     const repository = { recordEvent: vi.fn(async () => { throw new Error('database unavailable'); }) };
-    const spool = {
-      enqueue: vi.fn(async () => 'dropped' as const),
-      readBatch: vi.fn(async () => []),
-      listResources: vi.fn(async () => []),
-      remove: vi.fn(async () => {}),
-      health: vi.fn(async () => ({ status: 'loss-unknown' as const, queuedCount: 0, queuedBytes: 0, oldestQueuedAt: null, droppedCount: null })),
-    };
-    const recorder = new AssistantEventRecorder(repository as never, spool as unknown as FsAssistantEventSpool, noTombstone as never);
-    expect(await recorder.record(input)).toEqual({ recorded: false, duplicate: false, queued: false });
-    await expect(recorder.health()).resolves.toMatchObject({ status: 'loss-unknown', droppedCount: null });
+    const recorder = new AssistantEventRecorder(repository as never, noTombstone as never);
+
+    await expect(recorder.record(input)).resolves.toEqual({ recorded: false, duplicate: false, queued: false });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('database unavailable'));
   });
 
-  it('queues after a database write stalls instead of waiting forever', async () => {
+  it('logs a warning and returns fail-open when a database write stalls past budget', async () => {
     vi.useFakeTimers();
-    try {
-      const repository = { recordEvent: vi.fn(() => new Promise<'recorded' | 'duplicate'>(() => {})) };
-      const spool = {
-        enqueue: vi.fn(async () => 'queued' as const),
-        readBatch: vi.fn(async () => []),
-        listResources: vi.fn(async () => []),
-        remove: vi.fn(async () => {}),
-        health: vi.fn(async () => ({ status: 'backlog' as const, queuedCount: 1, queuedBytes: 100, oldestQueuedAt: '2026-09-25T00:00:00.000Z', droppedCount: 0 })),
-      };
-      const recorder = new AssistantEventRecorder(repository as never, spool as unknown as FsAssistantEventSpool, noTombstone as never);
-      const result = recorder.record(input);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const repository = { recordEvent: vi.fn(() => new Promise<'recorded' | 'duplicate'>(() => {})) };
+    const recorder = new AssistantEventRecorder(repository as never, noTombstone as never);
 
-      await vi.runAllTimersAsync();
-      await expect(result).resolves.toEqual({ recorded: false, duplicate: false, queued: true });
-      expect(spool.enqueue).toHaveBeenCalledWith(input);
+    const pending = recorder.record(input);
+    await vi.runAllTimersAsync();
+    await expect(pending).resolves.toEqual({ recorded: false, duplicate: false, queued: false });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('timeout'));
+  });
+
+  it('suppresses events for a tombstoned conversation', async () => {
+    const repository = { recordEvent: vi.fn(async () => 'recorded' as const) };
+    const resources = { hasDeletionTombstone: vi.fn(async () => true) };
+    const recorder = new AssistantEventRecorder(repository as never, resources as never);
+
+    await expect(recorder.record({ ...input, conversationId: 'deleted-conversation' })).resolves.toEqual({
+      recorded: false, duplicate: false, queued: false,
+    });
+    expect(repository.recordEvent).not.toHaveBeenCalled();
+  });
+
+  it('catches synchronous throws from repository.recordEvent with zero unhandled rejections', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const repository = {
+      recordEvent: vi.fn(() => { throw new Error('sync-db-failure'); }),
+    };
+    const recorder = new AssistantEventRecorder(repository as never, noTombstone as never);
+
+    await expect(recorder.record(input)).resolves.toEqual({ recorded: false, duplicate: false, queued: false });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('sync-db-failure'));
+  });
+
+  it('absorbs late async rejections after exceeding the 250ms budget without unhandled rejections', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      let rejectLate!: (err: Error) => void;
+      const repository = {
+        recordEvent: vi.fn(() => new Promise<'recorded' | 'duplicate'>((_, reject) => {
+          rejectLate = reject;
+        })),
+      };
+      const recorder = new AssistantEventRecorder(repository as never, noTombstone as never);
+
+      const pending = recorder.record(input);
+      await vi.advanceTimersByTimeAsync(250);
+      await expect(pending).resolves.toEqual({ recorded: false, duplicate: false, queued: false });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('timeout'));
+
+      rejectLate(new Error('late-rejection-after-timeout'));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(unhandled).toEqual([]);
     } finally {
-      vi.useRealTimers();
+      process.off('unhandledRejection', onUnhandled);
     }
   });
 
-  it('removes a replay duplicate after the database confirms the stable event ID already exists', async () => {
-    const repository = { recordEvent: vi.fn(async () => 'duplicate' as const) };
-    const spool = {
-      enqueue: vi.fn(async () => 'queued' as const),
-      readBatch: vi.fn(async () => [{ event: input, queuedAt: '2026-09-25T00:00:00.000Z' }]),
-      listResources: vi.fn(async () => []),
-      remove: vi.fn(async () => {}),
-      health: vi.fn(async () => ({ status: 'healthy' as const, queuedCount: 0, queuedBytes: 0, oldestQueuedAt: null, droppedCount: 0 })),
-    };
-    const recorder = new AssistantEventRecorder(repository as never, spool as unknown as FsAssistantEventSpool, noTombstone as never);
-
-    expect(await recorder.replayOnce()).toEqual({ replayed: 1, pending: 0 });
-    expect(spool.remove).toHaveBeenCalledWith([input.eventId]);
-  });
-
-  it('drops and removes queued event metadata for a tombstoned conversation', async () => {
+  it('fails open when tombstone lookup fails', async () => {
     const repository = { recordEvent: vi.fn(async () => 'recorded' as const) };
-    const spool = {
-      enqueue: vi.fn(async () => 'queued' as const),
-      readBatch: vi.fn(async () => [{ event: { ...input, conversationId: 'deleted-conversation' }, queuedAt: '2026-09-25T00:00:00.000Z' }]),
-      listResources: vi.fn(async () => []),
-      remove: vi.fn(async () => {}),
-      health: vi.fn(async () => ({ status: 'healthy' as const, queuedCount: 0, queuedBytes: 0, oldestQueuedAt: null, droppedCount: 0 })),
-    };
-    const resources = { hasDeletionTombstone: vi.fn(async () => true) };
-    const recorder = new AssistantEventRecorder(repository as never, spool as unknown as FsAssistantEventSpool, resources as never);
+    const resources = { hasDeletionTombstone: vi.fn(async () => { throw new Error('tombstone-read-error'); }) };
+    const recorder = new AssistantEventRecorder(repository as never, resources as never);
 
-    await expect(recorder.record({ ...input, conversationId: 'deleted-conversation' })).resolves.toMatchObject({
-      recorded: false, duplicate: false, queued: false,
+    await expect(recorder.record({ ...input, conversationId: 'conv-1' })).resolves.toEqual({
+      recorded: true, duplicate: false, queued: false,
     });
-    expect(await recorder.replayOnce()).toEqual({ replayed: 0, pending: 0 });
-    expect(spool.enqueue).not.toHaveBeenCalled();
-    expect(spool.remove).toHaveBeenCalledWith([input.eventId]);
-    expect(repository.recordEvent).not.toHaveBeenCalled();
+    expect(repository.recordEvent).toHaveBeenCalledTimes(1);
   });
 });

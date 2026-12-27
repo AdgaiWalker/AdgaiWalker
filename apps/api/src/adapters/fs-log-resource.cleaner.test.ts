@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_WIKI_ASSISTANT } from '../assistant/public-assistant-completion';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 import { resolveSessionHome } from '../runtime/harness-launch';
-import type { FsAssistantEventSpool } from './fs-assistant-event-spool';
 import { FsLogResourceCleaner } from './fs-log-resource.cleaner';
 
 const roots: string[] = [];
@@ -23,8 +22,7 @@ afterEach(async () => {
 });
 
 function makeCleaner() {
-  const spool = { remove: vi.fn(async () => {}) } as unknown as FsAssistantEventSpool;
-  return { cleaner: new FsLogResourceCleaner(spool), spool };
+  return { cleaner: new FsLogResourceCleaner() };
 }
 
 describe('FsLogResourceCleaner', () => {

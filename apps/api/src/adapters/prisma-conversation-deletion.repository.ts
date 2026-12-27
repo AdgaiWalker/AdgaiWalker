@@ -20,12 +20,7 @@ export class PrismaConversationDeletionRepository {
   async conversation(id: string): Promise<DeletionConversation | null> {
     return this.db().conversation.findUnique({
       where: { id },
-      select: {
-        id: true,
-        anonId: true,
-        placementKey: true,
-        scopeSlug: true,
-      },
+      select: { id: true, anonId: true, placementKey: true, scopeSlug: true },
     });
   }
 
@@ -80,26 +75,59 @@ export class PrismaConversationDeletionRepository {
     });
   }
 
-  async finalizeConversation(conversationId: string, tombstoneId: string): Promise<void> {
+  async finalizeConversationAtomic(conversationId: string, tombstoneId: string): Promise<void> {
     await this.db().$transaction(async (tx) => {
       const tombstone = await tx.deletionTombstone.findUnique({ where: { id: tombstoneId } });
       if (!tombstone || tombstone.conversationId !== conversationId) throw new Error('deletion-tombstone-not-found');
-      if (await tx.conversationLogResource.count({ where: { conversationId } }) > 0) throw new Error('conversation-resources-remain');
 
-      const conversation = await tx.conversation.findUnique({
-        where: { id: conversationId },
-        select: { id: true, anonId: true, turns: { select: { requestKey: true } } },
+      const [resources, conversation] = await Promise.all([
+        tx.conversationLogResource.findMany({ where: { conversationId } }),
+        tx.conversation.findUnique({
+          where: { id: conversationId },
+          select: {
+            id: true,
+            anonId: true,
+            turns: { select: { requestKey: true } },
+            sdkSessions: { select: { sdkSessionId: true } },
+          },
+        }),
+      ]);
+
+      const runIds = resources.filter((r) => r.resourceType === 'assistant-run').map((r) => r.resourceKey);
+      const eventIds = resources.filter((r) => r.resourceType === 'event').map((r) => r.resourceKey);
+      const sessionIds = [...new Set([
+        ...resources.filter((r) => r.resourceType === 'native-session').map((r) => r.resourceKey),
+        ...(conversation?.sdkSessions.map((s) => s.sdkSessionId) ?? []),
+      ])];
+      const requestKeys = conversation?.turns.map((turn) => turn.requestKey) ?? [];
+
+      await tx.featureEvent.deleteMany({
+        where: eventIds.length > 0 ? { OR: [{ conversationId }, { id: { in: eventIds } }] } : { conversationId },
       });
-      if (conversation) {
-        const sdkSessions = await tx.conversationSdkSession.count({ where: { conversationId } });
-        if (sdkSessions > 0) throw new Error('native-session-resource-remains');
-        await tx.featureEvent.deleteMany({ where: { conversationId } });
-        await tx.assistantRun.deleteMany({
-          where: { anonIdHash: conversation.anonId, requestKey: { in: conversation.turns.map((turn) => turn.requestKey) } },
+      if (runIds.length > 0 || requestKeys.length > 0) {
+        const runConditions = [];
+        if (runIds.length > 0) {
+          runConditions.push(
+            conversation ? { id: { in: runIds }, anonIdHash: conversation.anonId } : { id: { in: runIds } },
+            ...(conversation ? [{ id: { in: runIds }, anonIdHash: null }] : []),
+          );
+        }
+        if (conversation && requestKeys.length > 0) {
+          runConditions.push({ anonIdHash: conversation.anonId, requestKey: { in: requestKeys } });
+        }
+        await tx.assistantRun.deleteMany({ where: { OR: runConditions } });
+      }
+      await tx.conversationMessage.deleteMany({ where: { turn: { conversationId } } });
+      await tx.conversationAttempt.deleteMany({ where: { turn: { conversationId } } });
+      await tx.conversationTurn.deleteMany({ where: { conversationId } });
+      await tx.conversationSdkSession.deleteMany({ where: { conversationId } });
+      if (sessionIds.length > 0) {
+        await tx.assistantSession.deleteMany({
+          where: { sessionId: { in: sessionIds }, ...(conversation ? { anonId: conversation.anonId } : {}) },
         });
-        await tx.conversationMessage.deleteMany({ where: { turn: { conversationId } } });
-        await tx.conversationAttempt.deleteMany({ where: { turn: { conversationId } } });
-        await tx.conversationTurn.deleteMany({ where: { conversationId } });
+      }
+      await tx.conversationLogResource.deleteMany({ where: { conversationId } });
+      if (conversation) {
         await tx.conversation.delete({ where: { id: conversationId } });
       }
       await tx.deletionTombstone.update({

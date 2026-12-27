@@ -8,7 +8,6 @@ import { afterAll,
   expect,
   it } from 'vitest';
 import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
-import type { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { stubPrisma } from '../test-support/kernel-test-harness';
 import { LogResourceService } from './log-resource.service';
 
@@ -21,8 +20,7 @@ let originalPolicy: { detailRetentionDays: number; aggregateRetentionDays: numbe
 beforeAll(async () => {
   db = new PrismaClient();
   const repository = new PrismaLogResourceRepository(stubPrisma(db));
-  const spool = { listResources: async () => [] } as unknown as FsAssistantEventSpool;
-  service = new LogResourceService(repository, spool);
+  service = new LogResourceService(repository);
   const policy = await service.getPolicy();
   originalPolicy = { detailRetentionDays: policy.detailRetentionDays, aggregateRetentionDays: policy.aggregateRetentionDays };
 });

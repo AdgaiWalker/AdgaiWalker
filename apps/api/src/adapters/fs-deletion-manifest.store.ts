@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { atomicWriteFile } from '../common/fs-atomic';
@@ -12,28 +11,13 @@ export type DeletionManifestEntry = {
 
 const MANIFEST_VERSION = 1;
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
-
-type ManifestDocument = {
-  version: typeof MANIFEST_VERSION;
-  updatedAt: string;
-  entries: DeletionManifestEntry[];
-};
+type ManifestDocument = { version: typeof MANIFEST_VERSION; updatedAt: string; entries: DeletionManifestEntry[] };
 
 @Injectable()
 export class FsDeletionManifestStore {
   private operation = Promise.resolve();
 
-  constructor(
-    private readonly filePath = resolveDeletionManifestPath(),
-    private readonly replicaPath = resolveDeletionManifestReplicaPath(),
-  ) {}
-
-  health(): Promise<void> {
-    return this.exclusive(async () => {
-      await probeWritablePath(this.filePath);
-      if (this.replicaPath && this.replicaPath !== this.filePath) await probeWritablePath(this.replicaPath);
-    });
-  }
+  constructor(private readonly filePath = resolveDeletionManifestPath()) {}
 
   record(entry: DeletionManifestEntry): Promise<void> {
     return this.recordMany([entry]);
@@ -41,22 +25,20 @@ export class FsDeletionManifestStore {
 
   recordMany(entries: DeletionManifestEntry[]): Promise<void> {
     return this.exclusive(async () => {
-      const document = await this.readDocument();
-      const byConversation = new Map(document.entries.map((item) => [item.conversationId, item]));
+      const byConversation = new Map((await this.readDocument()).entries.map((item) => [item.conversationId, item]));
       for (const entry of entries) {
         validateEntry(entry);
         const existing = byConversation.get(entry.conversationId);
-        if (existing && existing.tombstoneId !== entry.tombstoneId) {
-          throw new Error('deletion-manifest-owner-conflict');
-        }
+        if (existing && existing.tombstoneId !== entry.tombstoneId) throw new Error('deletion-manifest-owner-conflict');
         byConversation.set(entry.conversationId, entry);
       }
-      await this.writeDocument({
+      const doc: ManifestDocument = {
         version: MANIFEST_VERSION,
         updatedAt: new Date().toISOString(),
-        entries: [...byConversation.values()].sort((left, right) =>
-          left.requestedAt.localeCompare(right.requestedAt) || left.conversationId.localeCompare(right.conversationId)),
-      });
+        entries: [...byConversation.values()].sort((a, b) =>
+          a.requestedAt.localeCompare(b.requestedAt) || a.conversationId.localeCompare(b.conversationId)),
+      };
+      await atomicWriteFile(this.filePath, `${JSON.stringify(doc, null, 2)}\n`, { mkdir: true, mode: 0o600 });
     });
   }
 
@@ -69,16 +51,10 @@ export class FsDeletionManifestStore {
     try {
       raw = await readFile(this.filePath, 'utf8');
     } catch (error) {
-      if (!isMissing(error)) throw error;
-      if (!this.replicaPath || this.replicaPath === this.filePath) {
+      if ((error as { code?: string })?.code === 'ENOENT') {
         return { version: MANIFEST_VERSION, updatedAt: new Date(0).toISOString(), entries: [] };
       }
-      try {
-        raw = await readFile(this.replicaPath, 'utf8');
-      } catch (replicaError) {
-        if (isMissing(replicaError)) return { version: MANIFEST_VERSION, updatedAt: new Date(0).toISOString(), entries: [] };
-        throw replicaError;
-      }
+      throw error;
     }
     if (Buffer.byteLength(raw, 'utf8') > MAX_MANIFEST_BYTES) throw new Error('deletion-manifest-too-large');
     let parsed: unknown;
@@ -94,24 +70,14 @@ export class FsDeletionManifestStore {
     const ids = new Set<string>();
     const conversations = new Set<string>();
     for (const entry of entries) {
-      if (ids.has(entry.tombstoneId) || conversations.has(entry.conversationId)) {
-        throw new Error('deletion-manifest-duplicate');
-      }
+      if (ids.has(entry.tombstoneId) || conversations.has(entry.conversationId)) throw new Error('deletion-manifest-duplicate');
       ids.add(entry.tombstoneId);
       conversations.add(entry.conversationId);
     }
     return { version: MANIFEST_VERSION, updatedAt: validTimestamp(parsed.updatedAt), entries };
   }
 
-  private async writeDocument(document: ManifestDocument): Promise<void> {
-    const serialized = `${JSON.stringify(document, null, 2)}\n`;
-    await atomicWriteFile(this.filePath, serialized, { mkdir: true, mode: 0o600 });
-    if (this.replicaPath && this.replicaPath !== this.filePath) {
-      await atomicWriteFile(this.replicaPath, serialized, { mkdir: true, mode: 0o600 });
-    }
-  }
-
-  private async exclusive<T>(action: () => Promise<T>): Promise<T> {
+  private exclusive<T>(action: () => Promise<T>): Promise<T> {
     const pending = this.operation.then(action, action);
     this.operation = pending.then(() => undefined, () => undefined);
     return pending;
@@ -126,12 +92,7 @@ export function resolveDeletionManifestPath(
   if (!databaseUrl?.startsWith('file:')) throw new Error('deletion-manifest-path-required');
   const databasePath = databaseUrl.slice('file:'.length);
   if (!path.isAbsolute(databasePath)) throw new Error('deletion-manifest-path-required');
-  const boxRoot = path.dirname(path.dirname(databasePath));
-  return path.join(boxRoot, 'control', 'deletion-manifest.json');
-}
-
-export function resolveDeletionManifestReplicaPath(configuredPath = process.env.WALKER_DELETION_MANIFEST_REPLICA_PATH): string | null {
-  return configuredPath?.trim() ? path.resolve(configuredPath.trim()) : null;
+  return path.join(path.dirname(path.dirname(databasePath)), 'control', 'deletion-manifest.json');
 }
 
 function parseEntry(value: unknown): DeletionManifestEntry {
@@ -158,20 +119,4 @@ function validTimestamp(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isMissing(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error &&
-    (error as { code?: string }).code === 'ENOENT';
-}
-
-async function probeWritablePath(filePath: string): Promise<void> {
-  const probePath = `${filePath}.${randomUUID()}.probe`;
-  const marker = `readiness-probe-${randomUUID()}`;
-  try {
-    await atomicWriteFile(probePath, `${marker}\n`, { mkdir: true, mode: 0o600 });
-    if ((await readFile(probePath, 'utf8')) !== `${marker}\n`) throw new Error('deletion-manifest-health-read-failed');
-  } finally {
-    await rm(probePath, { force: true });
-  }
 }

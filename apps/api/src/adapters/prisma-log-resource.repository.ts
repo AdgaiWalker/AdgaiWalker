@@ -27,7 +27,7 @@ export type LogRetentionPolicy = {
   updatedAt: Date;
 };
 
-export type DeletionTombstoneState = 'pending' | 'stopping' | 'deleting' | 'blocked' | 'completed';
+export type DeletionTombstoneState = 'pending' | 'blocked' | 'completed';
 
 export type DeletionTombstoneRecord = {
   id: string;

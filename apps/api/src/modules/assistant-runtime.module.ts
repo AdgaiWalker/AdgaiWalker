@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AiNextStepAdapter } from '../adapters/ai-nextstep.adapter';
 import { DshAgentRunner } from '../adapters/dsh-agent.runner';
-import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
@@ -14,7 +13,7 @@ import { CONVERSATION_ABORTER, ConversationAbortRegistry } from '../ports/conver
 import { NEXT_STEP_STRATEGY } from '../ports/nextstep.port';
 import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
 
-/** 访客助手与提问卡口共享的底层运行时（常驻 dsh、规则/Harness 适配器、本地事件 spool、配额与会话中止注册表） */
+/** 访客助手与提问卡口共享的底层运行时（常驻 dsh、规则/Harness 适配器、配额与会话中止注册表） */
 @Module({
   providers: [
     {
@@ -49,11 +48,6 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
       ) => new HarnessAssistantAdapter(config, index, rule, broker, undefined, directory),
     },
     JevFastPathService,
-    {
-      provide: FsAssistantEventSpool,
-      inject: [APP_CONFIG],
-      useFactory: (config: AppConfigPort) => new FsAssistantEventSpool(config.getDatabaseUrl()),
-    },
     PrismaGuestQuotaAdapter,
     ConversationAbortRegistry,
     { provide: CONVERSATION_ABORTER, useExisting: ConversationAbortRegistry },
@@ -67,7 +61,6 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
     RULE_ASSISTANT,
     ASSISTANT_RUNNER,
     JevFastPathService,
-    FsAssistantEventSpool,
     PrismaGuestQuotaAdapter,
     ConversationAbortRegistry,
     CONVERSATION_ABORTER,

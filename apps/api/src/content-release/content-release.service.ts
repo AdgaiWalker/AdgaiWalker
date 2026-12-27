@@ -1,6 +1,6 @@
 /**
  * 内容上线用例层门面（PRD A7–A11、TECH-DESIGN §5.2/§6.2/D2）
- * 只读预检、批准准备、线上核验、核对取消分别由同目录协作者模块承担；
+ * 只读预检、批准准备、线上核验、核对取消由 ./release-ops 承担；
  * 本类专注持有并发运行锁 (`running`)、自动核验退避调度 (`autoVerifyScheduler`) 与异步调度执行。
  */
 import { HttpStatus, Inject, Injectable, Logger, Optional, type OnModuleDestroy } from '@nestjs/common';
@@ -34,10 +34,18 @@ import {
   HttpWebsiteDeploymentVerifier,
   type VerifyWebsiteDeploymentResult,
 } from '../adapters/http-website-deployment-verifier';
-import { assertReleasePreflightPassed, readContentVersionSnapshot, runReleasePreflight } from './release-preflight';
-import { commitReleaseDispatch, prepareContentRelease, type PrepareReleaseInput } from './release-preparation';
-import { cancelContentRelease, reconcileContentRelease, type RunningReleaseHandle } from './release-reconcile';
-import { verifyContentRelease } from './release-verification';
+import {
+  assertReleasePreflightPassed,
+  cancelContentRelease,
+  commitReleaseDispatch,
+  prepareContentRelease,
+  readContentVersionSnapshot,
+  reconcileContentRelease,
+  runReleasePreflight,
+  verifyContentRelease,
+  type PrepareReleaseInput,
+  type RunningReleaseHandle,
+} from './release-ops';
 
 /** 推送后退避核验窗口（前段更密更快转绿，最多 6 轮共 ~3.1 分钟），耗尽仍未确证则持久化 errorCode 并落 FAILED */
 const AUTO_VERIFY_RETRY_DELAYS_MS = [8_000, 12_000, 18_000, 30_000, 60_000, 60_000] as const;
@@ -90,15 +98,7 @@ export class ContentReleaseService implements OnModuleDestroy {
   ) {}
 
   preflight(slug: string): Promise<ReleasePreflightResult> {
-    return runReleasePreflight(
-      {
-        files: this.files,
-        git: this.git,
-        releasesRepo: this.releasesRepo,
-        publicSnapshots: this.publicSnapshots,
-      },
-      slug,
-    );
+    return runReleasePreflight({ files: this.files, git: this.git }, slug);
   }
 
   private checkRunningRelease(releaseId: string): ReleaseResult | null {
@@ -183,8 +183,6 @@ export class ContentReleaseService implements OnModuleDestroy {
         files: this.files,
         git: this.git,
         releasesRepo: this.releasesRepo,
-        publicSnapshots: this.publicSnapshots,
-        journal: this.journal,
       },
       input,
     );
@@ -201,7 +199,6 @@ export class ContentReleaseService implements OnModuleDestroy {
       contentLock: this.contentLock,
       websiteVerifier: this.websiteVerifier,
       git: this.git,
-      runner: this.runner,
       log: this.log,
       getRunning: () => this.running,
       verifyRelease: (id: string, preverified?: VerifyWebsiteDeploymentResult) => this.verify(id, preverified),

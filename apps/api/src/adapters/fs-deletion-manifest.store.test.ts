@@ -36,34 +36,81 @@ describe('FsDeletionManifestStore', () => {
     await expect(new FsDeletionManifestStore(file).entries()).rejects.toThrow('deletion-manifest-malformed');
   });
 
-  it('proves primary and replica storage can atomically write without changing deletion data', async () => {
+  it('rejects owner conflicts for an already recorded conversation', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'walker-deletion-manifest-'));
-    const primary = path.join(root, 'primary', 'deletion-manifest.json');
-    const replica = path.join(root, 'replica', 'deletion-manifest.json');
-    const before = JSON.stringify({ version: 1, updatedAt: '2026-09-25T00:00:00.000Z', entries: [] });
-    await fs.mkdir(path.dirname(primary), { recursive: true });
-    await fs.writeFile(primary, before);
-    const store = new FsDeletionManifestStore(primary, replica);
+    const file = path.join(root, 'deletion-manifest.json');
+    const store = new FsDeletionManifestStore(file);
 
-    await store.health();
-
-    await expect(fs.readFile(primary, 'utf8')).resolves.toBe(before);
-    await expect(fs.readdir(path.dirname(primary))).resolves.toEqual(['deletion-manifest.json']);
-    await expect(fs.readdir(path.dirname(replica))).resolves.toEqual([]);
-  });
-
-  it('does not acknowledge a deletion when the configured off-host replica cannot be updated', async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), 'walker-deletion-manifest-'));
-    const blocker = path.join(root, 'not-a-directory');
-    await fs.writeFile(blocker, 'occupied');
-    const store = new FsDeletionManifestStore(
-      path.join(root, 'deletion-manifest.json'),
-      path.join(blocker, 'replica.json'),
-    );
+    await store.record({
+      tombstoneId: 'tombstone-1',
+      conversationId: 'conversation-1',
+      requestedAt: '2026-09-25T00:00:00.000Z',
+    });
 
     await expect(store.record({
-      tombstoneId: 'tombstone-remote', conversationId: 'conversation-remote', requestedAt: '2026-09-25T00:00:00.000Z',
-    })).rejects.toThrow();
-    await expect(store.health()).rejects.toThrow();
+      tombstoneId: 'tombstone-2',
+      conversationId: 'conversation-1',
+      requestedAt: '2026-09-25T00:01:00.000Z',
+    })).rejects.toThrow('deletion-manifest-owner-conflict');
+  });
+
+  it('rejects malformed schemas, duplicate entries, and oversized payloads', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'walker-deletion-manifest-'));
+    const file = path.join(root, 'deletion-manifest.json');
+    const store = new FsDeletionManifestStore(file);
+
+    await fs.writeFile(file, JSON.stringify({ version: 2, updatedAt: '2026-09-25T00:00:00.000Z', entries: [] }));
+    await expect(store.entries()).rejects.toThrow('deletion-manifest-malformed');
+
+    await fs.writeFile(file, JSON.stringify({
+      version: 1,
+      updatedAt: '2026-09-25T00:00:00.000Z',
+      entries: [{ tombstoneId: 't-1', conversationId: 'c-1', requestedAt: 'not-a-date' }],
+    }));
+    await expect(store.entries()).rejects.toThrow('deletion-manifest-malformed');
+
+    await fs.writeFile(file, JSON.stringify({
+      version: 1,
+      updatedAt: '2026-09-25T00:00:00.000Z',
+      entries: [
+        { tombstoneId: 't-1', conversationId: 'c-1', requestedAt: '2026-09-25T00:00:00.000Z' },
+        { tombstoneId: 't-1', conversationId: 'c-2', requestedAt: '2026-09-25T00:01:00.000Z' },
+      ],
+    }));
+    await expect(store.entries()).rejects.toThrow('deletion-manifest-duplicate');
+
+    await fs.writeFile(file, Buffer.alloc(64 * 1024 * 1024 + 1, 'a'));
+    await expect(store.entries()).rejects.toThrow('deletion-manifest-too-large');
+  });
+
+  it('serializes concurrent record() calls without lost updates or queue poisoning', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'walker-deletion-manifest-'));
+    const file = path.join(root, 'deletion-manifest.json');
+    const store = new FsDeletionManifestStore(file);
+
+    const batch = Array.from({ length: 20 }, (_, i) => ({
+      tombstoneId: `tombstone-${i}`,
+      conversationId: `conversation-${i}`,
+      requestedAt: new Date(Date.UTC(2026, 8, 25, 0, 0, i)).toISOString(),
+    }));
+    await Promise.all(batch.map((entry) => store.record(entry)));
+
+    const conflict = store.record({
+      tombstoneId: 'tombstone-conflict',
+      conversationId: 'conversation-0',
+      requestedAt: '2026-09-25T01:00:00.000Z',
+    });
+    const nextEntry = {
+      tombstoneId: 'tombstone-20',
+      conversationId: 'conversation-20',
+      requestedAt: '2026-09-25T00:01:00.000Z',
+    };
+    const afterConflict = store.record(nextEntry);
+
+    await expect(conflict).rejects.toThrow('deletion-manifest-owner-conflict');
+    await expect(afterConflict).resolves.toBeUndefined();
+    const entries = await store.entries();
+    expect(entries).toHaveLength(21);
+    expect(entries.map((item) => item.conversationId)).toContain('conversation-20');
   });
 });

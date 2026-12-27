@@ -1,11 +1,5 @@
-import {
-  describe,
-  expect,
-  it,
-  vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LogResourceService } from './log-resource.service';
-import type { FsAssistantEventSpool,
-} from '../adapters/fs-assistant-event-spool';
 import type { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
@@ -30,10 +24,7 @@ function createService() {
     updateTombstone: vi.fn(async () => { throw new Error('not-used'); }),
     deleteResourceRecord: vi.fn(async () => {}),
   } as unknown as PrismaLogResourceRepository;
-  const spool = {
-    listResources: vi.fn(async () => []),
-  } as unknown as FsAssistantEventSpool;
-  return { service: new LogResourceService(repository, spool), repository, spool, policy };
+  return { service: new LogResourceService(repository), repository, policy };
 }
 
 describe('LogResourceService', () => {
@@ -59,17 +50,6 @@ describe('LogResourceService', () => {
     await expect(service.resourcesForConversation('conversation-1')).resolves.toMatchObject([
       { resourceType: 'message', resourceKey: 'message-1', conversationId: 'conversation-1' },
     ]);
-  });
-
-  it('enumerates queued spool metadata for the owning conversation', async () => {
-    const { service, spool } = createService();
-    vi.mocked(spool.listResources).mockResolvedValue([{
-      eventId: 'spool-event-1', conversationId: 'conversation-1', queuedAt: '2026-09-24T00:00:00.000Z',
-    }]);
-
-    await expect(service.resourcesForConversation('conversation-1', now)).resolves.toEqual(expect.arrayContaining([
-      expect.objectContaining({ resourceType: 'assistant-event-spool', resourceKey: 'spool-event-1' }),
-    ]));
   });
 
   it('rejects retention periods that exceed the default or are not positive integers', async () => {

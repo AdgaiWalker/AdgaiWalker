@@ -12,7 +12,6 @@ import { DEFAULT_WIKI_ASSISTANT } from '../assistant/public-assistant-completion
 import { APP_CONFIG } from '../config/config.port';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
-import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { dshSessionDirectory } from '../runtime/dsh-session-resource-path';
 import { resolveSessionHome } from '../runtime/harness-launch';
@@ -28,7 +27,6 @@ const assistantMessageId = `${prefix}-assistant-message`;
 const assistantRunId = `${prefix}-assistant-run`;
 const sessionId = `${prefix}-session`;
 const eventId = `${prefix}-event`;
-const spoolEventId = `${prefix}-spool-event`;
 const adminToken = `${prefix}-admin-token`;
 
 let app: INestApplication;
@@ -36,7 +34,6 @@ let baseUrl = '';
 let db: PrismaClient;
 let conversations: PrismaConversationRepository;
 let assistant: PrismaAssistantRepository;
-let spool: FsAssistantEventSpool;
 let modelHome = '';
 
 beforeAll(async () => {
@@ -51,14 +48,11 @@ beforeAll(async () => {
       getDatabaseUrl: () => process.env.DATABASE_URL ?? '',
       isAiEnabled: () => false,
     })
-    .overrideProvider(FsAssistantEventSpool)
-    .useValue(new (await import('../adapters/fs-assistant-event-spool')).FsAssistantEventSpool(process.env.DATABASE_URL))
     .compile();
   app = testingModule.createNestApplication({ logger: false });
   db = testingModule.get<PrismaAdapter>(PrismaAdapter).getClient()!;
   conversations = testingModule.get(PrismaConversationRepository);
   assistant = testingModule.get(PrismaAssistantRepository);
-  spool = testingModule.get(FsAssistantEventSpool);
   await app.listen(0, '127.0.0.1');
   baseUrl = await app.getUrl();
 }, 30_000);
@@ -97,10 +91,6 @@ describe('conversation deletion kernel/API', () => {
     const sessionDirectory = dshSessionDirectory(publicHome, path.join(publicHome, 'materials'), sessionId);
     await fs.mkdir(sessionDirectory, { recursive: true });
     await fs.writeFile(path.join(sessionDirectory, 'session.jsonl.zstd'), `${prefix}-native-body`);
-    await spool.enqueue({
-      id: `${prefix}-spool-row`, eventId: spoolEventId, featureKey: 'assistant.interaction', event: 'open',
-      actorType: 'visitor', conversationId, props: { scopeSlug: 'post-a' },
-    });
     await conversations.create({ id: otherConversationId, anonId: `${prefix}-other`, placementKey: 'post-detail', scopeSlug: 'post-b' });
     const otherTurn = await conversations.addVisitorMessage({
       conversationId: otherConversationId, turnId: `${prefix}-other-turn`, messageId: `${prefix}-other-message`,
@@ -132,7 +122,6 @@ describe('conversation deletion kernel/API', () => {
     expect(await db.featureEvent.findUnique({ where: { id: eventId } })).toBeNull();
     expect(await db.conversationLogResource.count({ where: { conversationId } })).toBe(0);
     await expect(fs.stat(sessionDirectory)).rejects.toMatchObject({ code: 'ENOENT' });
-    expect((await spool.listResources()).some((resource) => resource.eventId === spoolEventId)).toBe(false);
     expect(await db.conversationMessage.findUnique({ where: { id: `${prefix}-other-message` } })).toMatchObject({ turnId: otherTurn.id, body: `${prefix}-keep-this-body` });
 
     const audit = await db.auditRecord.findFirst({ where: { action: 'conversation-delete-requested', targetId: conversationId } });

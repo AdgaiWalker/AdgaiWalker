@@ -1,9 +1,5 @@
-import {
-  Inject,
-  Injectable } from '@nestjs/common';
-import { sha256Hex } from '../common/crypto';
+import { Inject, Injectable } from '@nestjs/common';
 import { validationError } from '../common/http-error';
-import { FsAssistantEventSpool, type AssistantEventSpoolResource } from '../adapters/fs-assistant-event-spool';
 import {
   type LogResourceInput,
   type LogResourceRecord,
@@ -24,7 +20,6 @@ export type LogResourceView = LogResourceRecord & {
 export class LogResourceService {
   constructor(
     @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
-    @Inject(FsAssistantEventSpool) private readonly spool: FsAssistantEventSpool,
   ) {}
 
   async register(input: LogResourceInput): Promise<boolean> {
@@ -34,36 +29,26 @@ export class LogResourceService {
   }
 
   async resourcesForConversation(conversationId: string, now = new Date()): Promise<LogResourceView[]> {
-    const [policy, registered, spoolResources] = await Promise.all([
+    const [policy, registered] = await Promise.all([
       this.getPolicy(),
       this.resources.forConversation(conversationId),
-      this.spool.listResources(),
     ]);
-    const records = registered.map((resource) => this.view(resource, policy, now));
-    for (const queued of spoolResources) {
-      if (queued.conversationId !== conversationId) continue;
-      records.push(this.toSpoolResourceView(queued, now));
-    }
-    return records.sort((left, right) => left.resourceCreatedAt.getTime() - right.resourceCreatedAt.getTime());
+    return registered
+      .map((resource) => this.view(resource, policy, now))
+      .sort((left, right) => left.resourceCreatedAt.getTime() - right.resourceCreatedAt.getTime());
   }
 
   async expiredResources(now = new Date(), limit = 500): Promise<LogResourceView[]> {
     const policy = await this.getPolicy();
     const safeLimit = Number.isFinite(limit) ? Math.min(Math.max(Math.floor(limit), 1), 1_000) : 500;
-    const [registered, spoolResources] = await Promise.all([
-      this.resources.expired({
-        detailBefore: new Date(now.getTime() - policy.detailRetentionDays * DAY_MS),
-        aggregateBefore: new Date(now.getTime() - policy.aggregateRetentionDays * DAY_MS),
-        limit: safeLimit,
-      }),
-      this.spool.listResources(),
-    ]);
-    const expired = registered.map((resource) => this.view(resource, policy, now)).filter((resource) => resource.expired);
-    for (const queued of spoolResources) {
-      const view = this.toSpoolResourceView(queued, now);
-      if (view.expired) expired.push(view);
-    }
-    return expired
+    const registered = await this.resources.expired({
+      detailBefore: new Date(now.getTime() - policy.detailRetentionDays * DAY_MS),
+      aggregateBefore: new Date(now.getTime() - policy.aggregateRetentionDays * DAY_MS),
+      limit: safeLimit,
+    });
+    return registered
+      .map((resource) => this.view(resource, policy, now))
+      .filter((resource) => resource.expired)
       .sort((left, right) => Date.parse(left.expiresAt) - Date.parse(right.expiresAt))
       .slice(0, safeLimit);
   }
@@ -80,23 +65,6 @@ export class LogResourceService {
     return this.resources.updatePolicy(input);
   }
 
-  private toSpoolResourceView(queued: AssistantEventSpoolResource, now: Date): LogResourceView {
-    const resourceCreatedAt = new Date(queued.queuedAt);
-    const expiresAt = new Date(resourceCreatedAt.getTime() + DAY_MS);
-    return {
-      id: spoolResourceId(queued.eventId),
-      conversationId: queued.conversationId,
-      resourceType: 'assistant-event-spool',
-      resourceKey: queued.eventId,
-      agentRevisionId: null,
-      parentKey: null,
-      resourceCreatedAt,
-      registeredAt: resourceCreatedAt,
-      expiresAt: expiresAt.toISOString(),
-      expired: expiresAt <= now,
-    };
-  }
-
   private view(resource: LogResourceRecord, policy: LogRetentionPolicy, now: Date): LogResourceView {
     const days = resource.resourceType === 'daily-aggregate'
       ? policy.aggregateRetentionDays
@@ -104,8 +72,4 @@ export class LogResourceService {
     const expiresAt = new Date(resource.resourceCreatedAt.getTime() + days * DAY_MS);
     return { ...resource, expiresAt: expiresAt.toISOString(), expired: expiresAt <= now };
   }
-}
-
-function spoolResourceId(eventId: string): string {
-  return `spool-${sha256Hex(eventId).slice(0, 24)}`;
 }

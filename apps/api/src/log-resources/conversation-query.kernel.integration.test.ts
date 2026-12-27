@@ -9,7 +9,6 @@ import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module';
 import { APP_CONFIG } from '../config/config.port';
-import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 
 const prefix = `v20-http-${randomUUID().replaceAll('-', '')}`;
@@ -35,8 +34,6 @@ beforeAll(async () => {
       getDatabaseUrl: () => process.env.DATABASE_URL ?? '',
       isAiEnabled: () => false,
     })
-    .overrideProvider(FsAssistantEventSpool)
-    .useValue(new FsAssistantEventSpool(process.env.DATABASE_URL))
     .compile();
   app = testingModule.createNestApplication({ logger: false });
   db = testingModule.get<PrismaAdapter>(PrismaAdapter).getClient()!;

@@ -179,7 +179,7 @@ describe('G02 完整失败恢复演练（多模块恢复顺序协作与一致性
       grantId: `${TAG}grant-unknown`,
       grantRevision: 1,
     };
-    const { contentApprovalHash } = await import('./adapters/content-approval.persistence');
+    const { contentApprovalHash } = await import('./adapters/prisma-content-release.repository');
     await db.contentRelease.create({
       data: {
         id: releaseId,

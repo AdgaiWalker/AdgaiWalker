@@ -10,7 +10,6 @@ import { afterAll,
   expect,
   it } from 'vitest';
 import { stubPrisma } from '../test-support/kernel-test-harness';
-import { FsAssistantEventSpool } from '../adapters/fs-assistant-event-spool';
 import { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
 import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
@@ -81,15 +80,14 @@ describe('V19 restore reconciliation', () => {
     await replay.replay({ force: true });
     expect(await targetDb.deletionTombstone.findUnique({ where: { conversationId } })).toMatchObject({ state: 'pending' });
 
-    const spool = new FsAssistantEventSpool(`file:${targetDbPath}`);
     const resourceRepository = new PrismaLogResourceRepository(prisma);
-    const logs = new LogResourceService(resourceRepository, spool);
+    const logs = new LogResourceService(resourceRepository);
     const cleanup = new ConversationDeletionService(
       new PrismaOperationsJournal(prisma),
       resourceRepository,
       new PrismaConversationDeletionRepository(prisma),
       logs,
-      new FsLogResourceCleaner(spool),
+      new FsLogResourceCleaner(),
       manifest,
       new ConversationAbortRegistry(),
     );

@@ -1,12 +1,9 @@
-import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import {
-  FsAssistantEventSpool,
-  type AssistantEventRecordInput,
-  type AssistantEventSpoolHealth,
-} from '../adapters/fs-assistant-event-spool';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 import { raceWithBudget } from './assistant-common';
+
+export type AssistantEventRecordInput = Parameters<PrismaConversationRepository['recordEvent']>[0];
 
 export type AssistantEventRecordResult = {
   recorded: boolean;
@@ -14,95 +11,39 @@ export type AssistantEventRecordResult = {
   queued: boolean;
 };
 
-const REPLAY_BATCH_SIZE = 100;
-const REPLAY_INTERVAL_MS = 30_000;
 const DATABASE_WRITE_BUDGET_MS = 250;
 
 @Injectable()
-export class AssistantEventRecorder implements OnModuleInit, OnModuleDestroy {
-  private replayTimer: ReturnType<typeof setInterval> | null = null;
-  private replayInFlight: Promise<{ replayed: number; pending: number | null }> | null = null;
+export class AssistantEventRecorder {
+  private readonly logger = new Logger(AssistantEventRecorder.name);
 
   constructor(
     @Inject(PrismaConversationRepository) private readonly repository: PrismaConversationRepository,
-    @Inject(FsAssistantEventSpool) private readonly spool: FsAssistantEventSpool,
     @Inject(PrismaLogResourceRepository) private readonly resources: PrismaLogResourceRepository,
   ) {}
-
-  onModuleInit(): void {
-    void this.replayOnce();
-    this.replayTimer = setInterval(() => { void this.replayOnce(); }, REPLAY_INTERVAL_MS);
-    this.replayTimer.unref?.();
-  }
-
-  onModuleDestroy(): void {
-    if (this.replayTimer) clearInterval(this.replayTimer);
-  }
 
   async record(event: AssistantEventRecordInput): Promise<AssistantEventRecordResult> {
     if (event.conversationId && await this.hasTombstone(event.conversationId)) {
       return { recorded: false, duplicate: false, queued: false };
     }
-    const outcome = await this.writeToDatabase(event);
-    if (outcome) {
+    const outcome = await raceWithBudget<'recorded' | 'duplicate' | 'error' | 'timeout'>(
+      Promise.resolve()
+        .then(() => this.repository.recordEvent(event))
+        .catch((error: unknown) => {
+          this.logger.warn(`assistant_event_record_failed: ${error instanceof Error ? error.message : String(error)}`);
+          return 'error' as const;
+        }),
+      DATABASE_WRITE_BUDGET_MS,
+      'timeout',
+      true,
+    );
+    if (outcome === 'timeout') {
+      this.logger.warn(`assistant_event_record_timeout (${DATABASE_WRITE_BUDGET_MS}ms)`);
+    }
+    if (outcome === 'recorded' || outcome === 'duplicate') {
       return { recorded: outcome === 'recorded', duplicate: outcome === 'duplicate', queued: false };
     }
-    try {
-      const queued = await this.spool.enqueue(event);
-      return {
-        recorded: false,
-        duplicate: queued === 'duplicate',
-        queued: queued === 'queued' || queued === 'duplicate',
-      };
-    } catch {
-      return { recorded: false, duplicate: false, queued: false };
-    }
-  }
-
-  replayOnce(): Promise<{ replayed: number; pending: number | null }> {
-    if (this.replayInFlight) return this.replayInFlight;
-    const replay = this.replayBatch().finally(() => { this.replayInFlight = null; });
-    this.replayInFlight = replay;
-    return replay;
-  }
-
-  health(): Promise<AssistantEventSpoolHealth> {
-    return this.spool.health();
-  }
-
-  private async replayBatch(): Promise<{ replayed: number; pending: number | null }> {
-    let entries;
-    try {
-      entries = await this.spool.readBatch(REPLAY_BATCH_SIZE);
-    } catch {
-      return { replayed: 0, pending: null };
-    }
-    let replayed = 0;
-    for (const entry of entries) {
-      if (entry.event.conversationId) {
-        try {
-          if (await this.resources.hasDeletionTombstone(entry.event.conversationId)) {
-            await this.spool.remove([entry.event.eventId]);
-            continue;
-          }
-        } catch {
-          break;
-        }
-      }
-      const outcome = await this.writeToDatabase(entry.event);
-      if (outcome) {
-        try {
-          await this.spool.remove([entry.event.eventId]);
-        replayed += 1;
-        } catch {
-          break;
-        }
-      } else {
-        break;
-      }
-    }
-    const health = await this.spool.health().catch(() => null);
-    return { replayed, pending: health?.queuedCount ?? null };
+    return { recorded: false, duplicate: false, queued: false };
   }
 
   private async hasTombstone(conversationId: string): Promise<boolean> {
@@ -111,14 +52,5 @@ export class AssistantEventRecorder implements OnModuleInit, OnModuleDestroy {
     } catch {
       return false;
     }
-  }
-
-  private writeToDatabase(event: AssistantEventRecordInput): Promise<'recorded' | 'duplicate' | null> {
-    return raceWithBudget<'recorded' | 'duplicate' | null>(
-      Promise.resolve().then(() => this.repository.recordEvent(event)),
-      DATABASE_WRITE_BUDGET_MS,
-      null,
-      true,
-    );
   }
 }

@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Prisma, type ContentRelease as ContentReleaseRow } from '@prisma/client';
+import { isRecord } from '@walker/shared/guards';
 import {
+  contentApprovalBindingKey,
+  contentApprovalBindingMatches,
   isContentApprovalBinding,
   isContentIndexSyncState,
   isContentOpaqueId,
@@ -10,18 +13,37 @@ import {
   isContentSha256,
   isContentTarget,
   type ContentApproval,
+  type ContentApprovalAction,
+  type ContentApprovalBinding,
   type ContentIndexSyncState,
   type ContentRelease,
   type ContentReleaseStage,
-  type ContentTarget,
 } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, storageUnavailable, validationError } from '../common/http-error';
 import { PrismaAdapter } from './prisma.adapter';
-import { contentApprovalHash, isPersistableContentApproval, samePersistedContentApproval } from './content-approval.persistence';
 
 const OWNER_PUBLISH_GRANT_ID = 'grant-publish-owner';
 const OWNER_CHANGE_GRANT_ID = 'grant-manual-owner';
+const APPROVAL_KEYS = ['id', 'binding', 'bindingHash', 'approvedBy', 'approvedAt'] as const;
+
+export function contentApprovalHash(binding: ContentApprovalBinding): string {
+  return sha256Hex(contentApprovalBindingKey(binding));
+}
+
+function isPersistableContentApproval<Action extends ContentApprovalAction>(
+  value: unknown,
+  expectedBinding: ContentApprovalBinding & { action: Action },
+): value is ContentApproval<Action> {
+  if (!isContentApprovalBinding(expectedBinding) || !isRecord(value)) return false;
+  const date = typeof value.approvedAt === 'string' ? new Date(value.approvedAt) : null;
+  const dateIsCanonical = date !== null && !Number.isNaN(date.getTime()) && date.toISOString() === value.approvedAt;
+  return Object.keys(value).length === APPROVAL_KEYS.length &&
+    APPROVAL_KEYS.every((key) => Object.prototype.hasOwnProperty.call(value, key)) &&
+    isContentOpaqueId(value.id) && isContentOpaqueId(value.approvedBy) &&
+    isContentSha256(value.bindingHash) && value.bindingHash === contentApprovalHash(expectedBinding) &&
+    dateIsCanonical && contentApprovalBindingMatches(value.binding, expectedBinding);
+}
 
 export type CreateOwnerReleaseInput = {
   id: string;
@@ -32,19 +54,6 @@ export type CreateOwnerReleaseInput = {
   /** 磁盘源文件正文 sha256（写入兼容 ContentChange.appliedHash，用于核验时防草稿漂移）。 */
   targetFileHash: string;
   actor?: string;
-  versionNote?: string | null;
-  requestKey: string;
-};
-
-export type NewContentRelease = {
-  id: string;
-  changeId: string;
-  target: ContentTarget;
-  baseHash: string;
-  /** 公开版本身份：线上 content-hash 与 public-manifest 条目 hash 的同一口径。 */
-  sourceHash: string;
-  publishApproval: ContentApproval<'publish-website'>;
-  /** 变更说明：发布确证时固化为公开版本历史的「为什么」 */
   versionNote?: string | null;
   requestKey: string;
 };
@@ -66,6 +75,12 @@ export interface LedgerPublicationStats {
   latestPublishedBySlug: Map<string, { verifiedHash: string | null; verifiedAt: string | null }>;
 }
 
+export type UpdateContentReleaseIndexInput = {
+  id: string;
+  assistantIndexState: ContentIndexSyncState;
+  publishedSnapshotId?: string | null;
+};
+
 function pickFirstPerSlug<T extends { targetSlug: string }>(rows: T[]): T[] {
   const seen = new Set<string>();
   const latest: T[] = [];
@@ -76,12 +91,6 @@ function pickFirstPerSlug<T extends { targetSlug: string }>(rows: T[]): T[] {
   }
   return latest;
 }
-
-export type UpdateContentReleaseIndexInput = {
-  id: string;
-  assistantIndexState: ContentIndexSyncState;
-  publishedSnapshotId?: string | null;
-};
 
 function approvalFromRow(row: ContentReleaseRow): ContentApproval<'publish-website'> {
   const binding = {
@@ -138,34 +147,6 @@ function view(row: ContentReleaseRow): ContentRelease {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
-}
-
-function validateInput(input: NewContentRelease): void {
-  const approval = input.publishApproval as ContentApproval<'publish-website'> | null;
-  const suppliedBinding = approval?.binding;
-  if (!isContentOpaqueId(input.id) || !isContentOpaqueId(input.changeId) ||
-      !isContentTarget(input.target) || !isContentSha256(input.baseHash) ||
-      !isContentSha256(input.sourceHash) || input.baseHash === input.sourceHash ||
-      !isContentOpaqueId(input.requestKey) || !isContentApprovalBinding(suppliedBinding)) {
-    throw validationError('网页发布目标或版本 hash 无效');
-  }
-  const expectedBinding = {
-    action: 'publish-website' as const,
-    target: input.target,
-    baseHash: input.baseHash,
-    candidateHash: input.sourceHash,
-    grantId: suppliedBinding.grantId,
-    grantRevision: suppliedBinding.grantRevision,
-  };
-  if (!isPersistableContentApproval(input.publishApproval, expectedBinding)) {
-    throw validationError('网页发布批准与当前候选版本或授权不匹配');
-  }
-}
-
-function sameRelease(existing: ContentRelease, input: NewContentRelease): boolean {
-  return existing.changeId === input.changeId && existing.target.slug === input.target.slug &&
-    existing.baseHash === input.baseHash && existing.sourceHash === input.sourceHash &&
-    samePersistedContentApproval(existing.publishApproval, input.publishApproval);
 }
 
 @Injectable()
@@ -291,47 +272,6 @@ export class PrismaContentReleaseRepository {
     return row?.change.appliedHash ?? null;
   }
 
-  async createOnce(input: NewContentRelease): Promise<ContentRelease> {
-    validateInput(input);
-    const change = await this.db().contentChange.findUnique({ where: { id: input.changeId } });
-    if (!change) throw new ApiError('content-change-not-found', 404, '找不到网页发布对应的内容候选');
-    // 发布记录用 changeId 追溯「已批准并落盘的候选文件版本」，不重复存文件 hash：
-    // change.appliedHash 即该文件版本，sourceHash 是它的公开投影身份。
-    if (change.action !== 'apply-candidate' || change.state !== 'APPLIED' ||
-        change.targetSlug !== input.target.slug ||
-        change.candidateHash !== change.appliedHash) {
-      throw new ApiError('content-release-conflict', 409, '网页发布必须绑定已应用的同一内容版本');
-    }
-
-    try {
-      const row = await this.db().contentRelease.create({
-        data: {
-          id: input.id,
-          changeId: input.changeId,
-          targetSlug: input.target.slug,
-          baseHash: input.baseHash,
-          sourceHash: input.sourceHash,
-          publishApprovalId: input.publishApproval.id,
-          publishApprovalHash: input.publishApproval.bindingHash,
-          publishGrantId: input.publishApproval.binding.grantId,
-          publishGrantRevision: input.publishApproval.binding.grantRevision,
-          publishApprovedBy: input.publishApproval.approvedBy,
-          publishApprovedAt: new Date(input.publishApproval.approvedAt),
-          versionNote: input.versionNote ?? null,
-          requestKey: input.requestKey,
-        },
-      });
-      return view(row);
-    } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
-      const existing = await this.findByRequestKey(input.requestKey);
-      if (!existing || !sameRelease(existing, input)) {
-        throw new ApiError('idempotency-conflict', 409, '这个请求键已用于其他网页发布内容');
-      }
-      return existing;
-    }
-  }
-
   async findById(id: string): Promise<ContentRelease | null> {
     const row = await this.db().contentRelease.findUnique({ where: { id } });
     return row ? view(row) : null;
@@ -404,10 +344,6 @@ export class PrismaContentReleaseRepository {
     return row ? view(row) : null;
   }
 
-  /**
-   * 每个 target 的最新一条发布：一次查询取回后在内存里按 slug 取首个（已按时间倒序），
-   * 与 findLatestForTarget 的排序口径完全一致。概览页因此不会逐 slug 打 N+1。
-   */
   async listLatestPerTarget(): Promise<ContentRelease[]> {
     const rows = await this.db().contentRelease.findMany({
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -423,10 +359,6 @@ export class PrismaContentReleaseRepository {
     return pickFirstPerSlug(rows).map(view);
   }
 
-  /**
-   * 概览台账专用轻量聚合：单次索引投影查询同时产出每篇的最新尝试阶段与最近已发布哈希，
-   * 跳过批准快照反序列化与全字段校验开销。
-   */
   async listLedgerPublicationStats(): Promise<LedgerPublicationStats> {
     const rows = await this.db().contentRelease.findMany({
       select: {
