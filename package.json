@@ -48,7 +48,9 @@
   "devDependencies": {
     "@types/node": "^22.15.32",
     "@walker/shared": "workspace:*",
+    "dependency-cruiser": "^18.9.1",
     "gray-matter": "^4.0.3",
+    "knip": "^6.58.0",
     "pagefind": "^1.3.0",
     "tsx": "^4.20.3",
     "typescript": "^5.9.3"

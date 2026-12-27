@@ -20,7 +20,6 @@
       "@walker/shared/graph": ["../../packages/shared/src/graph.ts"],
       "@walker/shared/assistant": ["../../packages/shared/src/entry-assistant.ts"],
       "@walker/shared/ops": ["../../packages/shared/src/entry-ops.ts"],
-      "@walker/shared/code-analysis": ["../../packages/shared/src/entry-code-analysis.ts"],
       "@walker/shared/media": ["../../packages/shared/src/media.ts"],
       "@walker/shared/i18n": ["../../packages/shared/src/entry-i18n.ts"],
       "@walker/shared/goodloop": ["../../packages/shared/src/entry-goodloop.ts"],

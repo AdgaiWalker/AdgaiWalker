@@ -1,0 +1,44 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    "apps/web/src/generated/**",
+    "**/dist/**",
+    "content/**",
+    "ops/**"
+  ],
+  "paths": {
+    "@walker/shared/*": ["packages/shared/src/*.ts"],
+    "@walker/browser/*": ["packages/browser/src/*.ts"]
+  },
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/prerender-web.ts",
+        "scripts/emit-static-feeds.ts",
+        "scripts/**/*.test.ts"
+      ],
+      "project": ["scripts/**/*.ts"]
+    },
+    "apps/web": {
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "apps/admin": {
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "apps/api": {
+      "entry": [
+        "src/log-resources/log-maintenance.cli.ts"
+      ],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/agent": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/shared": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/browser": {
+      "project": ["src/**/*.ts"]
+    }
+  }
+}

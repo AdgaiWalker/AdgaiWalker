@@ -70,8 +70,8 @@ afterEach(() => {
 });
 
 describe('R2LiveContentPublisher, SigV4 PUT & Git Branch Invariants', () => {
-  it('signs PUT Object request with content sha256 and cache-control', () => {
-    const req = createSignedPutObjectRequest(
+  it('signs PUT Object request with content sha256 and cache-control', async () => {
+    const req = await createSignedPutObjectRequest(
       {
         endpoint: 'https://acc.r2.cloudflarestorage.com',
         region: 'auto',

@@ -27,12 +27,6 @@
       "import": "./dist/entry-ops.js",
       "default": "./dist/entry-ops.js"
     },
-    "./code-analysis": {
-      "types": "./dist/entry-code-analysis.d.ts",
-      "require": "./dist/entry-code-analysis.js",
-      "import": "./dist/entry-code-analysis.js",
-      "default": "./dist/entry-code-analysis.js"
-    },
     "./media": {
       "types": "./dist/media.d.ts",
       "require": "./dist/media.js",
@@ -76,7 +70,6 @@
       "graph": ["./dist/graph.d.ts"],
       "assistant": ["./dist/entry-assistant.d.ts"],
       "ops": ["./dist/entry-ops.d.ts"],
-      "code-analysis": ["./dist/entry-code-analysis.d.ts"],
       "media": ["./dist/media.d.ts"],
       "i18n": ["./dist/entry-i18n.d.ts"],
       "goodloop": ["./dist/entry-goodloop.d.ts"],

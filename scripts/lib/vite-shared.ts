@@ -25,7 +25,6 @@ export function sharedPackageAliases(repoRootDir: string): ViteAliasEntry[] {
     { find: /^@walker\/shared\/graph$/, replacement: path.join(sharedSrc, 'graph.ts') },
     { find: /^@walker\/shared\/assistant$/, replacement: path.join(sharedSrc, 'entry-assistant.ts') },
     { find: /^@walker\/shared\/ops$/, replacement: path.join(sharedSrc, 'entry-ops.ts') },
-    { find: /^@walker\/shared\/code-analysis$/, replacement: path.join(sharedSrc, 'entry-code-analysis.ts') },
     { find: /^@walker\/shared\/media$/, replacement: path.join(sharedSrc, 'media.ts') },
     { find: /^@walker\/shared\/i18n$/, replacement: path.join(sharedSrc, 'entry-i18n.ts') },
     { find: /^@walker\/shared\/goodloop$/, replacement: path.join(sharedSrc, 'entry-goodloop.ts') },

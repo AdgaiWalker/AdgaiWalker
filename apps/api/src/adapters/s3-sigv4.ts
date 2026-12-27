@@ -1,11 +1,10 @@
 /**
- * 零依赖 AWS Signature Version 4 签名器（纯 node:crypto）。
- * 兼容 Cloudflare R2、Tencent COS、Aliyun OSS、MinIO 与 AWS S3，
- * 用于：
- * 1) 浏览器直传对象存储的短时预签名 PUT URL（避免大视频经过低带宽 API 服务器）；
- * 2) 服务端只读 HEAD Bucket 连通性与凭据校验。
+ * 基于 aws4fetch 的 S3 / R2 SigV4 签名适配器。
+ * 兼容 Cloudflare R2、Tencent COS、Aliyun OSS、MinIO 与 AWS S3，用于：
+ * 1) 浏览器直传对象存储的短时预签名 PUT URL（仅签 host 与 content-type）；
+ * 2) 服务端只读 HEAD Bucket / HEAD Object 与直传 PUT Object 请求签名。
  */
-import { createHmac } from 'node:crypto';
+import { AwsClient } from 'aws4fetch';
 import { sha256Hex } from '../common/crypto';
 
 export interface S3ConnectionConfig {
@@ -49,140 +48,75 @@ export interface SignedPutObjectRequest {
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
-function hmacBuf(key: string | Buffer, data: string): Buffer {
-  return createHmac('sha256', key).update(data, 'utf8').digest();
+function toAmzDatetime(date: Date = new Date()): string {
+  return date.toISOString().replace(/[:-]|\.\d{3}/g, '');
 }
 
-function hmacHex(key: Buffer, data: string): string {
-  return createHmac('sha256', key).update(data, 'utf8').digest('hex');
+function createS3Client(config: S3ConnectionConfig): AwsClient {
+  return new AwsClient({
+    accessKeyId: config.accessKeyId,
+    secretAccessKey: config.secretAccessKey,
+    service: 's3',
+    region: config.region || 'auto',
+  });
 }
 
-export function encodeRfc3986(input: string): string {
-  return encodeURIComponent(input).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
-}
-
-export function formatAmzDate(date: Date): { amzDate: string; dateStamp: string } {
-  const iso = date.toISOString().replace(/[:-]|\.\d{3}/g, '');
-  return {
-    amzDate: iso,
-    dateStamp: iso.slice(0, 8),
-  };
-}
-
-function deriveSigningKey(secretAccessKey: string, dateStamp: string, region: string): Buffer {
-  const kDate = hmacBuf(`AWS4${secretAccessKey}`, dateStamp);
-  const kRegion = hmacBuf(kDate, region);
-  const kService = hmacBuf(kRegion, 's3');
-  return hmacBuf(kService, 'aws4_request');
-}
-
-function buildCanonicalPath(endpointUrl: URL, bucket: string, key: string): string {
-  const basePath = endpointUrl.pathname.replace(/\/+$/, '');
+function buildS3ObjectUrl(endpoint: string, bucket: string, key = ''): URL {
+  const url = new URL(endpoint);
+  const basePath = url.pathname.replace(/\/+$/, '');
   const cleanKey = key.replace(/^\/+/, '');
   const segments = [
-    ...(basePath ? basePath.split('/').filter(Boolean).map(encodeRfc3986) : []),
-    encodeRfc3986(bucket),
-    ...(cleanKey ? cleanKey.split('/').map(encodeRfc3986) : []),
+    ...(basePath ? basePath.split('/').filter(Boolean) : []),
+    encodeURIComponent(bucket),
+    ...(cleanKey ? cleanKey.split('/').map(encodeURIComponent) : []),
   ];
-  return `/${segments.join('/')}`;
+  url.pathname = `/${segments.join('/')}`;
+  url.search = '';
+  url.hash = '';
+  return url;
 }
 
 /** 生成 S3 / R2 兼容的 SigV4 Query 预签名 PUT URL（仅签 host 与 content-type，最小化 CORS 门槛）。 */
-export function createPresignedPutUrl(input: PresignPutInput): PresignedPutResult {
-  const endpointUrl = new URL(input.endpoint);
+export async function createPresignedPutUrl(input: PresignPutInput): Promise<PresignedPutResult> {
   const expiresInSec = Math.min(3600, Math.max(60, Math.round(input.expiresInSec ?? 600)));
-  const { amzDate, dateStamp } = formatAmzDate(input.now ?? new Date());
-  const region = input.region || 'auto';
-  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
-  const canonicalUri = buildCanonicalPath(endpointUrl, input.bucket, input.key);
-  const signedHeaders = 'content-type;host';
-  const host = endpointUrl.host;
+  const url = buildS3ObjectUrl(input.endpoint, input.bucket, input.key);
+  url.searchParams.set('X-Amz-Expires', String(expiresInSec));
 
-  const queryPairs: Array<[string, string]> = [
-    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
-    ['X-Amz-Credential', `${input.accessKeyId}/${credentialScope}`],
-    ['X-Amz-Date', amzDate],
-    ['X-Amz-Expires', String(expiresInSec)],
-    ['X-Amz-SignedHeaders', signedHeaders],
-  ];
-  const canonicalQuery = queryPairs
-    .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
-    .sort()
-    .join('&');
-
-  const canonicalHeaders = `content-type:${input.contentType}\nhost:${host}\n`;
-  const canonicalRequest = [
-    'PUT',
-    canonicalUri,
-    canonicalQuery,
-    canonicalHeaders,
-    signedHeaders,
-    'UNSIGNED-PAYLOAD',
-  ].join('\n');
-
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join('\n');
-
-  const signingKey = deriveSigningKey(input.secretAccessKey, dateStamp, region);
-  const signature = hmacHex(signingKey, stringToSign);
-  const uploadUrl = `${endpointUrl.origin}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+  const signed = await createS3Client(input).sign(url.toString(), {
+    method: 'PUT',
+    headers: { 'Content-Type': input.contentType },
+    aws: {
+      signQuery: true,
+      allHeaders: true,
+      datetime: toAmzDatetime(input.now),
+    },
+  });
 
   return {
-    uploadUrl,
+    uploadUrl: signed.url,
     headers: { 'Content-Type': input.contentType },
     expiresInSec,
   };
 }
 
-function createSignedHeadPathRequest(
+async function createSignedHeadPathRequest(
   config: S3ConnectionConfig,
   key: string,
-  now: Date = new Date(),
-): SignedHeadRequest {
-  const endpointUrl = new URL(config.endpoint);
-  const { amzDate, dateStamp } = formatAmzDate(now);
-  const region = config.region || 'auto';
-  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
-  const canonicalUri = buildCanonicalPath(endpointUrl, config.bucket, key);
-  const host = endpointUrl.host;
-  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-
-  const canonicalHeaders = [
-    `host:${host}`,
-    `x-amz-content-sha256:${EMPTY_SHA256}`,
-    `x-amz-date:${amzDate}`,
-    '',
-  ].join('\n');
-
-  const canonicalRequest = [
-    'HEAD',
-    canonicalUri,
-    '',
-    canonicalHeaders,
-    signedHeaders,
-    EMPTY_SHA256,
-  ].join('\n');
-
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join('\n');
-
-  const signingKey = deriveSigningKey(config.secretAccessKey, dateStamp, region);
-  const signature = hmacHex(signingKey, stringToSign);
+  now?: Date,
+): Promise<SignedHeadRequest> {
+  const url = buildS3ObjectUrl(config.endpoint, config.bucket, key);
+  const signed = await createS3Client(config).sign(url.toString(), {
+    method: 'HEAD',
+    headers: { 'x-amz-content-sha256': EMPTY_SHA256 },
+    aws: { datetime: toAmzDatetime(now) },
+  });
 
   return {
-    url: `${endpointUrl.origin}${canonicalUri}`,
+    url: signed.url,
     headers: {
-      'x-amz-date': amzDate,
-      'x-amz-content-sha256': EMPTY_SHA256,
-      Authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      'x-amz-date': signed.headers.get('x-amz-date')!,
+      'x-amz-content-sha256': signed.headers.get('x-amz-content-sha256')!,
+      Authorization: signed.headers.get('authorization')!,
     },
   };
 }
@@ -190,8 +124,8 @@ function createSignedHeadPathRequest(
 /** 生成只读 HEAD Bucket 签名请求，用于服务端连通性与凭据验证（不写入对象）。 */
 export function createSignedHeadBucketRequest(
   config: S3ConnectionConfig,
-  now: Date = new Date(),
-): SignedHeadRequest {
+  now?: Date,
+): Promise<SignedHeadRequest> {
   return createSignedHeadPathRequest(config, '', now);
 }
 
@@ -199,63 +133,40 @@ export function createSignedHeadBucketRequest(
 export function createSignedHeadObjectRequest(
   config: S3ConnectionConfig,
   key: string,
-  now: Date = new Date(),
-): SignedHeadRequest {
+  now?: Date,
+): Promise<SignedHeadRequest> {
   return createSignedHeadPathRequest(config, key, now);
 }
 
 /** 生成服务端直传 PUT Object 的 SigV4 签名请求（用于向 R2 推送公开内容实时快照 JSON）。 */
-export function createSignedPutObjectRequest(
+export async function createSignedPutObjectRequest(
   config: S3ConnectionConfig,
   input: SignedPutObjectInput,
-): SignedPutObjectRequest {
-  const endpointUrl = new URL(config.endpoint);
-  const { amzDate, dateStamp } = formatAmzDate(input.now ?? new Date());
-  const region = config.region || 'auto';
-  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
-  const canonicalUri = buildCanonicalPath(endpointUrl, config.bucket, input.key);
-  const host = endpointUrl.host;
+): Promise<SignedPutObjectRequest> {
+  const url = buildS3ObjectUrl(config.endpoint, config.bucket, input.key);
   const payloadHash = sha256Hex(typeof input.body === 'string' ? Buffer.from(input.body, 'utf8') : input.body);
 
-  const headerPairs: Array<[string, string]> = [];
-  if (input.cacheControl) headerPairs.push(['cache-control', input.cacheControl]);
-  headerPairs.push(
-    ['content-type', input.contentType],
-    ['host', host],
-    ['x-amz-content-sha256', payloadHash],
-    ['x-amz-date', amzDate],
-  );
-  headerPairs.sort(([a], [b]) => a.localeCompare(b));
-
-  const signedHeaders = headerPairs.map(([k]) => k).join(';');
-  const canonicalHeaders = `${headerPairs.map(([k, v]) => `${k}:${v}`).join('\n')}\n`;
-  const canonicalRequest = [
-    'PUT',
-    canonicalUri,
-    '',
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join('\n');
-
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join('\n');
-
-  const signingKey = deriveSigningKey(config.secretAccessKey, dateStamp, region);
-  const signature = hmacHex(signingKey, stringToSign);
-
-  return {
-    url: `${endpointUrl.origin}${canonicalUri}`,
+  const signed = await createS3Client(config).sign(url.toString(), {
+    method: 'PUT',
     headers: {
       'Content-Type': input.contentType,
       ...(input.cacheControl ? { 'Cache-Control': input.cacheControl } : {}),
-      'x-amz-date': amzDate,
       'x-amz-content-sha256': payloadHash,
-      Authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    },
+    aws: {
+      allHeaders: true,
+      datetime: toAmzDatetime(input.now),
+    },
+  });
+
+  return {
+    url: signed.url,
+    headers: {
+      'Content-Type': input.contentType,
+      ...(input.cacheControl ? { 'Cache-Control': input.cacheControl } : {}),
+      'x-amz-date': signed.headers.get('x-amz-date')!,
+      'x-amz-content-sha256': signed.headers.get('x-amz-content-sha256')!,
+      Authorization: signed.headers.get('authorization')!,
     },
   };
 }

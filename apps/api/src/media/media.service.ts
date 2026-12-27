@@ -155,7 +155,7 @@ export class MediaService {
 
     const started = Date.now();
     try {
-      const req = createSignedHeadBucketRequest(cfg);
+      const req = await createSignedHeadBucketRequest(cfg);
       const response = await fetchImpl(req.url, {
         method: 'HEAD',
         headers: req.headers,
@@ -353,7 +353,7 @@ export class MediaService {
 
     let alreadyExists = false;
     try {
-      const headReq = createSignedHeadObjectRequest(cfg, key);
+      const headReq = await createSignedHeadObjectRequest(cfg, key);
       const headRes = await fetchImpl(headReq.url, {
         method: 'HEAD',
         headers: headReq.headers,
@@ -365,7 +365,7 @@ export class MediaService {
       alreadyExists = false;
     }
 
-    const signed = createPresignedPutUrl({
+    const signed = await createPresignedPutUrl({
       endpoint: cfg.endpoint,
       region: cfg.region,
       bucket: cfg.bucket,

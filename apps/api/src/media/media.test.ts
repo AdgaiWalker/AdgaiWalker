@@ -55,9 +55,9 @@ describe('MediaService, SigV4 签名与本地媒体原子打包', () => {
     await fs.rm(tmpRoot, { recursive: true, force: true });
   });
 
-  it('SigV4 生成确定性的 R2/S3 预签名 PUT URL 与 HEAD Bucket 签名头', () => {
+  it('SigV4 生成确定性的 R2/S3 预签名 PUT URL 与 HEAD Bucket 签名头', async () => {
     const fixedDate = new Date('2026-12-13T12:00:00.000Z');
-    const signedPut = createPresignedPutUrl({
+    const signedPut = await createPresignedPutUrl({
       endpoint: 'https://acc123.r2.cloudflarestorage.com',
       region: 'auto',
       bucket: 'walker-media',
@@ -76,7 +76,7 @@ describe('MediaService, SigV4 签名与本地媒体原子打包', () => {
     expect(signedPut.uploadUrl).not.toContain('SECRETEXAMPLE');
     expect(signedPut.headers).toEqual({ 'Content-Type': 'video/mp4' });
 
-    const headReq = createSignedHeadBucketRequest(
+    const headReq = await createSignedHeadBucketRequest(
       {
         endpoint: 'https://acc123.r2.cloudflarestorage.com',
         region: 'auto',

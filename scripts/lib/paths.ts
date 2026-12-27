@@ -44,8 +44,6 @@ export function contentTranslationDir(locale: SecondaryLocale): string {
 /** 知识图谱产物（PRD-KNOWLEDGE-GRAPH §5.1）：web / api / agent 共读一份 */
 export const graphJsonPath = path.join(webGeneratedDir, 'graph.json');
 export const webDistDir = path.join(repoRoot, 'apps/web/dist');
-/** 架构门禁的基线（已知债务快照，**不是**架构真相 —— 见 PRD-CODE-GRAPH §门禁策略） */
-export const architectureBaselinePath = path.join(repoRoot, 'scripts/architecture-baseline.json');
 
 export function fromRoot(...segments: string[]): string {
   return path.join(repoRoot, ...segments);

@@ -289,7 +289,7 @@ export class R2LiveContentPublisher {
 
   private async putJsonObject(config: S3ConnectionConfig, key: string, payload: unknown): Promise<void> {
     const body = Buffer.from(JSON.stringify(payload), 'utf8');
-    const signed = createSignedPutObjectRequest(config, {
+    const signed = await createSignedPutObjectRequest(config, {
       key,
       body,
       contentType: LIVE_JSON_CONTENT_TYPE,
