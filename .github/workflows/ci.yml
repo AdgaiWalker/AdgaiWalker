@@ -64,9 +64,9 @@ jobs:
       - name: 类型检查（含 build:shared 前置）
         run: pnpm typecheck
 
-      - name: 单测五端（shared → api → web → agent → admin）
+      - name: 单测四端（shared → api → web → admin）
         run: |
-          pnpm test:shared && pnpm test:api && pnpm test:web && pnpm test:agent && pnpm test:admin
+          pnpm test:shared && pnpm test:api && pnpm test:web && pnpm test:admin
 
       - name: 内容字段门禁
         run: pnpm check:content-fields

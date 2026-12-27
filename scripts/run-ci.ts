@@ -173,10 +173,6 @@ async function main(): Promise<void> {
       commands: [{ cmd: 'pnpm', args: ['--filter', '@walker/web', 'test'] }],
     },
     {
-      name: 'test:agent',
-      commands: [{ cmd: 'pnpm', args: ['--filter', '@walker/agent', 'test'] }],
-    },
-    {
       name: 'test:admin',
       commands: [{ cmd: 'pnpm', args: ['--filter', '@walker/admin', 'test'] }],
     },

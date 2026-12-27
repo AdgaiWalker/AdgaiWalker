@@ -5,7 +5,6 @@ import {
   verifyAdminPassword,
 } from "../auth/admin-token.middleware";
 import { getGuestQuota, updateGuestQuota } from "../adapters/prisma-guest-quota.adapter";
-import { getJevRoiStats } from "../assistant/jev-fast-path.service";
 import { ApiError, validationError } from "../common/http-error";
 import { OperationsService } from "./operations.service";
 
@@ -43,8 +42,7 @@ export class OperationsController {
   async getGuestQuota() {
     const quota = getGuestQuota();
     const stats = await this.operations.guestQuotaStats();
-    const jevRoi = getJevRoiStats();
-    return { quota, ...stats, jevRoi };
+    return { quota, ...stats };
   }
 
   @Put("guest-quota")

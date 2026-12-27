@@ -103,20 +103,10 @@ export interface AdminAuditLogItem {
   createdAt: string;
 }
 
-export interface JevRoiStatsView {
-  fastPathHits: number;
-  l1CacheHits: number;
-  networkCalls: number;
-  quotaExemptHits: number;
-  savedTokensEstimate: number;
-  avgLatencyMs: number;
-}
-
 export interface GuestQuotaView {
   quota: number;
   activeGuests: number;
   totalExhausted: number;
-  jevRoi?: JevRoiStatsView;
 }
 
 export type ModelEntryView = ModelDirectoryModel;

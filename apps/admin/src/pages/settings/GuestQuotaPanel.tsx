@@ -76,10 +76,6 @@ export function GuestQuotaPanel() {
     ["当前单人配额", loading ? "…" : `${data?.quota ?? 15} 次`],
     ["活跃访客标识", loading ? "…" : `${data?.activeGuests ?? 0} 人`],
     ["已用尽额度", loading ? "…" : `${data?.totalExhausted ?? 0} 人`],
-    ["Fast-Path 拦截", `${data?.jevRoi?.fastPathHits ?? 0} 次`],
-    ["L1 0ms 直出", `${data?.jevRoi?.l1CacheHits ?? 0} 次`],
-    ["省下 Tokens", (data?.jevRoi?.savedTokensEstimate ?? 0).toLocaleString()],
-    ["平均时延", `${data?.jevRoi?.avgLatencyMs ?? 0} ms`],
   ];
 
   return (

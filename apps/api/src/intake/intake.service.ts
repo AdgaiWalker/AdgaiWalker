@@ -1,7 +1,7 @@
 import {
   Inject,
   Injectable,
-  Optional } from '@nestjs/common';
+} from '@nestjs/common';
 import {
   assertClueBody,
   consumesGuestQuota,
@@ -23,14 +23,8 @@ import {
   NEXT_STEP_STRATEGY,
   type NextStepStrategyPort,
 } from '../ports/nextstep.port';
-import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
-import {
-  JevFastPathService,
-  recordQuotaExempt,
-  type JevFastPathDecision,
-} from '../assistant/jev-fast-path.service';
 
 export interface IntakeInput {
   body: string;
@@ -45,9 +39,6 @@ export interface IntakeInput {
 
 @Injectable()
 export class IntakeService {
-  private readonly fastPath: JevFastPathService;
-  private readonly config?: AppConfigPort;
-
   constructor(
     @Inject(PrismaAdapter) private readonly prisma: PrismaAdapter,
     @Inject(PrismaClueRepository) private readonly clues: PrismaClueRepository,
@@ -55,12 +46,7 @@ export class IntakeService {
     @Inject(InMemoryRateLimiter) private readonly rateLimit: InMemoryRateLimiter,
     @Inject(PrismaGuestQuotaAdapter) private readonly guestQuota: PrismaGuestQuotaAdapter,
     @Inject(PrismaFeatureEventAdapter) private readonly events: PrismaFeatureEventAdapter,
-    @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
-    @Optional() @Inject(APP_CONFIG) config?: AppConfigPort,
-  ) {
-    this.config = config;
-    this.fastPath = jevFastPath ?? new JevFastPathService(config);
-  }
+  ) {}
 
   async intake(input: IntakeInput) {
     await this.recordEvent('attempt');
@@ -73,20 +59,6 @@ export class IntakeService {
     if (!this.rateLimit.consume(`intake:${input.ipKey}`, RATE_LIMITS.guestPerWindow, RATE_LIMITS.windowSeconds)) {
       await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.rateLimited });
       throw rateLimited();
-    }
-
-    // JEV Fast-Path 轻量意图前置分流与额度豁免 (Quota Exemption)
-    // 礼貌问候、站点/站主/模型说明、提示词防御直接极速直出，不扣减 15 次额度，不污染线索池
-    if ((!this.config || this.config.isAiEnabled()) && this.fastPath.isEnabled()) {
-      const hit = await this.fastPath.check(input.body);
-      if (hit && hit.fastPathReason !== 'action_stuck') {
-        recordQuotaExempt();
-        input.onDelta?.(hit.result.answer);
-        await this.recordEvent('success', {
-          props: { fastPathReason: hit.fastPathReason, quotaExempt: true },
-        });
-        return this.buildQuotaExemptResult(hit, input.sessionId);
-      }
     }
 
     try {
@@ -174,23 +146,5 @@ export class IntakeService {
   private async releaseQuotaIfNeeded(shouldConsumeQuota: boolean, anonId: string): Promise<void> {
     if (!shouldConsumeQuota) return;
     await this.guestQuota.release(anonId).catch(() => {});
-  }
-
-  private buildQuotaExemptResult(hit: JevFastPathDecision, sessionId?: string) {
-    return {
-      clueId: `exempt-${newId()}`,
-      nextStep: hit.result.answer,
-      bucketId: 'general_start',
-      aiUsedFlag: hit.result.aiUsedFlag,
-      suggestedSlug: hit.result.citations?.[0]?.slug ?? null,
-      suggestedTitle: null,
-      poolStatus: 'candidate',
-      sessionId: sessionId ?? null,
-      quickReplies: [
-        '想做个小项目但不知从哪起步',
-        '在学 AI 找实用场景',
-        '在做开发卡在具体报错',
-      ],
-    };
   }
 }

@@ -208,8 +208,7 @@ export async function deliverDuplicateAnswer(
   },
 ): Promise<PublicAssistantAskResult> {
   const { gate, prior, modelAvailable, stream } = options;
-  const isFastPath = prior.sessionId?.startsWith('jev-fast-path-');
-  if (prior.aiUsedFlag && !modelAvailable && !isFastPath) {
+  if (prior.aiUsedFlag && !modelAvailable) {
     throw new ApiError('placement-generation-conflict', 409, '公开成员列表已更新，请刷新后重试');
   }
   const conversation = await deps.ensureConversation();

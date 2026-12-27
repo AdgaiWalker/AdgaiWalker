@@ -20,7 +20,6 @@ function makeQuotaData(quota = 15) {
     quota,
     activeGuests: 3,
     totalExhausted: 0,
-    jevRoi: { fastPathHits: 12, l1CacheHits: 4, savedTokensEstimate: 4200, avgLatencyMs: 18 },
   };
 }
 

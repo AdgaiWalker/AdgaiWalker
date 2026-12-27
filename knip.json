@@ -31,9 +31,6 @@
       ],
       "project": ["src/**/*.ts"]
     },
-    "apps/agent": {
-      "project": ["src/**/*.ts"]
-    },
     "packages/shared": {
       "project": ["src/**/*.ts"]
     },

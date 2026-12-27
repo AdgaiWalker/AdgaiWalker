@@ -56,7 +56,6 @@ function collectActiveDocFiles(): string[] {
 
   // 3. apps & ops 目录 README
   const extraDocs = [
-    path.join(repoRoot, 'apps/agent/README.md'),
     path.join(repoRoot, 'ops/windows/README.md'),
   ];
   for (const ef of extraDocs) {

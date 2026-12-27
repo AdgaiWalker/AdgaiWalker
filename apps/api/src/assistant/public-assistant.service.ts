@@ -20,7 +20,6 @@ import { CONVERSATION_ABORTER, type ConversationAbortRegistry } from '../ports/c
 import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { AssistantEventRecorder } from './assistant-event-recorder.service';
-import { JevFastPathService } from './jev-fast-path.service';
 import {
   buildAskCompositeKey,
   DailyBudgetTracker,
@@ -82,7 +81,6 @@ type ActiveControllerEntry = {
 @Injectable()
 export class PublicAssistantService implements OnModuleInit, OnModuleDestroy {
   private readonly budget: DailyBudgetTracker;
-  private readonly jevFastPath: JevFastPathService;
   private readonly inFlight = new Map<string, Promise<PublicAssistantAskResult>>();
   private readonly activeControllers = new Map<string, ActiveControllerEntry>();
   private unregisterAborter: (() => void) | null = null;
@@ -98,11 +96,9 @@ export class PublicAssistantService implements OnModuleInit, OnModuleDestroy {
     @Inject(AssistantEventRecorder) private readonly events: AssistantEventRecorder,
     @Inject(FsSiteContentIndex) private readonly content: FsSiteContentIndex,
     @Inject(PrismaConversationRepository) private readonly conversations: PrismaConversationRepository,
-    @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
     @Optional() @Inject(ASSISTANT_RUNNER) private readonly defaultRunner?: AssistantRunnerPort,
     @Optional() @Inject(CONVERSATION_ABORTER) private readonly abortRegistry?: ConversationAbortRegistry,
   ) {
-    this.jevFastPath = jevFastPath ?? new JevFastPathService(this.config);
     this.budget = new DailyBudgetTracker(resolveAssistantDailyLimit());
   }
 
@@ -335,16 +331,6 @@ export class PublicAssistantService implements OnModuleInit, OnModuleDestroy {
       return fallbackResult('content-not-citable');
     }
 
-    if (this.jevFastPath.isEnabled()) {
-      const fastPath = await this.jevFastPath.check(gate.redactedText);
-      if (fastPath) {
-        const filteredResult = {
-          ...fastPath.result,
-          citations: fastPath.result.citations.filter((c) => citableSlugs.has(c.slug)),
-        };
-        return this.deliverSyncResult({ input, gate, delivery, result: filteredResult });
-      }
-    }
     const agentRevisionId = DEFAULT_WIKI_ASSISTANT.agentRevisionId;
     delivery.state.conversation = await attachConversationAttempt(this.conversations, delivery.state.conversation, gate, agentRevisionId);
     const budget = await this.useBudget(gate.actorType, delivery.state.conversation?.id ?? logicalConversationId);

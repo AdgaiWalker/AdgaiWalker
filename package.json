@@ -26,7 +26,6 @@
     "test:shared": "pnpm --filter @walker/shared test",
     "test:api": "pnpm build:shared && pnpm --filter @walker/api test",
     "test:web": "pnpm content:gen && pnpm --filter @walker/web test",
-    "test:agent": "pnpm build:shared && pnpm --filter @walker/agent test",
     "test:admin": "pnpm build:shared && pnpm --filter @walker/admin test",
     "ci": "tsx scripts/run-ci.ts",
     "typecheck": "pnpm build:shared && pnpm content:gen && pnpm -r run typecheck && tsc -p scripts/tsconfig.json",

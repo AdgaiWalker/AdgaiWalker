@@ -6,7 +6,6 @@ import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
 import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
 import { RuleAssistantAdapter } from '../adapters/rule-assistant.adapter';
-import { JevFastPathService } from '../assistant/jev-fast-path.service';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { ASSISTANT_RUNNER, RULE_ASSISTANT } from '../ports/assistant-runner.port';
 import { CONVERSATION_ABORTER, ConversationAbortRegistry } from '../ports/conversation-abort.port';
@@ -47,7 +46,6 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
         directory: FsModelDirectory,
       ) => new HarnessAssistantAdapter(config, index, rule, broker, undefined, directory),
     },
-    JevFastPathService,
     PrismaGuestQuotaAdapter,
     ConversationAbortRegistry,
     { provide: CONVERSATION_ABORTER, useExisting: ConversationAbortRegistry },
@@ -60,7 +58,6 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
     RuleAssistantAdapter,
     RULE_ASSISTANT,
     ASSISTANT_RUNNER,
-    JevFastPathService,
     PrismaGuestQuotaAdapter,
     ConversationAbortRegistry,
     CONVERSATION_ABORTER,

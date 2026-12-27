@@ -98,8 +98,6 @@ function makeGuardrailService(opts: {
     sdkSessionFor: vi.fn(async () => null),
     async recordEvent() { return 'recorded'; },
   } as unknown as PrismaConversationRepository;
-  const jevFastPath = { isEnabled: () => false, check: vi.fn(async () => null) };
-
   if (opts.dailyLimit !== undefined) process.env.ASSISTANT_DAILY_LIMIT = String(opts.dailyLimit);
   try {
     const service = new PublicAssistantService(
@@ -110,7 +108,6 @@ function makeGuardrailService(opts: {
       events,
       content,
       conversations,
-      jevFastPath as never,
       defaultRunner,
     );
     return { service, defaultRunner, fallback, repo, events };

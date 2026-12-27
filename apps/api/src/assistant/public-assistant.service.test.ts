@@ -24,7 +24,6 @@ function makeService(options: {
   historyDetail?: unknown;
   hangSessionSave?: boolean;
   conversationDeleted?: boolean;
-  jevFastPath?: any;
   defaultRunner?: AssistantRunnerPort | null;
 } = {}) {
   const config: AppConfigPort = {
@@ -100,10 +99,6 @@ function makeService(options: {
     sdkSessionFor: vi.fn(async () => options.sdkSession ?? null),
     async recordEvent() { return 'recorded'; },
   } as unknown as PrismaConversationRepository;
-  const defaultJevFastPath = options.jevFastPath ?? {
-    isEnabled: () => false,
-    check: vi.fn(async () => null),
-  };
   const service = new PublicAssistantService(
     config,
     fallback,
@@ -112,7 +107,6 @@ function makeService(options: {
     events,
     content,
     conversations,
-    defaultJevFastPath as never,
     defaultRunner,
   );
   return { service, defaultRunner, fallback, repo, conversations, events };
@@ -436,46 +430,9 @@ describe('PublicAssistantService', () => {
     expect(JSON.stringify(history)).not.toContain('default-wiki-assistant');
   });
 
-  it('JEV 极速意图前置分流：在门禁与可引用校验通过后命中直接交付并过滤不可引用 slug，不触碰后端 runner', async () => {
-    const mockJev = {
-      isEnabled: () => true,
-      check: vi.fn().mockResolvedValue({
-        result: {
-          answer: '围绕本文可直接参考 post-a 里的动作清单：',
-          citations: [{ slug: 'post-a' }, { slug: 'private-post' }],
-          sessionId: 'jev-fast-path-123',
-          aiUsedFlag: true,
-          elapsedMs: 80,
-        },
-        fastPathReason: 'action_stuck',
-        latencyMs: 80,
-      }),
-    };
-    const defaultRunner: AssistantRunnerPort = {
-      ask: vi.fn(),
-      askStream: vi.fn(),
-    };
-    const h = makeService({ defaultRunner });
-    (h.service as any).jevFastPath = mockJev;
-
-    const result = await h.service.ask({
-      body: '我想做个网站但是卡住了',
-      anonId: 'anon-test-1',
-      ipKey: '127.0.0.1',
-      placementKey: 'post-detail',
-      scopeSlug: 'post-a',
-    });
-
-    expect(result.answer).toContain('post-a');
-    expect(result.citations).toEqual([{ slug: 'post-a' }]);
-    expect(defaultRunner.askStream).not.toHaveBeenCalled();
-    expect(h.fallback.ask).not.toHaveBeenCalled();
-  });
-
-  it('AI_ENABLED=false 时绝不调用 jevFastPath，直接诚实降级为 ai-disabled', async () => {
-    const mockJev = { isEnabled: () => true, check: vi.fn() };
-    const h = makeService({ aiEnabled: false });
-    (h.service as any).jevFastPath = mockJev;
+  it('AI_ENABLED=false 时直接诚实降级为 ai-disabled，不触碰后端 runner', async () => {
+    const defaultRunner: AssistantRunnerPort = { ask: vi.fn(), askStream: vi.fn() };
+    const h = makeService({ aiEnabled: false, defaultRunner });
 
     const result = await h.service.ask({
       body: '你好',
@@ -486,15 +443,13 @@ describe('PublicAssistantService', () => {
     });
 
     expect(result.aiUsedFlag).toBe(false);
-    expect(mockJev.check).not.toHaveBeenCalled();
+    expect(defaultRunner.askStream).not.toHaveBeenCalled();
     expect(h.fallback.ask).toHaveBeenCalled();
   });
 
-  it('目标文章不可引用（content-not-citable）时绝不调用 jevFastPath，直接走规则降级', async () => {
-    const mockJev = { isEnabled: () => true, check: vi.fn() };
+  it('目标文章不可引用（content-not-citable）时直接走规则降级，不触碰后端 runner', async () => {
     const defaultRunner: AssistantRunnerPort = { ask: vi.fn(), askStream: vi.fn() };
     const h = makeService({ defaultRunner });
-    (h.service as any).jevFastPath = mockJev;
 
     const result = await h.service.ask({
       body: '你好',
@@ -505,7 +460,7 @@ describe('PublicAssistantService', () => {
     });
 
     expect(result.aiUsedFlag).toBe(false);
-    expect(mockJev.check).not.toHaveBeenCalled();
+    expect(defaultRunner.askStream).not.toHaveBeenCalled();
     expect(h.fallback.ask).toHaveBeenCalled();
   });
 

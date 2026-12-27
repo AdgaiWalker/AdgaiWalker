@@ -35,9 +35,6 @@ process.env.WALKER_DB_PROVIDER = 'sqlite';
 if (!process.env.WALKER_MEMORY_HEADROOM_MB) {
   process.env.WALKER_MEMORY_HEADROOM_MB = '0';
 }
-if (!process.env.WALKER_JEV_FAST_PATH_ENABLED) {
-  process.env.WALKER_JEV_FAST_PATH_ENABLED = 'false';
-}
 
 const DB_SHARED_TEST_FILES = [
   'src/adapters/prisma-conversation-query.repository.integration.test.ts',
