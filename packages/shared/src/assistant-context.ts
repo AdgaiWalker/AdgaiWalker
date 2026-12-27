@@ -26,12 +26,15 @@ export interface PackFirstTurnContextOptions {
   /** 附带正文的总字符预算 */
   bodyBudget?: number;
   /** 命中阈值：低于它的条目视为「不相关」，不附正文（目录里仍然有） */
-  minScore?: number; // 默认 2 = 标题/标签/slug 命中一次，或摘要命中两次
+  minScore?: number; // 默认 2 = 标题/标签/slug 命中一次，或摘要/正文命中两次
+  /** 当前聚焦的文章 slug：若存在且在可用条目内，始终优先附带正文 */
+  focusSlug?: string | null;
 }
 
 const FIRST_TURN_MAX_BODIES = 6;
-const FIRST_TURN_BODY_BUDGET_CHARS = 8_000;
+const FIRST_TURN_BODY_BUDGET_CHARS = 12_000;
 const FIRST_TURN_MIN_SCORE = 2;
+const TRUNCATED_SUFFIX = '\n…（正文节选）';
 
 /** 把问题切成可比较的词元：拉丁/数字词整词 + 汉字二元组。 */
 function questionTerms(question: string): string[] {
@@ -45,14 +48,16 @@ function questionTerms(question: string): string[] {
   return [...terms];
 }
 
-/** 相关度打分：标题 / 标签 / slug 命中记 2 分，摘要命中记 1 分（一个词只记一次）。 */
+/** 相关度打分：标题/标签/slug 命中记 2 分，摘要或正文命中记 1 分（每个词只记最高档一次）。 */
 function entryRelevance(entry: GroundedEntry, terms: readonly string[]): number {
   const strong = `${entry.slug} ${entry.title} ${entry.tags.join(' ')}`.toLowerCase();
   const weak = entry.summary.toLowerCase();
+  const body = entry.body.toLowerCase();
   let score = 0;
   for (const term of terms) {
     if (strong.includes(term)) score += 2;
     else if (weak.includes(term)) score += 1;
+    else if (body.includes(term)) score += 1;
   }
   return score;
 }
@@ -60,6 +65,20 @@ function entryRelevance(entry: GroundedEntry, terms: readonly string[]): number 
 function indexLine(entry: GroundedEntry, hasBody: boolean): string {
   const tags = entry.tags.length ? `｜标签: ${entry.tags.join(' ')}` : '';
   return `- slug: ${entry.slug}｜标题: ${entry.title}${tags}｜摘要: ${entry.summary}${hasBody ? '｜正文见下' : ''}`;
+}
+
+function entryCost(entry: GroundedEntry): number {
+  return entry.body.length + entry.title.length + entry.slug.length + 24;
+}
+
+function clampEntryBody(entry: GroundedEntry, budget: number): GroundedEntry {
+  if (entryCost(entry) <= budget) return entry;
+  const overhead = entry.title.length + entry.slug.length + 24 + TRUNCATED_SUFFIX.length;
+  const available = Math.max(0, budget - overhead);
+  return {
+    ...entry,
+    body: available > 0 ? `${entry.body.slice(0, available)}${TRUNCATED_SUFFIX}` : '',
+  };
 }
 
 export function packFirstTurnContext(
@@ -70,6 +89,7 @@ export function packFirstTurnContext(
   const maxBodies = options.maxBodies ?? FIRST_TURN_MAX_BODIES;
   const bodyBudget = options.bodyBudget ?? FIRST_TURN_BODY_BUDGET_CHARS;
   const minScore = options.minScore ?? FIRST_TURN_MIN_SCORE;
+  const focusSlug = options.focusSlug?.trim() || null;
 
   const terms = questionTerms(question);
   // 稳定排序：同分保持原顺序（等于快照顺序），不引入随机性。
@@ -79,21 +99,44 @@ export function packFirstTurnContext(
 
   const included: GroundedEntry[] = [];
   const omitted: string[] = [];
+  const includedSet = new Set<string>();
   let used = 0;
+
+  if (focusSlug && maxBodies > 0) {
+    const focused = entries.find((entry) => entry.slug === focusSlug);
+    if (focused) {
+      const packed = clampEntryBody(focused, bodyBudget);
+      included.push(packed);
+      includedSet.add(packed.slug);
+      used += entryCost(packed);
+    }
+  }
+
   for (const { entry, score } of ranked) {
+    if (includedSet.has(entry.slug)) continue;
     if (score < minScore) break;
     if (included.length >= maxBodies) { omitted.push(entry.slug); continue; }
-    const cost = entry.body.length + entry.title.length + entry.slug.length + 24;
-    if (used + cost > bodyBudget && included.length > 0) { omitted.push(entry.slug); continue; }
+    const cost = entryCost(entry);
+    if (used + cost > bodyBudget) {
+      if (included.length === 0) {
+        const packed = clampEntryBody(entry, bodyBudget);
+        included.push(packed);
+        includedSet.add(packed.slug);
+        used += entryCost(packed);
+      } else {
+        omitted.push(entry.slug);
+      }
+      continue;
+    }
     included.push(entry);
+    includedSet.add(entry.slug);
     used += cost;
   }
 
-  const includedSlugs = new Set(included.map((entry) => entry.slug));
-  const index = entries.map((entry) => indexLine(entry, includedSlugs.has(entry.slug))).join('\n');
+  const index = entries.map((entry) => indexLine(entry, includedSet.has(entry.slug))).join('\n');
   const bodies = included
     .map((entry) => `- slug: ${entry.slug}｜标题: ${entry.title}\n${entry.body}`)
     .join('\n\n');
 
-  return { index, bodies, includedSlugs: [...includedSlugs], omittedSlugs: omitted };
+  return { index, bodies, includedSlugs: included.map((entry) => entry.slug), omittedSlugs: omitted };
 }

@@ -62,7 +62,7 @@ export function AssistantThread({
   onFeedback,
   onStop,
   idPrefix = 'assistant',
-  assistantName = '小影',
+  assistantName = 'Walker 助手',
   inputRef: externalInputRef,
 }: AssistantThreadProps) {
   const internalInputRef = useRef<HTMLTextAreaElement>(null);

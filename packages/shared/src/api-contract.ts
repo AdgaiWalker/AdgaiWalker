@@ -20,7 +20,12 @@ export interface IntakeResult {
   aiUsedFlag: boolean;
   /** AI 策略附带的可引用文章推荐（规则版为 null） */
   suggestedSlug?: string | null;
+  /** 与 suggestedSlug 配套的站内标题（取自内容索引） */
   suggestedTitle?: string | null;
+  /** AI 策略附带的多篇核验引用（最多 3 篇） */
+  citations?: Array<{ slug: string; title: string }>;
+  /** 降级原因（ai-disabled / timeout / bad-output / runtime-error 等）；正常 AI 为 null */
+  degradeReason?: string | null;
   poolStatus: string;
   sessionId?: string | null;
   /** 启发式延伸/追问选项 */

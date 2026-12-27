@@ -187,9 +187,10 @@ describe('HarnessAssistantAdapter', () => {
     expect(thrown.aiUsedFlag).toBe(false);
   });
 
-  it('首条 prompt：小影人设 + **全量目录** + 问题（不相关就不夹带正文）', () => {
+  it('首条 prompt：Walker 站内助手人设 + **全量目录** + 问题（不相关就不夹带正文）', () => {
     const p = buildFirstTurnPrompt(ENTRIES, '你好');
-    expect(p).toContain('你是小影');
+    expect(p).toContain('Walker 站内助手');
+    expect(p).not.toContain('小影');
     expect(p).toContain('Dora');
     expect(p).not.toContain('duola');
     expect(p).toContain('第三人称');
@@ -200,6 +201,13 @@ describe('HarnessAssistantAdapter', () => {
     // 「你好」没有任何指向性，不夹带正文——整库倾泻会把首轮拖到 6–8 秒
     expect(p).not.toContain('闲鱼购买 MacBook 的完整攻略');
     expect(p).toContain('访客问题：你好');
+  });
+
+  it('首条 prompt：支持 focusSlug 强制注入当前文章正文（即使问题本身很泛）', () => {
+    const p = buildFirstTurnPrompt(ENTRIES, '这篇文章讲了什么？', undefined, { focusSlug: 'used-macbook-guide' });
+    expect(p).toContain('闲鱼购买 MacBook 的完整攻略');
+    const catalogLine = p.split('\n').find((line) => line.includes('used-macbook-guide')) ?? '';
+    expect(catalogLine).toContain('正文见下');
   });
 
   it('首条 prompt：问题指向某篇时附上该篇正文并在目录里标注', () => {

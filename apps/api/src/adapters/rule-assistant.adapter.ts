@@ -1,14 +1,14 @@
 /**
- * 规则兜底适配器 — AI 关闭 / 降级时的非空回答（PRD 非协商第 1 条）。
- * 无状态：热门推荐取内容索引前三条，出口引导卡口与邮箱。
+ * 规则兜底适配器 — AI 关闭 / 降级时的诚实非空回答（PRD 非协商第 1 条）。
+ * 无状态：优先按问题与 focusSlug 匹配公开快照相关笔记，匹配不到回退最新三条，并诚实告知 AI 未启用。
  */
 import { Inject, Injectable } from '@nestjs/common';
-import type { AssistantRunResult } from '@walker/shared/assistant';
+import { packFirstTurnContext, type AssistantRunResult } from '@walker/shared/assistant';
 import type {
   AssistantAskInput,
   AssistantRunnerPort,
 } from '../ports/assistant-runner.port';
-import { FsSiteContentIndex } from './fs-site-content-index';
+import { FsSiteContentIndex, type SiteContentFullEntry } from './fs-site-content-index';
 
 @Injectable()
 export class RuleAssistantAdapter implements AssistantRunnerPort {
@@ -17,25 +17,29 @@ export class RuleAssistantAdapter implements AssistantRunnerPort {
   ) {}
 
   async ask(input: AssistantAskInput): Promise<AssistantRunResult> {
-    let entries: Awaited<ReturnType<FsSiteContentIndex['loadCitable']>> = [];
+    let entries: SiteContentFullEntry[] = [];
     try {
-      entries = await this.index.loadCitable();
+      entries = await this.index.loadCitableFull();
     } catch {
       entries = [];
     }
-    const top = entries.slice(0, 3);
-    const lines = [
-      '（规则模式）我是小影，Dora 的管家——当前 AI 未启用，这段是固定回答。',
-      'Dora 的个人站 Walker，把真实卡点试通后的做法留下来。',
-    ];
+    const packed = packFirstTurnContext(entries, input.text, {
+      focusSlug: input.focusSlug,
+      maxBodies: 3,
+    });
+    const matched = packed.includedSlugs
+      .map((slug) => entries.find((e) => e.slug === slug))
+      .filter((e): e is SiteContentFullEntry => Boolean(e));
+    const top = matched.length > 0 ? matched : entries.slice(0, 3);
+    const lines = ['当前站内 AI 助手未启用或暂时离线，先根据你的问题匹配了站内相关笔记：'];
     if (top.length) {
       lines.push(
-        '可以先读：' +
-          top.map((e) => `《${e.title}》/posts/${e.slug}`).join('；') +
-          '。',
+        ...top.map((e) => `- 《${e.title}》（/posts/${e.slug}）`),
       );
+    } else {
+      lines.push('暂时没有读取到可引用的公开笔记。');
     }
-    lines.push('想拿具体下一步，去 /tools 描述卡点；联系站主：praxiswalker@outlook.com');
+    lines.push('你也可以前往 /tools 描述具体卡点，或邮件联系 Dora：praxiswalker@outlook.com');
     return {
       answer: lines.join('\n'),
       citations: top.map((e) => ({ slug: e.slug })),

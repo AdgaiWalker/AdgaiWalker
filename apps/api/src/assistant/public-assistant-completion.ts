@@ -46,6 +46,7 @@ export async function invokeDefaultPostAssistant(options: {
     text,
     visitorKey,
     citableEntries: entries,
+    focusSlug: scopeSlug !== 'site-public' ? scopeSlug : null,
     ...(signal ? { signal } : {}),
   };
   const startedAt = Date.now();

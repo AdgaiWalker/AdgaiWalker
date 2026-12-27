@@ -37,19 +37,22 @@ function AskReplyItem({
   const relatedLinks = useMemo(() => {
     const items: IntakeRelatedPost[] = [];
     const seen = new Set<string>();
+    const pushItem = (item: IntakeRelatedPost) => {
+      if (seen.has(item.url) || items.length >= 3) return;
+      seen.add(item.url);
+      items.push(item);
+    };
+    for (const cite of answer.citations ?? []) {
+      pushItem({ title: cite.title || cite.slug, url: postHref(cite.slug) });
+    }
     if (answer.suggestedSlug) {
-      const url = postHref(answer.suggestedSlug);
-      seen.add(url);
-      items.push({ title: answer.suggestedTitle || answer.suggestedSlug, url });
+      pushItem({ title: answer.suggestedTitle || answer.suggestedSlug, url: postHref(answer.suggestedSlug) });
     }
     for (const post of turn.relatedPosts ?? []) {
-      if (seen.has(post.url)) continue;
-      seen.add(post.url);
-      items.push(post);
-      if (items.length >= 3) break;
+      pushItem(post);
     }
     return items.slice(0, 3);
-  }, [answer.suggestedSlug, answer.suggestedTitle, turn.relatedPosts]);
+  }, [answer.citations, answer.suggestedSlug, answer.suggestedTitle, turn.relatedPosts]);
 
   return (
     <div className="ask-reply chat-answer">
@@ -114,7 +117,7 @@ export function IntakeChatThread({ turns, onSendQuickReply, loading = false }: I
             ) : (
               <p className="ask-pending" aria-live="polite">
                 <span className="ask-pending-dot" aria-hidden />
-                <span>正在拆解下一步…</span>
+                <span>正在翻看站内笔记并思考…</span>
               </p>
             )}
           </article>

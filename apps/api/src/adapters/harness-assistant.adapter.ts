@@ -42,7 +42,7 @@ export type { HarnessRuntimeFactory, HarnessRuntimeLike };
  */
 export const ASSISTANT_ASK_TIMEOUT_MS = (() => {
   const parsed = Number(process.env.WALKER_ASSISTANT_ASK_TIMEOUT_MS?.trim());
-  return Number.isFinite(parsed) && parsed >= 1_000 ? parsed : 15_000;
+  return Number.isFinite(parsed) && parsed >= 1_000 ? parsed : 30_000;
 })();
 
 /** 排队容量：单飞锁下等待的后来者超过此数直接规则兜底，不让访客无限排队 */
@@ -121,7 +121,7 @@ export class HarnessAssistantAdapter
           const citableSlugs = new Set(entries.map((e) => e.slug));
           const prompt = input.sessionId
             ? input.text
-            : buildFirstTurnPrompt(entries, input.text);
+            : buildFirstTurnPrompt(entries, input.text, undefined, { focusSlug: input.focusSlug });
 
           const emitAnswerDelta = onText
             ? createIncrementalFieldEmitter(extractStreamedAnswer, onText)

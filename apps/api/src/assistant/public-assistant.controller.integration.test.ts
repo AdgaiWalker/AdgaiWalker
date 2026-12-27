@@ -173,7 +173,7 @@ describe('public assistant route uses the deployment-gated service', () => {
     const [accepted, delta, done] = events.map((event) => event.data!);
     expect(accepted).toMatchObject({ sequence: 0, requestId: 'stream-v2-key-0001' });
     expect(delta).toMatchObject({ messageId: accepted.messageId, attemptId: accepted.attemptId, sequence: 1 });
-    expect(String(delta.delta)).toContain('规则模式');
+    expect(String(delta.delta)).toContain('未启用或暂时离线');
     expect(delta.eventId).toBe(`${String(delta.messageId)}:1`);
     expect(done).toMatchObject({ messageId: accepted.messageId, attemptId: accepted.attemptId, sequence: 2 });
     expect(done.result).toMatchObject({ answer: expect.any(String), aiUsedFlag: false });

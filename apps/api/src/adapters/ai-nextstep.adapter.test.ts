@@ -8,7 +8,7 @@ import {
   it } from 'vitest';
 import type { AppConfigPort } from '../config/config.port';
 import type { AgentRunInput, DshAgentRunner } from './dsh-agent.runner';
-import type { SiteContentIndexEntry, FsSiteContentIndex } from './fs-site-content-index';
+import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
 import {
   AiNextStepAdapter,
   buildAiNextStepPrompt,
@@ -34,30 +34,31 @@ function makeRunner(
   } as unknown as DshAgentRunner;
 }
 
-function makeIndex(entries: SiteContentIndexEntry[], fail = false): FsSiteContentIndex {
+function makeIndex(entries: SiteContentFullEntry[], fail = false): FsSiteContentIndex {
   return {
     async loadCitable() {
       if (fail) throw new Error('site-content-index-unavailable');
-      return entries;
+      return entries.map(({ body: _body, ...rest }) => rest);
     },
     async loadCitableFull() {
       if (fail) throw new Error('site-content-index-unavailable');
-      return entries.map((e) => ({ ...e, body: `《${e.title}》正文` }));
+      return entries;
     },
     async loadCitableSnapshot() {
       if (fail) throw new Error('site-content-index-unavailable');
-      return { buildId: 'test-build', collectionHash: 'a'.repeat(64), entries: entries.map((e) => ({ ...e, body: `《${e.title}》正文` })) };
+      return { buildId: 'test-build', collectionHash: 'a'.repeat(64), entries };
     },
   } as unknown as FsSiteContentIndex;
 }
 
-const ENTRIES = [
+const ENTRIES: SiteContentFullEntry[] = [
   {
     slug: 'ai-low-cost-access',
     title: '低成本用上 AI',
     summary: '渠道与步骤',
     tags: ['ai'],
     actionable: true,
+    body: '通过闲鱼成品号与跨区兑换，每月花销不到正常价格的三分之一。',
   },
   {
     slug: 'vibe0s',
@@ -65,11 +66,12 @@ const ENTRIES = [
     summary: 'Skill 编排',
     tags: [],
     actionable: false,
+    body: '把重复工作流封装成可复用 Skill。',
   },
 ];
 
 describe('AiNextStepAdapter', () => {
-  it('AI 关闭：不调 runner，直接规则兜底且 nextStep 非空', async () => {
+  it('AI 关闭：不调 runner，直接规则兜底且 nextStep 非空并标明 degradeReason=ai-disabled', async () => {
     const calls = { prompts: [] };
     const adapter = new AiNextStepAdapter(
       makeConfig(false),
@@ -79,28 +81,36 @@ describe('AiNextStepAdapter', () => {
     const r = await adapter.generate('想学 AI 但不知从哪开始');
     expect(calls.prompts).toHaveLength(0);
     expect(r.aiUsedFlag).toBe(false);
+    expect(r.degradeReason).toBe('ai-disabled');
+    expect(r.citations).toEqual([]);
     expect(r.nextStep.length).toBeGreaterThanOrEqual(4);
     expect(r.suggestedSlug).toBeNull();
   });
 
-  it('AI 开启 + 合法输出：aiUsedFlag=true，slug/title 来自索引', async () => {
+  it('AI 开启 + 合法输出：aiUsedFlag=true，多篇 citations/slug/title 全部来自索引并过滤非 citable', async () => {
     const adapter = new AiNextStepAdapter(
       makeConfig(true),
       makeRunner({
         bucketId: 'learn-ai',
         nextStep: '先挑一个最小场景连做三次，记下每次卡点。',
         suggestedSlug: 'ai-low-cost-access',
+        citations: ['vibe0s', 'private-draft'],
       }),
       makeIndex(ENTRIES),
     );
     const r = await adapter.generate('想学 AI 做周报，第一步是什么');
     expect(r.aiUsedFlag).toBe(true);
+    expect(r.degradeReason).toBeNull();
     expect(r.bucketId).toBe('learn-ai');
     expect(r.suggestedSlug).toBe('ai-low-cost-access');
     expect(r.suggestedTitle).toBe('低成本用上 AI');
+    expect(r.citations).toEqual([
+      { slug: 'ai-low-cost-access', title: '低成本用上 AI' },
+      { slug: 'vibe0s', title: 'vibe0s' },
+    ]);
   });
 
-  it('AI 输出引用非 citable slug：整体保留但 slug 降为 null', async () => {
+  it('AI 输出引用非 citable slug：整体保留但 slug/citations 过滤为空', async () => {
     const adapter = new AiNextStepAdapter(
       makeConfig(true),
       makeRunner({
@@ -114,12 +124,13 @@ describe('AiNextStepAdapter', () => {
     expect(r.aiUsedFlag).toBe(true);
     expect(r.suggestedSlug).toBeNull();
     expect(r.suggestedTitle).toBeNull();
+    expect(r.citations).toEqual([]);
   });
 
-  it('AI 输出不合契约（桶非法/超长/非对象）：降级规则版', async () => {
+  it('AI 输出不合契约（桶非法/超长/非对象）：降级规则版并标明 bad-output', async () => {
     for (const bad of [
       { bucketId: 'random', nextStep: '随便做点什么。' },
-      { bucketId: 'coding', nextStep: 'x'.repeat(201) },
+      { bucketId: 'coding', nextStep: 'x'.repeat(1801) },
       'plain text',
       null,
     ]) {
@@ -130,22 +141,32 @@ describe('AiNextStepAdapter', () => {
       );
       const r = await adapter.generate('表单收集报名信息怎么做');
       expect(r.aiUsedFlag).toBe(false);
+      expect(r.degradeReason).toBe('bad-output');
       expect(r.nextStep.length).toBeGreaterThanOrEqual(4);
     }
   });
 
-  it('runner 超时/异常：降级规则版，不抛出', async () => {
-    const adapter = new AiNextStepAdapter(
+  it('runner 超时/异常：降级规则版并如实标明 timeout / runtime-error，不抛出', async () => {
+    const timeoutAdapter = new AiNextStepAdapter(
       makeConfig(true),
       makeRunner(new Error('runner-timeout')),
       makeIndex(ENTRIES),
     );
-    const r = await adapter.generate('每天重复加班想提效');
-    expect(r.aiUsedFlag).toBe(false);
-    expect(r.nextStep.length).toBeGreaterThanOrEqual(4);
+    const tRes = await timeoutAdapter.generate('每天重复加班想提效');
+    expect(tRes.aiUsedFlag).toBe(false);
+    expect(tRes.degradeReason).toBe('timeout');
+
+    const errAdapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner(new Error('socket hang up')),
+      makeIndex(ENTRIES),
+    );
+    const eRes = await errAdapter.generate('每天重复加班想提效');
+    expect(eRes.aiUsedFlag).toBe(false);
+    expect(eRes.degradeReason).toBe('runtime-error');
   });
 
-  it('内容索引不可用：仍出 AI 建议，slug 推荐失效', async () => {
+  it('内容索引不可用：仍出 AI 建议，slug/citations 失效', async () => {
     const adapter = new AiNextStepAdapter(
       makeConfig(true),
       makeRunner({
@@ -158,19 +179,23 @@ describe('AiNextStepAdapter', () => {
     const r = await adapter.generate('想学 AI');
     expect(r.aiUsedFlag).toBe(true);
     expect(r.suggestedSlug).toBeNull();
+    expect(r.citations).toEqual([]);
   });
 
-  it('prompt 带可引用清单与卡点；空索引时明确禁推', async () => {
-    const withEntries = buildAiNextStepPrompt('卡点', ENTRIES);
-    expect(withEntries).toContain('ai-low-cost-access｜低成本用上 AI');
-    expect(withEntries).toContain('访客卡点：卡点');
+  it('prompt 复用 Walker 站内助手人设并按相关度注入文章正文；空索引明确禁推', () => {
+    const withEntries = buildAiNextStepPrompt('低成本用上 AI 的花销', ENTRIES);
+    expect(withEntries).toContain('Walker 站内助手');
+    expect(withEntries).not.toContain('小影');
+    expect(withEntries).toContain('ai-low-cost-access');
+    expect(withEntries).toContain('每月花销不到正常价格的三分之一');
+    expect(withEntries).toContain('访客问题：低成本用上 AI 的花销');
 
     const empty = buildAiNextStepPrompt('卡点', []);
     expect(empty).toContain('suggestedSlug 必须为 null');
     expect(empty).not.toContain('ai-low-cost-access');
   });
 
-  it('runner 收到的超时预算是访客级（≤15s）', async () => {
+  it('runner 收到的超时预算是访客级（≤30s）', async () => {
     const seen: number[] = [];
     const runner = {
       async run(input: AgentRunInput) {
@@ -180,7 +205,7 @@ describe('AiNextStepAdapter', () => {
     } as unknown as DshAgentRunner;
     const adapter = new AiNextStepAdapter(makeConfig(true), runner, makeIndex(ENTRIES));
     await adapter.generate('不知道卡在哪');
-    expect(seen[0]).toBeLessThanOrEqual(15_000);
+    expect(seen[0]).toBeLessThanOrEqual(30_000);
   });
 
   it('支持前序对话历史与 sessionId 贯通', async () => {
@@ -209,21 +234,21 @@ describe('AiNextStepAdapter', () => {
     expect(capturedPrompt).toContain('前序对话记录：');
     expect(capturedPrompt).toContain('- 访客：我用 Apple Pay 跨区买海外 AI 会员');
     expect(capturedPrompt).toContain('- 助手：用 Apple Pay 先只订最常用的那个');
-    expect(capturedPrompt).toContain('当前访客卡点：我说过什么');
+    expect(capturedPrompt).toContain('访客问题：我说过什么');
     expect(capturedSessionId).toBe('test-session-123');
     expect(r.aiUsedFlag).toBe(true);
     expect(r.nextStep).toContain('Apple Pay');
     expect(r.sessionId).toBe('harness-session-xyz');
   });
 
-  it('流式增量抽取 nextStep 字段，不外发前置/后续 JSON 噪声', async () => {
+  it('流式增量抽取 nextStep 或 answer 字段，不外发前置/后续 JSON 噪声', async () => {
     const runner = {
       async run(input: AgentRunInput) {
         input.onText?.('{"bucketId":"cod');
         input.onText?.('ing","nextStep":"先看日志');
-        input.onText?.('；再修接口","suggestedSlug":null}');
+        input.onText?.('；再修接口","citations":[]}');
         return {
-          output: { bucketId: 'coding', nextStep: '先看日志；再修接口', suggestedSlug: null },
+          output: { bucketId: 'coding', nextStep: '先看日志；再修接口', citations: [] },
           elapsedMs: 5,
         };
       },

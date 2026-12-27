@@ -33,7 +33,7 @@ describe('AssistantThread 引用与交互护栏', () => {
     ).not.toBeInTheDocument();
 
     const sendBtn = screen.getByRole('button', { name: '发送' });
-    const textarea = screen.getByLabelText('问小影');
+    const textarea = screen.getByLabelText('问Walker 助手');
     expect(sendBtn).not.toBeDisabled();
 
     await user.click(sendBtn);
@@ -76,7 +76,7 @@ describe('AssistantThread 引用与交互护栏', () => {
       </MemoryRouter>,
     );
 
-    const textarea = screen.getByLabelText('问小影');
+    const textarea = screen.getByLabelText('问Walker 助手');
     fireEvent.compositionStart(textarea);
     fireEvent.compositionEnd(textarea);
 

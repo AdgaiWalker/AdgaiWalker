@@ -153,14 +153,14 @@ export function buildLocalIntakeFallback(
   const degradedNotice =
     locale === 'en'
       ? errorCode === 'guest-quota-exceeded'
-        ? 'Free AI quota used up — switched to local breakdown'
+        ? 'Free AI quota reached — showing local site matches & guidance'
         : errorCode === 'rate-limited'
-          ? 'Too many requests — showing a local breakdown for now'
-          : null
+          ? 'Too many requests — showing local site matches & guidance'
+          : 'Site AI is currently unreachable — showing local site matches & guidance'
       : errorCode === 'guest-quota-exceeded'
-        ? '免费 AI 次数已用完，已切换为本地拆解'
+        ? '免费 AI 次数已用完，以下为站内本地匹配与参考'
         : errorCode === 'rate-limited'
-          ? '提问较频繁，先提供本地拆解'
-          : null;
+          ? '提问较频繁，以下为站内本地匹配与参考'
+          : '当前未连上站内 AI 服务，以下为站内本地检索与通用参考';
   return { answer, relatedPosts, degradedNotice };
 }

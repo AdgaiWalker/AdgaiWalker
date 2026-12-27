@@ -84,4 +84,18 @@ describe('首轮上下文打包（整库倾泻 → 目录 + 相关正文）', ()
     const summaryOnly = packFirstTurnContext(entries, '闲鱼');
     expect(summaryOnly.includedSlugs).toEqual([]);
   });
+
+  it('正文多词命中（≥2 分）时也会注入该篇正文，并支持 focusSlug 强制优先附带', () => {
+    const bodyMatch = packFirstTurnContext(entries, '苹果各国区账号 充值');
+    expect(bodyMatch.includedSlugs[0]).toBe('apple-pay-cross-region');
+    expect(bodyMatch.bodies).toContain('Apple Pay 直接付');
+
+    const focused = packFirstTurnContext(entries, '这段话是什么意思', { focusSlug: 'ferry-theory' });
+    expect(focused.includedSlugs[0]).toBe('ferry-theory');
+    expect(focused.bodies).toContain('每一次停靠都有代价');
+
+    const clamped = packFirstTurnContext(entries, '这篇文章', { focusSlug: 'ai-low-cost-access', bodyBudget: 60 });
+    expect(clamped.includedSlugs).toEqual(['ai-low-cost-access']);
+    expect(clamped.bodies.length).toBeLessThanOrEqual(120);
+  });
 });

@@ -121,4 +121,7 @@ export default defineConfig({
       allow: [root, path.resolve(root, '../..')],
     },
   },
+  preview: {
+    proxy: createApiProxyConfig(),
+  },
 });

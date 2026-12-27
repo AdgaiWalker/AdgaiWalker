@@ -26,10 +26,15 @@ const OK_RESULT = {
   clueId: 'clue-1',
   nextStep: '先选一个最小场景；连做三次记下卡点。',
   bucketId: 'learn-ai',
-  aiUsedFlag: false,
+  aiUsedFlag: true,
   poolStatus: 'candidate',
   suggestedSlug: 'design-principles',
   suggestedTitle: '设计原则',
+  citations: [
+    { slug: 'design-principles', title: '设计原则' },
+    { slug: 'cc-intro', title: 'CC 入门' },
+  ],
+  degradeReason: null,
   quickReplies: ['提示词总写不符合预期', '想把 AI 接进已有流程'],
 };
 
@@ -152,6 +157,7 @@ describe('问（/tools）页面', () => {
     await waitFor(() => expect(document.querySelectorAll('.chat-answer')).toHaveLength(1));
     expect(screen.getByText(OK_RESULT.nextStep)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '设计原则' })).toHaveAttribute('href', '/posts/design-principles');
+    expect(screen.getByRole('link', { name: 'CC 入门' })).toHaveAttribute('href', '/posts/cc-intro');
     expect(screen.getByRole('button', { name: '提示词总写不符合预期' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '复制' }));
@@ -180,7 +186,7 @@ describe('问（/tools）页面', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('网络异常与额度耗尽均无声接管为本地规则拆解与相关文章', async () => {
+  it('网络异常、服务端降级与额度耗尽均诚实标注状态，并提供本地规则拆解与相关文章', async () => {
     intake.mockRejectedValueOnce(new ApiError('network-error', 'offline'));
     const user = userEvent.setup();
     renderChat();
@@ -189,13 +195,27 @@ describe('问（/tools）页面', () => {
     await user.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(document.querySelectorAll('.chat-answer')).toHaveLength(1));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/免费 AI 次数已用完/)).toBeNull();
+    expect(screen.getByText(/当前未连上站内 AI 服务/)).toBeInTheDocument();
     expect(screen.getByText(/先选一个最小场景/)).toBeInTheDocument();
 
-    intake.mockRejectedValueOnce(new ApiError('guest-quota-exceeded', 'quota'));
+    intake.mockResolvedValueOnce({
+      clueId: 'clue-fallback',
+      nextStep: '先列出最小步骤。',
+      bucketId: 'writing',
+      aiUsedFlag: false,
+      degradeReason: 'ai-disabled',
+      citations: [],
+      poolStatus: 'candidate',
+    });
     await typeBody(user, '第二个卡点：公众号选题总是定不下来');
     await user.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(document.querySelectorAll('.chat-answer')).toHaveLength(2));
+    expect(screen.getByText(/站内 AI 当前未开启/)).toBeInTheDocument();
+
+    intake.mockRejectedValueOnce(new ApiError('guest-quota-exceeded', 'quota'));
+    await typeBody(user, '第三个卡点：工具太多不知怎么选');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(document.querySelectorAll('.chat-answer')).toHaveLength(3));
     expect(screen.getByText(/免费 AI 次数已用完/)).toBeInTheDocument();
   });
 

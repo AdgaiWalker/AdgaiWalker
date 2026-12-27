@@ -423,7 +423,7 @@ const ZH_MESSAGES: WebMessages = {
     inputAria: '站内搜索',
     resultsAria: '站内匹配结果',
     noMatch: '没有匹配结果',
-    askPrefix: '问小影：',
+    askPrefix: '问站内助手：',
   },
   online: {
     heading: '在线',

@@ -22,6 +22,8 @@ export interface AssistantAskInput {
   visitorKey: string;
   /** 上层已读取的可引用快照条目；提供时适配器可直接复用，避免重复读盘 */
   citableEntries?: readonly AssistantCitableEntry[];
+  /** 当前聚焦的文章 slug：若存在且在可引用条目内，优先附带该篇正文 */
+  focusSlug?: string | null;
   /** 端到端取消：浏览器断流时网关置 abort，实现方应停止等待并走规则兜底 */
   signal?: AbortSignal;
 }

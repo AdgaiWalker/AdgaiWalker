@@ -15,7 +15,7 @@ describe('diagnoseAssistantOutput（助手 Run 合同与失败诊断）', () => 
     ['今天天气不错，我们聊聊别的。', 'JSON'],
     ['{"citations":[]}', 'answer'],
     ['{"answer":"hi"}', '过短'],
-    [JSON.stringify({ answer: 'x'.repeat(1201) }), '过长'],
+    [JSON.stringify({ answer: 'x'.repeat(1801) }), '过长'],
     [null, '对象'],
   ])('非法输出拒收并给出诊断原因: %s', (raw, expectedReason) => {
     const res = diagnoseAssistantOutput(raw, CITABLE);

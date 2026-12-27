@@ -1,6 +1,13 @@
+import type { DegradeReason } from '@walker/shared/assistant';
+
 export interface NextStepHistoryItem {
   role: 'user' | 'assistant';
   text: string;
+}
+
+export interface NextStepCitation {
+  slug: string;
+  title: string;
 }
 
 export interface NextStepOptions {
@@ -14,10 +21,14 @@ export interface NextStepResult {
   nextStep: string;
   bucketId: string;
   aiUsedFlag: boolean;
-  /** AI 策略可带至多一篇可引用文章推荐；规则版恒为 null */
+  /** AI 策略可带至多一篇主推可引用文章；规则版恒为 null */
   suggestedSlug?: string | null;
   /** 与 suggestedSlug 配套的站内标题（取自内容索引，不信任模型原文） */
   suggestedTitle?: string | null;
+  /** 多篇已核验站内引用（最多 3 篇，全部来自可引用公开快照） */
+  citations?: NextStepCitation[];
+  /** 降级原因（ai-disabled / timeout / bad-output / runtime-error 等）；正常 AI 为 null */
+  degradeReason?: DegradeReason | null;
   sessionId?: string | null;
   /** 启发式延伸/追问选项 */
   quickReplies?: string[];

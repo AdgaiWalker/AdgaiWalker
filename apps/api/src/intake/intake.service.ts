@@ -123,6 +123,8 @@ export class IntakeService {
       aiUsedFlag: step.aiUsedFlag,
       suggestedSlug: step.suggestedSlug ?? null,
       suggestedTitle: step.suggestedTitle ?? null,
+      citations: step.citations ?? [],
+      degradeReason: step.degradeReason ?? null,
       poolStatus: clue.poolStatus,
       sessionId: step.sessionId ?? input.sessionId ?? null,
       quickReplies: step.quickReplies ?? [],

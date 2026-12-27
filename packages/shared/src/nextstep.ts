@@ -1,7 +1,7 @@
 /**
  * 线索输入门槛与 nextStep 五桶 + default / AI 校验合同。
  */
-import { coerceJsonRecord, sanitizePlainText } from './assistant.js';
+import { coerceJsonRecord, sanitizePlainText, type AssistantCitation } from './assistant.js';
 import { isOneOf } from './guards.js';
 
 export type ClueSource = 'manual-self' | 'tools-visitor' | 'wechat' | 'live' | 'other-external';
@@ -70,15 +70,17 @@ export function ruleNextStep(body: string): { bucketId: NextStepBucketId; nextSt
 const isNextStepBucketId = isOneOf(NEXT_STEP_BUCKET_IDS);
 
 function sanitizeNextStepText(raw: string): string {
-  return sanitizePlainText(raw, true);
+  return sanitizePlainText(raw, false);
 }
 
-const AI_NEXT_STEP_MAX_LENGTH = 200;
+const AI_NEXT_STEP_MAX_LENGTH = 1800;
+const AI_MAX_CITATIONS = 3;
 
 export interface AiNextStepOutput {
   bucketId: NextStepBucketId;
   nextStep: string;
   suggestedSlug: string | null;
+  citations?: AssistantCitation[];
   quickReplies?: string[];
 }
 
@@ -91,25 +93,56 @@ export const DEFAULT_QUICK_REPLIES: Record<NextStepBucketId, string[]> = {
   default: ['具体第一步我该怎么做？', '有没有更省成本的捷径？', '遇到困难还能怎么解决？'],
 };
 
+function extractCitableSlugs(obj: Record<string, unknown>, citableSlugs: ReadonlySet<string>): AssistantCitation[] {
+  const seen = new Set<string>();
+  const citations: AssistantCitation[] = [];
+  const pushSlug = (candidate: unknown) => {
+    const slug =
+      typeof candidate === 'string'
+        ? candidate
+        : candidate && typeof candidate === 'object' && typeof (candidate as { slug?: unknown }).slug === 'string'
+          ? (candidate as { slug: string }).slug
+          : null;
+    if (!slug || !citableSlugs.has(slug) || seen.has(slug) || citations.length >= AI_MAX_CITATIONS) return;
+    seen.add(slug);
+    citations.push({ slug });
+  };
+  pushSlug(obj.suggestedSlug);
+  if (Array.isArray(obj.citations)) {
+    for (const item of obj.citations) pushSlug(item);
+  }
+  return citations;
+}
+
 export function parseAiNextStepOutput(raw: unknown, citableSlugs: ReadonlySet<string>): AiNextStepOutput | null {
   const obj = coerceJsonRecord(raw);
-  if (!obj || !isNextStepBucketId(obj.bucketId) || typeof obj.nextStep !== 'string') return null;
-  if (/<svg\b|<\/svg>|<path\b|viewbox=|```(?:svg|xml|html|tsx|jsx|javascript|python|bash)?/i.test(obj.nextStep)) {
+  if (!obj) return null;
+  const bucketId: NextStepBucketId =
+    obj.bucketId === undefined ? 'default' : isNextStepBucketId(obj.bucketId) ? obj.bucketId : (null as never);
+  if (!bucketId) return null;
+  const textRaw =
+    typeof obj.nextStep === 'string'
+      ? obj.nextStep
+      : typeof obj.answer === 'string'
+        ? obj.answer
+        : null;
+  if (textRaw === null) return null;
+  if (/<svg\b|<\/svg>|<path\b|viewbox=|```(?:svg|xml|html|tsx|jsx|javascript|python|bash)?/i.test(textRaw)) {
     return null;
   }
-  const nextStep = sanitizeNextStepText(obj.nextStep);
+  const nextStep = sanitizeNextStepText(textRaw);
   if (nextStep.length < 4 || nextStep.length > AI_NEXT_STEP_MAX_LENGTH) return null;
-  const suggestedSlug =
-    typeof obj.suggestedSlug === 'string' && citableSlugs.has(obj.suggestedSlug) ? obj.suggestedSlug : null;
+  const citations = extractCitableSlugs(obj, citableSlugs);
+  const suggestedSlug = citations[0]?.slug ?? null;
   let quickReplies = Array.isArray(obj.quickReplies)
     ? obj.quickReplies
         .filter((item): item is string => typeof item === 'string')
-        .map(sanitizeNextStepText)
-        .filter((item) => item.length >= 2 && item.length <= 18)
+        .map((item) => sanitizePlainText(item, true))
+        .filter((item) => item.length >= 2 && item.length <= 22)
         .slice(0, 3)
     : [];
   if (quickReplies.length === 0) {
-    quickReplies = DEFAULT_QUICK_REPLIES[obj.bucketId] ?? DEFAULT_QUICK_REPLIES.default;
+    quickReplies = DEFAULT_QUICK_REPLIES[bucketId] ?? DEFAULT_QUICK_REPLIES.default;
   }
-  return { bucketId: obj.bucketId, nextStep, suggestedSlug, quickReplies };
+  return { bucketId, nextStep, suggestedSlug, citations, quickReplies };
 }

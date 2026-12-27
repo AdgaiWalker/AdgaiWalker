@@ -26,6 +26,17 @@ function extractIntakeErrorCode(err: unknown): string {
   return 'request-failed';
 }
 
+function buildDegradedNotice(reason: string | null | undefined, locale: SiteLocale): string {
+  if (locale === 'en') {
+    if (reason === 'ai-disabled') return 'Site AI is currently off — showing local rule guidance';
+    if (reason === 'timeout') return 'AI timed out — showing local rule guidance';
+    return 'AI is temporarily unavailable — showing local rule guidance';
+  }
+  if (reason === 'ai-disabled') return '站内 AI 当前未开启，以下为本地规则参考';
+  if (reason === 'timeout') return 'AI 思考超时，以下为本地规则参考';
+  return 'AI 暂不可用，以下为本地规则参考';
+}
+
 export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState('');
@@ -126,14 +137,30 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
 
         if (result) {
           const done = result;
+          const degradedNotice = done.aiUsedFlag ? null : buildDegradedNotice(done.degradeReason, locale);
           setTurns((prev) =>
             prev.map((turn) =>
-              turn.id === id ? { ...turn, answer: done, error: null, streamingText: undefined } : turn,
+              turn.id === id
+                ? { ...turn, answer: done, error: null, degradedNotice, streamingText: undefined }
+                : turn,
             ),
           );
           if (done.sessionId && done.sessionId !== sessionIdRef.current) {
             setSessionId(done.sessionId);
             saveStoredSessionId(done.sessionId);
+          }
+          const hasCitations = Boolean(done.suggestedSlug || done.citations?.length);
+          if (!done.aiUsedFlag && !hasCitations) {
+            void resolveSearchBackend()
+              .then((backend) => backend.search(raw, 3))
+              .then((hits) => {
+                if (!mountedRef.current || requestSeqRef.current !== seq || hits.length === 0) return;
+                const nextPosts: IntakeRelatedPost[] = hits.slice(0, 3).map((hit) => ({ title: hit.title, url: hit.url }));
+                setTurns((prev) =>
+                  prev.map((turn) => (turn.id === id && turn.answer ? { ...turn, relatedPosts: nextPosts } : turn)),
+                );
+              })
+              .catch(() => {});
           }
           return;
         }
