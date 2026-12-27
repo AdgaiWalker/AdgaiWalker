@@ -21,9 +21,13 @@ const skipPrechecks = process.argv.includes('--skip-prechecks');
 if (!skipPrechecks) {
   runOrExit('pnpm', ['check:content-fields']);
   runOrExit('pnpm', ['content:gen']);
-  // 结构体检门禁：排在 vite 之前，违规就别浪费时间打包
-  runOrExit('pnpm', ['verify:architecture']);
+  // Vercel 使用 --filter @walker/web... 局部安装（不含 apps/admin 与 apps/api 的 node_modules），
+  // 全仓依赖体检（dependency-cruiser / knip）保留在本地与 GitHub Actions CI 执行。
+  if (!process.env.VERCEL) {
+    runOrExit('pnpm', ['verify:architecture']);
+  }
 }
+runOrExit('pnpm', ['--filter', '@walker/browser', 'build']);
 runOrExit('pnpm', ['--filter', '@walker/web', 'build']);
 runOrExit('pnpm', ['exec', 'tsx', 'scripts/prerender-web.ts']);
 runOrExit('pnpm', ['exec', 'tsx', 'scripts/emit-static-feeds.ts']);
