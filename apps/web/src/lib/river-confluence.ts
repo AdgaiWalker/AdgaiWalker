@@ -14,7 +14,7 @@ import {
   RIVER_MANIFEST_WELL_KNOWN_PATH,
   type RiverConfluence,
   type RiverManifest,
-} from '@walker/shared';
+} from '@walker/shared/goodloop';
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 

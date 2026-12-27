@@ -32,8 +32,8 @@ const CREDENTIAL_PATTERNS: { kind: RedactionKind; pattern: RegExp; replace: stri
   },
   {
     kind: 'api-key',
-    // sk- / sk_ / ghp_ / gho_ / github_pat_ / xoxb- / xoxp- / AKIA 等常见形态
-    pattern: /\b(?:sk|rk)-[A-Za-z0-9_-]{16,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[abposr]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b/g,
+    // sk- / sk_ / rk- / rk_ / ghp_ / gho_ / github_pat_ / xoxb- / xoxp- / AKIA 等常见形态
+    pattern: /(?<!\w)(?:(?:sk|rk)[-_][A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})(?!\w)/g,
     replace: '[redacted-api-key]',
   },
 ];
@@ -72,9 +72,8 @@ function applyAll(
 ): string {
   let out = input;
   for (const rule of rules) {
-    // 每条规则用新的 RegExp 实例，避免 lastIndex 在 /g 下串扰
-    const re = new RegExp(rule.pattern.source, rule.pattern.flags);
-    out = out.replace(re, () => {
+    rule.pattern.lastIndex = 0;
+    out = out.replace(rule.pattern, () => {
       hits[rule.kind] = (hits[rule.kind] ?? 0) + 1;
       return rule.replace;
     });

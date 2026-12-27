@@ -9,7 +9,7 @@ import {
   type GeneratedTranslationsBundle,
   type SecondaryLocale,
   type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 
 type TranslationMap = ReadonlyMap<string, GeneratedTranslationItem>;
 

@@ -10,7 +10,7 @@ import {
   verifyResolvedSnapshot,
   type PublicDenyState,
   type PublicSnapshotItem,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { atomicWriteFile } from '../common/fs-atomic';
 

@@ -10,7 +10,7 @@ import {
   isRecoveryRecordStale,
   parseContentLockPayload,
   type ContentLockPayload,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { atomicWriteFile } from '../common/fs-atomic';
 
 export interface ContentLockRecord {

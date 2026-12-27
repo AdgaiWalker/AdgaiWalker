@@ -1,7 +1,7 @@
 /**
  * 图谱引擎 —— 单线程 rAF 驱动：数据装载 → 物理步进 → 视口控制 → Canvas 渲染。
  */
-import type { GraphNodeKind } from '@walker/shared';
+import type { GraphNodeKind } from '@walker/shared/graph';
 import {
   ALPHA_MIN,
   DRAG_ALPHA,

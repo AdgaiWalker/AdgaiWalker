@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildTranslationTemplate } from '@walker/shared';
+import { buildTranslationTemplate } from '@walker/shared/i18n';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import { ApiError } from '../common/http-error';
 import {

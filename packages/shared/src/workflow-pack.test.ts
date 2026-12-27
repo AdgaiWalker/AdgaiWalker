@@ -5,9 +5,11 @@ import {
   canonicalizeWorkflowMarkdown,
   hashWorkflowMarkdown,
   isSafeRelativeWorkspacePath,
+  scanMarkdownLinksAndImages,
   scanWorkflowMarkdownBody,
   scanWorkflowRawSecurity,
   signEd25519CanonicalBytes,
+  stripCommonMarkCodeSpans,
   validateBotNodeManifest,
   validateWorkflowFrontmatter,
   validateWorkflowPackParts,
@@ -136,6 +138,11 @@ describe('workflow-pack 安全与四要素校验', () => {
         (i) => i.code === 'MISSING_REQUIRED_SECTION',
       ),
     ).toBe(true);
+
+    expect(stripCommonMarkCodeSpans('a `<script>` b')).toBe('a   b');
+    const linkIssues: Array<{ code: string; message: string }> = [];
+    scanMarkdownLinksAndImages('[x](javascript:alert(1))', linkIssues as never);
+    expect(linkIssues.some((i) => i.code === 'UNSAFE_LINK_PROTOCOL')).toBe(true);
   });
 });
 

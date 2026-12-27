@@ -1,4 +1,5 @@
-import { resolvePublicSiteUrl, verifyPublicSnapshot } from '@walker/shared';
+import { resolvePublicSiteUrl } from '@walker/shared/i18n';
+import { verifyPublicSnapshot } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import type { VerifiedPublicSnapshot } from './fs-public-snapshot.repository';
 

@@ -5,15 +5,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
 import matter from 'gray-matter';
+import { normalizeLf, parseSeriesOrder, resolveVisibility } from '@walker/shared/content';
 import {
   buildKnowledgeGraph,
-  normalizeLegacyBody,
-  normalizeLf,
-  parseSeriesOrder,
-  resolveVisibility,
   type GraphSourceItem,
   type KnowledgeGraph,
-} from '@walker/shared';
+} from '@walker/shared/graph';
+import { normalizeLegacyBody } from '@walker/shared/ops';
 import { resolveContentLogDir } from './content-log-dir';
 
 const asString = (v: unknown) => (v instanceof Date ? v.toISOString() : typeof v === 'string' ? v.trim() : '');

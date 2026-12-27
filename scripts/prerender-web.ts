@@ -6,13 +6,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   getBrowseItems,
-  SECONDARY_LOCALES,
   type GeneratedContent,
+  type ProjectedArticleVersion,
+} from '@walker/shared/content';
+import {
+  SECONDARY_LOCALES,
   type GeneratedTranslationItem,
   type GeneratedTranslationsBundle,
-  type ProjectedArticleVersion,
   type SecondaryLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 import { contentJsonPath, contentTranslationsJsonPath, webDistDir, webGeneratedDir } from './lib/paths';
 import { INDEXABLE_STATIC_ROUTES, SPA_SHELL_ROUTES } from './lib/site';
 import {

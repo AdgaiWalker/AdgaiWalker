@@ -8,7 +8,7 @@ import {
   verifyResolvedSnapshot,
   type PublicDenyState,
   type PublicSnapshotManifest,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import type { KnowledgeEntry } from '../types.js';
 
 export type DenyState = PublicDenyState;

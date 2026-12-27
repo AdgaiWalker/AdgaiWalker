@@ -22,7 +22,8 @@ import {
   stripLocalePrefix,
   wrapJsonLdGraph,
   type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
+import { getArticleVersionMeta, getArticleVersionsMeta } from '../article-versions';
 import { getBrowseItems, getPostBySlug, useContentRevision, type ContentItem } from '../content';
 import { getMessages } from '../i18n/messages';
 import { useLocaleTranslations } from '../i18n/translations';
@@ -218,49 +219,43 @@ export function RouteMetadata() {
         return;
       }
       if ((parts.length === 2 && parts[1] === 'history') || (parts.length === 3 && parts[1] === 'v')) {
-        let cancelled = false;
-        void import('../article-versions').then(({ getArticleVersion, getArticleVersions }) => {
-          if (cancelled) return;
-          const zhCurrent = `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}`;
-          if (parts.length === 2) {
-            const versions = getArticleVersions(slug);
-            if (item || versions.length > 0) {
-              const title = item?.title ?? versions[versions.length - 1]?.title ?? slug;
-              syncMetadata({
-                title: `${messages.meta.historyTitle(title)} · ${SITE_NAME}`,
-                description: messages.meta.historyDesc(title, versions.length),
-                canonicalPath: item ? zhCurrent : normalizedPath,
-                locale,
-                indexable: Boolean(item) && locale === DEFAULT_LOCALE,
-              });
-              return;
-            }
-          } else {
-            const version = Number(parts[2]);
-            const entry = Number.isInteger(version) && version >= 1 ? getArticleVersion(slug, version) : null;
-            if (entry) {
-              const title = item?.title ?? entry.title ?? slug;
-              syncMetadata({
-                title: `${title} v${entry.version} · ${SITE_NAME}`,
-                description: messages.meta.versionDesc(title, entry.version),
-                canonicalPath: item ? zhCurrent : normalizedPath,
-                locale,
-                indexable: Boolean(item) && locale === DEFAULT_LOCALE,
-              });
-              return;
-            }
+        const zhCurrent = `${WEB_ROUTES.browse}/${encodeURIComponent(slug)}`;
+        if (parts.length === 2) {
+          const versions = getArticleVersionsMeta(slug);
+          if (item || versions.length > 0) {
+            const title = item?.title ?? versions[versions.length - 1]?.title ?? slug;
+            syncMetadata({
+              title: `${messages.meta.historyTitle(title)} · ${SITE_NAME}`,
+              description: messages.meta.historyDesc(title, versions.length),
+              canonicalPath: item ? zhCurrent : normalizedPath,
+              locale,
+              indexable: Boolean(item) && locale === DEFAULT_LOCALE,
+            });
+            return;
           }
-          syncMetadata({
-            title: `${messages.meta.notFoundTitle} · ${SITE_NAME}`,
-            description: messages.meta.notFoundDesc,
-            canonicalPath: normalizedPath,
-            locale,
-            indexable: false,
-          });
+        } else {
+          const version = Number(parts[2]);
+          const entry = Number.isInteger(version) && version >= 1 ? getArticleVersionMeta(slug, version) : null;
+          if (entry) {
+            const title = item?.title ?? entry.title ?? slug;
+            syncMetadata({
+              title: `${title} v${entry.version} · ${SITE_NAME}`,
+              description: messages.meta.versionDesc(title, entry.version),
+              canonicalPath: item ? zhCurrent : normalizedPath,
+              locale,
+              indexable: Boolean(item) && locale === DEFAULT_LOCALE,
+            });
+            return;
+          }
+        }
+        syncMetadata({
+          title: `${messages.meta.notFoundTitle} · ${SITE_NAME}`,
+          description: messages.meta.notFoundDesc,
+          canonicalPath: normalizedPath,
+          locale,
+          indexable: false,
         });
-        return () => {
-          cancelled = true;
-        };
+        return;
       }
     }
 

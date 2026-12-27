@@ -22,7 +22,7 @@ import {
   type MediaStorageConfigView,
   type MediaStorageTestResult,
   type MediaUploadResult,
-} from '@walker/shared';
+} from '@walker/shared/media';
 import { resolveContentRepoRoot } from '../adapters/content-log-dir';
 import { FsMediaStorageConfig } from '../adapters/fs-media-storage-config';
 import { gitSpawnBuf, gitTry } from '../adapters/git-plumbing-core';

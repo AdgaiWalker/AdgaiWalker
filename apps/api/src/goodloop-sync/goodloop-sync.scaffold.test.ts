@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { GoodloopPublishRecord } from '@walker/shared';
+import type { GoodloopPublishRecord } from '@walker/shared/goodloop';
 import { getApiErrorCode } from '../common/http-error';
 import { GoodloopSyncController } from './goodloop-sync.controller';
 import { GoodloopSyncService } from './goodloop-sync.service';

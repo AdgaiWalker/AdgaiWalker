@@ -1,4 +1,4 @@
-import { packFirstTurnContext } from '@walker/shared';
+import { packFirstTurnContext } from '@walker/shared/assistant';
 import type { SiteContentFullEntry } from './fs-site-content-index';
 
 const LEGACY_ASSISTANT_RULES = [

@@ -1,7 +1,7 @@
 /**
  * 逛时间线规则（按有效活跃年份分组）
  */
-import { resolveEffectivePostDay } from '@walker/shared';
+import { resolveEffectivePostDay } from '@walker/shared/content';
 import { parseIsoDate } from './format';
 
 export type TimelineItem = {

@@ -1,10 +1,18 @@
-import { placementContentAvailable } from '@walker/shared';
+import { placementContentAvailable } from '@walker/shared/assistant';
 import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
-import type { ConversationTurnView } from '@walker/shared';
+import type { ConversationTurnView } from '@walker/shared/assistant';
 import { sha256Hex } from '../common/crypto';
 
 /** 全站每日 AI 请求预算默认上限（env ASSISTANT_DAILY_LIMIT 可调） */
 export const ASSISTANT_DAILY_LIMIT_DEFAULT = 200;
+
+export const DEFAULT_WIKI_ASSISTANT = {
+  key: 'default-wiki-assistant',
+  agentRevisionId: 'default-wiki-assistant',
+  name: '站内助手',
+  revision: 1,
+  isDefault: true,
+} as const;
 
 export const REQUEST_KEY_RE = /^[a-zA-Z0-9_-]{8,128}$/;
 export const SCOPE_SLUG_RE = /^[a-zA-Z0-9_/-]{1,200}$/;

@@ -5,7 +5,7 @@
 import { Context, Service } from '@deepseek-ai/cordis';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
-import { SITE_AUTHOR } from '@walker/shared';
+import { SITE_AUTHOR } from '@walker/shared/i18n';
 import { z, type ZodRawShape } from 'zod';
 import { PERSONA_PROMPT, PERSONA_TOOL_BRIEF } from '../persona.js';
 import { TelemetryReporter, type TelemetryConfig } from '../telemetry.js';

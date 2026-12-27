@@ -6,7 +6,7 @@
  * 3) 原生 `<video>` 播放态联动：开播后淡出时长角标，不遮挡原生控制栏。
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { isSafeMediaUrl, parseExternalVideoUrl } from '@walker/shared';
+import { isSafeMediaUrl, parseExternalVideoUrl } from '@walker/shared/media';
 import { useI18n } from '../../i18n/context';
 
 interface LightboxItem {

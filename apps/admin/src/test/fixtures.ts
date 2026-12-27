@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
-import type { ContentLedgerEntry } from "@walker/shared";
+import type { ContentLedgerEntry } from "@walker/shared/ops";
 
 export function makeLedgerEntry(
   overrides: Partial<ContentLedgerEntry> & { slug: string },

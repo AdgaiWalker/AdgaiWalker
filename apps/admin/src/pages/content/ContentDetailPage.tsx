@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { Eye, Network } from "lucide-react";
-import type { ContentPlacementId, OpsContentDetail, SecondaryLocale } from "@walker/shared";
 import {
   CONTENT_PLACEMENTS,
   exportPortableMarkdown,
   frontmatterForPlacement,
   placementOf,
-  SITE_ORIGIN,
-} from "@walker/shared";
+  type ContentPlacementId,
+} from "@walker/shared/content";
+import { SITE_ORIGIN, type SecondaryLocale } from "@walker/shared/i18n";
+import type { OpsContentDetail } from "@walker/shared/ops";
 import { useContent, useContentDetail, useContentTranslations } from "../../api/queries";
 import { trackAdminUiEvent } from "../../api/telemetry";
 import { Dialog } from "../../components/Dialog";

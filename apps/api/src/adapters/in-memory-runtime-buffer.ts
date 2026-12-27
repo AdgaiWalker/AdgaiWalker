@@ -15,7 +15,7 @@ import {
   type RuntimeRequestEntry,
   type RuntimeRequestOutcome,
   type RuntimeRequestPage,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 
 export interface RuntimeRequestRecordInput {
   ts: Date;

@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  GuestQuotaView,
   MediaStorageConfigInput,
   MediaStorageConfigView,
   MediaStorageTestResult,
-  ModelConfigView,
-  ModelTestResult,
-} from "@walker/shared";
-import { ADMIN_API_ROUTES } from "@walker/shared";
+} from "@walker/shared/media";
+import {
+  ADMIN_API_ROUTES,
+  type GuestQuotaView,
+  type ModelConfigView,
+  type ModelTestResult,
+} from "@walker/shared/ops";
 import { requestJson, REQUEST_TIMEOUTS, setAdminToken } from "./http";
 import { useAdminMutation } from "./session";
 

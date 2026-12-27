@@ -16,7 +16,7 @@ import {
   type NodeKeyRotation,
   type NodeWorkflowEntry,
   type WorkflowPackFrontmatter,
-} from '@walker/shared';
+} from '@walker/shared/workflow';
 import { contentWorkflowsDir, workflowManifestSignaturePath } from './paths';
 import { absoluteUrl, AUTHOR, SITE_ORIGIN } from './site';
 

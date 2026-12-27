@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { normalizeFeatureFailCode } from '@walker/shared';
+import { normalizeFeatureFailCode } from '@walker/shared/ops';
 import { PrismaAdapter } from './prisma.adapter';
 import { registerLogResource } from './log-resource.writer';
 

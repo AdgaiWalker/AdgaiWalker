@@ -16,7 +16,7 @@ import {
   type ContentImportRequest,
   type ContentImportResult,
   type SeriesMarkdownExport,
-  } from '@walker/shared';
+} from '@walker/shared/content';
 import { sha256Hex } from '../common/crypto';
 import { ApiError,
   validationError } from '../common/http-error';

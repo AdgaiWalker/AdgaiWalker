@@ -18,7 +18,7 @@ import {
   type ActivityKind,
   type ActivityPage,
   type ActivitySeverity,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { storageUnavailable } from '../common/http-error';
 import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ConversationQueryService } from '../log-resources/conversation-query.service';

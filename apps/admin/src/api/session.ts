@@ -1,5 +1,5 @@
 import { QueryClient, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { ADMIN_API_ROUTES, type OpsCapabilities } from "@walker/shared";
+import { ADMIN_API_ROUTES, type OpsCapabilities } from "@walker/shared/ops";
 import { requestJson, setAdminToken } from "./http";
 
 export function useAdminMutation<TData, TVars = void>(

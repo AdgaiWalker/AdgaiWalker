@@ -21,7 +21,7 @@ describe('ContentSync HTTP Endpoints', () => {
 
     app = moduleRef.createNestApplication({ rawBody: true });
     service = moduleRef.get(ContentSyncService);
-    await app.listen(0);
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => {

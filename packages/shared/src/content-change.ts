@@ -259,8 +259,16 @@ export function isContentReleaseTransitionAllowed(
 }
 
 function isContentSlug(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 200 &&
-    /^[a-zA-Z0-9_/-]+$/.test(value) && !value.includes('..');
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 200 &&
+    !value.startsWith('/') &&
+    !value.endsWith('/') &&
+    !value.includes('//') &&
+    /^[a-zA-Z0-9_/-]+$/.test(value) &&
+    !value.includes('..')
+  );
 }
 
 export interface OpsContentDetail {

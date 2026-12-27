@@ -2,8 +2,8 @@ import {
   DEFAULT_QUICK_REPLIES,
   ruleNextStep,
   type NextStepBucketId,
-  type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/assistant';
+import type { SiteLocale } from '@walker/shared/i18n';
 import type { IntakeResult } from '../api/public-api';
 import { getAllItems } from '../content';
 import { searchContentItems } from '../shared/search-content';

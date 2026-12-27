@@ -1,12 +1,9 @@
 import {
   HttpStatus,
   type Logger } from '@nestjs/common';
-import {
-  requireVersionNote,
-  resolvePublicSiteUrl,
-  type ContentRelease,
-  type ReleaseVerificationResult,
-  } from '@walker/shared';
+import { requireVersionNote } from '@walker/shared/content';
+import { resolvePublicSiteUrl } from '@walker/shared/i18n';
+import type { ContentRelease, ReleaseVerificationResult } from '@walker/shared/ops';
 import { fetchVerifiedPublicManifest } from '../adapters/live-public-manifest';
 import { ApiError,
   validationError } from '../common/http-error';

@@ -4,10 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import {
-  normalizeLf,
-  type ContentSyncConflictDetail,
-} from '@walker/shared';
+import { normalizeLf } from '@walker/shared/content';
+import type { ContentSyncConflictDetail } from '@walker/shared/ops';
 import { atomicWriteFile } from '../common/fs-atomic';
 
 const execFileAsync = promisify(execFile);

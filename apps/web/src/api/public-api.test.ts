@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared';
+import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared/assistant';
 import { publicApi } from './public-api';
 
 afterEach(() => vi.unstubAllGlobals());

@@ -14,7 +14,7 @@ import {
   type ContentRelease,
   type ContentReleaseStage,
   type ContentTarget,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, storageUnavailable, validationError } from '../common/http-error';
 import { PrismaAdapter } from './prisma.adapter';

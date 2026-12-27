@@ -7,8 +7,9 @@ import {
   type GraphEdge,
   type GraphNode,
   type GraphQueryDoc,
+  type GraphQueryNode,
   type KnowledgeGraph,
-} from '@walker/shared';
+} from '@walker/shared/graph';
 
 export type GraphFilters = {
   search: string;
@@ -132,6 +133,29 @@ export function graphQueryDoc(node: GraphNode, body = ''): GraphQueryDoc {
     return { ...base, slug: '', title: `#${node.tag}`, path: '', tags: [node.tag], tag: node.tag, props: { tag: node.tag } };
   }
   return { ...base, slug: '', title: node.path, path: node.path, tags: [], tag: '', props: { attachment: node.path } };
+}
+
+function astNeedsBodies(node: GraphQueryNode): boolean {
+  switch (node.kind) {
+    case 'and':
+    case 'or':
+      return node.children.some(astNeedsBodies);
+    case 'not':
+      return astNeedsBodies(node.child);
+    case 'scope':
+      return true;
+    case 'match':
+      return node.field === 'content' || node.field === 'any';
+    case 'property':
+      return false;
+  }
+}
+
+export function graphQueryNeedsBodies(search: string): boolean {
+  const trimmed = search.trim();
+  if (!trimmed) return false;
+  const parsed = parseGraphQuery(trimmed);
+  return parsed.ok ? astNeedsBodies(parsed.query) : false;
 }
 
 export function applyGraphSettings(

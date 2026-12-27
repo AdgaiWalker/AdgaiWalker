@@ -1,5 +1,5 @@
 /** 站主资料（SSOT）：首页与 /me 共用。 */
-import { SITE_DESCRIPTIONS, type SiteLocale } from '@walker/shared';
+import { SITE_DESCRIPTIONS, type SiteLocale } from '@walker/shared/i18n';
 
 export type WorkId =
   | 'cuspnow'

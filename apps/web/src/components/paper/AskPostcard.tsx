@@ -5,7 +5,7 @@
 import { useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail } from 'lucide-react';
-import { isValidClueBody } from '@walker/shared';
+import { isValidClueBody } from '@walker/shared/assistant';
 import { useImeEnterGuard } from '../../hooks/useUxGuard';
 import { useI18n } from '../../i18n/context';
 import { dualEntry } from '../../shared/dual-entry';

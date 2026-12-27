@@ -4,8 +4,8 @@ const { hashCalls } = vi.hoisted(() => ({
   hashCalls: { count: 0 },
 }));
 
-vi.mock('@walker/shared', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@walker/shared')>();
+vi.mock('@walker/shared/ops', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@walker/shared/ops')>();
   return {
     ...actual,
     computePublicItemHashSafe: (

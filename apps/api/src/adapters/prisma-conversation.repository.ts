@@ -1,14 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import {
-  normalizeFeatureFailCode,
-  type ConversationAttemptView,
-  type ConversationDetailView,
-  type ConversationMessageView,
-  type ConversationTurnView,
-  type ConversationView,
-  type MessageDelivery,
-} from '@walker/shared';
+import type {
+  ConversationAttemptView,
+  ConversationDetailView,
+  ConversationMessageView,
+  ConversationTurnView,
+  ConversationView,
+  MessageDelivery,
+} from '@walker/shared/assistant';
+import { normalizeFeatureFailCode } from '@walker/shared/ops';
 import { ApiError } from '../common/http-error';
 import { PrismaAdapter } from './prisma.adapter';
 import { registerLogResource } from './log-resource.writer';

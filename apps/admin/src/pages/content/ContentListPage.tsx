@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CloudUpload, Plus, RefreshCw, Search } from "lucide-react";
-import { isValidContentSlug, sortSeriesMembers } from "@walker/shared";
+import { isValidContentSlug, sortSeriesMembers } from "@walker/shared/content";
 import {
   exportSeriesFile, prefetchContentDetail, useContent, useContentDraftBackup,
   useContentSyncPull, useContentSyncStatus, useGraphHealth, useSaveContent,

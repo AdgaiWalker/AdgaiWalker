@@ -3,11 +3,7 @@ import {
   expect,
   it,
   beforeAll } from 'vitest';
-import {
-  consumesGuestQuota,
-  isValidClueBody,
-  ruleNextStep,
-  } from '@walker/shared';
+import { consumesGuestQuota, isValidClueBody, ruleNextStep } from '@walker/shared/assistant';
 import { IntakeService } from './intake/intake.service';
 import type { PrismaAdapter } from './adapters/prisma.adapter';
 import { stubPrisma } from './test-support/kernel-test-harness';

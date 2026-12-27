@@ -15,7 +15,7 @@ import {
   RUNTIME_REQUEST_BUFFER_LIMIT,
   RUNTIME_REQUEST_PAGE_LIMIT_MAX,
   type RuntimeLogEntry,
-  } from '@walker/shared';
+} from '@walker/shared/ops';
 import type { Request,
   Response } from 'express';
 import { InMemoryRuntimeLogBuffer, InMemoryRuntimeMetricsBuffer } from '../adapters/in-memory-runtime-buffer';

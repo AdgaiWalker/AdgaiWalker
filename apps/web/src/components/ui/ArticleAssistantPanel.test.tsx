@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { assistantStreamEventId } from '@walker/shared';
+import { assistantStreamEventId } from '@walker/shared/assistant';
 import { publicApi } from '../../api/public-api';
 import { encodeSseFrames, makeAssistantStreamSse } from '../../test/sse-mock';
 import { ArticleAssistantPanel } from './ArticleAssistantPanel';

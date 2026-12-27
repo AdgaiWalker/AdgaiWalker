@@ -17,7 +17,7 @@ import type {
   ReleaseResult,
   ReleaseScopeConflict,
   ReleaseVerificationResult,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { ApiError, validationError } from '../common/http-error';
 import { KeyedRetryScheduler } from '../common/retry-scheduler';
 import { FsArticleVersionStore } from '../adapters/fs-article-version-store';

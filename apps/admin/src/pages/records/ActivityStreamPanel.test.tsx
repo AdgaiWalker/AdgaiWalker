@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActivityCounts, ActivityEvent, ActivityPage } from '@walker/shared';
+import type { ActivityCounts, ActivityEvent, ActivityPage } from '@walker/shared/ops';
 import { mockQuery, renderAdmin } from '../../test/fixtures';
 import { ActivityStreamPanel } from './ActivityStreamPanel';
 

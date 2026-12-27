@@ -1,10 +1,13 @@
 /**
- * 文章版本库投影：content/versions → apps/web/src/generated/article-versions.json
+ * 文章版本库投影：
+ * 1) content/versions → apps/web/src/generated/article-versions.json（供 prerender-web / verify-geo 使用）
+ * 2) content/versions → apps/web/src/generated/versions-meta.json（零正文极小索引，供 RouteMetadata 使用）
+ * 3) content/versions → apps/web/src/generated/versions/<slug>.json（构建期预渲染 HTML + 预计算 Diff 分片）
  *
  * 纪律（skill article-version-history）：
- * - 公开的是构建期静态页的数据源，不是直连数据库/文件系统的查询接口——web 只读这份 JSON。
  * - 只读 content/versions（公开区，只追加），绝不读 content/log（草稿区）。
- * - 产物含每版正文（静态化必须），版本索引不变量逐篇校验，损坏即构建失败（fail-closed）。
+ * - 版本索引不变量逐篇校验，损坏即构建失败（fail-closed）。
+ * - 写入分片前修剪已下架/移除的孤立分片，防止 import.meta.glob 打包过期产物。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,13 +15,66 @@ import matter from 'gray-matter';
 import {
   isArticleVersionIndex,
   isValidContentSlug,
+  stripFrontmatterBlock,
   verifyArticleVersionIndex,
   type ArticleVersionIndex,
   type ArticleVersionsProjection,
   type ProjectedArticleVersion,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { computeTextDiff, type DiffLine, type TextDiffSummary } from '@walker/shared/diff';
+import { demoteBodyHeadings } from '../../apps/web/src/shared/article-outline';
+import {
+  MAX_VERSION_DIFF_LINES,
+  type ArticleVersionMetaEntry,
+  type ArticleVersionsMetaProjection,
+  type PrecomputedArticleVersionEntry,
+  type PrecomputedArticleVersionsShard,
+  type PrecomputedVersionDiff,
+} from '../../apps/web/src/shared/precomputed-types';
 import { writeJsonIfChanged } from './json-artifact';
-import { repoRoot, webGeneratedDir } from './paths';
+import {
+  articleVersionsJsonPath,
+  articleVersionShardJsonPath,
+  articleVersionsMetaJsonPath,
+  repoRoot,
+  webGeneratedVersionsDir,
+} from './paths';
+
+function extractVisibleDiffLines(diff: TextDiffSummary): {
+  lines: DiffLine[];
+  truncatedCount: number;
+} {
+  const keep = new Set<number>();
+  diff.lines.forEach((line, idx) => {
+    if (line.type !== 'unchanged') {
+      if (idx > 0) keep.add(idx - 1);
+      keep.add(idx);
+      if (idx + 1 < diff.lines.length) keep.add(idx + 1);
+    }
+  });
+  const selected = diff.lines.filter((_, idx) => keep.has(idx));
+  if (selected.length <= MAX_VERSION_DIFF_LINES) {
+    return { lines: selected, truncatedCount: 0 };
+  }
+  return {
+    lines: selected.slice(0, MAX_VERSION_DIFF_LINES),
+    truncatedCount: selected.length - MAX_VERSION_DIFF_LINES,
+  };
+}
+
+export function pruneStaleJsonShards(dir: string, activeSlugs: ReadonlySet<string>): number {
+  if (!fs.existsSync(dir)) return 0;
+  let removed = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    const slug = entry.name.slice(0, -'.json'.length);
+    if (!activeSlugs.has(slug)) {
+      fs.unlinkSync(path.join(dir, entry.name));
+      removed += 1;
+    }
+  }
+  return removed;
+}
 
 export function projectArticleVersions(): ArticleVersionsProjection {
   const versionsDir = path.join(repoRoot, 'content/versions');
@@ -63,16 +119,94 @@ export function projectArticleVersions(): ArticleVersionsProjection {
 
 export function writeArticleVersionsProjection(): ArticleVersionsProjection {
   const projection = projectArticleVersions();
-  const out = path.join(webGeneratedDir, 'article-versions.json');
   const written = writeJsonIfChanged(
-    out,
+    articleVersionsJsonPath,
     projection,
     (value) => (value as { articles?: unknown }).articles,
   );
   if (written) {
-    console.log(`wrote article-versions → ${out} (${Object.keys(projection.articles).length} articles)`);
+    console.log(
+      `wrote article-versions → ${articleVersionsJsonPath} (${Object.keys(projection.articles).length} articles)`,
+    );
   } else {
-    console.log(`article-versions unchanged (${Object.keys(projection.articles).length} articles); keep existing`);
+    console.log(
+      `article-versions unchanged (${Object.keys(projection.articles).length} articles); keep existing`,
+    );
   }
+
+  const metaArticles: Record<string, ArticleVersionMetaEntry[]> = {};
+  for (const [slug, versions] of Object.entries(projection.articles)) {
+    metaArticles[slug] = versions.map((v) => ({
+      version: v.version,
+      note: v.note,
+      publishedAt: v.publishedAt,
+      releaseId: v.releaseId ?? '',
+      ...(v.title ? { title: v.title } : {}),
+    }));
+  }
+  const metaProjection: ArticleVersionsMetaProjection = {
+    generatedAt: projection.generatedAt,
+    articles: metaArticles,
+  };
+  const metaWritten = writeJsonIfChanged(
+    articleVersionsMetaJsonPath,
+    metaProjection,
+    (value) => (value as ArticleVersionsMetaProjection).articles,
+  );
+  if (metaWritten) {
+    console.log(
+      `wrote versions-meta → ${articleVersionsMetaJsonPath} (${Object.keys(metaArticles).length} articles)`,
+    );
+  }
+
   return projection;
+}
+
+export function writeArticleVersionShards(
+  projection: ArticleVersionsProjection,
+  renderMarkdown: (markdown: string) => string,
+): void {
+  fs.mkdirSync(webGeneratedVersionsDir, { recursive: true });
+  const activeSlugs = new Set(Object.keys(projection.articles));
+  const pruned = pruneStaleJsonShards(webGeneratedVersionsDir, activeSlugs);
+
+  let updatedShards = 0;
+  for (const [slug, versions] of Object.entries(projection.articles)) {
+    const entries: PrecomputedArticleVersionEntry[] = [];
+    for (let i = 0; i < versions.length; i += 1) {
+      const curr = versions[i]!;
+      const strippedCurr = stripFrontmatterBlock(curr.body);
+      const html = demoteBodyHeadings(renderMarkdown(strippedCurr));
+      let diff: PrecomputedVersionDiff | undefined;
+      if (i > 0) {
+        const prev = versions[i - 1]!;
+        const rawDiff = computeTextDiff(stripFrontmatterBlock(prev.body), strippedCurr);
+        const { lines, truncatedCount } = extractVisibleDiffLines(rawDiff);
+        diff = {
+          prevVersion: prev.version,
+          addedCount: rawDiff.addedCount,
+          removedCount: rawDiff.removedCount,
+          hasChanges: rawDiff.hasChanges,
+          lines,
+          truncatedCount,
+        };
+      }
+      entries.push({
+        version: curr.version,
+        note: curr.note,
+        publishedAt: curr.publishedAt,
+        releaseId: curr.releaseId ?? '',
+        ...(curr.title ? { title: curr.title } : {}),
+        html,
+        ...(diff ? { diff } : {}),
+      });
+    }
+    const shard: PrecomputedArticleVersionsShard = { slug, versions: entries };
+    if (writeJsonIfChanged(articleVersionShardJsonPath(slug), shard, (v) => v)) {
+      updatedShards += 1;
+    }
+  }
+  console.log(
+    `versions shards: ${activeSlugs.size} articles (${updatedShards} updated, ${pruned} pruned)`,
+  );
 }

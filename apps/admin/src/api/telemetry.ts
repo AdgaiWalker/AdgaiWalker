@@ -1,4 +1,4 @@
-import type { AdminUiEventName } from "@walker/shared";
+import type { AdminUiEventName } from "@walker/shared/ops";
 import { postTelemetry } from "./http";
 
 export type { AdminUiEventName };

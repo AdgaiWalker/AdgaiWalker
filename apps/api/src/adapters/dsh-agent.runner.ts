@@ -3,7 +3,7 @@
  * 复用全站唯一的 ResidentDshBroker，并发请求经唯一全局串行队列有序执行。
  */
 import { Inject, Injectable, Optional, type OnModuleDestroy } from '@nestjs/common';
-import { extractJsonObject } from '@walker/shared';
+import { extractJsonObject } from '@walker/shared/assistant';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { raceRuntimeCall } from '../runtime/harness-execution';
 import {

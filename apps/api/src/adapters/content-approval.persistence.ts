@@ -1,3 +1,4 @@
+import { isRecord } from '@walker/shared/guards';
 import {
   contentApprovalBindingKey,
   contentApprovalBindingMatches,
@@ -7,7 +8,7 @@ import {
   type ContentApproval,
   type ContentApprovalAction,
   type ContentApprovalBinding,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 
 const APPROVAL_KEYS = ['id', 'binding', 'bindingHash', 'approvedBy', 'approvedAt'];
@@ -37,8 +38,4 @@ export function samePersistedContentApproval<Action extends ContentApprovalActio
   return existing !== null && existing.id === approval.id && existing.bindingHash === approval.bindingHash &&
     existing.approvedBy === approval.approvedBy && existing.approvedAt === approval.approvedAt &&
     contentApprovalBindingMatches(existing.binding, approval.binding);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

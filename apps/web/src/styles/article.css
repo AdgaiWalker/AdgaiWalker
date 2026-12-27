@@ -61,16 +61,21 @@
 .version-diff-summary:hover { color: var(--ink); }
 .version-diff-body { margin-top: 0.5rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); overflow-x: auto; }
 .version-diff-lines { margin: 0; padding: 0.5rem 0; list-style: none; font: 400 0.78rem/1.55 var(--mono); }
-.version-diff-line { display: flex; gap: 0.6rem; padding: 0.05rem 0.75rem; white-space: pre-wrap; word-break: break-word; }
+.version-diff-line { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.05rem 0.75rem; white-space: pre-wrap; word-break: break-word; }
 .version-diff-line.is-added { background: color-mix(in srgb, #2f7d4d 14%, transparent); color: var(--ink); }
 .version-diff-line.is-removed { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--soft); }
 .version-diff-line.is-unchanged { color: var(--muted); }
+.version-diff-ln { display: inline-flex; flex: none; gap: 0.35rem; font-variant-numeric: tabular-nums; color: var(--muted); opacity: 0.72; user-select: none; }
+.version-diff-ln-old, .version-diff-ln-new { min-width: 2.1rem; text-align: end; }
 .version-diff-marker { flex: none; user-select: none; opacity: 0.8; }
-.version-diff-truncated, .version-diff-empty { margin: 0.35rem 0.75rem 0.5rem; font: 400 0.78rem/1.5 var(--mono); color: var(--muted); }
+.version-diff-truncated, .version-diff-empty, .version-diff-actions { margin: 0.35rem 0.75rem 0.5rem; font: 400 0.78rem/1.5 var(--mono); color: var(--muted); }
+.version-snapshot-link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.version-snapshot-link:hover { text-decoration-color: var(--accent); }
 
 .prose { font-family: var(--serif); font-size: clamp(1.0625rem, 1.02rem + 0.12vw, 1.125rem); line-height: 1.8; color: var(--soft); }
 .prose > :first-child { margin-top: 0; }
 .prose :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 1.15em; }
+.prose :is(h2, h3, h4) { scroll-margin-top: 4rem; }
 .prose h2 { margin: 2.1em 0 0.6em; font: 700 clamp(1.3125rem, 1.7vw, 1.5rem) / 1.25 var(--sans); letter-spacing: -0.005em; }
 .prose h3 { margin: 1.8em 0 0.5em; font: 700 1.1rem/1.4 var(--sans); }
 .prose strong { color: var(--ink); font-weight: 600; }

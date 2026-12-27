@@ -12,7 +12,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_SITE_BASE_URL, verifyPublicSnapshot, type PublicSnapshotManifest } from '@walker/shared';
+import { DEFAULT_SITE_BASE_URL } from '@walker/shared/content';
+import { verifyPublicSnapshot, type PublicSnapshotManifest } from '@walker/shared/ops';
 import { FsPublicSnapshotRepository } from '../apps/api/src/adapters/fs-public-snapshot.repository';
 import { repoRoot } from './lib/paths';
 

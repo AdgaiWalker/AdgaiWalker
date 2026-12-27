@@ -96,16 +96,25 @@ export function resolveLocaleFromPath(rawPath: string): SiteLocale {
   return DEFAULT_LOCALE;
 }
 
-/** 剥离语言前缀，还原为无前缀的规范基础路径（如 `/en/posts/a` -> `/posts/a`，`/en` -> `/`）。 */
+/** 剥离语言前缀，还原为无前缀的规范基础路径（幂等，如 `/en/en/posts/a` -> `/posts/a`，`/en` -> `/`）。 */
 export function stripLocalePrefix(rawPath: string): string {
-  const { pathname, suffix } = splitPathParts(rawPath);
-  for (const locale of SECONDARY_LOCALES) {
-    const prefix = LOCALE_META[locale].prefix;
-    if (pathname === prefix || pathname === `${prefix}/`) {
-      return `/${suffix}`;
-    }
-    if (pathname.startsWith(`${prefix}/`)) {
-      return `${pathname.slice(prefix.length)}${suffix}`;
+  const { suffix } = splitPathParts(rawPath);
+  let pathname = splitPathParts(rawPath).pathname;
+  let stripped = true;
+  while (stripped) {
+    stripped = false;
+    for (const locale of SECONDARY_LOCALES) {
+      const prefix = LOCALE_META[locale].prefix;
+      if (pathname === prefix || pathname === `${prefix}/`) {
+        pathname = '/';
+        stripped = true;
+        break;
+      }
+      if (pathname.startsWith(`${prefix}/`)) {
+        pathname = pathname.slice(prefix.length);
+        stripped = true;
+        break;
+      }
     }
   }
   return `${pathname}${suffix}`;

@@ -11,7 +11,7 @@ import {
   SITE_ROUTE_METADATA,
   SITE_TITLE,
   siteAbsoluteUrl,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 
 export { SITE_ORIGIN, SITE_NAME, SITE_TITLE, SITE_DESCRIPTION, SITE_LANGUAGE };
 

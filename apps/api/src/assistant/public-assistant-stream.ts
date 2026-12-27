@@ -5,7 +5,7 @@ import {
   type AssistantStreamDelta,
   type AssistantStreamDone,
   type AssistantStreamError,
-  } from '@walker/shared';
+} from '@walker/shared/assistant';
 import { ApiError } from '../common/http-error';
 import type { PrismaConversationRepository,
 } from '../adapters/prisma-conversation.repository';

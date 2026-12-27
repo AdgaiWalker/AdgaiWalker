@@ -3,7 +3,7 @@
  * POST /admin/events（判断代理 telemetry 回写，external agent 观测唯一入口）
  */
 import { Body, Controller, Inject, Post } from '@nestjs/common';
-import { isFeatureKey } from '@walker/shared';
+import { isFeatureKey } from '@walker/shared/ops';
 import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { storageUnavailable, validationError } from '../common/http-error';

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ADMIN_API_ROUTES } from "@walker/shared";
+import { ADMIN_API_ROUTES } from "@walker/shared/ops";
 import { prefetchContentDetail } from "./content-queries";
 import { REQUEST_TIMEOUTS, requestJson, setAdminToken, onUnauthorized } from "./http";
 import {

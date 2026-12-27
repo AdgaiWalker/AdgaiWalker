@@ -1,14 +1,12 @@
 /**
- * Harness SDK 协议解析纯函数：token 用量聚合与流式 text-chunks 增量提取。
+ * Harness SDK 协议解析纯函数：token 用量提取与流式 text-chunks 增量提取。
  */
+import { isRecord } from '@walker/shared/guards';
+
 export interface RuntimeUsage {
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -38,23 +36,6 @@ function usageOf(raw: unknown): RuntimeUsage | 'absent' | 'unknown' {
 export function readNotificationUsage(raw: unknown): RuntimeUsage | null {
   const usage = usageOf(raw);
   return usage === 'absent' || usage === 'unknown' ? null : usage;
-}
-
-export function readRuntimeUsage(events: readonly unknown[]): RuntimeUsage | null {
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cacheReadTokens: number | null = null;
-  let sawUsage = false;
-  for (const raw of events) {
-    const usage = usageOf(raw);
-    if (usage === 'absent') continue;
-    if (usage === 'unknown') return null;
-    sawUsage = true;
-    inputTokens += usage.inputTokens;
-    outputTokens += usage.outputTokens;
-    if (usage.cacheReadTokens !== null) cacheReadTokens = (cacheReadTokens ?? 0) + usage.cacheReadTokens;
-  }
-  return sawUsage ? { inputTokens, outputTokens, cacheReadTokens } : null;
 }
 
 /** 从 rc.3 assistant/message 的 data.stream 提取 text-chunks 文本增量。 */

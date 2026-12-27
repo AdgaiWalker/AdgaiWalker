@@ -3,9 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
-  DEFAULT_LOCALE,
-  enhanceArticleMediaHtml,
   expandWikiLinks,
+  wikiLinkPattern,
+  type GeneratedContentItem,
+  type ProjectedArticleVersion,
+} from '@walker/shared/content';
+import {
+  DEFAULT_LOCALE,
   LOCALE_META,
   localizePath,
   SITE_AUTHOR,
@@ -13,13 +17,11 @@ import {
   SITE_LANGUAGE,
   SITE_NAME,
   siteAbsoluteUrl,
-  wikiLinkPattern,
-  type GeneratedContentItem,
   type GeneratedTranslationItem,
-  type ProjectedArticleVersion,
   type SecondaryLocale,
   type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
+import { enhanceArticleMediaHtml } from '@walker/shared/media';
 import { fromRoot } from './paths';
 
 type HtmlToken = { text: string };
@@ -64,7 +66,9 @@ export function escapeHtml(value: string): string {
 }
 
 export function escapeJsonForHtml(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, '\\u003c');
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/"(?:\\.|[^"\\])*"/g, (str) => str.replace(/\[\[/g, '\\u005b\\u005b'));
 }
 
 export function safeDate(value: string): string {
@@ -225,13 +229,18 @@ export function renderHtmlPage(
     body,
     schema,
     htmlLang = SITE_LANGUAGE,
-  }: { head: string; body: string; schema: unknown; htmlLang?: string },
+    pageData,
+  }: { head: string; body: string; schema: unknown; htmlLang?: string; pageData?: unknown },
 ): string {
+  const pageDataScript =
+    pageData !== undefined
+      ? `\n  <script id="__WALKER_PAGE_DATA__" type="application/json">${escapeJsonForHtml(pageData)}</script>`
+      : '';
   let html = viteTemplate
     .replace(/\s*<title>[\s\S]*?<\/title>/i, '')
     .replace(
       '</head>',
-      `  ${head}\n  <script id="site-json-ld" type="application/ld+json">${escapeJsonForHtml(schema)}</script>\n</head>`,
+      `  ${head}\n  <script id="site-json-ld" type="application/ld+json">${escapeJsonForHtml(schema)}</script>${pageDataScript}\n</head>`,
     )
     .replace('<div id="root"></div>', `<div id="root">${body}</div>`);
 

@@ -5,7 +5,7 @@ import {
   IWALK_STREAM_ID,
   STREAM_RIVER_CONTRACT_VERSION,
   type RiverManifest,
-} from '@walker/shared';
+} from '@walker/shared/goodloop';
 import { loadRiverManifest, resetRiverConfluenceCacheForTest } from './river-confluence';
 
 const SAMPLE_MANIFEST: RiverManifest = {

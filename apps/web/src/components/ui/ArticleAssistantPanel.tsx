@@ -6,7 +6,7 @@ import {
   type AssistantInteractionEvent,
   type AssistantInteractionFeedback,
   type PublicPlacementManifest,
-} from '@walker/shared';
+} from '@walker/shared/assistant';
 import { useAssistant } from '../../hooks/useAssistant';
 import { AssistantThread } from './AssistantThread';
 

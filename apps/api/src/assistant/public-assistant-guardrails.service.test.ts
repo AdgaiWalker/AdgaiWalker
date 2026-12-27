@@ -7,7 +7,7 @@ import {
   expect,
   it,
   vi } from 'vitest';
-import type { AssistantRunResult } from '@walker/shared';
+import type { AssistantRunResult } from '@walker/shared/assistant';
 import { hashAnonId } from '../auth/anon-cookie';
 import type { AppConfigPort } from '../config/config.port';
 import type { AssistantEventRecorder,

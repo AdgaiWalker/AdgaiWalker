@@ -5,7 +5,6 @@
  * 3) resolveMediaPreviewUrl：Milkdown 编辑器预览代理（鉴权加载本地图片 Blob，视频自动以封面帧展示）。
  */
 import {
-  ADMIN_API_ROUTES,
   isVideoUrl,
   LOCAL_MEDIA_FILENAME_RE,
   LOCAL_MEDIA_URL_PREFIX,
@@ -13,7 +12,8 @@ import {
   type MediaPresignRequest,
   type MediaPresignResponse,
   type MediaUploadResult,
-} from "@walker/shared";
+} from "@walker/shared/media";
+import { ADMIN_API_ROUTES } from "@walker/shared/ops";
 import { ApiError, authHeaders, notifyUnauthorized, requestJson, REQUEST_TIMEOUTS } from "./http";
 
 const MAX_PREVIEW_CACHE = 128;

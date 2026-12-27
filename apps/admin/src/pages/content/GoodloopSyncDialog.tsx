@@ -7,7 +7,7 @@ import type {
   GoodloopPublishTarget,
   GoodloopSlugLocation,
   GoodloopTreePageSummary,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
 import { Dialog } from "../../components/Dialog";
 
 export interface GoodloopSyncDialogProps {

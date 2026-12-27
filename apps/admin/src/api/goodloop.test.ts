@@ -8,7 +8,7 @@ import {
   type GoodloopPublishRecord,
   type GoodloopTree,
   type GoodloopTreeResponse,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
 import {
   fetchGoodloopSlugStatus,
   fetchGoodloopStatus,

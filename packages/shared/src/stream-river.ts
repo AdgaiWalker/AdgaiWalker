@@ -3,6 +3,7 @@
  * 个人博客（水流 / Stream，如 iwalk.pro）与 Goodloop（大河 / River，goodloop.si）的双向互认与汇流协议。
  * 零 IO / 零框架依赖，供 Walker 与 Goodloop 两端构建期、服务端与浏览器严格对齐。
  */
+import { isRecord } from './guards.js';
 import { SITE_ORIGIN, SITE_TITLE } from './site-identity.js';
 
 export const STREAM_RIVER_CONTRACT_VERSION = 'stream-river/v1' as const;
@@ -110,10 +111,6 @@ export interface ParsedStreamSource {
   slug: string;
 }
 
-export function isValidStreamId(id: string): boolean {
-  return STREAM_ID_RE.test(id);
-}
-
 /** 解析通用支流坐标 `<streamId>:<slug>`（例如 `iwalk:ferry-theory`，支持未来接入多条水流）。 */
 export function parseStreamSource(source?: string | null): ParsedStreamSource | null {
   if (typeof source !== 'string') return null;
@@ -176,10 +173,6 @@ export function buildIwalkStreamManifest(options?: {
   };
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
-
 function isSafeHttpsUrl(value: unknown): value is string {
   return typeof value === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(value.trim());
 }
@@ -187,15 +180,15 @@ function isSafeHttpsUrl(value: unknown): value is string {
 const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 
 export function isValidStreamManifest(value: unknown): value is StreamManifest {
-  if (!isPlainRecord(value)) return false;
+  if (!isRecord(value)) return false;
   if (value.contract !== STREAM_RIVER_CONTRACT_VERSION || value.role !== 'stream') return false;
-  if (!isPlainRecord(value.stream) || !isSafeHttpsUrl(value.stream.origin)) return false;
-  if (!isPlainRecord(value.river) || !isSafeHttpsUrl(value.river.origin)) return false;
+  if (!isRecord(value.stream) || !isSafeHttpsUrl(value.stream.origin)) return false;
+  if (!isRecord(value.river) || !isSafeHttpsUrl(value.river.origin)) return false;
   if (value.items !== undefined) {
     if (!Array.isArray(value.items)) return false;
     const itemsOk = value.items.every(
       (entry) =>
-        isPlainRecord(entry) &&
+        isRecord(entry) &&
         typeof entry.slug === 'string' &&
         entry.slug.length > 0 &&
         typeof entry.title === 'string' &&
@@ -220,13 +213,13 @@ export function isValidStreamManifest(value: unknown): value is StreamManifest {
 }
 
 export function isValidRiverManifest(value: unknown): value is RiverManifest {
-  if (!isPlainRecord(value)) return false;
+  if (!isRecord(value)) return false;
   if (value.contract !== STREAM_RIVER_CONTRACT_VERSION || value.role !== 'river') return false;
-  if (!isPlainRecord(value.river) || !isSafeHttpsUrl(value.river.origin)) return false;
+  if (!isRecord(value.river) || !isSafeHttpsUrl(value.river.origin)) return false;
   if (!Array.isArray(value.streams) || !Array.isArray(value.confluences)) return false;
   return value.confluences.every(
     (entry) =>
-      isPlainRecord(entry) &&
+      isRecord(entry) &&
       typeof entry.doc === 'string' &&
       entry.doc.length > 0 &&
       typeof entry.title === 'string' &&

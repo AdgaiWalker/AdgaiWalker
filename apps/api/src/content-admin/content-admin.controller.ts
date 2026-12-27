@@ -14,7 +14,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import type { ContentDeleteMode } from '@walker/shared';
+import type { ContentDeleteMode } from '@walker/shared/content';
 import { ApiError, validationError } from '../common/http-error';
 import { ContentLedgerService } from '../content-ledger/content-ledger.service';
 import { ContentAdminService } from './content-admin.service';

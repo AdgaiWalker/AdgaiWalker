@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { ArrowLeft, CornerDownLeft, MessageCircle, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { isValidAssistantBody } from '@walker/shared';
+import { isValidAssistantBody } from '@walker/shared/assistant';
 import { getBrowseItems, useContentRevision } from '../../content';
 import { useBodiesRevision } from '../../lib/content-events';
 import { useAssistant } from '../../hooks/useAssistant';

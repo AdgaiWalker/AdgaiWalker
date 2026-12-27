@@ -1,8 +1,7 @@
 import type {
   LoggerService } from '@nestjs/common';
-import { prepareRuntimeLogEntry,
-  redactSensitive,
-  RuntimeLogLevel } from '@walker/shared';
+import { redactSensitive } from '@walker/shared/guards';
+import { prepareRuntimeLogEntry, RuntimeLogLevel } from '@walker/shared/ops';
 import type { InMemoryRuntimeLogBuffer,
 } from '../adapters/in-memory-runtime-buffer';
 

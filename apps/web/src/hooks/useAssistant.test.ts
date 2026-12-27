@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { extractStreamedAnswer } from '@walker/shared';
+import { extractStreamedAnswer } from '@walker/shared/assistant';
 import { useAssistant } from './useAssistant';
 import { publicApi } from '../api/public-api';
 import { makeAssistantResult } from '../test/sse-mock';

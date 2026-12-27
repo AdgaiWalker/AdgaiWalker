@@ -5,11 +5,10 @@ import {
 import {
   assertClueBody,
   consumesGuestQuota,
-  FEATURE_FAIL_CODES,
   isClueSource,
-  RATE_LIMITS,
   type ClueSource,
-  } from '@walker/shared';
+} from '@walker/shared/assistant';
+import { FEATURE_FAIL_CODES, RATE_LIMITS } from '@walker/shared/ops';
 import { newId } from '../common/ids';
 import {
   guestQuotaExceeded,

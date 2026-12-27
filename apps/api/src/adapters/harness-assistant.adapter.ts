@@ -12,7 +12,7 @@ import {
   diagnoseAssistantOutput,
   type AssistantRunResult,
   type DegradeReason,
-} from '@walker/shared';
+} from '@walker/shared/assistant';
 import type { AppConfigPort } from '../config/config.port';
 import type {
   AssistantAskInput,

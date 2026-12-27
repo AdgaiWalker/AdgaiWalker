@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { SecondaryLocale } from '@walker/shared';
+import type { SecondaryLocale } from '@walker/shared/i18n';
 
 /** scripts/lib → 仓库根 */
 export const repoRoot = path.resolve(
@@ -21,10 +21,20 @@ export const workflowManifestSignaturePath = path.join(
   'manifest-signature.json',
 );
 export const webGeneratedDir = path.join(repoRoot, 'apps/web/src/generated');
+export const webGeneratedPostsDir = path.join(webGeneratedDir, 'posts');
+export const webGeneratedVersionsDir = path.join(webGeneratedDir, 'versions');
 export const contentJsonPath = path.join(webGeneratedDir, 'content.json');
 export const contentIndexJsonPath = path.join(webGeneratedDir, 'content-index.json');
 export const contentBodiesJsonPath = path.join(webGeneratedDir, 'content-bodies.json');
+export const articleVersionsJsonPath = path.join(webGeneratedDir, 'article-versions.json');
+export const articleVersionsMetaJsonPath = path.join(webGeneratedDir, 'versions-meta.json');
 export const buildMetaJsonPath = path.join(webGeneratedDir, 'build-meta.json');
+export function postShardJsonPath(slug: string): string {
+  return path.join(webGeneratedPostsDir, `${slug}.json`);
+}
+export function articleVersionShardJsonPath(slug: string): string {
+  return path.join(webGeneratedVersionsDir, `${slug}.json`);
+}
 export function contentTranslationsJsonPath(locale: SecondaryLocale): string {
   return path.join(webGeneratedDir, `content-i18n-${locale}.json`);
 }

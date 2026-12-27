@@ -59,7 +59,6 @@ describe('public assistant route uses the deployment-gated service', () => {
     const ids = conversations?.map((conversation) => conversation.id) ?? [];
     await db?.conversationLogResource.deleteMany({ where: { conversationId: { in: ids } } });
     await db?.featureEvent.deleteMany({ where: { eventId: { startsWith: 'v15-event-' } } });
-    await db?.executionRun.deleteMany({ where: { id: { in: ['v14-public-run', 'v14-admin-run'] } } });
     await db?.featureEvent.deleteMany({ where: { conversationId: { in: ids } } });
     await db?.conversation.deleteMany({ where: { id: { in: ids } } });
     await app?.close();

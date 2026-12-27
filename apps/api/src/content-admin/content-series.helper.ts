@@ -8,7 +8,7 @@ import {
   planSeriesOrderNormalization,
   sortSeriesMembers,
   type SeriesMutationOp,
-  } from '@walker/shared';
+} from '@walker/shared/content';
 import { ApiError,
   validationError } from '../common/http-error';
 import type { ContentDocument, ContentFileDetail } from '../adapters/fs-content-file.repository';

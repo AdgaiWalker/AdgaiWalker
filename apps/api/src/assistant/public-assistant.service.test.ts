@@ -8,7 +8,7 @@ import type { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { hashAnonId } from '../auth/anon-cookie';
 import { PublicAssistantService } from './public-assistant.service';
-import { assistantStreamEventId } from '@walker/shared';
+import { assistantStreamEventId } from '@walker/shared/assistant';
 
 const anonId = 'visitor-cookie-token';
 const snapshot = {

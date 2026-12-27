@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { listGoodloopContainers, type GoodloopTree, type GoodloopTreeResponse } from "@walker/shared";
+import { listGoodloopContainers, type GoodloopTree, type GoodloopTreeResponse } from "@walker/shared/goodloop";
 import { mockMutation, mockQuery } from "../../test/fixtures";
 import { GoodloopPage } from "./GoodloopPage";
 

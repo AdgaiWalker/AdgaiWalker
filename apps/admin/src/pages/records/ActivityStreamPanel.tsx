@@ -8,7 +8,7 @@ import {
   ACTIVITY_SEVERITY_LABELS,
   type ActivityEvent,
   type ActivityKind,
-} from "@walker/shared";
+} from "@walker/shared/ops";
 import { useActivity, useActivityCounts } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState, Panel } from "../../components/States";
 import { ADMIN_ROUTES as R } from "../../shared/routes";

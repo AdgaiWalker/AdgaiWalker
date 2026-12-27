@@ -7,7 +7,7 @@ import {
   type AssistantStreamAccepted,
   type NextStepAction,
   type PublicConversationHistory,
-} from '@walker/shared';
+} from '@walker/shared/assistant';
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatApiError } from '../api/format-api-error';
 import { publicApi, type AssistantRequestContext, type AssistantResult } from '../api/public-api';

@@ -20,7 +20,7 @@ import {
   validateBotNodeManifest,
   type BotNodeManifest,
   type NodeEndorsement,
-} from '@walker/shared';
+} from '@walker/shared/workflow';
 import { repoRoot, workflowManifestSignaturePath } from './lib/paths';
 import { SITE_ORIGIN } from './lib/site';
 import {

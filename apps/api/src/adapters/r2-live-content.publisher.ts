@@ -11,26 +11,28 @@ import matter from 'gray-matter';
 import {
   comparePostsByActivityDesc,
   extractSummaryFromRaw,
-  extractTranslationMeta,
   isArticleVersionIndex,
   LIVE_CONTENT_BODIES_SCHEMA,
   LIVE_CONTENT_INDEX_SCHEMA,
   LIVE_CONTENT_KEYS,
   LIVE_CONTENT_META_SCHEMA,
   LIVE_TRANSLATIONS_SCHEMA,
-  normalizeLegacyBody,
   projectPublicContentItem,
-  SECONDARY_LOCALES,
   toLiveIndexItem,
   type GeneratedContentItem,
-  type GeneratedTranslationItem,
   type LiveContentBodiesPayload,
   type LiveContentIndexPayload,
   type LiveContentMetaPayload,
   type LiveTranslationsPayload,
   type ProjectedArticleVersion,
+} from '@walker/shared/content';
+import {
+  extractTranslationMeta,
+  SECONDARY_LOCALES,
+  type GeneratedTranslationItem,
   type SecondaryLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
+import { normalizeLegacyBody } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { resolveContentRepoRoot } from './content-log-dir';
 import { FsMediaStorageConfig } from './fs-media-storage-config';

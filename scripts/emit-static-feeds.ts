@@ -7,18 +7,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   articleCurrentPath,
-  buildIwalkStreamManifest,
   exportPortableMarkdown,
   getBrowseItems,
+  type GeneratedContent,
+  type GeneratedContentItem,
+} from '@walker/shared/content';
+import {
+  buildIwalkStreamManifest,
+  type StreamArticleItem,
+  type StreamArticleTranslation,
+} from '@walker/shared/goodloop';
+import {
   LOCALE_META,
   localizePath,
   SECONDARY_LOCALES,
-  type GeneratedContent,
-  type GeneratedContentItem,
   type GeneratedTranslationsBundle,
-  type StreamArticleItem,
-  type StreamArticleTranslation,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 import { contentJsonPath, contentTranslationsJsonPath, webDistDir } from './lib/paths';
 import { escapeHtml as escapeXml, safeDate as isoDate } from './lib/prerender-html';
 import {

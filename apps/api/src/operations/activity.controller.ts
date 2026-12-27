@@ -1,9 +1,5 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common';
-import {
-  parseActivityBefore,
-  parseActivityKinds,
-  parseActivityLimit,
-} from '@walker/shared';
+import { parseActivityBefore, parseActivityKinds, parseActivityLimit } from '@walker/shared/ops';
 import { validationError } from '../common/http-error';
 import { ActivityService } from './activity.service';
 

@@ -3,7 +3,7 @@ import {
   LIVE_CONTENT_BODIES_SCHEMA,
   LIVE_CONTENT_INDEX_SCHEMA,
   LIVE_CONTENT_META_SCHEMA,
-} from '@walker/shared';
+} from '@walker/shared/content';
 import { getPostBySlug, resetContentIndexToStatic } from '../content';
 import { getPostBodyBySlug, resetContentBodiesToStatic } from '../content-bodies';
 import { resetLiveContentSyncStateForTest, syncLiveContent } from './live-content';

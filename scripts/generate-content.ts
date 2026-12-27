@@ -8,20 +8,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
 import {
-  buildKnowledgeGraph,
   comparePostsByActivityDesc,
   extractSummaryFromRaw,
-  extractTranslationMeta,
-  GRAPH_DEFAULT_BROWSE_PATH,
-  normalizeLegacyBody,
+  getBrowseItems,
   projectPublicContentItem,
-  publicManifest,
-  SECONDARY_LOCALES,
   toLiveIndexItem,
   type GeneratedContentItem,
+} from '@walker/shared/content';
+import {
+  buildKnowledgeGraph,
+  extractContextualBacklinks,
+  extractOutgoingSlugs,
+  GRAPH_DEFAULT_BROWSE_PATH,
+} from '@walker/shared/graph';
+import {
+  DEFAULT_LOCALE,
+  extractTranslationMeta,
+  SECONDARY_LOCALES,
   type GeneratedTranslationItem,
-} from '@walker/shared';
-import { writeArticleVersionsProjection } from './lib/article-versions-projection';
+  type SecondaryLocale,
+} from '@walker/shared/i18n';
+import { normalizeLegacyBody, publicManifest } from '@walker/shared/ops';
+import { buildArticleOutline, demoteBodyHeadings, type TocItem } from '../apps/web/src/shared/article-outline';
+import { getSeriesNeighbors } from '../apps/web/src/shared/content-series';
+import type { PrecomputedPostShard } from '../apps/web/src/shared/precomputed-types';
+import {
+  pruneStaleJsonShards,
+  writeArticleVersionShards,
+  writeArticleVersionsProjection,
+} from './lib/article-versions-projection';
 import {
   loadContentCreatedDates,
   readRepoHeadCommit,
@@ -38,9 +53,12 @@ import {
   contentTranslationDir,
   contentTranslationsJsonPath,
   graphJsonPath,
+  postShardJsonPath,
   repoRoot,
   webGeneratedDir,
+  webGeneratedPostsDir,
 } from './lib/paths';
+import { createMarkdownRenderer } from './lib/prerender-html';
 
 export type ContentItem = GeneratedContentItem;
 
@@ -110,6 +128,7 @@ if (bodiesWritten) {
 
 // ---- 多语言译文产物（content/log/<locale>/<slug>.md；Fail-Closed 仅纳入公开主文对应译文）----
 const publicSlugSet = new Set(docs.map((doc) => doc.slug));
+const translationsBySlug = new Map<string, Partial<Record<SecondaryLocale, GeneratedTranslationItem>>>();
 for (const locale of SECONDARY_LOCALES) {
   const localeDir = contentTranslationDir(locale);
   const translatedItems: GeneratedTranslationItem[] = [];
@@ -122,7 +141,7 @@ for (const locale of SECONDARY_LOCALES) {
       const { data, content } = matter(raw);
       const meta = extractTranslationMeta((data ?? {}) as Record<string, unknown>, slug);
       const body = normalizeLegacyBody(content);
-      translatedItems.push({
+      const translatedItem: GeneratedTranslationItem = {
         slug,
         locale,
         title: meta.title,
@@ -130,7 +149,11 @@ for (const locale of SECONDARY_LOCALES) {
         body,
         updated: meta.updated,
         sourceHash: meta.sourceHash,
-      });
+      };
+      translatedItems.push(translatedItem);
+      const perSlug = translationsBySlug.get(slug) ?? {};
+      perSlug[locale] = translatedItem;
+      translationsBySlug.set(slug, perSlug);
     }
   }
   translatedItems.sort((a, b) => a.slug.localeCompare(b.slug));
@@ -146,6 +169,50 @@ for (const locale of SECONDARY_LOCALES) {
     console.log(`${locale} translations unchanged (${translatedItems.length} items); keep existing bundle`);
   }
 }
+
+// ---- 按 slug 预渲染文章分片（apps/web/src/generated/posts/<slug>.json）与版本分片 ----
+const titlesBySlug = new Map(docs.map((doc) => [doc.slug, doc.title]));
+const renderMarkdown = createMarkdownRenderer(publicSlugSet, titlesBySlug);
+const browseDocs = getBrowseItems(docs);
+fs.mkdirSync(webGeneratedPostsDir, { recursive: true });
+const prunedPostShards = pruneStaleJsonShards(webGeneratedPostsDir, publicSlugSet);
+let updatedPostShards = 0;
+
+for (const doc of docs) {
+  const neighbors = getSeriesNeighbors(browseDocs, doc.slug);
+  const excludeSlugs = new Set(
+    [neighbors.prev?.slug, neighbors.next?.slug].filter((s): s is string => Boolean(s)),
+  );
+  const backlinks = extractContextualBacklinks(browseDocs, doc.slug, { excludeSlugs });
+  const outgoingSlugs = extractOutgoingSlugs(browseDocs, doc.slug, { excludeSlugs });
+  const zhOutline = buildArticleOutline(demoteBodyHeadings(renderMarkdown(doc.body, DEFAULT_LOCALE)));
+  const locales: Record<string, { html: string; toc: TocItem[] }> = {};
+  const trByLocale = translationsBySlug.get(doc.slug);
+  if (trByLocale) {
+    for (const secLocale of SECONDARY_LOCALES) {
+      const tr = trByLocale[secLocale];
+      if (!tr) continue;
+      const locOutline = buildArticleOutline(demoteBodyHeadings(renderMarkdown(tr.body, secLocale)));
+      locales[secLocale] = { html: locOutline.html, toc: locOutline.toc };
+    }
+  }
+  const shard: PrecomputedPostShard = {
+    slug: doc.slug,
+    html: zhOutline.html,
+    toc: zhOutline.toc,
+    backlinks,
+    outgoingSlugs,
+    ...(Object.keys(locales).length > 0 ? { locales } : {}),
+  };
+  if (writeJsonIfChanged(postShardJsonPath(doc.slug), shard, (value) => value)) {
+    updatedPostShards += 1;
+  }
+}
+console.log(
+  `post shards: ${docs.length} slugs (${updatedPostShards} updated, ${prunedPostShards} pruned)`,
+);
+
+writeArticleVersionShards(versionsProjection, (md) => renderMarkdown(md, DEFAULT_LOCALE));
 
 const gitCommit = readRepoHeadCommit();
 const commitAt = readRepoHeadCommitTimestamp();

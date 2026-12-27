@@ -1,93 +1,83 @@
 /**
  * 版本历史列表（页）— /posts/:slug/history
- * 倒序列出版本号 / 发布时间 / 变更说明，v2+ 提供零依赖行级折叠 Diff；
+ * 倒序列出版本号 / 发布时间 / 变更说明，v2+ 直接展示构建期预计算的折叠行级 Diff（含行号与 120 行截断提示）；
  * 已下架但曾公开过版本的文章按公开承诺继续展示历史归档。
  */
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   articleCurrentPath,
   articleHistorySummary,
   articleVersionPath,
-  computeTextDiff,
-  DEFAULT_LOCALE,
-  stripFrontmatterBlock,
-  type DiffLine,
-  type TextDiffSummary,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { DEFAULT_LOCALE } from '@walker/shared/i18n';
+import {
+  getCachedArticleVersionsShard,
+  hasArticleVersionShard,
+  loadArticleVersionsShard,
+} from '../article-versions';
 import { getPostBySlug } from '../content';
-import { getArticleVersions } from '../article-versions';
 import { useI18n } from '../i18n/context';
 import { useLocaleTranslations } from '../i18n/translations';
-import { safeDecodeSlug } from '../lib/render-article-html';
+import { prefetchProps } from '../lib/prefetch-routes';
 import { formatDateLocale, parseIsoDate } from '../shared/format';
+import {
+  MAX_VERSION_DIFF_LINES,
+  type PrecomputedArticleVersionsShard,
+} from '../shared/precomputed-types';
 import { WEB_ROUTES } from '../shared/routes';
-
-const MAX_DIFF_LINES = 120;
-
-interface VersionDiffView {
-  prevVersion: number;
-  addedCount: number;
-  removedCount: number;
-  hasChanges: boolean;
-  lines: DiffLine[];
-  truncatedCount: number;
-}
-
-function extractVisibleDiffLines(diff: TextDiffSummary): {
-  lines: DiffLine[];
-  truncatedCount: number;
-} {
-  const keep = new Set<number>();
-  diff.lines.forEach((line, idx) => {
-    if (line.type !== 'unchanged') {
-      if (idx > 0) keep.add(idx - 1);
-      keep.add(idx);
-      if (idx + 1 < diff.lines.length) keep.add(idx + 1);
-    }
-  });
-  const selected = diff.lines.filter((_, idx) => keep.has(idx));
-  if (selected.length <= MAX_DIFF_LINES) {
-    return { lines: selected, truncatedCount: 0 };
-  }
-  return {
-    lines: selected.slice(0, MAX_DIFF_LINES),
-    truncatedCount: selected.length - MAX_DIFF_LINES,
-  };
-}
+import { safeDecodeSlug } from '../shared/slug';
 
 export function PostHistoryPage() {
   const { slug = '' } = useParams();
+  const decodedSlug = safeDecodeSlug(slug);
+  return <PostHistoryBody key={decodedSlug} decodedSlug={decodedSlug} />;
+}
+
+function PostHistoryBody({ decodedSlug }: { decodedSlug: string }) {
   const { locale, path } = useI18n();
   const translations = useLocaleTranslations(locale);
   const isEn = locale === 'en';
-  const decodedSlug = safeDecodeSlug(slug);
   const post = getPostBySlug(decodedSlug);
-  const versions = getArticleVersions(decodedSlug);
   const browseHref = path(WEB_ROUTES.browse);
   const currentHref = path(articleCurrentPath(decodedSlug));
 
-  const diffsByVersion = useMemo(() => {
-    const map = new Map<number, VersionDiffView>();
-    for (let i = 1; i < versions.length; i += 1) {
-      const prev = versions[i - 1]!;
-      const curr = versions[i]!;
-      const diff = computeTextDiff(
-        stripFrontmatterBlock(prev.body),
-        stripFrontmatterBlock(curr.body),
-      );
-      const { lines, truncatedCount } = extractVisibleDiffLines(diff);
-      map.set(curr.version, {
-        prevVersion: prev.version,
-        addedCount: diff.addedCount,
-        removedCount: diff.removedCount,
-        hasChanges: diff.hasChanges,
-        lines,
-        truncatedCount,
-      });
+  const initialCached = getCachedArticleVersionsShard(decodedSlug);
+  const initialHasShard = hasArticleVersionShard(decodedSlug);
+  const [shard, setShard] = useState<PrecomputedArticleVersionsShard | null>(() => initialCached);
+  const [settledForSlug, setSettledForSlug] = useState<string | null>(() =>
+    initialCached || !initialHasShard ? decodedSlug : null,
+  );
+
+  useEffect(() => {
+    const cached = getCachedArticleVersionsShard(decodedSlug);
+    if (cached && cached.slug === decodedSlug) {
+      setShard(cached);
+      setSettledForSlug(decodedSlug);
+      return;
     }
-    return map;
-  }, [versions]);
+    if (!hasArticleVersionShard(decodedSlug)) {
+      setShard(null);
+      setSettledForSlug(decodedSlug);
+      return;
+    }
+    let cancelled = false;
+    void loadArticleVersionsShard(decodedSlug).then((loaded) => {
+      if (cancelled) return;
+      setShard(loaded?.slug === decodedSlug ? loaded : null);
+      setSettledForSlug(decodedSlug);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [decodedSlug]);
+
+  const activeShard = shard?.slug === decodedSlug ? shard : null;
+  if (!activeShard && settledForSlug !== decodedSlug) {
+    return <div className="measure page-loading" aria-busy="true" />;
+  }
+
+  const versions = activeShard?.versions ?? [];
 
   if (!post && versions.length === 0) {
     return (
@@ -98,8 +88,10 @@ export function PostHistoryPage() {
   }
 
   const isArchived = !post;
-  const translatedTitle = locale === DEFAULT_LOCALE ? '' : (translations.get(decodedSlug)?.title ?? '');
-  const displayTitle = translatedTitle || post?.title || versions[versions.length - 1]?.title || decodedSlug;
+  const translatedTitle =
+    locale === DEFAULT_LOCALE ? '' : (translations.get(decodedSlug)?.title ?? '');
+  const displayTitle =
+    translatedTitle || post?.title || versions[versions.length - 1]?.title || decodedSlug;
 
   return (
     <div className="measure">
@@ -144,10 +136,11 @@ export function PostHistoryPage() {
 
       <ol className="entry-list version-list" reversed>
         {[...versions].reverse().map((v) => {
-          const diff = diffsByVersion.get(v.version);
+          const diff = v.diff;
+          const versionHref = path(articleVersionPath(decodedSlug, v.version));
           return (
             <li key={v.version} className="version-item">
-              <Link to={path(articleVersionPath(decodedSlug, v.version))} className="entry">
+              <Link to={versionHref} className="entry" {...prefetchProps(versionHref)}>
                 <span className="entry-title">v{v.version}</span>
                 <span className="entry-meta">{formatDateLocale(parseIsoDate(v.publishedAt))}</span>
                 <span className="entry-dek">{v.note}</span>
@@ -167,6 +160,14 @@ export function PostHistoryPage() {
                             key={`${v.version}-${index}`}
                             className={`version-diff-line is-${line.type}`}
                           >
+                            <span className="version-diff-ln" aria-hidden="true">
+                              <span className="version-diff-ln-old">
+                                {line.oldLineNumber ?? ''}
+                              </span>
+                              <span className="version-diff-ln-new">
+                                {line.newLineNumber ?? ''}
+                              </span>
+                            </span>
                             <span className="version-diff-marker" aria-hidden="true">
                               {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
                             </span>
@@ -177,10 +178,15 @@ export function PostHistoryPage() {
                       {diff.truncatedCount > 0 ? (
                         <p className="version-diff-truncated">
                           {isEn
-                            ? `Showing first ${MAX_DIFF_LINES} changed lines (${diff.truncatedCount} more omitted).`
-                            : `仅展示前 ${MAX_DIFF_LINES} 行改动，其余 ${diff.truncatedCount} 行已截断。`}
+                            ? `Showing first ${MAX_VERSION_DIFF_LINES} changed lines (${diff.truncatedCount} more omitted).`
+                            : `仅展示前 ${MAX_VERSION_DIFF_LINES} 行改动，其余 ${diff.truncatedCount} 行已截断。`}
                         </p>
                       ) : null}
+                      <p className="version-diff-actions">
+                        <Link to={versionHref} className="version-snapshot-link" {...prefetchProps(versionHref)}>
+                          {isEn ? 'Open full snapshot →' : '阅读完整快照 →'}
+                        </Link>
+                      </p>
                     </div>
                   ) : (
                     <p className="meta version-diff-empty">

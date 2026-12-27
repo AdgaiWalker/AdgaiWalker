@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { comparePostsByActivityDesc } from '@walker/shared';
+import { comparePostsByActivityDesc } from '@walker/shared/content';
 import { applyLiveContentIndex, getAllItems, getBrowseItems, resetContentIndexToStatic } from '../content';
 import { WEB_ROUTES } from '../shared/routes';
 import { HomePage } from './HomePage';

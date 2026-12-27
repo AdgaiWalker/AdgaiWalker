@@ -3,7 +3,7 @@
  */
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { AssistantInteractionFeedback } from '@walker/shared';
+import type { AssistantInteractionFeedback } from '@walker/shared/assistant';
 import { getPostBySlug } from '../../content';
 import type { AssistantMessage } from '../../hooks/useAssistant';
 import { dualEntry } from '../../shared/dual-entry';

@@ -6,17 +6,16 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
 import matter from 'gray-matter';
+import { isValidContentSlug, normalizeLf } from '@walker/shared/content';
 import {
   deriveTranslationStatus,
   extractTranslationMeta,
-  isContentSha256,
   isSecondaryLocale,
-  isValidContentSlug,
-  normalizeLf,
   SECONDARY_LOCALES,
   type ContentTranslationStatus,
   type SecondaryLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
+import { isContentSha256 } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { atomicWriteFile, createKeyedLock } from '../common/fs-atomic';
 import { ApiError, validationError } from '../common/http-error';

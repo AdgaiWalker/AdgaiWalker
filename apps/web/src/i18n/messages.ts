@@ -2,7 +2,8 @@
  * 公开站中/英 UI 文案字典（类型安全 SSOT）。
  * 规则：无 Emoji、保持暖纸克制口吻、新增语言在此补一套同构键即可。
  */
-import { articleHistoryLabel, type SiteLocale } from '@walker/shared';
+import { articleHistoryLabel } from '@walker/shared/content';
+import type { SiteLocale } from '@walker/shared/i18n';
 
 export interface WebMessages {
   nav: {

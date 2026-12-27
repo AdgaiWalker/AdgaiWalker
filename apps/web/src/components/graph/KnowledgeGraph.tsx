@@ -1,10 +1,10 @@
 /**
  * 图谱组件 —— 组合画布、筛选设置与局部图。
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SlidersHorizontal, X } from 'lucide-react';
-import type { KnowledgeGraph as KnowledgeGraphData } from '@walker/shared';
+import type { KnowledgeGraph as KnowledgeGraphData } from '@walker/shared/graph';
 import { useI18n } from '../../i18n/context';
 import { dualEntry } from '../../shared/dual-entry';
 import { GraphCanvas } from './GraphCanvas';
@@ -12,6 +12,7 @@ import { GraphSettingsPanel } from './GraphSettingsPanel';
 import {
   applyGraphSettings,
   createDefaultGraphSettings,
+  graphQueryNeedsBodies,
   localNeighborhood,
   nodeHref,
   nodeQuery,
@@ -25,9 +26,18 @@ type Props = {
   local?: { centerId: string };
   initialSettings?: Partial<GraphSettings>;
   compact?: boolean;
+  onRequireBodies?: () => void;
 };
 
-export function KnowledgeGraph({ graph, bodies, height = 560, local, initialSettings, compact = false }: Props) {
+export function KnowledgeGraph({
+  graph,
+  bodies,
+  height = 560,
+  local,
+  initialSettings,
+  compact = false,
+  onRequireBodies,
+}: Props) {
   const navigate = useNavigate();
   const { t, path } = useI18n();
   const [settings, setSettings] = useState<GraphSettings>(() => {
@@ -42,6 +52,14 @@ export function KnowledgeGraph({ graph, bodies, height = 560, local, initialSett
   const setSearch = useCallback((search: string) => {
     setSettings((cur) => ({ ...cur, filters: { ...cur.filters, search } }));
   }, []);
+
+  const needsBodies = useMemo(
+    () => graphQueryNeedsBodies(settings.filters.search),
+    [settings.filters.search],
+  );
+  useEffect(() => {
+    if (needsBodies && onRequireBodies) onRequireBodies();
+  }, [needsBodies, onRequireBodies]);
 
   const baseGraph = useMemo(() => {
     if (local) return localNeighborhood(graph, local.centerId, settings.local);

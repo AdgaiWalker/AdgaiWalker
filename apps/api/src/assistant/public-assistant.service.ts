@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import {
   findPlacement,
   placementContentAvailable,
@@ -8,7 +8,7 @@ import {
   type PublicConversationHistory,
   type PublicAssistantStopStatus,
   type PublicPlacementManifest,
-} from '@walker/shared';
+} from '@walker/shared/assistant';
 import { newId } from '../common/ids';
 import { ApiError, validationError } from '../common/http-error';
 import { hashAnonId } from '../auth/anon-cookie';
@@ -16,6 +16,7 @@ import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
 import { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
 import { ASSISTANT_RUNNER, RULE_ASSISTANT, type AssistantRunnerPort } from '../ports/assistant-runner.port';
+import { CONVERSATION_ABORTER, type ConversationAbortRegistry } from '../ports/conversation-abort.port';
 import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
 import { AssistantEventRecorder } from './assistant-event-recorder.service';
@@ -79,11 +80,15 @@ type ActiveControllerEntry = {
 };
 
 @Injectable()
-export class PublicAssistantService {
+export class PublicAssistantService implements OnModuleInit, OnModuleDestroy {
   private readonly budget: DailyBudgetTracker;
   private readonly jevFastPath: JevFastPathService;
   private readonly inFlight = new Map<string, Promise<PublicAssistantAskResult>>();
   private readonly activeControllers = new Map<string, ActiveControllerEntry>();
+  private unregisterAborter: (() => void) | null = null;
+  private readonly abortHandler = (anonHash: string, placementKey: string, scopeSlug: string) => {
+    this.abortConversation(anonHash, placementKey, scopeSlug);
+  };
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfigPort,
@@ -95,9 +100,21 @@ export class PublicAssistantService {
     @Inject(PrismaConversationRepository) private readonly conversations: PrismaConversationRepository,
     @Optional() @Inject(JevFastPathService) jevFastPath?: JevFastPathService,
     @Optional() @Inject(ASSISTANT_RUNNER) private readonly defaultRunner?: AssistantRunnerPort,
+    @Optional() @Inject(CONVERSATION_ABORTER) private readonly abortRegistry?: ConversationAbortRegistry,
   ) {
     this.jevFastPath = jevFastPath ?? new JevFastPathService(this.config);
     this.budget = new DailyBudgetTracker(resolveAssistantDailyLimit());
+  }
+
+  onModuleInit(): void {
+    if (!this.unregisterAborter && this.abortRegistry) {
+      this.unregisterAborter = this.abortRegistry.register(this.abortHandler);
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.unregisterAborter?.();
+    this.unregisterAborter = null;
   }
 
   ask(input: PublicAssistantAskInput): Promise<PublicAssistantAskResult> {

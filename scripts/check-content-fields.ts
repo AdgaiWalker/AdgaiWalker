@@ -7,10 +7,10 @@ import { readdir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import matter from 'gray-matter';
 import {
-  isSecondaryLocale,
   missingPublishedPostFields,
   PUBLISHED_POST_REQUIRED_FIELDS,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { isSecondaryLocale } from '@walker/shared/i18n';
 import { contentLogDir, repoRoot } from './lib/paths';
 
 const REQUIRED_FIELDS = PUBLISHED_POST_REQUIRED_FIELDS;

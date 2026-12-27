@@ -10,7 +10,7 @@ import {
   type GoodloopContainerSummary,
   type GoodloopMovePosition,
   type GoodloopPageRef,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
 import {
   isGoodloopRecordInFlight,
   useGoodloopTree,

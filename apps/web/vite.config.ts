@@ -1,4 +1,3 @@
-import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
@@ -7,6 +6,8 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import {
   createApiProxyConfig,
+  createVersionJsonPlugin,
+  resolveBuildVersion,
   sharedPackageAliases,
   sharedVendorManualChunk,
 } from '../../scripts/lib/vite-shared';
@@ -82,41 +83,10 @@ function utf8TextAndProtocolPlugin(): Plugin {
 }
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-
-function resolveBuildVersion(): string {
-  const fromEnv =
-    process.env.WALKER_BUILD_VERSION?.trim() ||
-    process.env.VERCEL_GIT_COMMIT_SHA?.trim().slice(0, 7);
-  if (fromEnv) return fromEnv;
-  try {
-    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim() || 'dev';
-  } catch {
-    return 'dev';
-  }
-}
-
-/** 生成静态 dist/version.json（dev 中同路径返回），让静态站切回时能静默提示更新。 */
-function emitVersionJson(version: string): Plugin {
-  const payload = `${JSON.stringify({ version })}\n`;
-  return {
-    name: 'web-version-json',
-    configureServer(server) {
-      server.middlewares.use('/version.json', (_req, res) => {
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(payload);
-      });
-    },
-    generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'version.json', source: payload });
-    },
-  };
-}
-
-const buildVersion = resolveBuildVersion();
+const buildVersion = resolveBuildVersion({ includeVercelSha: true });
 
 export default defineConfig({
-  plugins: [react(), utf8TextAndProtocolPlugin(), emitVersionJson(buildVersion)],
+  plugins: [react(), utf8TextAndProtocolPlugin(), createVersionJsonPlugin('web-version-json', buildVersion)],
   publicDir: path.resolve(root, '../../public'),
   define: {
     __WEB_BUILD_VERSION__: JSON.stringify(buildVersion),
@@ -133,6 +103,7 @@ export default defineConfig({
           if (id.includes('/src/generated/content-index.json')) return 'data-content-index';
           if (id.includes('/src/generated/content-bodies.json')) return 'data-content-bodies';
           if (id.includes('/src/generated/content.json')) return 'data-content';
+          if (id.includes('/src/generated/versions-meta.json')) return 'data-versions-meta';
           if (id.includes('/src/generated/article-versions.json')) return 'data-versions';
           return undefined;
         },

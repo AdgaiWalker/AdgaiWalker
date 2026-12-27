@@ -6,11 +6,8 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {
-  normalizeLf,
-  validateGoodloopTree,
-  type GoodloopTree,
-} from '@walker/shared';
+import { normalizeLf } from '@walker/shared/content';
+import { validateGoodloopTree, type GoodloopTree } from '@walker/shared/goodloop';
 import {
   atomicWrite,
   gitSpawnBuf,

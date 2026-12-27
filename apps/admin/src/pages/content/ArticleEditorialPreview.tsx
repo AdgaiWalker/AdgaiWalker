@@ -7,12 +7,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { Monitor, Smartphone } from "lucide-react";
+import type { SiteLocale } from "@walker/shared/i18n";
 import {
   enhanceArticleMediaHtml,
   LOCAL_MEDIA_URL_PREFIX,
   parseExternalVideoUrl,
-  type SiteLocale,
-} from "@walker/shared";
+} from "@walker/shared/media";
 import { resolveMediaPreviewUrl } from "../../api/media";
 
 interface Props {

@@ -19,8 +19,6 @@ import { PrismaAdapter } from "../adapters/prisma.adapter";
 import { OperationsService } from "./operations.service";
 let app: INestApplication, base: string, dir: string;
 let db: NonNullable<ReturnType<PrismaAdapter["getClient"]>>;
-const agentId = `framework-${randomUUID()}`,
-  secondId = `framework-${randomUUID()}`;
 const token = "isolated-kernel-test-token";
 const headers = { "x-admin-token": token };
 beforeAll(async () => {
@@ -35,57 +33,8 @@ beforeAll(async () => {
   await app.listen(0, "127.0.0.1");
   base = await app.getUrl();
   db = app.get<PrismaAdapter>(PrismaAdapter).getClient()!;
-  await db.agentUnit.createMany({
-    data: [
-      {
-        id: agentId,
-        name: "隔离测试角色",
-        prompt: "不可出现在列表的提示词",
-        modelId: "test-model",
-      },
-      { id: secondId, name: "另一角色", prompt: "私有配置" },
-    ],
-  });
-  await db.agentRun.createMany({
-    data: [
-      {
-        id: `${agentId}-a`,
-        agentId,
-        instruction: "测试输入",
-        output: "测试结果",
-        model: "test-model",
-        status: "SUCCESS",
-        tokensPrompt: 4,
-        tokensCompletion: 6,
-        elapsedMs: 10,
-      },
-      {
-        id: `${agentId}-b`,
-        agentId,
-        instruction: "失败输入",
-        output: "",
-        model: "test-model",
-        status: "FAILED",
-      },
-      {
-        id: `${agentId}-c`,
-        agentId: secondId,
-        instruction: "另一角色输入",
-        output: "",
-        model: "test-model",
-      },
-    ],
-  });
 });
 afterAll(async () => {
-  if (db) {
-    await db.agentRun.deleteMany({
-      where: { agentId: { in: [agentId, secondId] } },
-    });
-    await db.agentUnit.deleteMany({
-      where: { id: { in: [agentId, secondId] } },
-    });
-  }
   await app?.close();
   if (dir) await rm(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();

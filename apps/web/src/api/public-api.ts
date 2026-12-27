@@ -3,20 +3,22 @@
  */
 import {
   parseAssistantStreamEvent,
-  parseIntakeStreamEvent,
-  PUBLIC_API_ROUTES,
   type AssistantInteractionInput,
   type AssistantStreamAccepted,
   type AssistantStreamEvent,
   type AssistantStreamResult,
+  type PublicAssistantStopStatus,
+  type PublicConversationHistory,
+  type PublicPlacementManifest,
+} from '@walker/shared/assistant';
+import {
+  parseIntakeStreamEvent,
+  PUBLIC_API_ROUTES,
   type ContentFeedbackResult,
   type IntakeResult,
   type IntakeStreamEvent,
   type LikeResult,
-  type PublicAssistantStopStatus,
-  type PublicConversationHistory,
-  type PublicPlacementManifest,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { ApiError, publicRequest } from './http';
 import { consumePostSse } from './sse-client';
 

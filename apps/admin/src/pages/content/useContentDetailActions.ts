@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { buildSocialCopyText, extractSummaryFromRaw, type OpsContentDetail } from "@walker/shared";
+import { buildSocialCopyText, extractSummaryFromRaw } from "@walker/shared/content";
+import type { OpsContentDetail } from "@walker/shared/ops";
 import { ApiError } from "../../api/http";
 import {
   downloadTextFile, exportAdminContent, fetchContentDetail, useCancelContentRelease, useContentVersion,

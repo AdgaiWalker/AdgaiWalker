@@ -4,7 +4,6 @@
 
 export const LOCAL_MEDIA_URL_PREFIX = '/uploads/media/' as const;
 export const LOCAL_MEDIA_FILENAME_RE = /^[a-f0-9]{16,64}\.(?:webp|png|jpg|jpeg|gif|avif)$/;
-export const REMOTE_MEDIA_KEY_RE = /^media\/(?:images|videos|posters)\/[a-f0-9]{16,64}\.(?:webp|png|jpg|jpeg|gif|avif|mp4|webm|mov)$/;
 
 export const MEDIA_MAX_LOCAL_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MEDIA_MAX_REMOTE_IMAGE_BYTES = 15 * 1024 * 1024;

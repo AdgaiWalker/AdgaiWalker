@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { ContentRelease, ContentReleaseStage } from '@walker/shared';
-import { computePublicItemHashSafe, stripFrontmatterBlock } from '@walker/shared';
+import type { ContentRelease, ContentReleaseStage } from '@walker/shared/ops';
+import { stripFrontmatterBlock } from '@walker/shared/content';
+import { computePublicItemHashSafe } from '@walker/shared/ops';
 import { describe, expect, it, vi } from 'vitest';
 import { contentApprovalHash } from '../adapters/content-approval.persistence';
 import { sha256Hex } from '../common/crypto';

@@ -9,7 +9,7 @@ import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $ctx, $prose, $view } from "@milkdown/kit/utils";
-import { formatMediaDuration, formatMediaUrl, isSafeMediaUrl, parseMediaUrl } from "@walker/shared";
+import { formatMediaDuration, formatMediaUrl, isSafeMediaUrl, parseMediaUrl } from "@walker/shared/media";
 import { resolveMediaPreviewUrl } from "../../api/media";
 import { extractStandaloneExternalVideo, walkerExternalVideoPlugin } from "./milkdown-external-video";
 import { attachEdgeResizeHandles, el } from "./milkdown-media-resize";

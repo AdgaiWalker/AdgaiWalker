@@ -1,4 +1,4 @@
-import { isValidContentSlug, normalizeLf, PUBLIC_SUMMARY_PLACEHOLDER } from "@walker/shared";
+import { isValidContentSlug, normalizeLf, PUBLIC_SUMMARY_PLACEHOLDER } from "@walker/shared/content";
 import {
   parseDocFrontmatter,
   quoteFrontmatterText,

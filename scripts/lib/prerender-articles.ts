@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {
   ARTICLE_VERSION_PERMANENCE_NOTE,
   articleCurrentPath,
@@ -5,25 +6,33 @@ import {
   articleHistorySummary,
   articleVersionListPath,
   articleVersionPath,
+  getBrowseItems,
+  isBrowsePostType,
+  isSubstantiallyRevised,
+  sortSeriesMembers,
+  stripFrontmatterBlock,
+  type GeneratedContentItem,
+  type ProjectedArticleVersion,
+} from '@walker/shared/content';
+import { deriveRelatedSlugs } from '@walker/shared/graph';
+import {
   buildAlternateLinks,
   buildBlogPostingJsonLdGraph,
   buildCommonJsonLdNodes,
   DEFAULT_LOCALE,
-  deriveRelatedSlugs,
-  getBrowseItems,
-  isBrowsePostType,
-  isSubstantiallyRevised,
   LOCALE_META,
   localizePath,
   resolveSiteAssetUrl,
   SECONDARY_LOCALES,
-  sortSeriesMembers,
-  stripFrontmatterBlock,
   wrapJsonLdGraph,
-  type GeneratedContentItem,
-  type ProjectedArticleVersion,
   type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
+import type {
+  PrecomputedArticleVersionsShard,
+  PrecomputedPostShard,
+  WalkerPageDataIsland,
+} from '../../apps/web/src/shared/precomputed-types';
+import { articleVersionShardJsonPath, postShardJsonPath } from './paths';
 import { AUTHOR } from './site';
 import {
   displayDate,
@@ -38,6 +47,15 @@ import {
 function resolveVersionTitle(version: ProjectedArticleVersion, fallbackSlug: string): string {
   const maybeTitle = version.title;
   return typeof maybeTitle === 'string' && maybeTitle.trim() ? maybeTitle.trim() : fallbackSlug;
+}
+
+function readJsonShard<T>(filePath: string): T | null {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+  } catch {
+    return null;
+  }
 }
 
 /** 对全部 publicItems（含 wise 与 tool）输出独立静态详情页与 `<meta name="content-hash">`。 */
@@ -115,6 +133,11 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
     }
     const alternates = availableLocales.length > 1 ? buildAlternateLinks(pathname, availableLocales) : [];
 
+    const postShard = readJsonShard<PrecomputedPostShard>(postShardJsonPath(doc.slug));
+    const zhPageData: WalkerPageDataIsland | undefined = postShard
+      ? { kind: 'post', slug: doc.slug, locale: DEFAULT_LOCALE, data: postShard }
+      : undefined;
+
     writeHtmlRoute(
       distDir,
       pathname,
@@ -138,6 +161,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
           alternates,
         }),
         body: articleBody,
+        pageData: zhPageData,
         schema: buildBlogPostingJsonLdGraph({
           pathname,
           browsePath: '/posts',
@@ -185,6 +209,10 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
     </article>
   </main>`;
 
+      const locPageData: WalkerPageDataIsland | undefined = postShard
+        ? { kind: 'post', slug: doc.slug, locale: secLocale, data: postShard }
+        : undefined;
+
       writeHtmlRoute(
         distDir,
         locPath,
@@ -208,6 +236,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
             alternates: hasTranslation ? alternates : [],
           }),
           body: locBody,
+          pageData: locPageData,
           schema: buildBlogPostingJsonLdGraph({
             pathname: hasTranslation ? locPath : pathname,
             browsePath: locBrowse,
@@ -267,6 +296,13 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
       .join('')}</ol>
     <p>${isRemoved ? '<a href="/posts">回到文章目录</a>' : `<a href="${escapeHtml(currentPath)}">回到当前版本</a>`}</p>
   </main>`;
+    const versionsShard = readJsonShard<PrecomputedArticleVersionsShard>(
+      articleVersionShardJsonPath(versionSlug),
+    );
+    const historyPageData: WalkerPageDataIsland | undefined = versionsShard
+      ? { kind: 'versions', slug: versionSlug, data: versionsShard }
+      : undefined;
+
     writeHtmlRoute(
       distDir,
       historyPath,
@@ -279,6 +315,7 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
           indexable: !isRemoved,
         }),
         body: historyBody,
+        pageData: historyPageData,
         schema: wrapJsonLdGraph(buildCommonJsonLdNodes(historyPath, `版本历史 · ${docTitle}`, docSummary)),
       }),
     );
@@ -301,6 +338,9 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
         <p><a href="${escapeHtml(historyPath)}">查看全部 ${versionList.length} 个版本</a> · ${isRemoved ? '<a href="/posts">文章目录</a>' : `<a href="${escapeHtml(currentPath)}">当前版本</a>`}</p></footer>
       </article>
     </main>`;
+      const versionPageData: WalkerPageDataIsland | undefined = versionsShard
+        ? { kind: 'versions', slug: versionSlug, version: v.version, data: versionsShard }
+        : undefined;
       writeHtmlRoute(
         distDir,
         versionPath,
@@ -313,6 +353,7 @@ export function prerenderArticleVersionPages(ctx: PrerenderContext): void {
             indexable: !isRemoved,
           }),
           body: versionBody,
+          pageData: versionPageData,
           schema: wrapJsonLdGraph(buildCommonJsonLdNodes(versionPath, `${vTitle} v${v.version}`, docSummary)),
         }),
       );

@@ -2,7 +2,7 @@
  * 图谱画布 —— 托管 Obsidian 引擎与节点右键菜单。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { GraphEdge, GraphNode } from '@walker/shared';
+import type { GraphEdge, GraphNode } from '@walker/shared/graph';
 import { GraphEngine } from './obsidian/engine';
 import { DEFAULT_RENDER_PALETTE, type RenderPalette } from './obsidian/renderer';
 import type { GraphColorKey } from './obsidian/constants';

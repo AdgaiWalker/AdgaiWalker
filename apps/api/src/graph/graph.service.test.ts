@@ -2,8 +2,7 @@ import {
   describe,
   expect,
   it } from 'vitest';
-import { buildKnowledgeGraph,
-  type KnowledgeGraph } from '@walker/shared';
+import { buildKnowledgeGraph, type KnowledgeGraph } from '@walker/shared/graph';
 import type { FsKnowledgeGraph,
 } from '../adapters/fs-knowledge-graph';
 import { GraphService } from './graph.service';

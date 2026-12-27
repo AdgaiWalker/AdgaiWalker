@@ -11,10 +11,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
-import {
-  parseModelDirectory,
-  type ModelDirectorySnapshot,
-} from '@walker/shared';
+import { parseModelDirectory, type ModelDirectorySnapshot } from '@walker/shared/assistant';
 import { readAllCredentials } from '../runtime/dsh-credentials-file';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
 import { readSettingsObject } from '../runtime/dsh-settings-file';

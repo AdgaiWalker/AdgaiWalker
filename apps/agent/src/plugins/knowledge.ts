@@ -5,7 +5,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { buildKnowledgeGraph, findGraphNode, graphNeighbors, isPublicSlugDenied, noteNodeId, type GraphNode, type KnowledgeGraph } from '@walker/shared';
+import {
+  buildKnowledgeGraph,
+  findGraphNode,
+  graphNeighbors,
+  noteNodeId,
+  type GraphNode,
+  type KnowledgeGraph,
+} from '@walker/shared/graph';
+import { isPublicSlugDenied } from '@walker/shared/ops';
 import type { KnowledgeEntry, MethodologyGroup, SearchHit } from '../types.js';
 import { readDenyState, readPrivateDevEntries, readPublicSnapshotEntries } from './knowledge-loader.js';
 

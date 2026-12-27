@@ -19,12 +19,10 @@ import {
   KNOWN_PROVIDER_INTERFACES,
   modelPresetsFor,
   WIRE_PROTOCOLS,
-  type ModelConfigView,
   type ModelDirectoryProvider,
-  type ModelProviderView,
-  type ModelTestResult,
   type WireProtocol,
-  } from '@walker/shared';
+} from '@walker/shared/assistant';
+import type { ModelConfigView, ModelProviderView, ModelTestResult } from '@walker/shared/ops';
 import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { FsModelCredential } from '../adapters/fs-model-credential';
 import { validationError } from '../common/http-error';

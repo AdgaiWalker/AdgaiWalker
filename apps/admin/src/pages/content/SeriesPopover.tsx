@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
-import { sortSeriesMembers, type ContentLedgerEntry } from "@walker/shared";
+import { sortSeriesMembers } from "@walker/shared/content";
+import type { ContentLedgerEntry } from "@walker/shared/ops";
 import { exportSeriesFile, useMutateSeries, useSaveContent } from "../../api/queries";
 import { autoSlug, buildContinuationDraft, computeNextSeriesOrder } from "../../shared/frontmatter-workflows";
 import { ADMIN_ROUTES as R } from "../../shared/routes";

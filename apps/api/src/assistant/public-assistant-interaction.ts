@@ -1,12 +1,14 @@
 import {
+  isValidAssistantBody,
+  parseAssistantInteraction,
+  type PublicPlacementManifest,
+} from '@walker/shared/assistant';
+import { redactSensitiveText } from '@walker/shared/guards';
+import {
   ASSISTANT_INTERACTION_FEATURE_KEY,
   FEATURE_FAIL_CODES,
   RATE_LIMITS,
-  isValidAssistantBody,
-  parseAssistantInteraction,
-  redactSensitiveText,
-  type PublicPlacementManifest,
-  } from '@walker/shared';
+} from '@walker/shared/ops';
 import { randomUUID } from 'node:crypto';
 import { hashAnonId } from '../auth/anon-cookie';
 import { sha256Hex } from '../common/crypto';

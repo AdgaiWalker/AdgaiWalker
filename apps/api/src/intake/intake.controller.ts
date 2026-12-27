@@ -9,11 +9,8 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import {
-  CLUE_QUOTA_MIN_LENGTH,
-  RATE_LIMITS,
-  RATE_WINDOW_MINUTES,
-} from '@walker/shared';
+import { CLUE_QUOTA_MIN_LENGTH } from '@walker/shared/assistant';
+import { RATE_LIMITS, RATE_WINDOW_MINUTES } from '@walker/shared/ops';
 import { getGuestQuota } from '../adapters/prisma-guest-quota.adapter';
 import {
   extractClientIpKey,

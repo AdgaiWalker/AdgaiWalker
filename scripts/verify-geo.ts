@@ -7,24 +7,30 @@ import path from 'node:path';
 import matter from 'gray-matter';
 import {
   auditSeriesContinuity,
-  canonicalizeWorkflowMarkdown,
   comparePostsByActivityDesc,
-  extractLocalMediaFiles,
   getBrowseItems,
+  PUBLIC_SUMMARY_PLACEHOLDER,
+  type GeneratedContent,
+} from '@walker/shared/content';
+import {
   GOODLOOP_RIVER_ORIGIN,
   isValidStreamManifest,
   IWALK_STREAM_ID,
+  STREAM_RIVER_CONTRACT_VERSION,
+} from '@walker/shared/goodloop';
+import {
   LOCALE_META,
   localizePath,
-  PUBLIC_SUMMARY_PLACEHOLDER,
   SECONDARY_LOCALES,
-  STREAM_RIVER_CONTRACT_VERSION,
   SUPPORTED_LOCALES,
+  type GeneratedTranslationsBundle,
+} from '@walker/shared/i18n';
+import { extractLocalMediaFiles } from '@walker/shared/media';
+import {
+  canonicalizeWorkflowMarkdown,
   validateBotNodeManifest,
   validateWorkflowPackParts,
-  type GeneratedContent,
-  type GeneratedTranslationsBundle,
-} from '@walker/shared';
+} from '@walker/shared/workflow';
 import {
   collectReadablePublicSlugs,
   getHomeWorkSections,

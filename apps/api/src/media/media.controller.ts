@@ -3,7 +3,7 @@
  */
 import { Body, Controller, Get, HttpStatus, Inject, Param, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { MEDIA_MAX_LOCAL_IMAGE_BYTES } from '@walker/shared';
+import { MEDIA_MAX_LOCAL_IMAGE_BYTES } from '@walker/shared/media';
 import { ApiError, validationError } from '../common/http-error';
 import { MediaService } from './media.service';
 

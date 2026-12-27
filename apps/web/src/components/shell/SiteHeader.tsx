@@ -4,7 +4,7 @@
 import { Moon, Search, Sun, SunMoon } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LOCALE_META, SITE_NAME } from '@walker/shared';
+import { LOCALE_META, SITE_NAME } from '@walker/shared/i18n';
 import { persistLocalePreference, useI18n } from '../../i18n/context';
 import { cycleThemePreference, getThemePreference, type ThemePreference } from '../../lib/theme';
 import { prefetchProps } from '../../lib/prefetch-routes';

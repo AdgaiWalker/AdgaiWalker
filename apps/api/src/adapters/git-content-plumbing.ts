@@ -6,18 +6,16 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   appendArticleVersion,
-  extractLocalMediaFiles,
   isArticleVersionIndex,
-  isSecondaryLocale,
   isValidContentSlug,
   normalizeLf,
   removeArticleVersionTag,
   upsertCurrentArticleVersion,
   type ArticleVersionIndex,
-  type ContentDraftBackupResult,
-  type ContentSyncPullResult,
-  type SecondaryLocale,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { isSecondaryLocale, type SecondaryLocale } from '@walker/shared/i18n';
+import { extractLocalMediaFiles } from '@walker/shared/media';
+import type { ContentDraftBackupResult, ContentSyncPullResult } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import {
   applyIndexMutationOntoTree,

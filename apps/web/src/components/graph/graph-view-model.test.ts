@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildKnowledgeGraph, type GraphNode, type KnowledgeGraph } from '@walker/shared';
+import { buildKnowledgeGraph, type GraphNode, type KnowledgeGraph } from '@walker/shared/graph';
 import {
   applyGraphSettings,
   createDefaultGraphSettings,
   GRAPH_DEFAULT_SETTINGS,
+  graphQueryNeedsBodies,
   localNeighborhood,
   type GraphSettings,
 } from './graph-view-model';
@@ -73,6 +74,13 @@ describe('过滤器', () => {
     const broken = apply(graph, withSettings({ filters: { search: '((a' } }));
     expect(broken.queryError).not.toBeNull();
     expect(broken.nodes.length).toBe(apply(graph, createDefaultGraphSettings()).nodes.length);
+
+    expect(graphQueryNeedsBodies('')).toBe(false);
+    expect(graphQueryNeedsBodies('tag:#AI')).toBe(false);
+    expect(graphQueryNeedsBodies('file:ferry [series:Ferry]')).toBe(false);
+    expect(graphQueryNeedsBodies('content:差距')).toBe(true);
+    expect(graphQueryNeedsBodies('line:(a b)')).toBe(true);
+    expect(graphQueryNeedsBodies('ferry')).toBe(true);
   });
 });
 

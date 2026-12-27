@@ -8,11 +8,92 @@ import type {
   KnowledgeGraph,
 } from './graph-types.js';
 
+type CachedGraphIndex = {
+  nodesRef: KnowledgeGraph['nodes'];
+  edgesRef: KnowledgeGraph['edges'];
+  nodeCount: number;
+  edgeCount: number;
+  nodeById: Map<string, GraphNode>;
+  nodeOrder: Map<string, number>;
+  adjacency: Map<string, string[]>;
+  incidentEdges: Map<string, Array<{ edge: GraphEdge; index: number }>>;
+};
+
+const graphIndexCache = new WeakMap<KnowledgeGraph, CachedGraphIndex>();
+
+function getGraphIndex(graph: KnowledgeGraph): CachedGraphIndex {
+  const existing = graphIndexCache.get(graph);
+  if (
+    existing &&
+    existing.nodesRef === graph.nodes &&
+    existing.edgesRef === graph.edges &&
+    existing.nodeCount === graph.nodes.length &&
+    existing.edgeCount === graph.edges.length
+  ) {
+    return existing;
+  }
+
+  const nodeById = new Map<string, GraphNode>();
+  const nodeOrder = new Map<string, number>();
+  for (let i = 0; i < graph.nodes.length; i += 1) {
+    const node = graph.nodes[i]!;
+    nodeById.set(node.id, node);
+    nodeOrder.set(node.id, i);
+  }
+
+  const adjacency = new Map<string, string[]>();
+  const incidentEdges = new Map<string, Array<{ edge: GraphEdge; index: number }>>();
+  for (let i = 0; i < graph.edges.length; i += 1) {
+    const edge = graph.edges[i]!;
+    let srcAdj = adjacency.get(edge.source);
+    if (!srcAdj) {
+      srcAdj = [];
+      adjacency.set(edge.source, srcAdj);
+    }
+    srcAdj.push(edge.target);
+
+    let tgtAdj = adjacency.get(edge.target);
+    if (!tgtAdj) {
+      tgtAdj = [];
+      adjacency.set(edge.target, tgtAdj);
+    }
+    tgtAdj.push(edge.source);
+
+    let srcInc = incidentEdges.get(edge.source);
+    if (!srcInc) {
+      srcInc = [];
+      incidentEdges.set(edge.source, srcInc);
+    }
+    srcInc.push({ edge, index: i });
+  }
+
+  const index: CachedGraphIndex = {
+    nodesRef: graph.nodes,
+    edgesRef: graph.edges,
+    nodeCount: graph.nodes.length,
+    edgeCount: graph.edges.length,
+    nodeById,
+    nodeOrder,
+    adjacency,
+    incidentEdges,
+  };
+  graphIndexCache.set(graph, index);
+  return index;
+}
+
 export function findGraphNode(
   graph: KnowledgeGraph,
   id: string,
 ): GraphNode | undefined {
-  return graph.nodes.find((node) => node.id === id);
+  const index = getGraphIndex(graph);
+  const node = index.nodeById.get(id);
+  if (!node) return undefined;
+  const order = index.nodeOrder.get(id);
+  if (order === undefined || graph.nodes[order] !== node || node.id !== id) {
+    graphIndexCache.delete(graph);
+    return getGraphIndex(graph).nodeById.get(id);
+  }
+  return node;
 }
 
 export type GraphNeighborhood = {
@@ -32,23 +113,16 @@ export function graphNeighbors(
   depth = 1,
 ): GraphNeighborhood {
   const wantedDepth = Math.max(1, Math.min(5, Math.floor(depth)));
-  const center = findGraphNode(graph, nodeId);
+  const index = getGraphIndex(graph);
+  const center = index.nodeById.get(nodeId);
   if (!center) return { centerId: nodeId, depth: wantedDepth, nodes: [], edges: [] };
-
-  const adjacency = new Map<string, string[]>();
-  for (const edge of graph.edges) {
-    if (!adjacency.has(edge.source)) adjacency.set(edge.source, []);
-    if (!adjacency.has(edge.target)) adjacency.set(edge.target, []);
-    adjacency.get(edge.source)!.push(edge.target);
-    adjacency.get(edge.target)!.push(edge.source);
-  }
 
   const visited = new Set<string>([nodeId]);
   let frontier = [nodeId];
   for (let level = 0; level < wantedDepth; level += 1) {
     const next: string[] = [];
     for (const id of frontier) {
-      for (const neighbour of adjacency.get(id) ?? []) {
+      for (const neighbour of index.adjacency.get(id) ?? []) {
         if (visited.has(neighbour)) continue;
         visited.add(neighbour);
         next.push(neighbour);
@@ -58,11 +132,26 @@ export function graphNeighbors(
     frontier = next;
   }
 
-  const nodes = graph.nodes.filter((node) => visited.has(node.id));
-  const edges = graph.edges.filter(
-    (edge) => visited.has(edge.source) && visited.has(edge.target),
-  );
-  return { centerId: nodeId, depth: wantedDepth, nodes, edges };
+  const orderedNodes: Array<{ node: GraphNode; order: number }> = [];
+  const orderedEdges: Array<{ edge: GraphEdge; order: number }> = [];
+  for (const id of visited) {
+    const node = index.nodeById.get(id);
+    if (node) orderedNodes.push({ node, order: index.nodeOrder.get(id) ?? 0 });
+    for (const entry of index.incidentEdges.get(id) ?? []) {
+      if (visited.has(entry.edge.target)) {
+        orderedEdges.push({ edge: entry.edge, order: entry.index });
+      }
+    }
+  }
+  orderedNodes.sort((a, b) => a.order - b.order);
+  orderedEdges.sort((a, b) => a.order - b.order);
+
+  return {
+    centerId: nodeId,
+    depth: wantedDepth,
+    nodes: orderedNodes.map((entry) => entry.node),
+    edges: orderedEdges.map((entry) => entry.edge),
+  };
 }
 
 export type GraphIssueKind =

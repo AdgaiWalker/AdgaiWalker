@@ -4,44 +4,92 @@
  * 纪律：
  * - canonical 指向当前版（已下架文章则指向版本自身，避免指向 404）。
  * - 页面明示永久保留承诺。
- * - 数据只来自构建期投影（article-versions.json），无直连查询。
+ * - 数据直接消费构建期预渲染分片（versions/<slug>.json 与 #__WALKER_PAGE_DATA__），无客户端 Markdown 解析。
  */
-import { useMemo, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ARTICLE_VERSION_OUTDATED_NOTE,
   ARTICLE_VERSION_PERMANENCE_NOTE,
   articleCurrentPath,
   articleVersionListPath,
-  DEFAULT_LOCALE,
-  LOCALE_META,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { DEFAULT_LOCALE, LOCALE_META } from '@walker/shared/i18n';
+import {
+  getArticleVersionCount,
+  getCachedArticleVersionsShard,
+  hasArticleVersionShard,
+  loadArticleVersionsShard,
+} from '../article-versions';
 import { getPostBySlug } from '../content';
-import { getArticleVersion, getArticleVersionCount } from '../article-versions';
 import { ArticleMediaEnhancer } from '../components/article/ArticleMediaEnhancer';
 import { useI18n } from '../i18n/context';
-import { renderArticleHtml, safeDecodeSlug } from '../lib/render-article-html';
 import { formatDateLocale, parseIsoDate } from '../shared/format';
+import type { PrecomputedArticleVersionsShard } from '../shared/precomputed-types';
 import { WEB_ROUTES } from '../shared/routes';
+import { safeDecodeSlug } from '../shared/slug';
 
 export function PostVersionPage() {
   const { slug = '', version = '' } = useParams();
+  const decodedSlug = safeDecodeSlug(slug);
+  return <PostVersionBody key={`${decodedSlug}:${version}`} decodedSlug={decodedSlug} version={version} />;
+}
+
+function PostVersionBody({ decodedSlug, version }: { decodedSlug: string; version: string }) {
   const { locale, path } = useI18n();
   const bodyRef = useRef<HTMLDivElement>(null);
   const isEn = locale === 'en';
-  const decodedSlug = safeDecodeSlug(slug);
   const n = Number(version);
+  const validVersion = Number.isInteger(n) && n >= 1;
   const post = getPostBySlug(decodedSlug);
-  const entry = Number.isInteger(n) && n >= 1 ? getArticleVersion(decodedSlug, n) : null;
-  const total = getArticleVersionCount(decodedSlug);
+
+  const initialCached = validVersion ? getCachedArticleVersionsShard(decodedSlug, n) : null;
+  const initialHasShard = validVersion && hasArticleVersionShard(decodedSlug);
+  const [shard, setShard] = useState<PrecomputedArticleVersionsShard | null>(() => initialCached);
+  const [settledKey, setSettledKey] = useState<string | null>(() =>
+    initialCached || !initialHasShard ? `${decodedSlug}:${version}` : null,
+  );
+
+  useEffect(() => {
+    const routeKey = `${decodedSlug}:${version}`;
+    if (!validVersion) {
+      setShard(null);
+      setSettledKey(routeKey);
+      return;
+    }
+    const cached = getCachedArticleVersionsShard(decodedSlug, n);
+    if (cached && cached.slug === decodedSlug) {
+      setShard(cached);
+      setSettledKey(routeKey);
+      return;
+    }
+    if (!hasArticleVersionShard(decodedSlug)) {
+      setShard(null);
+      setSettledKey(routeKey);
+      return;
+    }
+    let cancelled = false;
+    void loadArticleVersionsShard(decodedSlug, n).then((loaded) => {
+      if (cancelled) return;
+      setShard(loaded?.slug === decodedSlug ? loaded : null);
+      setSettledKey(routeKey);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [decodedSlug, n, validVersion, version]);
+
   const browseHref = path(WEB_ROUTES.browse);
   const currentHref = path(articleCurrentPath(decodedSlug));
   const historyHref = path(articleVersionListPath(decodedSlug));
 
-  const html = useMemo(() => {
-    if (!entry) return '';
-    return renderArticleHtml(entry.body, { stripFrontmatter: true, locale });
-  }, [entry, locale]);
+  const activeShard = shard?.slug === decodedSlug ? shard : null;
+  if (!activeShard && settledKey !== `${decodedSlug}:${version}`) {
+    return <div className="measure page-loading" aria-busy="true" />;
+  }
+
+  const entry = validVersion ? (activeShard?.versions.find((v) => v.version === n) ?? null) : null;
+  const total = activeShard?.versions.length ?? getArticleVersionCount(decodedSlug);
 
   if (!entry) {
     return (
@@ -60,6 +108,7 @@ export function PostVersionPage() {
 
   const isArchived = !post;
   const displayTitle = post?.title ?? entry.title ?? decodedSlug;
+  const html = entry.html;
 
   return (
     <article className="measure article">

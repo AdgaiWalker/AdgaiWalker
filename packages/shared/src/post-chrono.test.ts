@@ -53,8 +53,16 @@ describe('post-chrono（文章活跃时间轴与里程碑修订）', () => {
     const tieItems = [
       { slug: 'z-slug', title: '相同标题', date: '2026-09-01', series: 'A', seriesOrder: null },
       { slug: 'a-slug', title: '相同标题', date: '2026-09-01', series: 'A', seriesOrder: 1 },
+      { slug: 'plain', title: '啊无系列', date: '2026-09-01' },
       { slug: 'other', title: '啊另一系列', date: '2026-09-01', series: 'B', seriesOrder: 99 },
+      { slug: 'b-slug', title: '相同标题', date: '2026-09-01', series: 'A', seriesOrder: null },
     ];
-    expect(tieItems.sort(comparePostsByActivityDesc).map((i) => i.slug)).toEqual(['other', 'a-slug', 'z-slug']);
+    expect(tieItems.sort(comparePostsByActivityDesc).map((i) => i.slug)).toEqual([
+      'a-slug',
+      'b-slug',
+      'z-slug',
+      'other',
+      'plain',
+    ]);
   });
 });

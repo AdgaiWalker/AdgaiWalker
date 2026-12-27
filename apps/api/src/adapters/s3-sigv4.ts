@@ -5,7 +5,8 @@
  * 1) 浏览器直传对象存储的短时预签名 PUT URL（避免大视频经过低带宽 API 服务器）；
  * 2) 服务端只读 HEAD Bucket 连通性与凭据校验。
  */
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac } from 'node:crypto';
+import { sha256Hex } from '../common/crypto';
 
 export interface S3ConnectionConfig {
   endpoint: string;
@@ -47,10 +48,6 @@ export interface SignedPutObjectRequest {
 }
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
-
-function sha256Hex(value: string | Buffer): string {
-  return createHash('sha256').update(value).digest('hex');
-}
 
 function hmacBuf(key: string | Buffer, data: string): Buffer {
   return createHmac('sha256', key).update(data, 'utf8').digest();

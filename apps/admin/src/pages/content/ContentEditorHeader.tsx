@@ -8,9 +8,11 @@ import {
   buildXShareIntentUrl,
   getPublicPostUrl,
   type ContentVisibility,
-  type GoodloopPublishRecord,
-  type GoodloopSlugLocation,
-} from "@walker/shared";
+} from "@walker/shared/content";
+import type {
+  GoodloopPublishRecord,
+  GoodloopSlugLocation,
+} from "@walker/shared/goodloop";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 
 export interface ReleaseStripView { show: boolean; tone: "" | "ok" | "warn" | "err"; text: string; }

@@ -4,24 +4,17 @@
 import { marked } from 'marked';
 import {
   articleCurrentPath,
-  DEFAULT_LOCALE,
-  enhanceArticleMediaHtml,
   expandWikiLinks,
-  localizePath,
   stripFrontmatterBlock,
-  type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { DEFAULT_LOCALE, localizePath, type SiteLocale } from '@walker/shared/i18n';
+import { enhanceArticleMediaHtml } from '@walker/shared/media';
 import { getPostBySlug } from '../content';
 import { sanitizeHtml } from '../components/ui/SafeMarkdown';
 import { demoteBodyHeadings } from '../shared/article-outline';
+import { safeDecodeSlug } from '../shared/slug';
 
-export function safeDecodeSlug(raw: string): string {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
+export { safeDecodeSlug };
 
 const HTML_CACHE_MAX_ENTRIES = 64;
 const htmlCache = new Map<string, string>();

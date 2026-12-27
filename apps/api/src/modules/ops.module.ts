@@ -14,12 +14,12 @@ import { ActivityService } from '../operations/activity.service';
 import { AdminRequestLogController } from '../operations/admin-request-log.controller';
 import { OperationsController } from '../operations/operations.controller';
 import { OperationsService } from '../operations/operations.service';
-import { AssistantModule } from './assistant.module';
+import { ConversationLogModule } from './conversation-log.module';
 import { ContentModule } from './content.module';
 
 /** 健康检查、运营活动流、后台操作日志、进程内监控、知识图谱与模型配置 */
 @Module({
-  imports: [ContentModule, AssistantModule],
+  imports: [ContentModule, ConversationLogModule],
   controllers: [
     HealthController,
     OperationsController,

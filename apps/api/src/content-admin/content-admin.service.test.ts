@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { Test } from '@nestjs/testing';
-import { verifyContentBundle } from '@walker/shared';
+import { verifyContentBundle } from '@walker/shared/content';
 import { afterEach,
   describe,
   expect,

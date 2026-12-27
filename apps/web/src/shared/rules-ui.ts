@@ -1,7 +1,8 @@
 /**
  * 前台展示用规则文案（限流数字与 packages/shared 同源，不在 UI 重写状态机）
  */
-import { CLUE_BODY_MIN_LENGTH, GUEST_INTAKE_QUOTA, RATE_LIMITS, RATE_WINDOW_MINUTES } from '@walker/shared';
+import { CLUE_BODY_MIN_LENGTH } from '@walker/shared/assistant';
+import { GUEST_INTAKE_QUOTA, RATE_LIMITS, RATE_WINDOW_MINUTES } from '@walker/shared/ops';
 
 export const GUEST_RATE_LIMIT = RATE_LIMITS.guestPerWindow;
 export { CLUE_BODY_MIN_LENGTH, GUEST_INTAKE_QUOTA, RATE_WINDOW_MINUTES };

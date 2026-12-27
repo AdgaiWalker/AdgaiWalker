@@ -4,7 +4,7 @@ import { RefreshCw, TriangleAlert } from "lucide-react";
 import {
   RUNTIME_REQUEST_OUTCOME_LABELS, formatRuntimeDuration, formatRuntimeRatio,
   isRuntimeRequestError, isRuntimeRequestInterrupted, type RuntimeRequestEntry,
-} from "@walker/shared";
+} from "@walker/shared/ops";
 import { useRuntimeMetrics, useRuntimeRequests } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { clockLabel } from "../../shared/labels";

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as articleVersions from '../article-versions';
+import * as postShards from '../post-shards';
 import { prefetchProps, prefetchRoute, registerRoutePreloaders } from './prefetch-routes';
 
 describe('prefetchRoutes', () => {
@@ -16,6 +18,10 @@ describe('prefetchRoutes', () => {
     const postsLoader = vi.fn().mockResolvedValue({});
     const detailLoader = vi.fn().mockResolvedValue({});
     const graphLoader = vi.fn().mockResolvedValue({});
+    const postShardSpy = vi.spyOn(postShards, 'prefetchPostShard').mockImplementation(() => {});
+    const versionShardSpy = vi
+      .spyOn(articleVersions, 'prefetchArticleVersionsShard')
+      .mockImplementation(() => {});
     registerRoutePreloaders({
       posts: postsLoader,
       'post-detail': detailLoader,
@@ -30,16 +36,21 @@ describe('prefetchRoutes', () => {
     prefetchRoute('/posts/alpha/history');
     prefetchRoute('/posts/alpha/v/1');
     expect(detailLoader).not.toHaveBeenCalled();
+    expect(versionShardSpy).toHaveBeenCalledWith('alpha');
 
     prefetchRoute('/posts/alpha');
     prefetchRoute('/posts/beta');
     expect(detailLoader).toHaveBeenCalledTimes(1);
+    expect(postShardSpy).toHaveBeenCalledWith('alpha');
+    expect(postShardSpy).toHaveBeenCalledWith('beta');
 
     Object.defineProperty(navigator, 'connection', {
       configurable: true,
       value: { saveData: true },
     });
     prefetchRoute('/graph');
+    prefetchRoute('/posts/gamma');
     expect(graphLoader).not.toHaveBeenCalled();
+    expect(postShardSpy).not.toHaveBeenCalledWith('gamma');
   });
 });

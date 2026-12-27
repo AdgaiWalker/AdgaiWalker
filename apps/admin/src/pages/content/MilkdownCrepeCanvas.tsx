@@ -25,7 +25,7 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { insert as insertMarkdownMacro, replaceAll } from "@milkdown/kit/utils";
-import { parseExternalVideoUrl } from "@walker/shared";
+import { parseExternalVideoUrl } from "@walker/shared/media";
 import { resolveMediaPreviewUrl } from "../../api/media";
 import { useImeEnterGuard } from "../../shared/useUxGuard";
 import type { LiveMarkdownEditorHandle, LiveMarkdownEditorProps } from "./editor-contract";

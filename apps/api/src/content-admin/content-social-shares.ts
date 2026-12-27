@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import type { ContentSocialStats, SocialShareRecord } from '@walker/shared';
+import type { ContentSocialStats, SocialShareRecord } from '@walker/shared/content';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
 import type { PrismaAdapter,

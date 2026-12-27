@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { SITE_ORIGIN, verifyPublicSnapshot } from '@walker/shared';
+import { SITE_ORIGIN } from '@walker/shared/i18n';
+import { verifyPublicSnapshot } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import type { VerifiedPublicSnapshot } from './fs-public-snapshot.repository';
 import { cacheBustUrl, NO_CACHE_HEADERS } from './live-public-manifest';

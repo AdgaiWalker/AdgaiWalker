@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
-import type { ErrorCode } from '@walker/shared';
+import type { ErrorCode } from '@walker/shared/ops';
 
 export class ApiError extends HttpException {
   constructor(code: ErrorCode | string, status: HttpStatus, message?: string) {

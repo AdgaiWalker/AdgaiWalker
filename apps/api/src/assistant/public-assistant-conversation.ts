@@ -2,7 +2,7 @@ import {
   findPlacement,
   type PublicAssistantStopStatus,
   type PublicConversationHistory,
-  } from '@walker/shared';
+} from '@walker/shared/assistant';
 import { hashAnonId } from '../auth/anon-cookie';
 import { ApiError,
   validationError } from '../common/http-error';

@@ -4,12 +4,14 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  DEFAULT_LOCALE,
   isSubstantiallyRevised,
-  localizePath,
   resolveEffectivePostDay,
+} from '@walker/shared/content';
+import {
+  DEFAULT_LOCALE,
+  localizePath,
   type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 import { useI18n } from '../../i18n/context';
 import { dualEntry } from '../../shared/dual-entry';
 import { parseIsoDate } from '../../shared/format';

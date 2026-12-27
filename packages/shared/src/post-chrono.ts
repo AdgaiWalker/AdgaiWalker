@@ -58,20 +58,24 @@ function resolveSameDayIsoTimestamp(
 }
 
 function compareIsoTimestampDesc(tsA: string, tsB: string): number {
-  const msA = Date.parse(tsA);
-  const msB = Date.parse(tsB);
-  if (Number.isFinite(msA) && Number.isFinite(msB) && msA !== msB) {
-    return msB - msA;
-  }
-  return tsB.localeCompare(tsA);
+  const parsedA = Date.parse(tsA);
+  const parsedB = Date.parse(tsB);
+  const msA = Number.isFinite(parsedA) ? parsedA : Number.NEGATIVE_INFINITY;
+  const msB = Number.isFinite(parsedB) ? parsedB : Number.NEGATIVE_INFINITY;
+  if (msA !== msB) return msA > msB ? -1 : 1;
+  if (tsA !== tsB) return tsA > tsB ? -1 : 1;
+  return 0;
 }
 
-/** 按活跃度（有效日期 → 同日修订时间 → 同系列序号 → 标题/slug）降序比较文章。 */
+/**
+ * 按活跃度严格全序比较文章（7 键标量元组，保证反自反、反对称、传递性与排列无关性）：
+ * effectiveDay 降序 → sameDayIsoTimestamp 降序 → hasSeries 升序 → series 升序 →
+ * seriesOrder 有限值升序（nullish 在后）→ title ('zh-CN') 升序 → slug 升序。
+ */
 export function comparePostsByActivityDesc(a: PostChronoItem, b: PostChronoItem): number {
   const dayA = resolveEffectivePostDay(a);
   const dayB = resolveEffectivePostDay(b);
-  const dayCmp = dayB.localeCompare(dayA);
-  if (dayCmp !== 0) return dayCmp;
+  if (dayA !== dayB) return dayA > dayB ? -1 : 1;
 
   const tsA = resolveSameDayIsoTimestamp(a, dayA);
   const tsB = resolveSameDayIsoTimestamp(b, dayB);
@@ -80,17 +84,25 @@ export function comparePostsByActivityDesc(a: PostChronoItem, b: PostChronoItem)
 
   const seriesA = typeof a.series === 'string' ? a.series.trim() : '';
   const seriesB = typeof b.series === 'string' ? b.series.trim() : '';
-  if (
-    seriesA &&
-    seriesA === seriesB &&
-    typeof a.seriesOrder === 'number' &&
-    Number.isFinite(a.seriesOrder) &&
-    typeof b.seriesOrder === 'number' &&
-    Number.isFinite(b.seriesOrder)
-  ) {
-    const orderCmp = a.seriesOrder - b.seriesOrder;
-    if (orderCmp !== 0) return orderCmp;
-  }
+  const hasSeriesA = seriesA ? 0 : 1;
+  const hasSeriesB = seriesB ? 0 : 1;
+  if (hasSeriesA !== hasSeriesB) return hasSeriesA - hasSeriesB;
 
-  return a.title.localeCompare(b.title, 'zh-CN') || a.slug.localeCompare(b.slug);
+  if (seriesA !== seriesB) return seriesA < seriesB ? -1 : 1;
+
+  const orderA =
+    typeof a.seriesOrder === 'number' && Number.isFinite(a.seriesOrder)
+      ? a.seriesOrder
+      : Number.POSITIVE_INFINITY;
+  const orderB =
+    typeof b.seriesOrder === 'number' && Number.isFinite(b.seriesOrder)
+      ? b.seriesOrder
+      : Number.POSITIVE_INFINITY;
+  if (orderA !== orderB) return orderA < orderB ? -1 : 1;
+
+  const titleCmp = a.title.localeCompare(b.title, 'zh-CN');
+  if (titleCmp !== 0) return titleCmp < 0 ? -1 : 1;
+
+  if (a.slug !== b.slug) return a.slug < b.slug ? -1 : 1;
+  return 0;
 }

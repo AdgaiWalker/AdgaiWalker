@@ -5,7 +5,7 @@ import { useConversationLogDetail, useDeleteConversationLog } from "../../api/qu
 import { MarkdownPreview } from "../../components/MarkdownPreview";
 import { Dialog } from "../../components/Dialog";
 import { EmptyState, ErrorState, LoadingState, PageHeading } from "../../components/States";
-import { findPlacement, type ConversationLogDetail, type ConversationLogRun } from "@walker/shared";
+import { findPlacement, type ConversationLogDetail, type ConversationLogRun } from "@walker/shared/assistant";
 import { ADMIN_ROUTES as R } from "../../shared/routes";
 import { statusLabel, timeLabel } from "../../shared/labels";
 

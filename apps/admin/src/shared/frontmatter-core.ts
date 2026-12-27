@@ -1,4 +1,4 @@
-import { normalizeLf, resolveVisibility, type ContentVisibility } from "@walker/shared";
+import { normalizeLf, resolveVisibility, type ContentVisibility } from "@walker/shared/content";
 
 export type AiUseLevel = "AI-1" | "AI-2" | "AI-3" | "AI-4";
 

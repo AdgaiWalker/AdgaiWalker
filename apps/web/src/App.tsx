@@ -5,7 +5,7 @@
  */
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { LOCALE_META, SECONDARY_LOCALES } from '@walker/shared';
+import { LOCALE_META, SECONDARY_LOCALES } from '@walker/shared/i18n';
 import { AppShell } from './components/AppShell';
 import { RouteMetadata } from './components/RouteMetadata';
 import { LiveContentSync } from './lib/live-content';
@@ -15,6 +15,8 @@ import { LEGACY_REDIRECTS, WEB_ROUTES } from './shared/routes';
 
 const loadPostsPage = () => import('./pages/PostsPage').then((m) => ({ default: m.PostsPage }));
 const loadPostDetailPage = () => import('./pages/PostDetailPage').then((m) => ({ default: m.PostDetailPage }));
+const loadPostHistoryPage = () => import('./pages/PostHistoryPage').then((m) => ({ default: m.PostHistoryPage }));
+const loadPostVersionPage = () => import('./pages/PostVersionPage').then((m) => ({ default: m.PostVersionPage }));
 const loadGraphPage = () => import('./pages/GraphPage').then((m) => ({ default: m.GraphPage }));
 const loadToolsPage = () => import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage }));
 const loadMePage = () => import('./pages/MePage').then((m) => ({ default: m.MePage }));
@@ -22,6 +24,8 @@ const loadMePage = () => import('./pages/MePage').then((m) => ({ default: m.MePa
 registerRoutePreloaders({
   posts: loadPostsPage,
   'post-detail': loadPostDetailPage,
+  'post-history': loadPostHistoryPage,
+  'post-version': loadPostVersionPage,
   graph: loadGraphPage,
   tools: loadToolsPage,
   me: loadMePage,
@@ -29,8 +33,8 @@ registerRoutePreloaders({
 
 const PostsPage = lazy(loadPostsPage);
 const PostDetailPage = lazy(loadPostDetailPage);
-const PostVersionPage = lazy(() => import('./pages/PostVersionPage').then((m) => ({ default: m.PostVersionPage })));
-const PostHistoryPage = lazy(() => import('./pages/PostHistoryPage').then((m) => ({ default: m.PostHistoryPage })));
+const PostVersionPage = lazy(loadPostVersionPage);
+const PostHistoryPage = lazy(loadPostHistoryPage);
 const GraphPage = lazy(loadGraphPage);
 const ToolsPage = lazy(loadToolsPage);
 const MePage = lazy(loadMePage);

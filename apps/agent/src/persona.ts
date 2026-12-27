@@ -1,5 +1,5 @@
 /** 站主判断注入：调用方 agent 的行为随行说明，身份对齐 @walker/shared 单一真相源。 */
-import { SITE_AUTHOR, SITE_NAME, SITE_ORIGIN } from '@walker/shared';
+import { SITE_AUTHOR, SITE_NAME, SITE_ORIGIN } from '@walker/shared/i18n';
 
 const OWNER_NAME = SITE_AUTHOR.name;
 const SITE_HOST = new URL(SITE_ORIGIN).host;

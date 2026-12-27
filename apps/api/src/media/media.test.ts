@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MEDIA_MAX_LOCAL_IMAGE_BYTES } from '@walker/shared';
+import { MEDIA_MAX_LOCAL_IMAGE_BYTES } from '@walker/shared/media';
 import { FsMediaStorageConfig } from '../adapters/fs-media-storage-config';
 import { publishSingleArticle, publishSingleTranslation } from '../adapters/git-content-plumbing';
 import { createPresignedPutUrl, createSignedHeadBucketRequest } from '../adapters/s3-sigv4';

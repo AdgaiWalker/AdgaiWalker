@@ -1,16 +1,16 @@
 /** 管理端内容应用服务 — 读取文件仓储，人工保存委托给受审计 mutation service。 */
 import { Injectable, Inject, Optional, HttpStatus } from '@nestjs/common';
 import matter from 'gray-matter';
-import {
-  computeTextDiff,
-  validateProjectMetadata,
-  type ContentDeleteMode,
-  type ContentDeleteResult,
-  type ContentImportResult,
-  type ContentSocialStats,
-  type SeriesMutationResult,
-  type SocialShareRecord,
-} from '@walker/shared';
+import type {
+  ContentDeleteMode,
+  ContentDeleteResult,
+  ContentImportResult,
+  ContentSocialStats,
+  SeriesMutationResult,
+  SocialShareRecord,
+} from '@walker/shared/content';
+import { computeTextDiff } from '@walker/shared/diff';
+import { validateProjectMetadata } from '@walker/shared/ops';
 import { resolveBoundContentRepo } from '../adapters/content-log-dir';
 import {
   commitMultipleContentFiles,

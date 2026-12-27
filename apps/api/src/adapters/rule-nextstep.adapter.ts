@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DEFAULT_QUICK_REPLIES, ruleNextStep } from '@walker/shared';
+import { DEFAULT_QUICK_REPLIES, ruleNextStep } from '@walker/shared/assistant';
 import type {
   NextStepOptions,
   NextStepResult,

@@ -3,7 +3,7 @@
  * 上报失败只落 stderr，永不抛错、永不阻断工具调用；stdout 留给 MCP stdio。
  */
 import process from 'node:process';
-import type { FeatureKey } from '@walker/shared';
+import type { FeatureKey } from '@walker/shared/ops';
 import type { TelemetryEvent } from './types.js';
 
 export const TELEMETRY_TIMEOUT_MS = 3_000;

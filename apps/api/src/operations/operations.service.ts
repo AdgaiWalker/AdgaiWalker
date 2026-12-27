@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import type { OpsCapabilities, OpsCapability } from "@walker/shared";
+import type { OpsCapabilities, OpsCapability } from "@walker/shared/ops";
 import { FsContentFileRepository } from "../adapters/fs-content-file.repository";
 import { getGuestQuota } from "../adapters/prisma-guest-quota.adapter";
 import { ContentMutationService } from "../content-mutation/content-mutation.service";

@@ -11,7 +11,7 @@ import {
   MEDIA_MAX_LOCAL_IMAGE_BYTES,
   MEDIA_MAX_REMOTE_VIDEO_BYTES,
   type MediaStorageConfigView,
-} from '@walker/shared';
+} from '@walker/shared/media';
 import { atomicWriteFileSync } from '../common/fs-atomic';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
 

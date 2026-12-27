@@ -21,6 +21,14 @@ export function basenameOfPath(target: string): string {
   return parts[parts.length - 1] ?? target;
 }
 
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * 把站内 markdown 链接的 href 解析为库内笔记 slug；不是库内笔记则返回 null。
  * 与 Obsidian 一致：外链、锚点、站内路由（如 /tools/resources）都不是边。
@@ -33,7 +41,7 @@ export function resolveVaultHref(
   if (!clean || isExternalHref(clean)) return null;
   const base = browsePath.replace(/\/$/, '');
   if (base && clean.startsWith(`${base}/`)) {
-    const slug = decodeURIComponent(clean.slice(base.length + 1)).replace(/\/+$/, '');
+    const slug = safeDecodeURIComponent(clean.slice(base.length + 1)).replace(/\/+$/, '');
     return slug || null;
   }
   if (/\.(md|mdx)$/i.test(clean) && !clean.includes('/')) {
@@ -93,7 +101,7 @@ export function extractBodyLinks(
       continue;
     }
     if (isExternalHref(href)) continue;
-    const attachment = matchAttachment(decodeURIComponent(href));
+    const attachment = matchAttachment(safeDecodeURIComponent(href));
     if (attachment) attachmentRefs.push(attachment);
   }
 

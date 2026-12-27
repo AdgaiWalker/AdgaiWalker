@@ -7,7 +7,7 @@
  */
 import {
   Injectable } from '@nestjs/common';
-import { extractStreamedNextStep, parseAiNextStepOutput } from '@walker/shared';
+import { extractStreamedNextStep, parseAiNextStepOutput } from '@walker/shared/assistant';
 import type { AppConfigPort } from '../config/config.port';
 import { createIncrementalFieldEmitter } from '../runtime/harness-execution';
 import { DshAgentRunner } from './dsh-agent.runner';

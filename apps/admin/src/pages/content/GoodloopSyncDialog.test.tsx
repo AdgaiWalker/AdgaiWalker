@@ -4,7 +4,7 @@ import type {
   GoodloopContainerSummary,
   GoodloopPublishPreviewResponse,
   GoodloopTreePageSummary,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
 import { GoodloopSyncDialog } from "./GoodloopSyncDialog";
 
 const CONTAINERS: GoodloopContainerSummary[] = [

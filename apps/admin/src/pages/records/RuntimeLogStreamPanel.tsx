@@ -6,7 +6,7 @@ import {
   isRuntimeWarningEntry,
   type RuntimeLogChannel,
   type RuntimeLogEntry,
-} from "@walker/shared";
+} from "@walker/shared/ops";
 import { useRuntimeLogs } from "../../api/queries";
 import { EmptyState, ErrorState, LoadingState } from "../../components/States";
 import { clockLabel } from "../../shared/labels";

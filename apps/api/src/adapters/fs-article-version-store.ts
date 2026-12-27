@@ -16,14 +16,14 @@ import { Injectable } from '@nestjs/common';
 import {
   appendArticleVersion,
   isArticleVersionIndex,
-  isContentSha256,
   isValidContentSlug,
   normalizeLf,
   removeArticleVersionTag,
   upsertCurrentArticleVersion,
   verifyArticleVersionIndex,
   type ArticleVersionIndex,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { isContentSha256 } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { atomicWriteFile, createKeyedLock } from '../common/fs-atomic';
 import { ApiError } from '../common/http-error';

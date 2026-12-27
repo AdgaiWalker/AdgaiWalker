@@ -1,4 +1,4 @@
-import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared';
+import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared/assistant';
 import type { AssistantResult } from '../api/public-api';
 
 export function makeAssistantResult(overrides: Partial<AssistantResult> = {}): AssistantResult {

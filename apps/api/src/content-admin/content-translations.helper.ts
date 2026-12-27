@@ -11,7 +11,7 @@ import {
   type AdminTranslationSummary,
   type SecondaryLocale,
   type TranslationPublishResult,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 import { resolveBoundContentRepo } from '../adapters/content-log-dir';
 import {
   FsContentFileRepository,

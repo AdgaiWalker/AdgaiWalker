@@ -16,7 +16,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import matter from 'gray-matter';
 import { contentLogDir, repoRoot } from './lib/paths';
-import { isValidContentSlug, resolveVisibility } from '@walker/shared';
+import { isValidContentSlug, resolveVisibility } from '@walker/shared/content';
 import { FsArticleVersionStore } from '../apps/api/src/adapters/fs-article-version-store';
 
 // 落点固定到仓库根版本库（不依赖 cwd 探测）

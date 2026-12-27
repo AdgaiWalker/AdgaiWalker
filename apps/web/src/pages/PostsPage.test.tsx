@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chapterOf, comparePostsByActivityDesc } from '@walker/shared';
+import { chapterOf, comparePostsByActivityDesc } from '@walker/shared/content';
 import { publicApi } from '../api/public-api';
 import { getBrowseItems } from '../content';
 import { WEB_ROUTES } from '../shared/routes';

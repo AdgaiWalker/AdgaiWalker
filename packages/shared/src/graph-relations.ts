@@ -95,21 +95,91 @@ function createSlugCollector(
   return { out, push };
 }
 
+type RelationIndexSnapshotEntry = {
+  item: RelatedSlugSource;
+  slug: string;
+  body: string | undefined;
+};
+
+type RelationIndex = {
+  snapshot: RelationIndexSnapshotEntry[];
+  bySlug: Map<string, RelatedSlugSource>;
+  outgoing: Map<string, string[]>;
+  incoming: Map<string, RelatedSlugSource[]>;
+};
+
+const relationIndexCache = new WeakMap<readonly RelatedSlugSource[], Map<string, RelationIndex>>();
+
+function isRelationIndexFresh(index: RelationIndex, items: readonly RelatedSlugSource[]): boolean {
+  if (index.snapshot.length !== items.length) return false;
+  for (let i = 0; i < items.length; i += 1) {
+    const entry = index.snapshot[i]!;
+    const item = items[i]!;
+    if (entry.item !== item || entry.slug !== item.slug || entry.body !== item.body) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getRelationIndex(
+  items: readonly RelatedSlugSource[],
+  browsePath: string,
+): RelationIndex {
+  let byPath = relationIndexCache.get(items);
+  if (!byPath) {
+    byPath = new Map();
+    relationIndexCache.set(items, byPath);
+  }
+  const existing = byPath.get(browsePath);
+  if (existing && isRelationIndexFresh(existing, items)) return existing;
+
+  const snapshot: RelationIndexSnapshotEntry[] = new Array(items.length);
+  const bySlug = new Map<string, RelatedSlugSource>();
+  const outgoing = new Map<string, string[]>();
+  const incoming = new Map<string, RelatedSlugSource[]>();
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
+    snapshot[i] = { item, slug: item.slug, body: item.body };
+    bySlug.set(item.slug, item);
+  }
+  for (const item of items) {
+    if (!item.body) continue;
+    const notes = extractBodyLinks(item.body, { browsePath }).notes;
+    outgoing.set(item.slug, notes);
+    const seenTargets = new Set<string>();
+    for (const rawTarget of notes) {
+      const target = rawTarget.trim();
+      if (!target || seenTargets.has(target)) continue;
+      seenTargets.add(target);
+      let list = incoming.get(target);
+      if (!list) {
+        list = [];
+        incoming.set(target, list);
+      }
+      list.push(item);
+    }
+  }
+
+  const index: RelationIndex = { snapshot, bySlug, outgoing, incoming };
+  byPath.set(browsePath, index);
+  return index;
+}
+
 /** 仅提取单篇文章的主动出链 + 存量 related（不包含其他文章对它的反向引用）。 */
 export function extractOutgoingSlugs(
   items: readonly RelatedSlugSource[],
   slug: string,
   options?: { browsePath?: string; excludeSlugs?: ReadonlySet<string> },
 ): string[] {
-  const bySlug = new Map(items.map((item) => [item.slug, item]));
-  const current = bySlug.get(slug);
+  const browsePath = options?.browsePath ?? GRAPH_DEFAULT_BROWSE_PATH;
+  const index = getRelationIndex(items, browsePath);
+  const current = index.bySlug.get(slug);
   if (!current) return [];
 
-  const browsePath = options?.browsePath ?? GRAPH_DEFAULT_BROWSE_PATH;
-  const { out, push } = createSlugCollector(bySlug, slug, options?.excludeSlugs);
-  if (current.body) {
-    for (const target of extractBodyLinks(current.body, { browsePath }).notes) push(target);
-  }
+  const { out, push } = createSlugCollector(index.bySlug, slug, options?.excludeSlugs);
+  for (const target of index.outgoing.get(slug) ?? []) push(target);
   for (const ref of current.related ?? []) push(ref);
   return out;
 }
@@ -126,16 +196,18 @@ export function extractContextualBacklinks(
   const browsePath = options?.browsePath ?? GRAPH_DEFAULT_BROWSE_PATH;
   const exclude = options?.excludeSlugs;
   const maxLength = options?.maxLength ?? DEFAULT_BACKLINK_SNIPPET_LENGTH;
+  const index = getRelationIndex(items, browsePath);
+  const sources = index.incoming.get(target);
+  if (!sources || sources.length === 0) return [];
+
   const out: ContextualBacklink[] = [];
   const seen = new Set<string>();
 
-  for (const other of items) {
+  for (const other of sources) {
     const sourceSlug = other.slug.trim();
     if (!sourceSlug || sourceSlug === target || seen.has(sourceSlug) || exclude?.has(sourceSlug) || !other.body) {
       continue;
     }
-    const links = extractBodyLinks(other.body, { browsePath });
-    if (!links.notes.some((note) => note.trim() === target)) continue;
     seen.add(sourceSlug);
 
     const block = pickCitationBlock(other.body, target, browsePath);
@@ -155,18 +227,15 @@ export function deriveRelatedSlugs(
   slug: string,
   options?: { browsePath?: string; excludeSlugs?: ReadonlySet<string> },
 ): string[] {
-  const bySlug = new Map(items.map((item) => [item.slug, item]));
-  const current = bySlug.get(slug);
+  const browsePath = options?.browsePath ?? GRAPH_DEFAULT_BROWSE_PATH;
+  const index = getRelationIndex(items, browsePath);
+  const current = index.bySlug.get(slug);
   if (!current) return [];
 
-  const browsePath = options?.browsePath ?? GRAPH_DEFAULT_BROWSE_PATH;
-  const { out, push } = createSlugCollector(bySlug, slug, options?.excludeSlugs);
-  if (current.body) {
-    for (const target of extractBodyLinks(current.body, { browsePath }).notes) push(target);
-  }
-  for (const other of items) {
-    if (other.slug === slug || !other.body) continue;
-    if (extractBodyLinks(other.body, { browsePath }).notes.some((t) => t.trim() === slug)) push(other.slug);
+  const { out, push } = createSlugCollector(index.bySlug, slug, options?.excludeSlugs);
+  for (const target of index.outgoing.get(slug) ?? []) push(target);
+  for (const other of index.incoming.get(slug) ?? []) {
+    if (other.slug !== slug) push(other.slug);
   }
   for (const ref of current.related ?? []) push(ref);
   return out;

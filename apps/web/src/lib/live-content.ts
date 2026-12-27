@@ -13,10 +13,9 @@ import {
   isValidLiveTranslationsPayload,
   LIVE_CONTENT_KEYS,
   LIVE_CONTENT_ORIGIN,
-  SECONDARY_LOCALES,
   type LiveContentIndexPayload,
-  type SecondaryLocale,
-} from '@walker/shared';
+} from '@walker/shared/content';
+import { SECONDARY_LOCALES, type SecondaryLocale } from '@walker/shared/i18n';
 import { applyLiveContentIndex, type ContentItem } from '../content';
 import buildMeta from '../generated/build-meta.json';
 import { applyLiveTranslations, hasLoadedTranslations } from '../i18n/translations';
@@ -48,10 +47,19 @@ const staticBuildState: LiveRevisionState = {
 };
 
 let appliedState: LiveRevisionState = { ...staticBuildState };
+let liveOverridden = false;
 let pending = false;
 let lastCheckedAt = 0;
 let inflight: Promise<boolean> | null = null;
 const pendingListeners = new Set<() => void>();
+
+export function isLiveContentOverridden(): boolean {
+  return liveOverridden;
+}
+
+export function setLiveContentOverriddenForTest(next: boolean): void {
+  liveOverridden = next;
+}
 
 function setPending(next: boolean): void {
   if (pending === next) return;
@@ -95,6 +103,7 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = SYNC_TIMEOUT_MS): P
 
 export function resetLiveContentSyncStateForTest(overrideBuild?: LiveRevisionState): void {
   appliedState = overrideBuild ? { ...overrideBuild } : { ...staticBuildState };
+  liveOverridden = false;
   lastCheckedAt = 0;
   inflight = null;
   setPending(false);
@@ -166,6 +175,7 @@ export function syncLiveContent(options?: { origin?: string; force?: boolean }):
           applyLiveTranslations(locale, payload.items);
         }
       }
+      liveOverridden = true;
       applyLiveContentIndex(rawIndex.items as ContentItem[]);
 
       appliedState = {

@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useMemo } from "react";
-import { stripFrontmatterBlock } from "@walker/shared";
+import { stripFrontmatterBlock } from "@walker/shared/content";
 /** 原始 HTML、事件属性、脚本协议与主动嵌入均不得进入预览。 */
 export function previewHtml(raw: string): string {
   const body = stripFrontmatterBlock(raw);

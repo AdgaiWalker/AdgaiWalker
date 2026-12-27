@@ -1,9 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import type {
-  ActivityCounts, ActivityPage, AdminAuditLogItem, ConversationLogDetail, GraphHealthView, KnowledgeGraph,
-  OpsCapabilities, RuntimeLogChannel, RuntimeLogPage, RuntimeMetrics, RuntimeRequestPage,
-} from "@walker/shared";
-import { ADMIN_API_ROUTES } from "@walker/shared";
+import type { ConversationLogDetail } from "@walker/shared/assistant";
+import type { KnowledgeGraph } from "@walker/shared/graph";
+import {
+  ADMIN_API_ROUTES,
+  type ActivityCounts,
+  type ActivityPage,
+  type AdminAuditLogItem,
+  type GraphHealthView,
+  type OpsCapabilities,
+  type RuntimeLogChannel,
+  type RuntimeLogPage,
+  type RuntimeMetrics,
+  type RuntimeRequestPage,
+} from "@walker/shared/ops";
 import { requestJson, REQUEST_TIMEOUTS } from "./http";
 import { useAdminMutation } from "./session";
 

@@ -5,7 +5,7 @@
  * 因此用同一份 `graph.json` 生成语义化清单（GEO 兜底 + 无 JS 可读），
  * 由 prerender 写进 `/graph` 的静态 HTML（PRD §6.1-C）。
  */
-import type { KnowledgeGraph } from '@walker/shared';
+import type { KnowledgeGraph } from '@walker/shared/graph';
 
 export type GraphOutlineLink = {
   slug: string;

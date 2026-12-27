@@ -3,7 +3,7 @@ import {
   GOODLOOP_RIVER_ID,
   GOODLOOP_RIVER_ORIGIN,
   type ConnectedRiverConfig,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
 import { requestJson } from "../api/http";
 
 const STORAGE_KEY = "walker_connected_rivers_v1";

@@ -16,6 +16,7 @@ import { FsLogResourceCleaner } from '../adapters/fs-log-resource.cleaner';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
 import { PrismaLogResourceRepository } from '../adapters/prisma-log-resource.repository';
 import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
+import { ConversationAbortRegistry } from '../ports/conversation-abort.port';
 import { ConversationDeletionService } from './conversation-deletion.service';
 import { DeletionManifestReplayService } from './deletion-manifest-replay.service';
 import { LogResourceService } from './log-resource.service';
@@ -90,6 +91,7 @@ describe('V19 restore reconciliation', () => {
       logs,
       new FsLogResourceCleaner(spool),
       manifest,
+      new ConversationAbortRegistry(),
     );
     const task = await cleanup.requestDelete(conversationId, 'restore');
 

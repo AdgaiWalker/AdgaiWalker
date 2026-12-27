@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { publicManifest, type PublicSnapshotSource } from '@walker/shared';
+import { publicManifest, type PublicSnapshotSource } from '@walker/shared/ops';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import {
   FakeWebsiteVerifier,

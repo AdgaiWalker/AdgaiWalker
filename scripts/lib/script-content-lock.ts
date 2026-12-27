@@ -8,7 +8,7 @@ import {
   isRecoveryRecordStale,
   parseContentLockPayload,
   type ContentLockPayload,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { repoRoot as defaultRepoRoot, readApiEnv } from './paths';
 
 export function resolveContentLockPath(repoRoot = defaultRepoRoot): string {

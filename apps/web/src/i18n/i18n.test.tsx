@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SiteHeader } from '../components/shell/SiteHeader';
 import { RouteMetadata } from '../components/RouteMetadata';
@@ -53,7 +53,7 @@ describe('公开站多语言路由与界面切换', () => {
     expect(screen.getByRole('heading', { name: 'What I do' })).toBeInTheDocument();
   });
 
-  it('英文模式访问未翻译文章时展示轻提示并在正文标注 lang="zh-CN"，canonical 回退主文', () => {
+  it('英文模式访问未翻译文章时展示轻提示并在正文标注 lang="zh-CN"，canonical 回退主文', async () => {
     const sample = getBrowseItems()[0]!;
     const { container } = render(
       <MemoryRouter initialEntries={[`/en/posts/${sample.slug}`]}>
@@ -64,8 +64,11 @@ describe('公开站多语言路由与界面切换', () => {
       </MemoryRouter>,
     );
     expect(screen.getByLabelText('Translation notice')).toBeInTheDocument();
-    const prose = container.querySelector('.prose');
-    expect(prose).toHaveAttribute('lang', 'zh-CN');
+    await waitFor(() => {
+      const prose = container.querySelector('.prose');
+      expect(prose).not.toBeNull();
+      expect(prose).toHaveAttribute('lang', 'zh-CN');
+    });
     expect(document.documentElement.lang).toBe('en');
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     expect(canonical?.href).toContain(`/posts/${encodeURIComponent(sample.slug)}`);

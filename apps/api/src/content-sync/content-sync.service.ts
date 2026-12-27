@@ -9,7 +9,7 @@ import type {
   ContentDraftBackupResult,
   ContentSyncPullResult,
   ContentSyncStatus,
-  } from '@walker/shared';
+} from '@walker/shared/ops';
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import { R2LiveContentPublisher } from '../adapters/r2-live-content.publisher';

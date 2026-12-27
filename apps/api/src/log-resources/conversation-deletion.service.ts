@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ApiError } from '../common/http-error';
 import { newId } from '../common/ids';
 import { PrismaConversationDeletionRepository } from '../adapters/prisma-conversation-deletion.repository';
@@ -10,8 +10,8 @@ import {
   type LogResourceRecord,
 } from '../adapters/prisma-log-resource.repository';
 import { PrismaOperationsJournal } from '../adapters/prisma-operations-journal';
+import { CONVERSATION_ABORTER, type ConversationAbortPort } from '../ports/conversation-abort.port';
 import { LogResourceService } from './log-resource.service';
-import { PublicAssistantService } from '../assistant/public-assistant.service';
 
 const RESUME_INTERVAL_MS = 30_000;
 const FILE_RESOURCE_TYPES = new Set(['native-session', 'assistant-event-spool']);
@@ -39,7 +39,7 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
     @Inject(LogResourceService) private readonly logResources: LogResourceService,
     @Inject(FsLogResourceCleaner) private readonly fileCleaner: FsLogResourceCleaner,
     @Inject(FsDeletionManifestStore) private readonly manifest: FsDeletionManifestStore,
-    @Optional() @Inject(PublicAssistantService) private readonly publicAssistant?: PublicAssistantService,
+    @Inject(CONVERSATION_ABORTER) private readonly aborter: ConversationAbortPort,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -130,7 +130,7 @@ export class ConversationDeletionService implements OnModuleInit, OnModuleDestro
     try {
       const conversation = await this.deletionRepository.conversation(tombstone.conversationId);
       if (conversation) {
-        this.publicAssistant?.abortConversation(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
+        this.aborter.abortConversation(conversation.anonId, conversation.placementKey, conversation.scopeSlug);
       }
 
       await this.resources.updateTombstone({ id, state: 'deleting', lastErrorCode: null });

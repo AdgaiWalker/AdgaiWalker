@@ -84,7 +84,7 @@ export function articleCurrentPath(slug: string): string {
 
 /** 剥掉原始 md 的 YAML frontmatter 块（三处共用一个正则：发布预检 / 预渲染 / 版本页），统一 LF */
 export function stripFrontmatterBlock(raw: string): string {
-  return normalizeLf(raw).replace(/^---[\s\S]*?---\n?/, '');
+  return normalizeLf(raw).replace(/^---[ \t]*\n(?:[\s\S]*?\n)?---[ \t]*(?:\n|$)/, '');
 }
 
 const SHA256_RE = /^[0-9a-f]{64}$/;

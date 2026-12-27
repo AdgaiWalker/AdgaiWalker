@@ -1,16 +1,18 @@
 import {
   HttpStatus } from '@nestjs/common';
 import {
-  computePublicItemHashSafe,
   isBrowsePostType,
   missingPublishedPostFields,
   resolveVisibility,
   validatePublishablePost,
+} from '@walker/shared/content';
+import {
+  computePublicItemHashSafe,
   type ContentVersionSnapshot,
   type ReleaseManifest,
   type ReleaseManifestItem,
   type ReleasePreflightResult,
-  } from '@walker/shared';
+} from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ContentLedgerEntry } from "@walker/shared";
+import type { ContentLedgerEntry } from "@walker/shared/ops";
 import { makeExportSeriesMock, makeLedgerEntry, mockMutation, mockQuery } from "../../test/fixtures";
 import { ContentListPage } from "./ContentListPage";
 

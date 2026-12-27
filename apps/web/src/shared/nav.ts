@@ -1,5 +1,5 @@
 /** 公开站导航与页脚配置（参考 Felix Rieseberg：关于 / 作品 / 文章 / 在线 + 右侧「问」胶囊）。 */
-import { localizePath, type SiteLocale } from '@walker/shared';
+import { localizePath, type SiteLocale } from '@walker/shared/i18n';
 import { getMessages } from '../i18n/messages';
 import { dualEntry } from './dual-entry';
 import { WEB_ROUTES } from './routes';
@@ -32,6 +32,3 @@ export function getFooterNavItems(locale: SiteLocale): readonly NavItem[] {
     { label: nav.online, href: localizePath('/#online', locale) },
   ];
 }
-
-export const primaryNavItems: readonly NavItem[] = getPrimaryNavItems('zh-CN');
-export const footerNavItems: readonly NavItem[] = getFooterNavItems('zh-CN');

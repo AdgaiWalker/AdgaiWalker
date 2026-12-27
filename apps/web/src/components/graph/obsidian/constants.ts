@@ -67,31 +67,3 @@ export const FALLBACK_PALETTE: Record<GraphColorKey, string> = {
   circle: '#a88bfa',
   halo: '#f7f5ef',
 };
-
-export const GRAPH_ZH = {
-  title: '关系图谱',
-  restore: '恢复默认设置',
-  localSection: '局部关系图',
-  filters: {
-    section: '筛选',
-    search: '搜索文件…',
-    tags: '标签',
-    tagsTooltip: '在图谱中显示标签以及与之相关的链接',
-    attachments: '附件',
-    attachmentsTooltip: '在图谱中显示附件以及与之相关的链接',
-    existingFilesOnly: '仅显示已创建的笔记',
-    existingFilesOnlyTooltip: '开启后，图谱中不显示未被创建的笔记以及与之相关的链接。',
-    orphans: '孤立文件',
-    orphansTooltip: '开启后，在图谱中显示未链接到任何其他文件的笔记',
-  },
-  local: {
-    depth: '深度',
-    depthTooltip: '显示从当前节点出发经 n 段链接可到达的节点，n 为设置值。',
-    interlinks: '其他节点间的链接',
-    interlinksTooltip: '显示其他节点之间的链接',
-    forelinks: '正向链接',
-    forelinksTooltip: '显示图中每个节点的正向链接。',
-    backlinks: '反向链接',
-    backlinksTooltip: '显示图中每个节点的反向链接。',
-  },
-} as const;

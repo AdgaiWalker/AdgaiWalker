@@ -8,8 +8,8 @@ import type {
   ConversationLogMessage,
   ConversationLogPage,
   ConversationLogTurn,
-} from '@walker/shared';
-import { DEFAULT_WIKI_ASSISTANT } from '../assistant/public-assistant-completion';
+} from '@walker/shared/assistant';
+import { DEFAULT_WIKI_ASSISTANT } from '../assistant/assistant-common';
 import { PrismaAdapter } from './prisma.adapter';
 
 export type ConversationQueryCursor = { updatedAt: Date; id: string };

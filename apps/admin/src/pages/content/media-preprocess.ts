@@ -13,7 +13,7 @@ import {
   MEDIA_MAX_REMOTE_VIDEO_BYTES,
   sniffMediaMagicBytes,
   type MediaStorageMode,
-} from "@walker/shared";
+} from "@walker/shared/media";
 import { ApiError } from "../../api/http";
 import { putPresignedMedia, requestMediaPresign, uploadLocalMedia } from "../../api/media";
 import { convertVideoToUniversalMp4 } from "./media-video-convert";

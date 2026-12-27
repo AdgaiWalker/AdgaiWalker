@@ -1,7 +1,8 @@
 /**
  * useIntakeChat — 「问」的对话编排：流式提交 `/intake/stream`、可随时收回、AI 异常时无声接管。
  */
-import { isValidClueBody, type SiteLocale } from '@walker/shared';
+import { isValidClueBody } from '@walker/shared/assistant';
+import type { SiteLocale } from '@walker/shared/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api/http';
 import { publicApi, type IntakeResult } from '../api/public-api';

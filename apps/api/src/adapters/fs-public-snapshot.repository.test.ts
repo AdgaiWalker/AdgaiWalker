@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { publicManifest } from '@walker/shared';
+import { publicManifest } from '@walker/shared/ops';
 import { afterAll, expect, it, vi } from 'vitest';
 import { FsPublicSnapshotRepository } from './fs-public-snapshot.repository';
 

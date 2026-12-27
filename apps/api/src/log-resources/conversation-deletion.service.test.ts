@@ -7,7 +7,7 @@ import type { FsAssistantEventSpool, AssistantEventSpoolResource } from '../adap
 import { LogResourceService } from './log-resource.service';
 import { ConversationDeletionService } from './conversation-deletion.service';
 import type { FsDeletionManifestStore } from '../adapters/fs-deletion-manifest.store';
-import type { PublicAssistantService } from '../assistant/public-assistant.service';
+import type { ConversationAbortPort } from '../ports/conversation-abort.port';
 
 const now = new Date('2026-09-25T00:00:00.000Z');
 const conversation = { id: 'conversation-1', anonId: 'anon-hash', placementKey: 'post-detail', scopeSlug: 'post-a' };
@@ -79,7 +79,7 @@ function createService(options: { failFirstCleanup?: boolean; auditFailure?: boo
   };
   const publicAssistant = {
     abortConversation: vi.fn(() => { order.push('stop'); }),
-  } as unknown as PublicAssistantService;
+  } satisfies ConversationAbortPort;
   const manifest = {
     health: vi.fn(async () => {}),
     record: vi.fn(async () => {

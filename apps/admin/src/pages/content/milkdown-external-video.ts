@@ -5,7 +5,7 @@ import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-import { parseExternalVideoUrl, type ExternalVideoEmbed } from "@walker/shared";
+import { parseExternalVideoUrl, type ExternalVideoEmbed } from "@walker/shared/media";
 import { attachEdgeResizeHandles, el } from "./milkdown-media-resize";
 
 const EXTERNAL_VIDEO_PLUGIN_KEY = new PluginKey("walker-external-video-preview");

@@ -10,7 +10,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared';
+import { assistantStreamEventId, type AssistantStreamEvent } from '@walker/shared/assistant';
 import { newId } from '../common/ids';
 import { extractHttpErrorMeta, openSseStream } from '../common/sse';
 import {

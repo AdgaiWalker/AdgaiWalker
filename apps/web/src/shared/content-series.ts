@@ -1,7 +1,7 @@
 /**
  * 主题线 / 系列邻篇 / 双向关联解析 — 纯函数，无 IO。
  */
-import { extractContextualBacklinks, extractOutgoingSlugs } from '@walker/shared';
+import { extractContextualBacklinks, extractOutgoingSlugs } from '@walker/shared/graph';
 
 export type SeriesContentItem = {
   slug: string;

@@ -1,13 +1,13 @@
 import {
   HttpStatus,
   type Logger } from '@nestjs/common';
-import {
-  resolvePublicSiteUrl,
-  type ContentReleaseStage,
-  type ReleaseCancelResult,
-  type ReleaseReconcileResult,
-  type ReleaseVerificationResult,
-  } from '@walker/shared';
+import { resolvePublicSiteUrl } from '@walker/shared/i18n';
+import type {
+  ContentReleaseStage,
+  ReleaseCancelResult,
+  ReleaseReconcileResult,
+  ReleaseVerificationResult,
+} from '@walker/shared/ops';
 import { ApiError,
   validationError } from '../common/http-error';
 import type { FsContentLock,

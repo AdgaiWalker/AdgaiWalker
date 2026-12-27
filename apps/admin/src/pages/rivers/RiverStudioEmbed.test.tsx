@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   RIVER_EMBED_PROTOCOL_VERSION,
   type ConnectedRiverConfig,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
 import { RiverStudioEmbed } from "./RiverStudioEmbed";
 
 const RIVER: ConnectedRiverConfig = {

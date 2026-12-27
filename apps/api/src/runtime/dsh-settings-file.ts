@@ -11,13 +11,10 @@
  */
 import fs from 'node:fs';
 import { CORE_SCHEMA, dump, load } from 'js-yaml';
+import { isRecord } from '@walker/shared/guards';
 import { atomicWriteFileSync } from '../common/fs-atomic';
 
 export const PI_AI_SECTION = 'llm-pi-ai';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** 读取为对象；缺失、空文件或坏形状一律按空文档处理（不猜测）。 */
 export function readSettingsObject(file: string): Record<string, unknown> {

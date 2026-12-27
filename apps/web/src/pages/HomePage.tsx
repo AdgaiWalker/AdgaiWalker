@@ -3,7 +3,8 @@
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { comparePostsByActivityDesc, type SiteLocale } from '@walker/shared';
+import { comparePostsByActivityDesc } from '@walker/shared/content';
+import type { SiteLocale } from '@walker/shared/i18n';
 import { getBrowseItems, getReadablePublicSlugs, useContentRevision } from '../content';
 import { getHomeWorkSections, getProfile, getStarterPosts, STUDIO_SITE_URL, type WorkEntry } from '../data/profile';
 import { BrowseLink, EntryList, postHref } from '../components/paper/EntryList';

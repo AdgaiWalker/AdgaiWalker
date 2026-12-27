@@ -300,6 +300,34 @@ function checkUxAndCssTombstones(rootDir: string, out: InvariantViolation[]): vo
 
 const MAX_AGENTS_MD_BYTES = 4096;
 
+const ROOT_BARREL_IMPORT_RE =
+  /(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*|\b(?:vi|jest)\.mock\s*\(\s*)['"]@walker\/shared['"]/;
+
+function checkNoSharedRootBarrel(rootDir: string, out: InvariantViolation[]): void {
+  const indexRel = 'packages/shared/src/index.ts';
+  if (fs.existsSync(path.join(rootDir, indexRel))) {
+    out.push({
+      rule: 'no-shared-root-barrel',
+      file: indexRel,
+      detail: '禁止恢复 @walker/shared 根桶入口，请使用子路径 @walker/shared/*',
+    });
+  }
+  const exts = new Set(['.ts', '.tsx', '.mts', '.cts']);
+  for (const dir of ['apps', 'scripts']) {
+    for (const rel of walkFiles(rootDir, dir, exts, { skipGenerated: true })) {
+      const src = stripComments(readText(rootDir, rel));
+      const match = src.match(ROOT_BARREL_IMPORT_RE);
+      if (match) {
+        out.push({
+          rule: 'no-shared-root-barrel',
+          file: rel,
+          detail: `禁止从 @walker/shared 根桶导入 (${match[0]})，请改为具体子路径 @walker/shared/*`,
+        });
+      }
+    }
+  }
+}
+
 function checkAgentTextBudget(rootDir: string, out: InvariantViolation[]): void {
   const agentsPath = path.join(rootDir, 'AGENTS.md');
   if (fs.existsSync(agentsPath)) {
@@ -337,6 +365,7 @@ export function collectInvariantViolations(rootDir = repoRoot): InvariantViolati
   checkOpsWindowsHygiene(rootDir, out);
   checkUxAndCssTombstones(rootDir, out);
   checkAgentTextBudget(rootDir, out);
+  checkNoSharedRootBarrel(rootDir, out);
   return out;
 }
 
@@ -347,5 +376,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const v of violations) console.error(`  - [${v.rule}] ${v.file}: ${v.detail}`);
     process.exit(1);
   }
-  console.log('[verify:invariants] ALL PASSED (10 invariant suites, 0 violations)');
+  console.log('[verify:invariants] ALL PASSED (11 invariant suites, 0 violations)');
 }

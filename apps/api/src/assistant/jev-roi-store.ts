@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { JevRoiStatsView } from '@walker/shared';
+import type { JevRoiStatsView } from '@walker/shared/ops';
 import { atomicWriteFile } from '../common/fs-atomic';
 
 export type JevRoiStats = JevRoiStatsView;

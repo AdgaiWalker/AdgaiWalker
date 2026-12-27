@@ -14,15 +14,17 @@ import {
   Injectable,
   Optional } from '@nestjs/common';
 import {
-  computePublicItemHashSafe,
-  deriveContentStage,
   missingPublishedPostFields,
   parseSeriesOrder,
-  resolveContentGroup,
   resolveVisibility,
+} from '@walker/shared/content';
+import {
+  computePublicItemHashSafe,
+  deriveContentStage,
+  resolveContentGroup,
   type ContentLedger,
   type ContentLedgerEntry,
-  } from '@walker/shared';
+} from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import {
   FsContentFileRepository,

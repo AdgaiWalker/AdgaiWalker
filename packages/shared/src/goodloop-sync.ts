@@ -576,18 +576,18 @@ export function applyGoodloopInsert(
   if (!isValidGoodloopDocId(input.doc)) {
     return { ok: false, code: 'invalid-doc', message: `非法文档标识：${input.doc}` };
   }
+  if (!parseStreamSource(input.source)) {
+    return { ok: false, code: 'invalid-source', message: `非法来源坐标：${input.source}` };
+  }
   const next = cloneGoodloopTree(tree);
   const target = findMutablePagesByGroupId(next, input.groupId);
   if (!target) {
     return { ok: false, code: 'invalid-target-group', message: `不可写入或不存在的目标格子：${input.groupId}` };
   }
 
-  const existingBySource = findGoodloopPageByIwalkSlug(
-    next,
-    parseGoodloopSource(input.source).kind === 'iwalk'
-      ? (parseGoodloopSource(input.source) as { kind: 'iwalk'; slug: string }).slug
-      : '',
-  );
+  const parsedSource = parseGoodloopSource(input.source);
+  const existingBySource =
+    parsedSource.kind === 'iwalk' ? findGoodloopPageByIwalkSlug(next, parsedSource.slug) : null;
   const existingByDoc = findGoodloopPageByDoc(next, input.doc);
 
   if (existingByDoc && existingByDoc.page.source !== input.source) {
@@ -599,9 +599,16 @@ export function applyGoodloopInsert(
   }
 
   if (existingBySource) {
-    // 同一篇文章再次指定 insert：先从旧位置摘除再插入新位置
+    // 同一篇文章再次指定 insert：先校验不移空原分组，再从旧位置摘除并插入新位置
     const oldContainer = findMutablePagesByGroupId(next, existingBySource.groupId);
     if (oldContainer) {
+      if (existingBySource.groupId !== input.groupId && oldContainer.pages.length <= 1) {
+        return {
+          ok: false,
+          code: 'cannot-empty-group',
+          message: `分组「${existingBySource.groupTitle}」至少需要保留 1 篇文章，无法移空`,
+        };
+      }
       oldContainer.pages.splice(existingBySource.index, 1);
     }
   }
@@ -629,6 +636,9 @@ export function applyGoodloopReplace(
   tree: GoodloopTree,
   input: { doc: string; source: string; sourcePublic?: boolean },
 ): GoodloopTreeMutationResult {
+  if (!parseStreamSource(input.source)) {
+    return { ok: false, code: 'invalid-source', message: `非法来源坐标：${input.source}` };
+  }
   const next = cloneGoodloopTree(tree);
   const match = findGoodloopPageByDoc(next, input.doc);
   if (!match) {

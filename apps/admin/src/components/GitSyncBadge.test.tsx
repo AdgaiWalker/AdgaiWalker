@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ContentSyncStatus } from "@walker/shared";
+import type { ContentSyncStatus } from "@walker/shared/ops";
 import { GitSyncBadge } from "./GitSyncBadge";
 
 const { useContentSyncStatusMock } = vi.hoisted(() => ({ useContentSyncStatusMock: vi.fn() }));

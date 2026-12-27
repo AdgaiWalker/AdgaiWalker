@@ -9,7 +9,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isValidContentSlug, SITE_AUTHOR } from '@walker/shared';
+import { isValidContentSlug } from '@walker/shared/content';
+import { SITE_AUTHOR } from '@walker/shared/i18n';
 import { repoRoot as root } from './lib/paths';
 
 function autoSlug(text: string): string {

@@ -1,14 +1,6 @@
 /**
- * 状态显示标签与站外链接单一定义。
+ * 站外链接单一定义。
  */
-export const STATUS_LABELS: Record<string, string> = {
-  thinking: '构思中',
-  validating: '验证中',
-  building: '实现中',
-  verified: '已完成',
-  archived: '已归档',
-};
-
 export const SITE_LINKS = {
   email: 'praxiswalker@outlook.com',
   mailto: 'mailto:praxiswalker@outlook.com',

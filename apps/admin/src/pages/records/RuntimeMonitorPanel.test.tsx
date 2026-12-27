@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RuntimeLogEntry, RuntimeLogPage, RuntimeMetrics, RuntimeRequestEntry, RuntimeRequestPage } from '@walker/shared';
+import type { RuntimeLogEntry, RuntimeLogPage, RuntimeMetrics, RuntimeRequestEntry, RuntimeRequestPage } from '@walker/shared/ops';
 import { mockQuery, renderAdmin } from '../../test/fixtures';
 import { RuntimeMonitorPanel } from './RuntimeMonitorPanel';
 

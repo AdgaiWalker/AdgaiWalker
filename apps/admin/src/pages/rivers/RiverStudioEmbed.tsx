@@ -5,10 +5,10 @@ import {
   IWALK_STREAM_ID,
   RIVER_EMBED_PROTOCOL_VERSION,
   RIVER_MANIFEST_WELL_KNOWN_PATH,
-  SITE_ORIGIN,
   type ConnectedRiverConfig,
   type RiverEmbedMessage,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
+import { SITE_ORIGIN } from "@walker/shared/i18n";
 
 export interface RiverHandoffDraft {
   slug: string;

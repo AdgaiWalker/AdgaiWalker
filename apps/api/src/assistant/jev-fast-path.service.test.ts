@@ -3,14 +3,17 @@ import { JevFastPathService } from './jev-fast-path.service';
 
 describe('JevFastPathService (小影 JEV 极速意图前置分流门控)', () => {
   const originalEnv = process.env;
+  const originalFetch = global.fetch;
 
   beforeEach(() => {
     process.env = { ...originalEnv, TYPESAFE_API_KEY: 'test-key-mock', WALKER_JEV_FAST_PATH_ENABLED: 'true' };
+    global.fetch = originalFetch;
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     process.env = originalEnv;
+    global.fetch = originalFetch;
   });
 
   it('未配置 TYPESAFE_API_KEY 或显式关闭时，静默放行返回 null', async () => {

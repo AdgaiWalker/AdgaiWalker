@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Globe, Plus, Trash2 } from "lucide-react";
-import type { ConnectedRiverConfig } from "@walker/shared";
+import type { ConnectedRiverConfig } from "@walker/shared/goodloop";
 import { useConnectedRivers } from "../../shared/rivers-config";
 
 export function ConnectedRiversPanel() {

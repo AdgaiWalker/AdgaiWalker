@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { GitCompare, History, RotateCcw, Trash2 } from "lucide-react";
-import type { TextDiffSummary } from "@walker/shared";
-import { stripFrontmatterBlock } from "@walker/shared";
+import { stripFrontmatterBlock } from "@walker/shared/content";
+import type { TextDiffSummary } from "@walker/shared/diff";
 import { fetchContentVersionDetail, fetchContentVersionDiff, useContentVersionHistory, useDeleteContentVersionTag } from "../../api/queries";
 import { MarkdownPreview } from "../../components/MarkdownPreview";
 import { ErrorState, LoadingState } from "../../components/States";

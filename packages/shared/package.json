@@ -2,20 +2,12 @@
   "name": "@walker/shared",
   "version": "0.1.0",
   "private": true,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "require": "./dist/index.js",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    },
     "./content": {
-      "types": "./dist/content.d.ts",
-      "require": "./dist/content.js",
-      "import": "./dist/content.js",
-      "default": "./dist/content.js"
+      "types": "./dist/entry-content.d.ts",
+      "require": "./dist/entry-content.js",
+      "import": "./dist/entry-content.js",
+      "default": "./dist/entry-content.js"
     },
     "./graph": {
       "types": "./dist/graph.d.ts",
@@ -24,31 +16,73 @@
       "default": "./dist/graph.js"
     },
     "./assistant": {
-      "types": "./dist/assistant.d.ts",
-      "require": "./dist/assistant.js",
-      "import": "./dist/assistant.js",
-      "default": "./dist/assistant.js"
+      "types": "./dist/entry-assistant.d.ts",
+      "require": "./dist/entry-assistant.js",
+      "import": "./dist/entry-assistant.js",
+      "default": "./dist/entry-assistant.js"
     },
     "./ops": {
-      "types": "./dist/content-change.d.ts",
-      "require": "./dist/content-change.js",
-      "import": "./dist/content-change.js",
-      "default": "./dist/content-change.js"
+      "types": "./dist/entry-ops.d.ts",
+      "require": "./dist/entry-ops.js",
+      "import": "./dist/entry-ops.js",
+      "default": "./dist/entry-ops.js"
     },
     "./code-analysis": {
       "types": "./dist/entry-code-analysis.d.ts",
       "require": "./dist/entry-code-analysis.js",
       "import": "./dist/entry-code-analysis.js",
       "default": "./dist/entry-code-analysis.js"
+    },
+    "./media": {
+      "types": "./dist/media.d.ts",
+      "require": "./dist/media.js",
+      "import": "./dist/media.js",
+      "default": "./dist/media.js"
+    },
+    "./i18n": {
+      "types": "./dist/entry-i18n.d.ts",
+      "require": "./dist/entry-i18n.js",
+      "import": "./dist/entry-i18n.js",
+      "default": "./dist/entry-i18n.js"
+    },
+    "./goodloop": {
+      "types": "./dist/entry-goodloop.d.ts",
+      "require": "./dist/entry-goodloop.js",
+      "import": "./dist/entry-goodloop.js",
+      "default": "./dist/entry-goodloop.js"
+    },
+    "./workflow": {
+      "types": "./dist/workflow-pack.d.ts",
+      "require": "./dist/workflow-pack.js",
+      "import": "./dist/workflow-pack.js",
+      "default": "./dist/workflow-pack.js"
+    },
+    "./diff": {
+      "types": "./dist/text-diff.d.ts",
+      "require": "./dist/text-diff.js",
+      "import": "./dist/text-diff.js",
+      "default": "./dist/text-diff.js"
+    },
+    "./guards": {
+      "types": "./dist/entry-guards.d.ts",
+      "require": "./dist/entry-guards.js",
+      "import": "./dist/entry-guards.js",
+      "default": "./dist/entry-guards.js"
     }
   },
   "typesVersions": {
     "*": {
-      "content": ["./dist/content.d.ts"],
+      "content": ["./dist/entry-content.d.ts"],
       "graph": ["./dist/graph.d.ts"],
-      "assistant": ["./dist/assistant.d.ts"],
-      "ops": ["./dist/content-change.d.ts"],
-      "code-analysis": ["./dist/entry-code-analysis.d.ts"]
+      "assistant": ["./dist/entry-assistant.d.ts"],
+      "ops": ["./dist/entry-ops.d.ts"],
+      "code-analysis": ["./dist/entry-code-analysis.d.ts"],
+      "media": ["./dist/media.d.ts"],
+      "i18n": ["./dist/entry-i18n.d.ts"],
+      "goodloop": ["./dist/entry-goodloop.d.ts"],
+      "workflow": ["./dist/workflow-pack.d.ts"],
+      "diff": ["./dist/text-diff.d.ts"],
+      "guards": ["./dist/entry-guards.d.ts"]
     }
   },
   "scripts": {

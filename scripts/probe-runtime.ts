@@ -56,7 +56,7 @@ async function resolveChannel(
   modelHome: string,
 ): Promise<ProbeChannel | null> {
   const { FsModelDirectory } = (await import('../apps/api/src/adapters/fs-model-directory')) as typeof import('../apps/api/src/adapters/fs-model-directory');
-  const { findProvider } = (await import('@walker/shared')) as typeof import('@walker/shared');
+  const { findProvider } = (await import('@walker/shared/assistant')) as typeof import('@walker/shared/assistant');
   const directory = new FsModelDirectory(modelHome);
   const snapshot = directory.snapshot();
   const explicitProvider = process.env.WALKER_PROBE_PROVIDER?.trim() || null;

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import type { GeneratedContentItem } from '@walker/shared';
+import type { GeneratedContentItem } from '@walker/shared/content';
 import type { PrerenderContext } from './prerender-html';
 import { prerenderStaticPages } from './prerender-pages';
 

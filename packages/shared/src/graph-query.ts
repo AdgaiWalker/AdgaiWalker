@@ -287,27 +287,50 @@ function matchesProperty(doc: GraphQueryDoc, node: Extract<GraphQueryNode, { kin
   return !Number.isNaN(left) && !Number.isNaN(right) && (node.op === 'lt' ? left < right : left > right);
 }
 
-export function evaluateGraphQuery(node: GraphQueryNode, doc: GraphQueryDoc): boolean {
+const compiledRegexCache = new WeakMap<GraphQueryNode, RegExp | null>();
+
+function getCompiledRegex(node: Extract<GraphQueryNode, { kind: 'match' }>): RegExp | null {
+  const cached = compiledRegexCache.get(node);
+  if (cached !== undefined) return cached;
+  let compiled: RegExp | null;
+  try {
+    compiled = new RegExp(
+      node.raw,
+      (node.flags ?? '').replace(/[igy]/g, '') + (node.caseSensitive ? '' : 'i'),
+    );
+  } catch {
+    compiled = null;
+  }
+  compiledRegexCache.set(node, compiled);
+  return compiled;
+}
+
+function evalNode(node: GraphQueryNode, doc: GraphQueryDoc, scopedSegment: string | null): boolean {
   switch (node.kind) {
-    case 'and': return node.children.every((child) => evaluateGraphQuery(child, doc));
-    case 'or': return node.children.some((child) => evaluateGraphQuery(child, doc));
-    case 'not': return !evaluateGraphQuery(node.child, doc);
+    case 'and': return node.children.every((child) => evalNode(child, doc, scopedSegment));
+    case 'or': return node.children.some((child) => evalNode(child, doc, scopedSegment));
+    case 'not': return !evalNode(node.child, doc, scopedSegment);
     case 'property': return matchesProperty(doc, node);
     case 'scope': {
-      const segments = segmentsFor(doc.body, node.scope);
-      return segments.length > 0 && segments.some((body) => evaluateGraphQuery(node.child, { ...doc, body }));
+      const sourceBody = scopedSegment ?? doc.body;
+      const segments = segmentsFor(sourceBody, node.scope);
+      return segments.length > 0 && segments.some((segment) => evalNode(node.child, doc, segment));
     }
     case 'match': {
-      const haystack = fieldHaystack(doc, node.field);
+      const haystack =
+        scopedSegment !== null && (node.field === 'any' || node.field === 'content')
+          ? scopedSegment
+          : fieldHaystack(doc, node.field);
       const needle = node.field === 'tag' ? node.raw.replace(/^#/, '') : node.raw;
       if (node.mode === 'regex') {
-        try {
-          return new RegExp(node.raw, (node.flags ?? '').replace(/i/g, '') + (node.caseSensitive ? '' : 'i')).test(haystack);
-        } catch {
-          return false;
-        }
+        const re = getCompiledRegex(node);
+        return re ? re.test(haystack) : false;
       }
       return includesText(haystack, needle, node.caseSensitive);
     }
   }
+}
+
+export function evaluateGraphQuery(node: GraphQueryNode, doc: GraphQueryDoc): boolean {
+  return evalNode(node, doc, null);
 }

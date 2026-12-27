@@ -8,7 +8,7 @@ import {
   type GoodloopPublishTarget,
   type GoodloopSlugLocation,
   type GoodloopTreePageSummary,
-} from "@walker/shared";
+} from "@walker/shared/goodloop";
 import {
   isGoodloopRecordInFlight,
   previewGoodloopPublish,

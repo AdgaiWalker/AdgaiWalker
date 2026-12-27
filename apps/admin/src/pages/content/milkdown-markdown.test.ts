@@ -7,7 +7,7 @@ import { placeholder } from "@milkdown/crepe/feature/placeholder";
 import { editorViewCtx } from "@milkdown/kit/core";
 import { NodeSelection } from "@milkdown/kit/prose/state";
 import { replaceAll } from "@milkdown/kit/utils";
-import { validateWorkflowPackParts } from "@walker/shared";
+import { validateWorkflowPackParts } from "@walker/shared/workflow";
 import { describe, expect, it } from "vitest";
 import {
   normalizeMilkdownMarkdown,

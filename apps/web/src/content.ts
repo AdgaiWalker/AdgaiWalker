@@ -3,7 +3,7 @@
  * 依赖：generated/content-index.json、shared/content-series 纯函数。
  */
 import { useSyncExternalStore } from 'react';
-import { isBrowsePostType } from '@walker/shared';
+import { isBrowsePostType } from '@walker/shared/content';
 import { collectReadablePublicSlugs } from './data/profile';
 import data from './generated/content-index.json';
 import {

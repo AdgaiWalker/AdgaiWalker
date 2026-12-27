@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildKnowledgeGraph } from '@walker/shared';
+import { buildKnowledgeGraph } from '@walker/shared/graph';
 import { buildGraphOutline } from './graph-outline';
 
 function outline() {

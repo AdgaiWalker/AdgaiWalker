@@ -1,22 +1,24 @@
 import fs from 'node:fs';
 import {
+  getChapterById,
+  groupByChapter,
+  type GeneratedContentItem,
+} from '@walker/shared/content';
+import type { KnowledgeGraph } from '@walker/shared/graph';
+import {
   buildAlternateLinks,
   buildCollectionJsonLdNode,
   buildCommonJsonLdNodes,
   buildProfilePageJsonLdNode,
   DEFAULT_LOCALE,
-  getChapterById,
   getSiteRouteMetadata,
-  groupByChapter,
   LOCALE_META,
   localizePath,
   SUPPORTED_LOCALES,
   wrapJsonLdGraph,
-  type GeneratedContentItem,
   type GeneratedTranslationItem,
-  type KnowledgeGraph,
   type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 import { buildGraphOutline } from '../../apps/web/src/shared/graph-outline';
 import { WEB_ROUTES } from '../../apps/web/src/shared/routes';
 import {

@@ -1,12 +1,14 @@
 /**
  * 脉络（/graph）— 文章正文互引的力导向图 + 同源文字版。
  * ?focus=<slug>：从文章页进来时只展开这一篇和它的邻居。
+ * 拓扑直接由 graph.json 渲染（0 KB 正文包）；仅当用户输入正文检索词时按需懒加载 content-bodies。
  */
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { noteNodeId } from '@walker/shared';
+import { noteNodeId } from '@walker/shared/graph';
 import { getPostBySlug } from '../content';
-import { getGraphBodies, getKnowledgeGraph } from '../graph';
+import { getKnowledgeGraph, loadGraphBodies } from '../graph';
+import { useBodiesRevision } from '../lib/content-events';
 import { KnowledgeGraph } from '../components/graph/KnowledgeGraph';
 import { postHref } from '../components/paper/EntryList';
 import { useI18n } from '../i18n/context';
@@ -14,10 +16,13 @@ import { useLocaleTranslations } from '../i18n/translations';
 import { buildGraphOutline } from '../shared/graph-outline';
 import { WEB_ROUTES } from '../shared/routes';
 
+const EMPTY_BODIES: Readonly<Record<string, string>> = {};
+
 export function GraphPage() {
   const [params] = useSearchParams();
   const { locale, t, path } = useI18n();
   const translations = useLocaleTranslations(locale);
+  const bodiesRev = useBodiesRevision();
   const focus = getPostBySlug(params.get('focus') ?? '');
   const rawGraph = useMemo(() => getKnowledgeGraph(), []);
   // 复用同一套正文双链拓扑，仅在有译文时本地化节点标题与摘要
@@ -37,7 +42,24 @@ export function GraphPage() {
       }),
     };
   }, [rawGraph, translations]);
-  const bodies = useMemo(() => getGraphBodies(), []);
+
+  const [bodiesRequired, setBodiesRequired] = useState(false);
+  const [bodies, setBodies] = useState<Readonly<Record<string, string>>>(EMPTY_BODIES);
+  const handleRequireBodies = useCallback(() => {
+    setBodiesRequired(true);
+  }, []);
+
+  useEffect(() => {
+    if (!bodiesRequired) return;
+    let cancelled = false;
+    void loadGraphBodies().then((next) => {
+      if (!cancelled) setBodies(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bodiesRequired, bodiesRev]);
+
   const outline = useMemo(() => buildGraphOutline(graph), [graph]);
   const focusTitle = focus ? (translations.get(focus.slug)?.title || focus.title) : '';
   const focusCopy = t.graph.focusSummary(focusTitle);
@@ -67,6 +89,7 @@ export function GraphPage() {
           bodies={bodies}
           height={focus ? 520 : 640}
           compact
+          onRequireBodies={handleRequireBodies}
           {...(focus ? { local: { centerId: noteNodeId(focus.slug) } } : {})}
         />
       </div>

@@ -6,12 +6,12 @@
  * 2. 管理台凭据门禁（未鉴权 401）与全量只读契约（含 GET /graph）；
  * 3. 从 apps/api/.env 内存读取管理口令做鉴权请求，绝不回显任何凭据。
  */
+import { parseAssistantStreamEvent } from '@walker/shared/assistant';
 import {
   ADMIN_API_ROUTES,
   PUBLIC_API_ROUTES,
-  parseAssistantStreamEvent,
   parseIntakeStreamEvent,
-} from '@walker/shared';
+} from '@walker/shared/ops';
 import { readApiEnv } from './lib/paths';
 
 const WEB_ORIGIN = process.env.WALKER_INTEGRATION_WEB_ORIGIN?.trim() || 'http://127.0.0.1:4175';

@@ -22,7 +22,7 @@ import {
   listGoodloopContainers,
   validateGoodloopTree,
   type GoodloopTree,
-} from '@walker/shared';
+} from '@walker/shared/goodloop';
 import { FsContentFileRepository } from '../adapters/fs-content-file.repository';
 import { FsContentLock } from '../adapters/fs-content-lock';
 import { PrismaAdapter } from '../adapters/prisma.adapter';

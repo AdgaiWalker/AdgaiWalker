@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConversationLogDetail } from "@walker/shared";
+import type { ConversationLogDetail } from "@walker/shared/assistant";
 import { renderAdmin } from "../../test/fixtures";
 import { ActivityStreamPanel } from "./ActivityStreamPanel";
 import { ConversationLogDetailPage } from "./ConversationLogDetailPage";

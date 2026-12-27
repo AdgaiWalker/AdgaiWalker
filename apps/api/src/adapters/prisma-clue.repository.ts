@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { CluePoolStatus, ClueSource } from '@walker/shared';
+import type { CluePoolStatus, ClueSource } from '@walker/shared/assistant';
 import { PrismaAdapter } from './prisma.adapter';
 
 export interface ClueRecord {

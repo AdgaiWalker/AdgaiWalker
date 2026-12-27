@@ -11,7 +11,7 @@ import {
   isGoodloopInProgressState,
   isGoodloopPublishState,
   type GoodloopPublishRecord,
-} from '@walker/shared';
+} from '@walker/shared/goodloop';
 import { atomicWriteFile, createKeyedLock } from '../common/fs-atomic';
 
 const STORE_LOCK_KEY = 'goodloop-sync-state';

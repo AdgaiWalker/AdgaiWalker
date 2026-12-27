@@ -2,7 +2,7 @@
  * 问答索引只读已核验公开快照。没有基线时失败，不拿工作区最新文件冒充公开版本。
  */
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { isPublicSlugDenied, type PublicDenyState } from '@walker/shared';
+import { isPublicSlugDenied, type PublicDenyState } from '@walker/shared/ops';
 import {
   FsPublicSnapshotRepository,
   type VerifiedPublicSnapshot,

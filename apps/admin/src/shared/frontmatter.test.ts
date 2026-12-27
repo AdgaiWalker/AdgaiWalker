@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { extractSummaryFromRaw } from "@walker/shared";
+import { extractSummaryFromRaw } from "@walker/shared/content";
 import { parseDocFrontmatter, updateDocFrontmatter } from "./frontmatter-core";
 import {
   applySystemMetadata,

@@ -9,7 +9,7 @@ import {
   localizePath,
   resolveLocaleFromPath,
   type SiteLocale,
-} from '@walker/shared';
+} from '@walker/shared/i18n';
 import { getMessages, type WebMessages } from './messages';
 
 const LOCALE_STORAGE_KEY = 'walker:locale';
@@ -36,11 +36,6 @@ export function persistLocalePreference(locale: SiteLocale): void {
   } catch {
     /* 隐私模式或无存储环境静默忽略 */
   }
-}
-
-export function useLocale(): SiteLocale {
-  const { pathname } = useSafeLocation();
-  return resolveLocaleFromPath(pathname);
 }
 
 export function useSyncDocumentLang(locale: SiteLocale): void {

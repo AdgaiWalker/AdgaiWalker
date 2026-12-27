@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { publicManifest, type PublicSnapshotSource } from '@walker/shared';
+import { publicManifest, type PublicSnapshotSource } from '@walker/shared/ops';
 import { FsPublicSnapshotRepository } from './fs-public-snapshot.repository';
 import { FsSiteContentIndex } from './fs-site-content-index';
 

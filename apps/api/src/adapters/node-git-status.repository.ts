@@ -11,7 +11,7 @@ import fsSync, { type Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { SECONDARY_LOCALES } from '@walker/shared';
+import { SECONDARY_LOCALES } from '@walker/shared/i18n';
 import { resolveContentRepoRoot } from './content-log-dir';
 import { gitExec, parseGitPorcelainPaths } from './git-plumbing-core';
 

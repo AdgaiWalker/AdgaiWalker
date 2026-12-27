@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PUBLIC_SUMMARY_PLACEHOLDER } from '@walker/shared';
+import { PUBLIC_SUMMARY_PLACEHOLDER } from '@walker/shared/content';
 import type { ContentLogGitStatus, NodeGitStatusRepository } from '../adapters/node-git-status.repository';
 import {
   StubReleaseRunner,

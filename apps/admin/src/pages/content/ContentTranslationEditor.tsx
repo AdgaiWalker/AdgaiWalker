@@ -12,7 +12,7 @@ import {
   localizePath,
   SITE_ORIGIN,
   type SecondaryLocale,
-} from "@walker/shared";
+} from "@walker/shared/i18n";
 import {
   useContentTranslation,
   useDeleteContentTranslation,

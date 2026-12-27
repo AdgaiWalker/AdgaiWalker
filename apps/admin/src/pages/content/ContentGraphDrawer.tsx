@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
-import { extractBodyLinks, noteNodeId } from "@walker/shared";
+import { extractBodyLinks, noteNodeId } from "@walker/shared/graph";
 import { useGraphHealth, useKnowledgeGraph } from "../../api/queries";
 import { ErrorState, LoadingState } from "../../components/States";
 import { ADMIN_ROUTES as R } from "../../shared/routes";

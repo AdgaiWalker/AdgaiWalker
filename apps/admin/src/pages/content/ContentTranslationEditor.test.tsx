@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdminTranslationDetail } from "@walker/shared";
+import type { AdminTranslationDetail } from "@walker/shared/i18n";
 import { mockMutation, mockQuery } from "../../test/fixtures";
 import { ContentTranslationEditor } from "./ContentTranslationEditor";
 

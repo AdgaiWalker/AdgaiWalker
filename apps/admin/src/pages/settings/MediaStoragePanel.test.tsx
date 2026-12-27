@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MediaStorageConfigView } from "@walker/shared";
+import type { MediaStorageConfigView } from "@walker/shared/media";
 import { mockMutation, mockQuery } from "../../test/fixtures";
 import { MediaStoragePanel } from "./MediaStoragePanel";
 

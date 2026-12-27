@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { AlertCircle, AlertTriangle, ArrowDownCircle, CheckCircle2, GitPullRequest } from "lucide-react";
-import { formatSyncStatusSummary } from "@walker/shared";
+import { formatSyncStatusSummary } from "@walker/shared/ops";
 import { useContentSyncStatus } from "../api/queries";
 import { ADMIN_ROUTES as R } from "../shared/routes";
 

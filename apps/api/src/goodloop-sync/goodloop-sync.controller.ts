@@ -8,7 +8,7 @@ import type {
   GoodloopInsertPosition,
   GoodloopMovePosition,
   GoodloopPublishTarget,
-} from '@walker/shared';
+} from '@walker/shared/goodloop';
 import { validationError } from '../common/http-error';
 import { GoodloopSyncService } from './goodloop-sync.service';
 

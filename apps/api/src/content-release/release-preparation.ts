@@ -1,10 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import {
-  requireVersionNote,
-  type ContentRelease,
-  type ReleasePreflightResult,
-} from '@walker/shared';
+import { requireVersionNote } from '@walker/shared/content';
+import type { ContentRelease, ReleasePreflightResult } from '@walker/shared/ops';
 import { sha256Hex } from '../common/crypto';
 import { ApiError, validationError } from '../common/http-error';
 import type { FsContentFileRepository } from '../adapters/fs-content-file.repository';

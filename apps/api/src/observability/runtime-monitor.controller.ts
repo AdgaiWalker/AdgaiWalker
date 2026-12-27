@@ -6,6 +6,7 @@ import {
   Inject,
   Post,
   Query } from '@nestjs/common';
+import { redactSensitive } from '@walker/shared/guards';
 import {
   RUNTIME_LOG_PAGE_LIMIT_MAX,
   RUNTIME_REQUEST_PAGE_LIMIT_MAX,
@@ -15,9 +16,8 @@ import {
   parseRuntimeFlag,
   parseRuntimePageLimit,
   prepareRuntimeLogEntry,
-  redactSensitive,
   type RuntimeLogChannel,
-  } from '@walker/shared';
+} from '@walker/shared/ops';
 import { validationError } from '../common/http-error';
 import { InMemoryRuntimeLogBuffer, InMemoryRuntimeMetricsBuffer } from '../adapters/in-memory-runtime-buffer';
 

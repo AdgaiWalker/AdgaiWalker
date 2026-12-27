@@ -1,4 +1,4 @@
-import type { AssistantRunResult } from '@walker/shared';
+import type { AssistantRunResult } from '@walker/shared/assistant';
 
 export interface JevFastPathDecision {
   result: AssistantRunResult;

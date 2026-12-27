@@ -1,20 +1,21 @@
 import { Module } from '@nestjs/common';
-import { FsRiversConfig } from '../adapters/fs-rivers-config';
 import { ContentModule } from '../modules/content.module';
 import { GoodloopSyncController } from './goodloop-sync.controller';
 import { GoodloopSyncService } from './goodloop-sync.service';
 import { GoodloopSyncStore } from './goodloop-sync.store';
-import { RiversConfigController } from './rivers-config.controller';
+import { GoodloopTreePresenter } from './goodloop-tree.presenter';
+import { GoodloopVerifierService } from './goodloop-verifier.service';
 
 /** Goodloop（goodloop.si）后台发布私网控制面模块（零 Prisma 迁移，严格单向 DAG）。 */
 @Module({
   imports: [ContentModule],
-  controllers: [GoodloopSyncController, RiversConfigController],
+  controllers: [GoodloopSyncController],
   providers: [
     { provide: GoodloopSyncStore, useFactory: () => new GoodloopSyncStore() },
-    { provide: FsRiversConfig, useFactory: () => new FsRiversConfig() },
+    GoodloopTreePresenter,
+    GoodloopVerifierService,
     GoodloopSyncService,
   ],
-  exports: [GoodloopSyncStore, GoodloopSyncService, FsRiversConfig],
+  exports: [GoodloopSyncStore, GoodloopTreePresenter, GoodloopVerifierService, GoodloopSyncService],
 })
 export class GoodloopSyncModule {}

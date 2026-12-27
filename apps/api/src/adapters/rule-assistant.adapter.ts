@@ -3,7 +3,7 @@
  * 无状态：热门推荐取内容索引前三条，出口引导卡口与邮箱。
  */
 import { Inject, Injectable } from '@nestjs/common';
-import type { AssistantRunResult } from '@walker/shared';
+import type { AssistantRunResult } from '@walker/shared/assistant';
 import type {
   AssistantAskInput,
   AssistantRunnerPort,

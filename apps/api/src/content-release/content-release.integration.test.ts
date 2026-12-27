@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { ContentRelease } from '@walker/shared';
+import type { ContentRelease } from '@walker/shared/ops';
 import {
   StubReleaseRunner,
   buildTestPostRaw,

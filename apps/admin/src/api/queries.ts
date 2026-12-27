@@ -4,7 +4,7 @@ import type {
   ModelProviderView,
   ModelTestResult,
   ProtocolInfoView,
-} from "@walker/shared";
+} from "@walker/shared/ops";
 
 export type {
   ModelEntryView,

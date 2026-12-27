@@ -10,7 +10,7 @@ import {
   getChapterById,
   getChapters,
   parseChapterId,
-} from '@walker/shared';
+} from '@walker/shared/content';
 import { publicApi } from '../api/public-api';
 import { getBrowseItems, getPostsBySeries, useContentRevision } from '../content';
 import { useBodiesRevision } from '../lib/content-events';

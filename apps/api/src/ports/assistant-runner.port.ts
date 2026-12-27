@@ -3,7 +3,7 @@
  * 会话由首次 ask 自然产生，返回的 sessionId 供后续多轮复用；
  * 实现方自行持有会话真相（harness 侧 / 规则侧无状态）。
  */
-import type { AssistantRunResult } from '@walker/shared';
+import type { AssistantRunResult } from '@walker/shared/assistant';
 
 export interface AssistantCitableEntry {
   slug: string;

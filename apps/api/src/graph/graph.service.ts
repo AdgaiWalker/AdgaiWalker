@@ -7,11 +7,8 @@
 import {
   Inject,
   Injectable } from '@nestjs/common';
-import {
-  computeGraphIssues,
-  type GraphHealthView,
-  type KnowledgeGraph,
-  } from '@walker/shared';
+import { computeGraphIssues, type KnowledgeGraph } from '@walker/shared/graph';
+import type { GraphHealthView } from '@walker/shared/ops';
 import { FsKnowledgeGraph } from '../adapters/fs-knowledge-graph';
 
 export type { GraphHealthView };

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Context } from '@deepseek-ai/cordis';
-import { publicManifest, type PublicSnapshotSource } from '@walker/shared';
+import { publicManifest, type PublicSnapshotSource } from '@walker/shared/ops';
 import { readDenyState } from './plugins/knowledge-loader.js';
 import { KnowledgeService } from './plugins/knowledge.js';
 

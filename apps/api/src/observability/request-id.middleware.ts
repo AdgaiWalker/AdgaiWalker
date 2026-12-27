@@ -3,7 +3,7 @@ import {
 import type { NextFunction,
   Request,
   Response } from 'express';
-import { routeTemplate } from '@walker/shared';
+import { routeTemplate } from '@walker/shared/ops';
 import {
   ADMIN_BACKGROUND_POLL_HEADER,
   isBackgroundAdminRequest,

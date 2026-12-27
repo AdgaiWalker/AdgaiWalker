@@ -9,7 +9,7 @@ import {
   GOODLOOP_RIVER_ID,
   GOODLOOP_RIVER_ORIGIN,
   type ConnectedRiverConfig,
-} from '@walker/shared';
+} from '@walker/shared/goodloop';
 import { atomicWriteFileSync } from '../common/fs-atomic';
 import { resolveModelHomeDir } from '../runtime/dsh-home-paths';
 

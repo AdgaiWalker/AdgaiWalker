@@ -234,10 +234,12 @@ export function inspectCodeGraph(graph: CodeGraph, options: CodeHealthOptions): 
   const sortedPaths = notes.map((n) => n.path).sort();
   for (const list of adjacency.values()) list.sort();
 
+const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
   const cycles = stronglyConnectedComponents(sortedPaths, adjacency)
     .filter((c) => c.length > 1)
     .map((c) => [...c].sort())
-    .sort((a, b) => (a.join('\u0000') < b.join('\u0000') ? -1 : 1));
+    .sort((a, b) => cmpStr(a.join('\u0000'), b.join('\u0000')));
 
   const importersByGhost = new Map<string, Set<string>>();
   for (const edge of graph.edges) {
@@ -249,7 +251,7 @@ export function inspectCodeGraph(graph: CodeGraph, options: CodeHealthOptions): 
   }
   const unresolved = [...importersByGhost.entries()]
     .map(([specifier, importers]) => ({ specifier, importers: [...importers].sort() }))
-    .sort((a, b) => (a.specifier < b.specifier ? -1 : 1));
+    .sort((a, b) => cmpStr(a.specifier, b.specifier));
 
   const entries = [...new Set(options.entries)].filter((e) => notePathSet.has(e)).sort();
   const reachable = new Set<string>(entries);
@@ -263,7 +265,7 @@ export function inspectCodeGraph(graph: CodeGraph, options: CodeHealthOptions): 
     }
   }
 
-  reverseDependencies.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1));
+  reverseDependencies.sort((a, b) => cmpStr(a.from, b.from) || cmpStr(a.to, b.to));
   const hubLimit = Math.max(0, options.hubLimit ?? 10);
   const largeFileLines = Math.max(1, options.largeFileLines ?? LARGE_FILE_LINES);
 
@@ -275,16 +277,16 @@ export function inspectCodeGraph(graph: CodeGraph, options: CodeHealthOptions): 
     reverseDependencies,
     hubs: notes
       .filter((n) => n.linkDegree > 0)
-      .sort((a, b) => b.linkDegree - a.linkDegree || (a.path < b.path ? -1 : 1))
+      .sort((a, b) => b.linkDegree - a.linkDegree || cmpStr(a.path, b.path))
       .slice(0, hubLimit)
       .map((n) => ({ path: n.path, linkDegree: n.linkDegree })),
     largeFiles: notes
       .filter((n) => n.lines >= largeFileLines)
-      .sort((a, b) => b.lines - a.lines || (a.path < b.path ? -1 : 1))
+      .sort((a, b) => b.lines - a.lines || cmpStr(a.path, b.path))
       .map((n) => ({ path: n.path, lines: n.lines })),
     nominated: [...(options.nominations ?? [])]
       .filter(([p]) => !reachable.has(p))
       .map(([p, by]) => ({ path: p, nominatedBy: [...by].sort() }))
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+      .sort((a, b) => cmpStr(a.path, b.path)),
   };
 }

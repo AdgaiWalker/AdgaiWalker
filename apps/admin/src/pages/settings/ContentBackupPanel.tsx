@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
-import type { ContentBundle, ContentImportConflictPolicy, ContentImportRequest, ContentImportResult } from "@walker/shared";
+import type { ContentBundle, ContentImportConflictPolicy, ContentImportRequest, ContentImportResult } from "@walker/shared/content";
 import { downloadTextFile, exportAdminContent, useImportContent } from "../../api/queries";
 import { Dialog } from "../../components/Dialog";
 

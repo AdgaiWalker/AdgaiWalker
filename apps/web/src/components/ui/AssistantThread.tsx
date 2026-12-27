@@ -3,7 +3,7 @@
  * 数据 in / 事件 out，无 API；单条消息渲染见 AssistantMessageItem。
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AssistantInteractionFeedback } from '@walker/shared';
+import type { AssistantInteractionFeedback } from '@walker/shared/assistant';
 import type { AssistantMessage } from '../../hooks/useAssistant';
 import { useAutoScrollPin, useImeEnterGuard } from '../../hooks/useUxGuard';
 import {

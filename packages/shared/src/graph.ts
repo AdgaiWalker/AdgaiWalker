@@ -29,6 +29,7 @@ export * from './graph-types.js';
 export * from './graph-issues.js';
 export * from './graph-links.js';
 export * from './graph-relations.js';
+export * from './graph-query.js';
 
 /**
  * 由公开内容条目构建知识图谱。

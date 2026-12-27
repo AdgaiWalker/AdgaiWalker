@@ -1,12 +1,9 @@
-import {
-  supportsDefaultPublicRunner,
-  type AssistantRunResult,
-} from '@walker/shared';
+import { supportsDefaultPublicRunner, type AssistantRunResult } from '@walker/shared/assistant';
 import { newId } from '../common/ids';
 import type { AssistantCitableEntry, AssistantRunnerPort } from '../ports/assistant-runner.port';
 import type { PrismaAssistantRepository } from '../adapters/prisma-assistant.repository';
 import type { PrismaConversationRepository } from '../adapters/prisma-conversation.repository';
-import { todayCN } from './assistant-common';
+import { DEFAULT_WIKI_ASSISTANT, todayCN } from './assistant-common';
 import type {
   ConversationContext,
   PublicAssistantAskInput,
@@ -14,13 +11,7 @@ import type {
   PublicAssistantGate,
 } from './public-assistant-stream';
 
-export const DEFAULT_WIKI_ASSISTANT = {
-  key: 'default-wiki-assistant',
-  agentRevisionId: 'default-wiki-assistant',
-  name: '站内助手',
-  revision: 1,
-  isDefault: true,
-} as const;
+export { DEFAULT_WIKI_ASSISTANT };
 
 export function resolvePublicHistoryMember(
   placementKey: string,

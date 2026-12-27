@@ -1,13 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  AdminArticleVersionEntry, AdminTranslationDetail, AdminTranslationSummary, ContentBundle, ContentDeleteMode,
-  ContentDeleteResult, ContentDraftBackupResult, ContentImportRequest, ContentImportResult, ContentLedger,
-  ContentLedgerEntry, ContentRelease, ContentSocialStats, ContentSyncPullResult, ContentSyncStatus,
-  ContentVersionSnapshot, OpsContentDetail, ReleaseCancelResult, ReleaseReconcileResult, ReleaseResult,
-  ReleaseVerificationResult, SecondaryLocale, SeriesMarkdownExport, SeriesMutationOp, SeriesMutationResult,
-  SocialShareRecord, TextDiffSummary, TranslationPublishResult,
-} from "@walker/shared";
-import { ADMIN_API_ROUTES } from "@walker/shared";
+  ContentBundle, ContentDeleteMode, ContentDeleteResult, ContentImportConflictPolicy, ContentImportRequest,
+  ContentImportResult, ContentSocialStats, SeriesMarkdownExport, SeriesMutationOp, SeriesMutationResult,
+  SocialShareRecord,
+} from "@walker/shared/content";
+import type { TextDiffSummary } from "@walker/shared/diff";
+import type {
+  AdminTranslationDetail, AdminTranslationSummary, SecondaryLocale, TranslationPublishResult,
+} from "@walker/shared/i18n";
+import {
+  ADMIN_API_ROUTES,
+  type AdminArticleVersionEntry, type ContentDraftBackupResult, type ContentLedger, type ContentLedgerEntry,
+  type ContentRelease, type ContentSyncPullResult, type ContentSyncStatus, type ContentVersionSnapshot,
+  type OpsContentDetail, type ReleaseCancelResult, type ReleaseReconcileResult, type ReleaseResult,
+  type ReleaseVerificationResult,
+} from "@walker/shared/ops";
 import { ApiError, requestJson, REQUEST_TIMEOUTS } from "./http";
 import { queryClient, useAdminMutation } from "./session";
 

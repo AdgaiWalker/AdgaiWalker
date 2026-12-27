@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Put } from '@nestjs/common';
-import { GOODLOOP_RIVER_ID, type ConnectedRiverConfig } from '@walker/shared';
+import { GOODLOOP_RIVER_ID, type ConnectedRiverConfig } from '@walker/shared/goodloop';
 import { FsRiversConfig } from '../adapters/fs-rivers-config';
 import { validationError } from '../common/http-error';
 

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { GUEST_INTAKE_QUOTA } from '@walker/shared';
+import { GUEST_INTAKE_QUOTA } from '@walker/shared/ops';
 import { PrismaAdapter } from './prisma.adapter';
 import { persistApiEnvVar } from '../config/load-api-env';
 
