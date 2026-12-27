@@ -233,6 +233,7 @@ const rootIndexPath = path.join(webDistDir, 'index.html');
 if (fs.existsSync(rootIndexPath)) {
   const indexHtml = fs.readFileSync(rootIndexPath, 'utf8');
   const notFoundHtml = indexHtml
+    .replace(/\s+data-pagefind-body(?:="[^"]*")?/gi, '')
     .replace(/<title>[\s\S]*?<\/title>/i, '<title>页面未找到 · Walker</title>')
     .replace(/<head>/i, '<head>\n    <meta name="robots" content="noindex" />');
   fs.writeFileSync(path.join(webDistDir, '404.html'), notFoundHtml, 'utf8');

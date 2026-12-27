@@ -23,8 +23,10 @@ describe('search-backend (Pagefind 适配与本地回退)', () => {
         results: [
           { data: async () => ({ url: '/posts/419a2f/history/index.html', meta: { title: '历史 · 419a2f · Walker' } }) },
           { data: async () => ({ url: '/posts/419a2f/v/1/index.html', meta: { title: '419a2f v1 · Walker' } }) },
+          { data: async () => ({ url: '/404.html', meta: { title: '页面未找到 · Walker' } }) },
           { data: async () => ({ url: '/posts/419a2f/index.html', meta: { title: '把害怕开始变成可执行动作 · Walker' } }) },
           { data: async () => ({ url: '/posts/419a2f/', meta: { title: '重复路径 · Walker' } }) },
+          { data: async () => ({ url: '/posts/duplicate-title/index.html', meta: { title: '把害怕开始变成可执行动作 · Walker' } }) },
         ],
       }),
     });

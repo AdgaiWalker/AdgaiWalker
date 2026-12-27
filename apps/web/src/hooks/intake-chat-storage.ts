@@ -102,8 +102,12 @@ const EN_FALLBACK_NEXT_STEPS: Record<NextStepBucketId, string> = {
   productivity:
     'Pick your most repetitive task this week, note its trigger and time cost, and automate or template just one step first.',
   default:
-    'Describe one concrete scene in a sentence: who you are, what you are trying to do, and the exact step blocking you.',
+    'Tell me which part of Dora’s work you want to explore, or one task you are stuck on, and I will search her notes and suggest a concrete next step.',
 };
+
+const EN_GREETING_RE = /^(?:hi|hello|hey|good morning|good evening|who are you|你好|您好|嗨)[\s!！?？。.~～]*$/i;
+const EN_GREETING_NEXT_STEP =
+  'Hi! I am the Walker site assistant. I can help you look up Dora’s notes on AI workflows, productivity gear, and building products—just ask anything or pick a starter below.';
 
 const EN_FALLBACK_QUICK_REPLIES: Record<NextStepBucketId, string[]> = {
   'learn-ai': ['Which tool fits best?', 'Prompts feel too vague', 'How to fit AI into my routine'],
@@ -111,7 +115,7 @@ const EN_FALLBACK_QUICK_REPLIES: Record<NextStepBucketId, string[]> = {
   coding: ['Environment error', 'Unsure which approach', 'Logic is not working'],
   productivity: ['Too many tools to pick', 'Workflow feels clunky', 'Hard to keep the habit'],
   form: ['Requirements are fuzzy', 'How to scope an MVP', 'What is step one?'],
-  default: ['What is step one?', 'Any lower-cost path?', 'What if I stay stuck?'],
+  default: ['What gear does Dora recommend?', 'How to use AI at low cost?', 'Where should I start with AI?'],
 };
 
 function resolveEnglishBucketFallback(raw: string, matched: NextStepBucketId): NextStepBucketId {
@@ -137,9 +141,15 @@ export function buildLocalIntakeFallback(
 } {
   const local = ruleNextStep(raw);
   const bucketId = locale === 'en' ? resolveEnglishBucketFallback(raw, local.bucketId) : local.bucketId;
+  const nextStep =
+    locale === 'en'
+      ? EN_GREETING_RE.test(raw.trim())
+        ? EN_GREETING_NEXT_STEP
+        : EN_FALLBACK_NEXT_STEPS[bucketId]
+      : local.nextStep;
   const answer: IntakeResult = {
     clueId: 'local-fallback',
-    nextStep: locale === 'en' ? EN_FALLBACK_NEXT_STEPS[bucketId] : local.nextStep,
+    nextStep,
     bucketId,
     aiUsedFlag: false,
     poolStatus: 'local',
@@ -148,7 +158,9 @@ export function buildLocalIntakeFallback(
         ? (EN_FALLBACK_QUICK_REPLIES[bucketId] ?? EN_FALLBACK_QUICK_REPLIES.default)
         : (DEFAULT_QUICK_REPLIES[bucketId] ?? DEFAULT_QUICK_REPLIES.default),
   };
-  const relatedPosts: IntakeRelatedPost[] = searchContentItems(getAllItems(), raw, 3)
+  const relatedPosts: IntakeRelatedPost[] = searchContentItems(getAllItems(), raw, 6)
+    .filter((hit) => hit.url.startsWith('/posts/'))
+    .slice(0, 3)
     .map((hit) => ({ title: hit.title, url: hit.url }));
   const degradedNotice =
     locale === 'en'

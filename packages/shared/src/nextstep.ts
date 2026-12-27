@@ -44,8 +44,12 @@ const BUCKETS: NextStepBucket[] = [
   { id: 'coding', label: '代码与排查', triggers: ['代码', '项目', '接口', 'bug', '改页面'], nextStep: '复现问题并写清期望/实际；先改最小可验证路径，跑通再扩范围。' },
   { id: 'form', label: '表单与收集', triggers: ['报名', '表单', '收集', '问卷'], nextStep: '列出必填字段 ≤5 个与提交后去向；先做一版纸面字段表再落工具。' },
   { id: 'productivity', label: '效率与重复劳动', triggers: ['效率', '提效', '重复', '加班'], nextStep: '挑本周最重复的一件事，记耗时与触发条件，先自动化或模板化其中一步。' },
-  { id: 'default', label: '通用起步', triggers: [], nextStep: '用一句完整场景描述：谁、在什么情况下、想达成什么、现在卡在哪（至少 10 个字）。' },
+  { id: 'default', label: '通用起步', triggers: [], nextStep: '可以告诉我你想了解 Dora 的哪块实践，或者你正在做的一件事和卡住的地方，我帮你翻找站内笔记并拆出下一步。' },
 ];
+
+const GREETING_RE = /^(?:你好|您好|嗨|哈喽|早安?|晚安|在吗|你是谁|介绍一下|hi|hello|hey)[\s!！?？。.~～]*$/i;
+const GREETING_NEXT_STEP =
+  '你好！我是 Walker 站内助手，可以帮你翻找 Dora 在这里写过的 AI 实践、生产力装备和产品笔记。直接告诉我你想了解什么，或者点下面任意一个问题开始。';
 
 function matchedNextStepTrigger(body: string): { bucketId: NextStepBucketId; trigger: string } | null {
   const lower = body.toLowerCase();
@@ -62,6 +66,9 @@ function matchNextStepBucket(body: string): NextStepBucketId {
 }
 
 export function ruleNextStep(body: string): { bucketId: NextStepBucketId; nextStep: string } {
+  if (GREETING_RE.test(body.trim())) {
+    return { bucketId: 'default', nextStep: GREETING_NEXT_STEP };
+  }
   const bucketId = matchNextStepBucket(body);
   const bucket = BUCKETS.find((b) => b.id === bucketId) ?? BUCKETS[BUCKETS.length - 1]!;
   return { bucketId, nextStep: bucket.nextStep };
@@ -90,7 +97,7 @@ export const DEFAULT_QUICK_REPLIES: Record<NextStepBucketId, string[]> = {
   coding: ['依赖和环境报错卡住了', '不知该选什么技术方案', '逻辑跑不通想查问题'],
   productivity: ['工具太多不知道怎么选', '流程太繁琐想做自动化', '怎么让新习惯持续执行'],
   form: ['需求想不清楚怎么提', '怎么做最小可行 MVP 砍范围', '不知道第一步该先做什么'],
-  default: ['具体第一步我该怎么做？', '有没有更省成本的捷径？', '遇到困难还能怎么解决？'],
+  default: ['Dora 推荐什么生产力装备？', '怎么低成本用上 AI？', '想学 AI 从哪步开始？'],
 };
 
 function extractCitableSlugs(obj: Record<string, unknown>, citableSlugs: ReadonlySet<string>): AssistantCitation[] {

@@ -56,8 +56,12 @@ describe('nextStep AI 输出契约', () => {
 });
 
 describe('nextStep 桶命中规则', () => {
-  it('触发词按桶匹配且无触发词回退 default', () => {
+  it('触发词按桶匹配且无触发词回退 default；打招呼返回友好引导而非生硬字数提示', () => {
     expect(ruleNextStep('公众号文章写不出来，卡在选题').bucketId).toBe('writing');
     expect(ruleNextStep('随便说点什么').bucketId).toBe('default');
+    const greeting = ruleNextStep('你好');
+    expect(greeting.bucketId).toBe('default');
+    expect(greeting.nextStep).toContain('Walker 站内助手');
+    expect(greeting.nextStep).not.toContain('至少 10 个字');
   });
 });

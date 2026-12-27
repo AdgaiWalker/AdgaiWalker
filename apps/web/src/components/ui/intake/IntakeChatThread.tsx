@@ -37,9 +37,13 @@ function AskReplyItem({
   const relatedLinks = useMemo(() => {
     const items: IntakeRelatedPost[] = [];
     const seen = new Set<string>();
+    const seenTitles = new Set<string>();
     const pushItem = (item: IntakeRelatedPost) => {
-      if (seen.has(item.url) || items.length >= 3) return;
-      seen.add(item.url);
+      const urlKey = item.url.replace(/\/+$/, '') || '/';
+      const titleKey = item.title.trim().toLowerCase();
+      if (seen.has(urlKey) || seenTitles.has(titleKey) || items.length >= 3) return;
+      seen.add(urlKey);
+      seenTitles.add(titleKey);
       items.push(item);
     };
     for (const cite of answer.citations ?? []) {

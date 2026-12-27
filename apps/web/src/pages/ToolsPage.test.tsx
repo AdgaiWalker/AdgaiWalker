@@ -256,4 +256,20 @@ describe('问（/tools）页面', () => {
     await waitFor(() => expect(screen.getByText(OK_RESULT.nextStep)).toBeInTheDocument());
     expect(document.querySelector('[data-streaming="true"]')).toBeNull();
   });
+
+  it('降级兜底时的相关链接去重，且不把首页作为伪相关文章推荐', async () => {
+    intake.mockRejectedValueOnce(new ApiError('network-error', 'offline'));
+    const user = userEvent.setup();
+    renderChat();
+
+    await typeBody(user, '你好');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(document.querySelectorAll('.chat-answer')).toHaveLength(1));
+
+    const links = Array.from(document.querySelectorAll('.ask-related-link'));
+    const titles = links.map((el) => el.textContent?.trim() ?? '');
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(links.every((el) => el.getAttribute('href')?.startsWith('/posts/'))).toBe(true);
+    expect(screen.getByText(/Walker 站内助手/)).toBeInTheDocument();
+  });
 });

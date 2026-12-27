@@ -67,7 +67,7 @@ describe('GeminiDirectRunner', () => {
 
     // 未设默认 + credentials.env 有 GEMINI_API_KEY → 激活并使用默认 flash-lite
     const implicit = new GeminiDirectRunner(makeDirectory({ credentials: 'GEMINI_API_KEY=g-secret\n' }));
-    expect(implicit.resolveTarget()).toEqual({ model: DEFAULT_GEMINI_MODEL, apiKey: 'g-secret' });
+    expect(implicit.resolveTarget()).toEqual({ transport: 'sdk', model: DEFAULT_GEMINI_MODEL, apiKey: 'g-secret' });
 
     // 显式 google + 自定义 baseURL + 环境变量回落
     process.env.GOOGLE_API_KEY = 'env-google-key';
@@ -88,10 +88,86 @@ describe('GeminiDirectRunner', () => {
       }),
     );
     expect(explicit.resolveTarget()).toEqual({
+      transport: 'sdk',
       model: 'gemini-helium',
       apiKey: 'env-google-key',
       baseUrl: 'https://proxy.example.com',
     });
+  });
+
+  it('resolveTarget & run：仅在显式 google 且无 Key 时启用 CLI 回退，支持 NDJSON 流式与 503 回退', async () => {
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walker-gemini-cli-'));
+    tempDirs.push(dir);
+    const mockCli = path.join(dir, 'mock-gemini-api.mjs');
+    const argsLog = path.join(dir, 'args.json');
+    fs.writeFileSync(
+      mockCli,
+      `#!/usr/bin/env node
+import fs from 'node:fs';
+const args = process.argv.slice(2);
+const model = args[args.indexOf('-m') + 1];
+fs.writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(args));
+let prompt = '';
+process.stdin.setEncoding('utf8');
+for await (const chunk of process.stdin) prompt += chunk;
+if (model === 'gemini-helium') {
+  process.stderr.write('503 service_unavailable: high demand\\n');
+  process.exit(1);
+}
+const events = [
+  { data: { event_type: 'interaction.created', interaction: { id: 'v1_cli_1' } } },
+  { data: { event_type: 'step.delta', delta: { type: 'text', text: '{"bucketId":"default","nextStep":"你好！' } } },
+  { data: { event_type: 'step.delta', delta: { type: 'text', text: '我是 Walker 站内助手。","citations":[],"quickReplies":["继续"]}' } } },
+  { data: { event_type: 'interaction.completed', interaction: { id: 'v1_cli_1', usage: { total_input_tokens: 12, total_output_tokens: 18, total_cached_tokens: 2 } } } },
+];
+for (const e of events) process.stdout.write(JSON.stringify(e) + '\\n');
+`,
+      { mode: 0o755 },
+    );
+
+    // 未设默认提供方 → 即使传入 cliBinOverride 也不激活 CLI
+    const noDefault = new GeminiDirectRunner(makeDirectory(), undefined, mockCli);
+    expect(noDefault.isActive()).toBe(false);
+
+    // 默认提供方为其他 → 也不激活 CLI
+    const otherDefault = new GeminiDirectRunner(
+      makeDirectory({
+        settings: ['agent-default-model:', '  provider: deepseek-official', '  model: deepseek-flash', ''].join('\n'),
+      }),
+      undefined,
+      mockCli,
+    );
+    expect(otherDefault.isActive()).toBe(false);
+
+    // 显式 google + 无 Key → 走 CLI 并完成 503 回退
+    const cliRunner = new GeminiDirectRunner(
+      makeDirectory({
+        settings: ['agent-default-model:', '  provider: google', '  model: gemini-helium', ''].join('\n'),
+      }),
+      undefined,
+      mockCli,
+    );
+    expect(cliRunner.resolveTarget()).toEqual({ transport: 'cli', model: 'gemini-helium', cliBin: mockCli });
+
+    const deltas: string[] = [];
+    const res = await cliRunner.run({
+      prompt: '你好',
+      responseSchema: SITE_TOOLS_RESPONSE_SCHEMA,
+      sessionId: 'v1_prev',
+      onText: (d) => deltas.push(d),
+    });
+
+    expect(res.fallbackUsed).toBe(true);
+    expect(res.model).toBe(FALLBACK_GEMINI_MODEL);
+    expect(res.sessionId).toBe('v1_cli_1');
+    expect(res.usage).toEqual({ inputTokens: 12, outputTokens: 18, cacheReadTokens: 2 });
+    expect(deltas.join('')).toContain('我是 Walker 站内助手。');
+    const seenArgs = JSON.parse(fs.readFileSync(argsLog, 'utf8')) as string[];
+    expect(seenArgs).toContain('--previous-interaction-id');
+    expect(seenArgs).toContain('v1_prev');
   });
 
   it('run：流式聚合文本、捕获 usage/sessionId，仅对 v1_* 透传 previous_interaction_id', async () => {

@@ -152,10 +152,14 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           const hasCitations = Boolean(done.suggestedSlug || done.citations?.length);
           if (!done.aiUsedFlag && !hasCitations) {
             void resolveSearchBackend()
-              .then((backend) => backend.search(raw, 3))
+              .then((backend) => backend.search(raw, 6))
               .then((hits) => {
                 if (!mountedRef.current || requestSeqRef.current !== seq || hits.length === 0) return;
-                const nextPosts: IntakeRelatedPost[] = hits.slice(0, 3).map((hit) => ({ title: hit.title, url: hit.url }));
+                const nextPosts: IntakeRelatedPost[] = hits
+                  .filter((hit) => hit.url.startsWith('/posts/'))
+                  .slice(0, 3)
+                  .map((hit) => ({ title: hit.title, url: hit.url }));
+                if (nextPosts.length === 0) return;
                 setTurns((prev) =>
                   prev.map((turn) => (turn.id === id && turn.answer ? { ...turn, relatedPosts: nextPosts } : turn)),
                 );
@@ -175,10 +179,14 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
         );
 
         void resolveSearchBackend()
-          .then((backend) => backend.search(raw, 3))
+          .then((backend) => backend.search(raw, 6))
           .then((hits) => {
             if (!mountedRef.current || requestSeqRef.current !== seq || hits.length === 0) return;
-            const nextPosts: IntakeRelatedPost[] = hits.slice(0, 3).map((hit) => ({ title: hit.title, url: hit.url }));
+            const nextPosts: IntakeRelatedPost[] = hits
+              .filter((hit) => hit.url.startsWith('/posts/'))
+              .slice(0, 3)
+              .map((hit) => ({ title: hit.title, url: hit.url }));
+            if (nextPosts.length === 0) return;
             setTurns((prev) =>
               prev.map((turn) => (turn.id === id && turn.answer ? { ...turn, relatedPosts: nextPosts } : turn)),
             );

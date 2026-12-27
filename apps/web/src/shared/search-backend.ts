@@ -13,7 +13,7 @@ export type PagefindApi = {
   ) => Promise<{ results: Array<{ data: () => Promise<{ url: string; meta?: { title?: string } }> }> }>;
 };
 
-const SNAPSHOT_PATH_RE = /\/history$|\/v\/\d+$/;
+const EXCLUDED_PATH_RE = /\/history$|\/v\/\d+$|^\/404(?:\.html)?$/;
 let pagefindLoad: Promise<PagefindApi | null> | null = null;
 let cachedHydratedBrowse: import('../content').ContentItem[] | null = null;
 
@@ -69,13 +69,17 @@ export function createPagefindBackend(api: PagefindApi): SearchBackend {
       const res = await api.search(query);
       const hits: SearchHit[] = [];
       const seen = new Set<string>();
+      const seenTitles = new Set<string>();
       for (const r of res.results) {
         if (hits.length >= limit) break;
         const data = await r.data();
         const url = normalizePagefindUrl(data.url);
-        if (SNAPSHOT_PATH_RE.test(url) || seen.has(url)) continue;
+        const title = cleanPagefindTitle(data.meta?.title, url);
+        const titleKey = title.trim().toLowerCase();
+        if (EXCLUDED_PATH_RE.test(url) || seen.has(url) || seenTitles.has(titleKey)) continue;
         seen.add(url);
-        hits.push({ url, title: cleanPagefindTitle(data.meta?.title, url) });
+        seenTitles.add(titleKey);
+        hits.push({ url, title });
       }
       return hits;
     },

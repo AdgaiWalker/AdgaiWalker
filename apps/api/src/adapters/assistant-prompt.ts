@@ -59,8 +59,9 @@ export function buildSiteToolsPrompt(
     '额外要求：',
     '1. bucketId 必须是 learn-ai / writing / coding / form / productivity / default 之一。',
     '2. 在 nextStep 字段里给出完整回答（支持 Markdown 分段、要点列表与简短行内命令，控制在 600–800 字以内）。',
-    '3. 在 quickReplies 数组中附带 2~3 个访客最可能继续追问的短语（每项 4~18 字）。',
-    '4. 每次只输出一个 JSON 对象，不要输出任何其他内容：{"bucketId":"...","nextStep":"...","citations":["slug1","slug2"],"quickReplies":["...","..."]}',
+    '3. 若访客只是打招呼或泛问（如「你好」「嗨」「你是谁」「这里有什么」）：以 Walker 站内助手身份温暖自然地用 2–4 句话回应，简述 Dora 站内的主要内容（AI 实践、低成本工具与生产力装备、做产品与笔记），邀请对方直接提问；citations 留空数组 []（除非某篇文章高度相关），绝对不要说教或要求「至少 10 个字」。',
+    '4. 在 quickReplies 数组中附带 2~3 个访客最可能继续追问的具体短语（打招呼时推荐站内真实话题，如「Dora 推荐什么生产力装备？」「怎么低成本用上 AI？」「CC 入门怎么开始？」；每项 4~18 字）。',
+    '5. 每次只输出一个 JSON 对象，不要输出任何其他内容：{"bucketId":"...","nextStep":"...","citations":["slug1","slug2"],"quickReplies":["...","..."]}',
     entries.length
       ? 'citations 只能从下方资料列出的 slug 中选，最多 3 个，没有相关就给空数组（同时 suggestedSlug 保持一致或省略）。'
       : '（本站暂无可引用内容，citations 必须为 []，suggestedSlug 必须为 null）',
