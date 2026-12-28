@@ -69,6 +69,8 @@ describe('IntakeService', () => {
       body: '我想学AI但不知从何开始搭建知识库',
       anonId: 'visitor-003',
       ipKey: '127.0.0.1',
+      visitId: 'visit-abc-1234',
+      clientRequestId: 'req-xyz-5678',
     });
 
     expect(result.clueId).toBe('clue-123');
@@ -76,6 +78,72 @@ describe('IntakeService', () => {
     expect(guestQuota.consume).toHaveBeenCalledWith('visitor-003');
     expect(clues.create).toHaveBeenCalled();
     expect(nextStep.generate).toHaveBeenCalled();
+
+    const recordCalls = vi.mocked(events.record).mock.calls.map((c) => c[0]);
+    expect(recordCalls[0]).toMatchObject({
+      featureKey: 'match.intake',
+      event: 'attempt',
+      props: { visitId: 'visit-abc-1234', clientRequestId: 'req-xyz-5678' },
+    });
+    expect(recordCalls[1]).toMatchObject({
+      featureKey: 'match.intake',
+      event: 'success',
+      props: {
+        clueId: 'clue-123',
+        visitId: 'visit-abc-1234',
+        clientRequestId: 'req-xyz-5678',
+        bucketId: 'learn-ai',
+        aiUsedFlag: true,
+        degradeReason: null,
+        answer: '生成实际行动步骤',
+        interrupted: false,
+      },
+    });
+    // 不得预先写入盲区/流失标签
+    const serialized = JSON.stringify(recordCalls[1].props);
+    expect(serialized).not.toMatch(/dropoff|blindspot|friction|good_exit/);
+  });
+
+  it('success 事件完整记录长 answer 不截断，且透传模型与 token 遥测', async () => {
+    const longAnswer = '完整行动建议：'.repeat(80);
+    vi.mocked(nextStep.generate).mockResolvedValueOnce({
+      nextStep: longAnswer,
+      bucketId: 'coding',
+      aiUsedFlag: true,
+      degradeReason: null,
+      elapsedMs: 123,
+      firstChunkMs: 45,
+      model: 'gemini-3.5-flash-lite',
+      tokensIn: 210,
+      tokensOut: 95,
+      citations: [{ slug: 'post-a', title: '文章 A' }],
+    });
+
+    await service.intake({
+      body: '帮我拆解一下这个问题',
+      anonId: 'visitor-telemetry',
+      ipKey: '127.0.0.1',
+      visitId: 'visit-tel-001',
+      clientRequestId: 'req-tel-001',
+    });
+
+    const successCall = vi.mocked(events.record).mock.calls.find((c) => c[0].event === 'success')?.[0];
+    expect(successCall?.props).toMatchObject({
+      clueId: 'clue-123',
+      visitId: 'visit-tel-001',
+      clientRequestId: 'req-tel-001',
+      bucketId: 'coding',
+      aiUsedFlag: true,
+      degradeReason: null,
+      elapsedMs: 123,
+      firstChunkMs: 45,
+      model: 'gemini-3.5-flash-lite',
+      tokensIn: 210,
+      tokensOut: 95,
+      citations: [{ slug: 'post-a', title: '文章 A' }],
+      answer: longAnswer,
+      interrupted: false,
+    });
   });
 
   it('nextStep.generate 抛错时释放已预扣配额，不留反向孤儿', async () => {
@@ -89,6 +157,81 @@ describe('IntakeService', () => {
     ).rejects.toThrow('nextstep-boom');
     expect(guestQuota.consume).toHaveBeenCalledWith('visitor-fail');
     expect(guestQuota.release).toHaveBeenCalledWith('visitor-fail');
+  });
+
+  it('客户端中止时释放配额并写入 failCode=client-abort 的 match.intake 事件（不写规则兜底文本）', async () => {
+    const controller = new AbortController();
+    vi.mocked(nextStep.generate).mockImplementationOnce(async (_body, options) => {
+      options?.onNextStepDelta?.('部分流式');
+      controller.abort();
+      throw new Error('runner-aborted');
+    });
+
+    await expect(
+      service.intake({
+        body: '我想排查流式接口为什么中途断掉了',
+        anonId: 'visitor-abort',
+        ipKey: '127.0.0.1',
+        visitId: 'visit-abort-1',
+        clientRequestId: 'req-abort-1',
+        signal: controller.signal,
+        onDelta: () => {},
+      }),
+    ).rejects.toThrow('runner-aborted');
+
+    expect(guestQuota.release).toHaveBeenCalledWith('visitor-abort');
+    expect(clues.create).not.toHaveBeenCalled();
+    const failCall = vi.mocked(events.record).mock.calls.find((c) => c[0].event === 'fail')?.[0];
+    expect(failCall).toMatchObject({
+      featureKey: 'match.intake',
+      event: 'fail',
+      actorType: 'guest',
+      failCode: 'client-abort',
+      props: {
+        visitId: 'visit-abort-1',
+        clientRequestId: 'req-abort-1',
+        interrupted: true,
+        degradeReason: 'client-abort',
+        bucketId: null,
+        aiUsedFlag: false,
+        model: null,
+        tokensIn: 0,
+        tokensOut: 0,
+        citations: [],
+        answer: '部分流式',
+      },
+    });
+    expect(typeof failCall?.props?.waitMs).toBe('number');
+    expect(typeof failCall?.props?.firstChunkMs).toBe('number');
+
+    // 未收到任何 chunk 即中止时 answer 必须为 null
+    vi.mocked(events.record).mockClear();
+    const controller2 = new AbortController();
+    vi.mocked(nextStep.generate).mockImplementationOnce(async () => {
+      controller2.abort();
+      throw new Error('runner-aborted');
+    });
+    await expect(
+      service.intake({
+        body: '还未吐字就取消的请求',
+        anonId: 'visitor-abort-empty',
+        ipKey: '127.0.0.1',
+        visitId: 'visit-abort-2',
+        clientRequestId: 'req-abort-2',
+        signal: controller2.signal,
+        onDelta: () => {},
+      }),
+    ).rejects.toThrow('runner-aborted');
+
+    const failCall2 = vi.mocked(events.record).mock.calls.find((c) => c[0].event === 'fail')?.[0];
+    expect(failCall2?.props).toMatchObject({
+      visitId: 'visit-abort-2',
+      clientRequestId: 'req-abort-2',
+      interrupted: true,
+      degradeReason: 'client-abort',
+      firstChunkMs: null,
+      answer: null,
+    });
   });
 
   it('透传 onDelta 与 signal 供 /intake/stream 逐段流出', async () => {

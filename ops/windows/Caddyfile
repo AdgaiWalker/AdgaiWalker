@@ -3,6 +3,14 @@
 {$WALKER_PUBLIC_API_HOST} {
   encode zstd gzip
 
+  log {
+    output file C:/Walker/logs/caddy-public.log {
+      roll_size 10mb
+      roll_keep 5
+    }
+    format json
+  }
+
   route {
     @health {
       method GET
@@ -81,6 +89,14 @@
       path /search-events
     }
     handle @search_events {
+      reverse_proxy 127.0.0.1:8788
+    }
+
+    @journey_events {
+      method POST
+      path /journey-events
+    }
+    handle @journey_events {
       reverse_proxy 127.0.0.1:8788
     }
 

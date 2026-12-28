@@ -13,6 +13,7 @@ export const RATE_LIMITS = {
   userPerWindow: 60,
   assistantAnonPerWindow: 30,
   assistantInteractionPerWindow: 120,
+  journeyPerWindow: 120,
   windowSeconds: 600,
 } as const;
 
@@ -37,6 +38,7 @@ const FEATURE_KEYS = {
   'assistant.ask': '站内助手问答',
   [ASSISTANT_INTERACTION_FEATURE_KEY]: '站内助手部件交互',
   'agent.mcp': '判断代理工具调用（外部 agent 经 MCP）',
+  'journey.raw': '访客行为原子轨迹',
 } as const;
 
 export type FeatureKey = keyof typeof FEATURE_KEYS;

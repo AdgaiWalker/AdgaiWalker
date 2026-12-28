@@ -12,12 +12,14 @@ import { RuntimeMonitorController } from '../observability/runtime-monitor.contr
 import { ActivityController } from '../operations/activity.controller';
 import { ActivityService } from '../operations/activity.service';
 import { AdminRequestLogController } from '../operations/admin-request-log.controller';
+import { AnalyticsRawController } from '../operations/analytics-raw.controller';
+import { AnalyticsRawService } from '../operations/analytics-raw.service';
 import { OperationsController } from '../operations/operations.controller';
 import { OperationsService } from '../operations/operations.service';
 import { ConversationLogModule } from './conversation-log.module';
 import { ContentModule } from './content.module';
 
-/** 健康检查、运营活动流、后台操作日志、进程内监控、知识图谱与模型配置 */
+/** 健康检查、运营活动流、后台操作日志、原始分析导出、进程内监控、知识图谱与模型配置 */
 @Module({
   imports: [ContentModule, ConversationLogModule],
   controllers: [
@@ -27,6 +29,7 @@ import { ContentModule } from './content.module';
     AdminRequestLogController,
     RuntimeMonitorController,
     ActivityController,
+    AnalyticsRawController,
     GraphController,
     ModelConfigController,
     MediaStorageController,
@@ -35,6 +38,7 @@ import { ContentModule } from './content.module';
     HealthService,
     OperationsService,
     ActivityService,
+    AnalyticsRawService,
     FsKnowledgeGraph,
     GraphService,
     ModelConfigService,
@@ -43,6 +47,7 @@ import { ContentModule } from './content.module';
     HealthService,
     OperationsService,
     ActivityService,
+    AnalyticsRawService,
     GraphService,
     ModelConfigService,
   ],

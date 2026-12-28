@@ -86,6 +86,11 @@ describe('AiNextStepAdapter', () => {
     expect(r.citations).toEqual([]);
     expect(r.nextStep.length).toBeGreaterThanOrEqual(4);
     expect(r.suggestedSlug).toBeNull();
+    expect(r.model).toBe('rule');
+    expect(r.tokensIn).toBe(0);
+    expect(r.tokensOut).toBe(0);
+    expect(r.firstChunkMs).toBeNull();
+    expect(typeof r.elapsedMs).toBe('number');
   });
 
   it('AI 开启 + 合法输出：aiUsedFlag=true，多篇 citations/slug/title 全部来自索引并过滤非 citable', async () => {
@@ -305,5 +310,69 @@ describe('AiNextStepAdapter', () => {
     expect(res.aiUsedFlag).toBe(true);
     expect(res.sessionId).toBe('v1_gemini_tools');
     expect(res.citations).toEqual([{ slug: 'ai-low-cost-access', title: '低成本用上 AI' }]);
+    expect(res.model).toBe('gemini-3.5-flash-lite');
+    expect(res.tokensIn).toBe(10);
+    expect(res.tokensOut).toBe(8);
+    expect(typeof res.firstChunkMs).toBe('number');
+    expect(typeof res.elapsedMs).toBe('number');
+  });
+
+  it('DshAgentRunner 成功时如实返回 model: null, tokensIn: 0, tokensOut: 0 与 firstChunkMs', async () => {
+    const runner = {
+      async run(input: AgentRunInput) {
+        input.onText?.('{"bucketId":"coding","nextStep":"先看日志。","citations":[]}');
+        return {
+          output: { bucketId: 'coding', nextStep: '先看日志。', citations: [] },
+          elapsedMs: 5,
+        };
+      },
+    } as unknown as DshAgentRunner;
+    const adapter = new AiNextStepAdapter(makeConfig(true), runner, makeIndex(ENTRIES));
+    const res = await adapter.generate('接口报错怎么查', {
+      onNextStepDelta: () => {},
+    });
+    expect(res.aiUsedFlag).toBe(true);
+    expect(res.model).toBeNull();
+    expect(res.tokensIn).toBe(0);
+    expect(res.tokensOut).toBe(0);
+    expect(typeof res.firstChunkMs).toBe('number');
+    expect(typeof res.elapsedMs).toBe('number');
+  });
+
+  it('signal.aborted 时绝不回落 RuleNextStepAdapter，直接抛出 runner-aborted', async () => {
+    const fallbackGenerate = async () => {
+      throw new Error('fallback-should-not-run');
+    };
+    const controller = new AbortController();
+    const runner = {
+      async run() {
+        controller.abort();
+        throw new Error('runner-aborted');
+      },
+    } as unknown as DshAgentRunner;
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      runner,
+      makeIndex(ENTRIES),
+      { generate: fallbackGenerate },
+    );
+    await expect(
+      adapter.generate('我想问一个需要中途取消的问题', { signal: controller.signal }),
+    ).rejects.toThrow('runner-aborted');
+
+    // 已提前 abort 的 signal 同样不调用 runner 与 fallback
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const calls = { prompts: [] as string[] };
+    const adapter2 = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'coding', nextStep: '不应调用' }, calls),
+      makeIndex(ENTRIES),
+      { generate: fallbackGenerate },
+    );
+    await expect(
+      adapter2.generate('提前取消', { signal: preAborted.signal }),
+    ).rejects.toThrow('runner-aborted');
+    expect(calls.prompts).toHaveLength(0);
   });
 });

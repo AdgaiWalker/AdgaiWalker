@@ -6,6 +6,7 @@ import type { SiteLocale } from '@walker/shared/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api/http';
 import { publicApi, type IntakeResult } from '../api/public-api';
+import { getJourneyVisitId, trackJourneyAct } from '../shared/journey-probe';
 import { resolveSearchBackend } from '../shared/search-backend';
 import {
   buildLocalIntakeFallback,
@@ -48,7 +49,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   sessionIdRef.current = sessionId;
   const requestSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const inFlightRef = useRef<{ id: string; body: string } | null>(null);
+  const inFlightRef = useRef<{ id: string; body: string; clientRequestId: string } | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
 
   const draftOk = useMemo(() => isValidClueBody(draft), [draft]);
 
-  const stop = useCallback(() => {
+  const abortInFlight = useCallback((userInitiated: boolean) => {
     requestSeqRef.current += 1;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -66,11 +67,21 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     const pending = inFlightRef.current;
     if (pending) {
       inFlightRef.current = null;
+      if (userInitiated) {
+        trackJourneyAct('ask_stop', {
+          surface: 'tools',
+          clientRequestId: pending.clientRequestId,
+        });
+      }
       setLoading(false);
       setTurns((prev) => prev.filter((turn) => turn.id !== pending.id));
       setDraft((current) => (current.trim() ? current : pending.body));
     }
   }, []);
+
+  const stop = useCallback(() => {
+    abortInFlight(true);
+  }, [abortInFlight]);
 
   const send = useCallback(
     async (text?: string) => {
@@ -79,6 +90,10 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
 
       const seq = ++requestSeqRef.current;
       const id = `turn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      const clientRequestId =
+        typeof globalThis.crypto?.randomUUID === 'function'
+          ? globalThis.crypto.randomUUID()
+          : `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const history: Array<{ role: 'user' | 'assistant'; text: string }> = [];
       for (const turn of turnsRef.current) {
         if (turn.body) history.push({ role: 'user', text: turn.body });
@@ -91,8 +106,10 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
-      inFlightRef.current = { id, body: raw };
+      inFlightRef.current = { id, body: raw, clientRequestId };
       setLoading(true);
+      let firstChunkTracked = false;
+      trackJourneyAct('ask_send', { surface: 'tools', clientRequestId });
       let result: IntakeResult | undefined;
       let errorCode: string | undefined;
 
@@ -103,9 +120,15 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             source: 'tools-visitor',
             history: trimmedHistory,
             sessionId: sessionIdRef.current,
+            visitId: getJourneyVisitId(),
+            clientRequestId,
             signal: controller.signal,
             onDelta: (delta) => {
               if (!delta || !mountedRef.current || requestSeqRef.current !== seq) return;
+              if (!firstChunkTracked) {
+                firstChunkTracked = true;
+                trackJourneyAct('ask_first_chunk', { surface: 'tools', clientRequestId });
+              }
               setTurns((prev) =>
                 prev.map((turn) =>
                   turn.id === id ? { ...turn, streamingText: `${turn.streamingText ?? ''}${delta}` } : turn,
@@ -201,20 +224,20 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
 
   const reset = useCallback(() => {
     inFlightRef.current = null;
-    stop();
+    abortInFlight(false);
     setTurns([]);
     setDraft('');
     setSessionId(null);
     clearStoredIntakeChat();
-  }, [stop]);
+  }, [abortInFlight]);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      stop();
+      abortInFlight(false);
     };
-  }, [stop]);
+  }, [abortInFlight]);
 
   return { draft, draftOk, loading, turns, onDraftChange: setDraft, send, stop, reset };
 }

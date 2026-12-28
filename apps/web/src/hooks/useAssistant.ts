@@ -11,6 +11,8 @@ import {
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatApiError } from '../api/format-api-error';
 import { publicApi, type AssistantRequestContext, type AssistantResult } from '../api/public-api';
+import { trackJourneyAct } from '../shared/journey-probe';
+import type { JourneySurface } from '@walker/shared/ops';
 
 export type AssistantMessage =
   | { role: 'user'; text: string; id?: string }
@@ -35,6 +37,10 @@ type AssistantContext = Pick<AssistantRequestContext, 'placementKey' | 'scopeSlu
   member?: { name: string; revision: number } | null;
 };
 type SetMessages = Dispatch<SetStateAction<AssistantMessage[]>>;
+
+function resolveAssistantSurface(context?: AssistantContext): JourneySurface {
+  return context?.placementKey === 'site-search' ? 'omnibar' : 'article';
+}
 
 function updateLastAssistant(
   prev: AssistantMessage[],
@@ -94,6 +100,7 @@ export function useAssistant(context?: AssistantContext) {
   const mountedRef = useRef(true);
   const sendingRef = useRef(false);
   const requestSeqRef = useRef(0);
+  const activeRequestKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -127,6 +134,15 @@ export function useAssistant(context?: AssistantContext) {
     setStopPending(false);
     const member = context?.member ?? null;
     const requestKey = globalThis.crypto.randomUUID();
+    const surface = resolveAssistantSurface(context);
+    const slug = surface === 'article' ? context?.scopeSlug : undefined;
+    activeRequestKeyRef.current = requestKey;
+    let firstChunkTracked = false;
+    trackJourneyAct('ask_send', {
+      surface,
+      clientRequestId: requestKey,
+      ...(slug ? { slug } : {}),
+    });
     setMessages((prev) => [
       ...prev,
       { role: 'user', text },
@@ -142,7 +158,18 @@ export function useAssistant(context?: AssistantContext) {
         body: text,
         sessionId: sessionIdRef.current,
         source: 'assistant-stream',
-        onText: (delta) => { if (isCurrent()) onDelta(delta); },
+        onText: (delta) => {
+          if (!isCurrent()) return;
+          if (delta.length > 0 && !firstChunkTracked) {
+            firstChunkTracked = true;
+            trackJourneyAct('ask_first_chunk', {
+              surface,
+              clientRequestId: requestKey,
+              ...(slug ? { slug } : {}),
+            });
+          }
+          onDelta(delta);
+        },
         onAccepted: (event) => { if (isCurrent()) onAccepted(event); },
         context: {
           placementKey: context?.placementKey,
@@ -188,6 +215,9 @@ export function useAssistant(context?: AssistantContext) {
       if (requestSeqRef.current === seq) {
         sendingRef.current = false;
         abortRef.current = null;
+        if (activeRequestKeyRef.current === requestKey) {
+          activeRequestKeyRef.current = null;
+        }
         if (mountedRef.current) {
           setLoading(false);
           setStreaming(false);
@@ -197,11 +227,25 @@ export function useAssistant(context?: AssistantContext) {
   }, [context]);
 
   const stop = useCallback(async () => {
+    const surface = resolveAssistantSurface(context);
+    const slug = surface === 'article' ? context?.scopeSlug : undefined;
     if (!context?.placementKey || !context.scopeSlug) {
+      if (sendingRef.current) {
+        trackJourneyAct('ask_stop', {
+          surface,
+          ...(activeRequestKeyRef.current ? { clientRequestId: activeRequestKeyRef.current } : {}),
+          ...(slug ? { slug } : {}),
+        });
+      }
       abortRef.current?.abort();
       return;
     }
     if (!activeMessageId || stopPending) return;
+    trackJourneyAct('ask_stop', {
+      surface,
+      ...(activeRequestKeyRef.current ? { clientRequestId: activeRequestKeyRef.current } : {}),
+      ...(slug ? { slug } : {}),
+    });
     const stopSeq = requestSeqRef.current;
     setStopPending(true);
     try {

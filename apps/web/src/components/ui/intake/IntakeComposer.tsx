@@ -5,6 +5,7 @@ import { ArrowUp, Square } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useImeEnterGuard } from '../../../hooks/useUxGuard';
 import { useI18n } from '../../../i18n/context';
+import { trackJourneyAct } from '../../../shared/journey-probe';
 
 export type IntakeComposerProps = {
   draft: string;
@@ -78,6 +79,7 @@ export function IntakeComposer({
               : t.ask.composerInitialPlaceholder
         }
         {...compositionProps}
+        onFocus={() => trackJourneyAct('ask_focus', { surface: 'tools' })}
         onChange={(event) => {
           if (loading) return;
           if (hint) setHint(null);

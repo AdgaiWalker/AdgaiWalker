@@ -31,6 +31,8 @@ export type IntakeStreamOptions = {
   source?: string;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   sessionId?: string | null;
+  visitId?: string | null;
+  clientRequestId?: string | null;
   signal?: AbortSignal;
   onDelta: (delta: string) => void;
 };
@@ -93,7 +95,14 @@ export const publicApi = {
 
   intake(
     body: string,
-    options?: { source?: string; history?: Array<{ role: 'user' | 'assistant'; text: string }>; sessionId?: string | null; signal?: AbortSignal },
+    options?: {
+      source?: string;
+      history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+      sessionId?: string | null;
+      visitId?: string | null;
+      clientRequestId?: string | null;
+      signal?: AbortSignal;
+    },
   ): Promise<IntakeResult> {
     const source = options?.source ?? 'tools-visitor';
     return publicRequest<IntakeResult>(PUBLIC_API_ROUTES.intake, {
@@ -103,12 +112,23 @@ export const publicApi = {
         source,
         ...(options?.history?.length ? { history: options.history } : {}),
         ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
+        ...(options?.visitId ? { visitId: options.visitId } : {}),
+        ...(options?.clientRequestId ? { clientRequestId: options.clientRequestId } : {}),
       }),
       signal: options?.signal,
     });
   },
 
-  async intakeStream({ body, source = 'tools-visitor', history, sessionId, signal, onDelta }: IntakeStreamOptions): Promise<IntakeResult> {
+  async intakeStream({
+    body,
+    source = 'tools-visitor',
+    history,
+    sessionId,
+    visitId,
+    clientRequestId,
+    signal,
+    onDelta,
+  }: IntakeStreamOptions): Promise<IntakeResult> {
     return consumePostSse<IntakeStreamEvent, IntakeResult>({
       path: PUBLIC_API_ROUTES.intakeStream,
       body: {
@@ -116,11 +136,16 @@ export const publicApi = {
         source,
         ...(history && history.length > 0 ? { history } : {}),
         ...(sessionId ? { sessionId } : {}),
+        ...(visitId ? { visitId } : {}),
+        ...(clientRequestId ? { clientRequestId } : {}),
       },
       signal,
       invalidFrameError: 'intake-stream-invalid-frame',
       parse: parseIntakeStreamEvent,
-      onStatus: (status) => (status === 404 ? publicApi.intake(body, { source, history, sessionId, signal }) : undefined),
+      onStatus: (status) =>
+        status === 404
+          ? publicApi.intake(body, { source, history, sessionId, visitId, clientRequestId, signal })
+          : undefined,
       onEvent: (event) => {
         if (event.type === 'delta') {
           onDelta(event.delta);

@@ -2,6 +2,7 @@
  * 剪贴板复制反馈 Hook：防快速连点 timer 竞态，卸载时自动清理定时器。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { trackJourneyAct } from '../shared/journey-probe';
 
 export function useCopyFeedback(resetMs = 1800) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -26,6 +27,7 @@ export function useCopyFeedback(resetMs = 1800) {
       setCopyFailed(false);
       try {
         await navigator.clipboard.writeText(text);
+        trackJourneyAct('copy', key !== 'default' ? { label: key } : {});
         setCopiedKey(key);
         if (timerRef.current !== null) {
           window.clearTimeout(timerRef.current);

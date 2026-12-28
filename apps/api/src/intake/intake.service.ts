@@ -33,8 +33,19 @@ export interface IntakeInput {
   ipKey: string;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   sessionId?: string;
+  visitId?: string;
+  clientRequestId?: string;
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
+}
+
+const CORRELATION_ID_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
+
+function normalizeCorrelationId(raw: string | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !CORRELATION_ID_RE.test(trimmed)) return null;
+  return trimmed;
 }
 
 @Injectable()
@@ -49,22 +60,39 @@ export class IntakeService {
   ) {}
 
   async intake(input: IntakeInput) {
-    await this.recordEvent('attempt');
+    const visitId = normalizeCorrelationId(input.visitId);
+    const clientRequestId = normalizeCorrelationId(input.clientRequestId);
+    const correlationProps: Record<string, unknown> = {
+      ...(visitId ? { visitId } : {}),
+      ...(clientRequestId ? { clientRequestId } : {}),
+    };
+    const hasCorrelationProps = Object.keys(correlationProps).length > 0;
+
+    await this.recordEvent('attempt', hasCorrelationProps ? { props: correlationProps } : {});
 
     if (!this.prisma.isWritable()) {
-      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.storageUnavailable });
+      await this.recordEvent('fail', {
+        failCode: FEATURE_FAIL_CODES.storageUnavailable,
+        ...(hasCorrelationProps ? { props: correlationProps } : {}),
+      });
       throw storageUnavailable();
     }
 
     if (!this.rateLimit.consume(`intake:${input.ipKey}`, RATE_LIMITS.guestPerWindow, RATE_LIMITS.windowSeconds)) {
-      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.rateLimited });
+      await this.recordEvent('fail', {
+        failCode: FEATURE_FAIL_CODES.rateLimited,
+        ...(hasCorrelationProps ? { props: correlationProps } : {}),
+      });
       throw rateLimited();
     }
 
     try {
       assertClueBody(input.body);
     } catch {
-      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.validationError });
+      await this.recordEvent('fail', {
+        failCode: FEATURE_FAIL_CODES.validationError,
+        ...(hasCorrelationProps ? { props: correlationProps } : {}),
+      });
       throw validationError('clue-body-too-short');
     }
 
@@ -72,30 +100,58 @@ export class IntakeService {
     const shouldConsumeQuota = consumesGuestQuota(input.body);
 
     if (shouldConsumeQuota && (await this.guestQuota.isExhausted(input.anonId))) {
-      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.guestQuotaExceeded });
+      await this.recordEvent('fail', {
+        failCode: FEATURE_FAIL_CODES.guestQuotaExceeded,
+        ...(hasCorrelationProps ? { props: correlationProps } : {}),
+      });
       throw guestQuotaExceeded();
     }
 
     const sourceRaw = input.source ?? 'tools-visitor';
     if (!isClueSource(sourceRaw)) {
+      await this.recordEvent('fail', {
+        failCode: FEATURE_FAIL_CODES.validationError,
+        ...(hasCorrelationProps ? { props: correlationProps } : {}),
+      });
       throw validationError('invalid-source');
     }
     const source = sourceRaw as ClueSource;
 
     // 预留/释放语义：先原子扣配额；nextStep、abort 或建线索任一失败均补偿释放。
     if (shouldConsumeQuota && !(await this.guestQuota.consume(input.anonId))) {
-      await this.recordEvent('fail', { failCode: FEATURE_FAIL_CODES.guestQuotaExceeded });
+      await this.recordEvent('fail', {
+        failCode: FEATURE_FAIL_CODES.guestQuotaExceeded,
+        ...(hasCorrelationProps ? { props: correlationProps } : {}),
+      });
       throw guestQuotaExceeded();
     }
+
+    const startedAt = Date.now();
+    let firstChunkMs: number | null = null;
+    let streamedAnswer = '';
+    const onNextStepDelta = input.onDelta
+      ? (delta: string) => {
+          if (delta.length > 0) {
+            if (firstChunkMs === null) {
+              firstChunkMs = Date.now() - startedAt;
+            }
+            streamedAnswer += delta;
+          }
+          input.onDelta!(delta);
+        }
+      : undefined;
 
     let step;
     let clue;
     try {
+      if (input.signal?.aborted) {
+        throw new Error('intake-aborted');
+      }
       step = await this.nextStep.generate(input.body.trim(), {
         history: input.history,
         sessionId: input.sessionId,
         ...(input.signal ? { signal: input.signal } : {}),
-        ...(input.onDelta ? { onNextStepDelta: input.onDelta } : {}),
+        ...(onNextStepDelta ? { onNextStepDelta } : {}),
       });
       if (input.signal?.aborted) {
         throw new Error('intake-aborted');
@@ -109,11 +165,48 @@ export class IntakeService {
       });
     } catch (error) {
       await this.releaseQuotaIfNeeded(shouldConsumeQuota, input.anonId);
+      if (input.signal?.aborted) {
+        const elapsedMs = Date.now() - startedAt;
+        await this.recordEvent('fail', {
+          failCode: 'client-abort',
+          props: {
+            visitId,
+            clientRequestId,
+            waitMs: elapsedMs,
+            firstChunkMs,
+            elapsedMs,
+            interrupted: true,
+            degradeReason: 'client-abort',
+            bucketId: null,
+            aiUsedFlag: false,
+            model: null,
+            tokensIn: 0,
+            tokensOut: 0,
+            citations: [],
+            answer: streamedAnswer.length > 0 ? streamedAnswer : null,
+          },
+        });
+      }
       throw error;
     }
 
     await this.recordEvent('success', {
-      props: { clueId: clue.id, bucketId: step.bucketId },
+      props: {
+        clueId: clue.id,
+        visitId,
+        clientRequestId,
+        bucketId: step.bucketId,
+        aiUsedFlag: step.aiUsedFlag,
+        degradeReason: step.degradeReason ?? null,
+        elapsedMs: step.elapsedMs ?? (Date.now() - startedAt),
+        firstChunkMs: step.firstChunkMs ?? firstChunkMs,
+        model: step.model ?? null,
+        tokensIn: step.tokensIn ?? 0,
+        tokensOut: step.tokensOut ?? 0,
+        citations: step.citations ?? [],
+        answer: step.nextStep,
+        interrupted: false,
+      },
     });
 
     return {
