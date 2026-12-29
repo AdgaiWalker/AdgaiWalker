@@ -70,6 +70,7 @@ it('无任何活动时返回空页与可读的计数，不造数', async () => {
 });
 
 it('读者反馈与搜空词按事实时间倒序归并；过时/需补充反馈计入待跟进并回指文章 slug', async () => {
+  const baseTs = Date.now();
   const olderFeedback = await db.contentFeedback.create({
     data: {
       id: 'fb-useful-1',
@@ -77,7 +78,7 @@ it('读者反馈与搜空词按事实时间倒序归并；过时/需补充反馈
       signal: 'useful',
       note: null,
       source: 'post-detail',
-      createdAt: new Date('2026-11-28T01:00:00.000Z'),
+      createdAt: new Date(baseTs - 3 * 3600_000),
     },
   });
   const newerFeedback = await db.contentFeedback.create({
@@ -87,14 +88,14 @@ it('读者反馈与搜空词按事实时间倒序归并；过时/需补充反馈
       signal: 'outdated',
       note: '某款耳机已停产',
       source: 'post-detail',
-      createdAt: new Date('2026-11-28T02:00:00.000Z'),
+      createdAt: new Date(baseTs - 1 * 3600_000),
     },
   });
   await db.searchMiss.create({
     data: {
       id: 'miss-1',
       query: '  本地   部署  ',
-      createdAt: new Date('2026-11-28T01:30:00.000Z'),
+      createdAt: new Date(baseTs - 2 * 3600_000),
     },
   });
 
