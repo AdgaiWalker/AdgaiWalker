@@ -112,14 +112,7 @@ export function ToolsPage() {
   }, [reset, scheduleFocus]);
 
   const hasTurns = turns.length > 0;
-  const turnstileSlot = chat.turnstileSiteKey ? (
-    <TurnstileWidget
-      siteKey={chat.turnstileSiteKey}
-      action="intake"
-      resetNonce={chat.turnstileResetNonce}
-      onToken={chat.onTurnstileToken}
-    />
-  ) : null;
+  const onRetryVerify = chat.turnstileSiteKey && chat.verifyNotice ? chat.retryTurnstile : undefined;
 
   return (
     <div className={`measure ask-page ${hasTurns ? 'is-active' : 'is-empty'}`}>
@@ -146,8 +139,9 @@ export function ToolsPage() {
             draft={chat.draft}
             draftOk={chat.draftOk}
             loading={loading}
+            verifying={chat.verifying}
             externalNotice={chat.verifyNotice}
-            turnstileSlot={turnstileSlot}
+            onRetryVerify={onRetryVerify}
             onDraftChange={onDraftChange}
             onSend={handleSend}
             onStop={handleStop}
@@ -182,8 +176,9 @@ export function ToolsPage() {
               draft={chat.draft}
               draftOk={chat.draftOk}
               loading={loading}
+              verifying={chat.verifying}
               externalNotice={chat.verifyNotice}
-              turnstileSlot={turnstileSlot}
+              onRetryVerify={onRetryVerify}
               onDraftChange={onDraftChange}
               onSend={handleSend}
               onStop={handleStop}
@@ -191,6 +186,17 @@ export function ToolsPage() {
           </div>
         </>
       )}
+      {chat.turnstileSiteKey ? (
+        <div className="ask-turnstile-host">
+          <TurnstileWidget
+            siteKey={chat.turnstileSiteKey}
+            action="intake"
+            resetNonce={chat.turnstileResetNonce}
+            onToken={chat.onTurnstileToken}
+            onStatusChange={chat.onTurnstileStatusChange}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

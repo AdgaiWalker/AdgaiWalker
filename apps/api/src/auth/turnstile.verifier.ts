@@ -45,7 +45,9 @@ export class TurnstileVerifier {
     );
   }
 
-  private reject(): never {
+  private reject(reason: string, extra: Record<string, unknown> = {}): never {
+    // eslint-disable-next-line no-console
+    console.warn(JSON.stringify({ level: 'warn', msg: 'turnstile_rejected', reason, ...extra }));
     throw new ApiError('turnstile-failed', HttpStatus.FORBIDDEN, '人机验证未通过，请刷新页面后重试');
   }
 
@@ -57,8 +59,11 @@ export class TurnstileVerifier {
     const hostnames = this.expectedHostnames();
     const token = typeof input.token === 'string' ? input.token.trim() : '';
 
-    if (token.length === 0 || token.length > MAX_TOKEN_LEN || hostnames.size === 0) {
-      this.reject();
+    if (token.length === 0 || token.length > MAX_TOKEN_LEN) {
+      this.reject('missing-or-invalid-token', { tokenPresent: token.length > 0 });
+    }
+    if (hostnames.size === 0) {
+      this.reject('missing-expected-hostnames');
     }
 
     let result: SiteverifyResponse;
@@ -73,10 +78,11 @@ export class TurnstileVerifier {
           remoteip: input.clientIp,
         }),
       });
-      if (!response.ok) this.reject();
+      if (!response.ok) this.reject('siteverify-http-error', { status: response.status });
       result = (await response.json()) as SiteverifyResponse;
-    } catch {
-      this.reject();
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      this.reject('siteverify-network-error');
     }
 
     const hostname = typeof result.hostname === 'string' ? result.hostname.trim().toLowerCase() : '';
@@ -85,7 +91,12 @@ export class TurnstileVerifier {
       result.action !== expectedAction ||
       !hostnames.has(hostname)
     ) {
-      this.reject();
+      this.reject('siteverify-mismatch', {
+        success: Boolean(result.success),
+        codes: result['error-codes'] ?? [],
+        hostname,
+        action: result.action ?? null,
+      });
     }
 
     return { ok: true };

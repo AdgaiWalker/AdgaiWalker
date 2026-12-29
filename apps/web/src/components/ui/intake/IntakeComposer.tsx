@@ -8,12 +8,16 @@ import { useImeEnterGuard } from '../../../hooks/useUxGuard';
 import { useI18n } from '../../../i18n/context';
 import { trackJourneyAct } from '../../../shared/journey-probe';
 
+export const INTAKE_IME_GUARD_MS = 30;
+
 export type IntakeComposerProps = {
   draft: string;
   draftOk: boolean;
   loading: boolean;
+  verifying?: boolean;
   hasTurns?: boolean;
   externalNotice?: string | null;
+  onRetryVerify?: () => void;
   turnstileSlot?: ReactNode;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   onDraftChange: (value: string) => void;
@@ -25,8 +29,10 @@ export function IntakeComposer({
   draft,
   draftOk,
   loading,
+  verifying = false,
   hasTurns = false,
   externalNotice = null,
+  onRetryVerify,
   turnstileSlot,
   inputRef: externalInputRef,
   onDraftChange,
@@ -38,14 +44,18 @@ export function IntakeComposer({
   const textareaRef = externalInputRef ?? localInputRef;
   const hintId = useId();
   const [hint, setHint] = useState<string | null>(null);
-  const { compositionProps, isImeEnter } = useImeEnterGuard<HTMLTextAreaElement>();
+  const { compositionProps, isImeEnter } = useImeEnterGuard<HTMLTextAreaElement>({
+    guardMs: INTAKE_IME_GUARD_MS,
+  });
 
   useEffect(() => {
     if (draftOk && hint) setHint(null);
   }, [draftOk, hint]);
 
+  const busy = loading || verifying;
+
   const trySend = () => {
-    if (loading) return;
+    if (busy) return;
     if (draft.trim().length > CLUE_BODY_MAX_LENGTH) {
       setHint(`问题请控制在 ${CLUE_BODY_MAX_LENGTH} 字以内`);
       textareaRef.current?.focus();
@@ -81,21 +91,23 @@ export function IntakeComposer({
         rows={hasTurns ? 2 : 3}
         value={draft}
         maxLength={CLUE_BODY_MAX_LENGTH}
-        readOnly={loading}
-        aria-busy={loading || undefined}
+        readOnly={busy}
+        aria-busy={busy || undefined}
         aria-invalid={activeHint ? 'true' : undefined}
         aria-describedby={activeHint ? hintId : undefined}
         placeholder={
-          loading
-            ? t.ask.composerLoadingPlaceholder
-            : hasTurns
-              ? t.ask.composerFollowUpPlaceholder
-              : t.ask.composerInitialPlaceholder
+          verifying
+            ? '正在完成安全验证…'
+            : loading
+              ? t.ask.composerLoadingPlaceholder
+              : hasTurns
+                ? t.ask.composerFollowUpPlaceholder
+                : t.ask.composerInitialPlaceholder
         }
         {...compositionProps}
         onFocus={() => trackJourneyAct('ask_focus', { surface: 'tools' })}
         onChange={(event) => {
-          if (loading) return;
+          if (busy) return;
           if (hint) setHint(null);
           onDraftChange(event.target.value);
         }}
@@ -105,7 +117,7 @@ export function IntakeComposer({
             onStop?.();
             return;
           }
-          if (event.key === 'Enter' && !event.shiftKey && !isImeEnter(event)) {
+          if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !isImeEnter(event)) {
             event.preventDefault();
             trySend();
           }
@@ -113,9 +125,20 @@ export function IntakeComposer({
       />
       <div className="ask-composer-foot">
         {activeHint ? (
-          <p id={hintId} className="field-hint" role="alert">
-            {activeHint}
-          </p>
+          <div className="ask-hint-row">
+            <p id={hintId} className="field-hint" role="alert">
+              {activeHint}
+            </p>
+            {onRetryVerify && !hint ? (
+              <button
+                type="button"
+                className="quiet-btn ask-verify-retry"
+                onClick={onRetryVerify}
+              >
+                重试验证
+              </button>
+            ) : null}
+          </div>
         ) : null}
         {turnstileSlot}
         {showCharCount ? (
@@ -136,9 +159,10 @@ export function IntakeComposer({
           <button
             type="submit"
             className="btn-primary ask-send-btn"
+            disabled={verifying}
           >
             <ArrowUp size={15} aria-hidden />
-            <span>{t.ask.send}</span>
+            <span>{verifying ? '验证中…' : t.ask.send}</span>
           </button>
         )}
       </div>

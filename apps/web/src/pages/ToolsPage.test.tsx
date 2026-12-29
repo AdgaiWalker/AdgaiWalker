@@ -113,7 +113,7 @@ describe('问（/tools）页面', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('输入法组合确认 Enter 与刚结束组合 500ms 内不误发，超过 500ms 后常规 Enter 可发送', async () => {
+  it('输入法组合中与极短同步窗口（<30ms）不误发，常规按 Enter 立即发送，Shift+Enter 换行', async () => {
     let now = 2000;
     const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
@@ -126,14 +126,17 @@ describe('问（/tools）页面', () => {
       fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 });
       expect(intake).not.toHaveBeenCalled();
 
+      fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: true });
+      expect(intake).not.toHaveBeenCalled();
+
       fireEvent.compositionStart(textarea);
       fireEvent.compositionEnd(textarea);
 
-      now = 2499;
+      now = 2029;
       fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13 });
       expect(intake).not.toHaveBeenCalled();
 
-      now = 2500;
+      now = 2030;
       fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 13 });
       await waitFor(() => expect(intake).toHaveBeenCalledTimes(1));
       expect(await screen.findByText(OK_RESULT.nextStep)).toBeInTheDocument();
@@ -413,6 +416,49 @@ describe('问（/tools）页面', () => {
         ),
       );
       await waitFor(() => expect(resetSpy).toHaveBeenCalledWith('wid_1'));
+    } finally {
+      delete window.turnstile;
+    }
+  });
+
+  it('Turnstile token 异步就绪时先等待再发送，绝不发出空 token 请求', async () => {
+    let emitToken!: (tok: string) => void;
+    const resetSpy = vi.fn();
+    window.turnstile = {
+      render: (_el, opts) => {
+        emitToken = opts.callback;
+        return 'wid_async';
+      },
+      reset: resetSpy,
+      remove: vi.fn(),
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_async',
+    });
+    intakeStream.mockResolvedValueOnce(OK_RESULT);
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(intakeConfig).toHaveBeenCalledTimes(1));
+      await typeBody(user, '便携屏怎么选');
+      fireEvent.keyDown(screen.getByLabelText('描述你的卡点'), { key: 'Enter' });
+
+      expect(await screen.findByRole('button', { name: '验证中…' })).toBeDisabled();
+      expect(intakeStream).not.toHaveBeenCalled();
+
+      emitToken('tok_arrived_late');
+      await waitFor(() =>
+        expect(intakeStream).toHaveBeenCalledWith(
+          expect.objectContaining({ turnstileToken: 'tok_arrived_late' }),
+        ),
+      );
+      await waitFor(() => expect(resetSpy).toHaveBeenCalledWith('wid_async'));
     } finally {
       delete window.turnstile;
     }

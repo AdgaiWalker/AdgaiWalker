@@ -22,6 +22,7 @@ export const USER_SCROLL_COOLDOWN_MS = 150;
 export type ImeEnterGuardOptions<T extends HTMLElement = HTMLElement> = {
   onCompositionStart?: (event: CompositionEvent<T>) => void;
   onCompositionEnd?: (event: CompositionEvent<T>) => void;
+  guardMs?: number;
 };
 
 export function useImeEnterGuard<T extends HTMLElement = HTMLElement>(
@@ -35,6 +36,8 @@ export function useImeEnterGuard<T extends HTMLElement = HTMLElement>(
   onStartRef.current = options?.onCompositionStart;
   const onEndRef = useRef(options?.onCompositionEnd);
   onEndRef.current = options?.onCompositionEnd;
+  const guardMsRef = useRef(options?.guardMs ?? WEBKIT_IME_GUARD_MS);
+  guardMsRef.current = options?.guardMs ?? WEBKIT_IME_GUARD_MS;
 
   const onCompositionStart = useCallback((event: CompositionEvent<T>) => {
     composingRef.current = true;
@@ -67,7 +70,7 @@ export function useImeEnterGuard<T extends HTMLElement = HTMLElement>(
     }
     return (
       lastCompositionEndRef.current !== null &&
-      performance.now() - lastCompositionEndRef.current < WEBKIT_IME_GUARD_MS
+      performance.now() - lastCompositionEndRef.current < guardMsRef.current
     );
   }, []);
 

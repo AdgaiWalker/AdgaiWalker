@@ -1,8 +1,12 @@
 /**
  * TurnstileWidget — 按需加载 Cloudflare Turnstile 无感验证组件（仅在后端返回 siteKey 时挂载）。
- * Token 单次有效：每次请求结束后通过递增 resetNonce 调用 window.turnstile.reset(widgetId)。
+ * - 失败绝不永久缓存 scriptPromise，重试时可重新拉取 api.js。
+ * - Token 单次有效：每次真实提交结束后通过递增 resetNonce 调用 window.turnstile.reset(widgetId)；
+ *   若此前脚本/挂载失败，resetNonce 也会触发重新挂载。
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+export type TurnstileWidgetStatus = 'loading' | 'ready' | 'expired' | 'error';
 
 interface TurnstileApi {
   render: (
@@ -12,6 +16,8 @@ interface TurnstileApi {
       action: string;
       appearance?: 'always' | 'execute' | 'interaction-only';
       theme?: 'auto' | 'light' | 'dark';
+      retry?: 'auto' | 'never';
+      'refresh-expired'?: 'auto' | 'manual' | 'never';
       callback: (token: string) => void;
       'expired-callback'?: () => void;
       'error-callback'?: () => void;
@@ -37,17 +43,27 @@ function loadTurnstileApi(): Promise<TurnstileApi | null> {
 
   scriptPromise = new Promise((resolve) => {
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SCRIPT_SRC}"]`);
+    const finish = (api: TurnstileApi | null) => {
+      if (!api) scriptPromise = null;
+      resolve(api);
+    };
     if (existing) {
-      existing.addEventListener('load', () => resolve(window.turnstile ?? null), { once: true });
-      existing.addEventListener('error', () => resolve(null), { once: true });
+      existing.addEventListener('load', () => finish(window.turnstile ?? null), { once: true });
+      existing.addEventListener('error', () => {
+        existing.remove();
+        finish(null);
+      }, { once: true });
       return;
     }
     const script = document.createElement('script');
     script.src = TURNSTILE_SCRIPT_SRC;
     script.async = true;
     script.defer = true;
-    script.onload = () => resolve(window.turnstile ?? null);
-    script.onerror = () => resolve(null);
+    script.onload = () => finish(window.turnstile ?? null);
+    script.onerror = () => {
+      script.remove();
+      finish(null);
+    };
     document.head.appendChild(script);
   });
 
@@ -59,6 +75,7 @@ export interface TurnstileWidgetProps {
   action?: string;
   resetNonce: number;
   onToken: (token: string | null) => void;
+  onStatusChange?: (status: TurnstileWidgetStatus) => void;
 }
 
 export function TurnstileWidget({
@@ -66,29 +83,57 @@ export function TurnstileWidget({
   action = 'intake',
   resetNonce,
   onToken,
+  onStatusChange,
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
   onTokenRef.current = onToken;
+  const onStatusRef = useRef(onStatusChange);
+  onStatusRef.current = onStatusChange;
+  const [mountNonce, setMountNonce] = useState(0);
 
   useEffect(() => {
     let active = true;
+    onStatusRef.current?.('loading');
     void loadTurnstileApi().then((api) => {
-      if (!active || !api || !containerRef.current) return;
+      if (!active || !containerRef.current) return;
+      if (!api) {
+        onStatusRef.current?.('error');
+        onTokenRef.current(null);
+        return;
+      }
       if (widgetIdRef.current) {
-        api.remove(widgetIdRef.current);
+        try {
+          api.remove(widgetIdRef.current);
+        } catch {}
         widgetIdRef.current = null;
       }
-      widgetIdRef.current = api.render(containerRef.current, {
-        sitekey: siteKey,
-        action,
-        appearance: 'interaction-only',
-        theme: 'auto',
-        callback: (token) => onTokenRef.current(token),
-        'expired-callback': () => onTokenRef.current(null),
-        'error-callback': () => onTokenRef.current(null),
-      });
+      try {
+        widgetIdRef.current = api.render(containerRef.current, {
+          sitekey: siteKey,
+          action,
+          appearance: 'interaction-only',
+          theme: 'auto',
+          retry: 'auto',
+          'refresh-expired': 'auto',
+          callback: (token) => {
+            onStatusRef.current?.('ready');
+            onTokenRef.current(token);
+          },
+          'expired-callback': () => {
+            onStatusRef.current?.('expired');
+            onTokenRef.current(null);
+          },
+          'error-callback': () => {
+            onStatusRef.current?.('error');
+            onTokenRef.current(null);
+          },
+        });
+      } catch {
+        onStatusRef.current?.('error');
+        onTokenRef.current(null);
+      }
     });
 
     return () => {
@@ -101,16 +146,19 @@ export function TurnstileWidget({
         } catch {}
       }
     };
-  }, [siteKey, action]);
+  }, [siteKey, action, mountNonce]);
 
   useEffect(() => {
     if (resetNonce === 0) return;
     onTokenRef.current(null);
+    onStatusRef.current?.('loading');
     if (widgetIdRef.current && window.turnstile) {
       try {
         window.turnstile.reset(widgetIdRef.current);
+        return;
       } catch {}
     }
+    setMountNonce((n) => n + 1);
   }, [resetNonce]);
 
   return <div ref={containerRef} className="ask-turnstile" />;
