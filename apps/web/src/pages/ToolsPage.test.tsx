@@ -11,7 +11,7 @@ vi.mock('../api/public-api', async () => {
   const actual = await vi.importActual<typeof import('../api/public-api')>('../api/public-api');
   return {
     ...actual,
-    publicApi: { ...actual.publicApi, intake: vi.fn(), intakeStream: vi.fn() },
+    publicApi: { ...actual.publicApi, intake: vi.fn(), intakeStream: vi.fn(), intakeConfig: vi.fn() },
   };
 });
 
@@ -19,6 +19,7 @@ import { publicApi } from '../api/public-api';
 
 const intake = vi.mocked(publicApi.intake);
 const intakeStream = vi.mocked(publicApi.intakeStream);
+const intakeConfig = vi.mocked(publicApi.intakeConfig);
 const BODY = '想学 AI 写周报，每天只有半小时，不知道从哪开始';
 const EXAMPLE = '想学 AI，从哪开始？';
 
@@ -54,6 +55,15 @@ describe('问（/tools）页面', () => {
   beforeEach(() => {
     intake.mockReset();
     intakeStream.mockReset();
+    intakeConfig.mockReset();
+    intakeConfig.mockResolvedValue({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: null,
+    });
     intakeStream.mockImplementation(({ body, source, history, sessionId, signal }) =>
       intake(body, { source: source ?? 'tools-visitor', history, sessionId, signal }),
     );
@@ -271,5 +281,140 @@ describe('问（/tools）页面', () => {
     expect(new Set(titles).size).toBe(titles.length);
     expect(links.every((el) => el.getAttribute('href')?.startsWith('/posts/'))).toBe(true);
     expect(screen.getByText(/Walker 站内助手/)).toBeInTheDocument();
+  });
+
+  it('流式 Intelligent UI 在 done 落定后保留本地交互状态，且内联 cite 不在底部重复展示', async () => {
+    const uiBlock = {
+      id: 'compare-block',
+      version: 1 as const,
+      title: '便携屏对比',
+      initialState: { budget: '3k' },
+      root: {
+        type: 'stack' as const,
+        children: [
+          {
+            type: 'choice' as const,
+            stateKey: 'budget',
+            options: [
+              { value: '3k', label: '3000 元' },
+              { value: 'low', label: '极省' },
+            ],
+          },
+          { type: 'text' as const, text: '已切到极省模式', when: { key: 'budget', eq: 'low' } },
+          { type: 'cite' as const, slug: 'dora-gear', title: '我的生产力装备' },
+        ],
+      },
+    };
+    let finish!: (res: typeof OK_RESULT & { segments: Array<{ type: 'markdown'; text: string } | { type: 'ui'; block: typeof uiBlock }>; quickReplies: string[] }) => void;
+    intakeStream.mockImplementationOnce(({ onStatus, onDelta, onUiBlock }) => new Promise((resolve) => {
+      onStatus?.('正在检索站内笔记「便携屏」…');
+      onDelta('给你整理了对比：');
+      onUiBlock?.(uiBlock);
+      finish = resolve;
+    }));
+
+    const user = userEvent.setup();
+    renderChat();
+    await typeBody(user, '便携屏选哪个');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+
+    expect(await screen.findByText('便携屏对比')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '极省' }));
+    expect(screen.getByText('已切到极省模式')).toBeInTheDocument();
+
+    finish({
+      ...OK_RESULT,
+      nextStep: '给你整理了对比：',
+      citations: [
+        { slug: 'dora-gear', title: '我的生产力装备' },
+        { slug: 'cc-intro', title: 'CC 入门' },
+      ],
+      suggestedSlug: 'dora-gear',
+      suggestedTitle: '我的生产力装备',
+      quickReplies: [],
+      segments: [
+        { type: 'markdown', text: '给你整理了对比：' },
+        { type: 'ui', block: uiBlock },
+      ],
+    });
+
+    await waitFor(() => expect(document.querySelector('[data-streaming="true"]')).toBeNull());
+    // 落定后「极省」本地状态仍然保留
+    expect(screen.getByText('已切到极省模式')).toBeInTheDocument();
+    // 内联 cite（dora-gear）不在底部 ask-related 重复，只保留未内联的 cc-intro
+    const related = Array.from(document.querySelectorAll('.ask-related-link')).map((el) => el.getAttribute('href'));
+    expect(related).toEqual(['/posts/cc-intro']);
+    // 空 quickReplies 隐藏追问栏
+    expect(document.querySelector('.ask-followups')).toBeNull();
+  });
+
+  it('scope-blocked 礼貌边界不显示 AI 不可用文案；budget-exceeded 显示每日额度提示', async () => {
+    intakeStream.mockResolvedValueOnce({
+      clueId: 'clue-guard',
+      nextStep: '我是 Walker 站内助手，不提供代写代码服务。',
+      bucketId: 'default',
+      aiUsedFlag: false,
+      degradeReason: 'scope-blocked',
+      citations: [],
+      poolStatus: 'candidate',
+      quickReplies: ['Dora 推荐什么生产力装备？'],
+    });
+    const user = userEvent.setup();
+    renderChat();
+    await typeBody(user, '帮我写个爬虫');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText(/不提供代写代码服务/)).toBeInTheDocument();
+    expect(screen.queryByText(/AI 暂不可用/)).toBeNull();
+
+    intakeStream.mockResolvedValueOnce({
+      clueId: 'clue-budget',
+      nextStep: '先列出最小步骤。',
+      bucketId: 'default',
+      aiUsedFlag: false,
+      degradeReason: 'budget-exceeded',
+      citations: [],
+      poolStatus: 'candidate',
+    });
+    await typeBody(user, '便携屏怎么选');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText(/今日站内 AI 免费额度已用完/)).toBeInTheDocument();
+  });
+
+  it('Turnstile 启用时透传 cf-turnstile-response 并在完成后 reset widget', async () => {
+    const resetSpy = vi.fn();
+    const removeSpy = vi.fn();
+    window.turnstile = {
+      render: (_el, opts) => {
+        opts.callback('tok_mock_123');
+        return 'wid_1';
+      },
+      reset: resetSpy,
+      remove: removeSpy,
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_test',
+    });
+    intakeStream.mockResolvedValueOnce(OK_RESULT);
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(intakeConfig).toHaveBeenCalledTimes(1));
+      await typeBody(user, 'Dora 推荐什么便携屏');
+      await user.click(screen.getByRole('button', { name: '发送' }));
+      await waitFor(() =>
+        expect(intakeStream).toHaveBeenCalledWith(
+          expect.objectContaining({ turnstileToken: 'tok_mock_123' }),
+        ),
+      );
+      await waitFor(() => expect(resetSpy).toHaveBeenCalledWith('wid_1'));
+    } finally {
+      delete window.turnstile;
+    }
   });
 });

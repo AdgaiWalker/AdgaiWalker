@@ -1,8 +1,9 @@
 /**
  * IntakeComposer — 问（/tools）书写卡：随字数贴合生长，Enter 发送（输入法防误发），Esc / 停止可随时收回。
  */
+import { CLUE_BODY_MAX_LENGTH } from '@walker/shared/assistant';
 import { ArrowUp, Square } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useImeEnterGuard } from '../../../hooks/useUxGuard';
 import { useI18n } from '../../../i18n/context';
 import { trackJourneyAct } from '../../../shared/journey-probe';
@@ -12,6 +13,8 @@ export type IntakeComposerProps = {
   draftOk: boolean;
   loading: boolean;
   hasTurns?: boolean;
+  externalNotice?: string | null;
+  turnstileSlot?: ReactNode;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   onDraftChange: (value: string) => void;
   onSend: () => void;
@@ -23,6 +26,8 @@ export function IntakeComposer({
   draftOk,
   loading,
   hasTurns = false,
+  externalNotice = null,
+  turnstileSlot,
   inputRef: externalInputRef,
   onDraftChange,
   onSend,
@@ -41,6 +46,11 @@ export function IntakeComposer({
 
   const trySend = () => {
     if (loading) return;
+    if (draft.trim().length > CLUE_BODY_MAX_LENGTH) {
+      setHint(`问题请控制在 ${CLUE_BODY_MAX_LENGTH} 字以内`);
+      textareaRef.current?.focus();
+      return;
+    }
     if (!draftOk) {
       setHint(t.ask.composerEmptyHint);
       textareaRef.current?.focus();
@@ -49,6 +59,9 @@ export function IntakeComposer({
     setHint(null);
     onSend();
   };
+
+  const activeHint = hint ?? externalNotice;
+  const showCharCount = draft.length >= 320;
 
   return (
     <form
@@ -67,10 +80,11 @@ export function IntakeComposer({
         ref={textareaRef}
         rows={hasTurns ? 2 : 3}
         value={draft}
+        maxLength={CLUE_BODY_MAX_LENGTH}
         readOnly={loading}
         aria-busy={loading || undefined}
-        aria-invalid={hint ? 'true' : undefined}
-        aria-describedby={hint ? hintId : undefined}
+        aria-invalid={activeHint ? 'true' : undefined}
+        aria-describedby={activeHint ? hintId : undefined}
         placeholder={
           loading
             ? t.ask.composerLoadingPlaceholder
@@ -98,10 +112,16 @@ export function IntakeComposer({
         }}
       />
       <div className="ask-composer-foot">
-        {hint ? (
+        {activeHint ? (
           <p id={hintId} className="field-hint" role="alert">
-            {hint}
+            {activeHint}
           </p>
+        ) : null}
+        {turnstileSlot}
+        {showCharCount ? (
+          <span className="meta ask-char-count">
+            {draft.length}/{CLUE_BODY_MAX_LENGTH}
+          </span>
         ) : null}
         {loading ? (
           <button

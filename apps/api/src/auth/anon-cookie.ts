@@ -43,12 +43,30 @@ export function hashAnonId(anonId: string): string {
   return sha256Hex(anonId);
 }
 
+function readSingleHeader(
+  headers: Record<string, string | string[] | undefined>,
+  name: string,
+): string | undefined {
+  const raw = headers[name];
+  const value = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+  const trimmed = value?.trim();
+  return trimmed || undefined;
+}
+
 export function extractClientIpKey(req: {
   headers: Record<string, string | string[] | undefined>;
   socket?: { remoteAddress?: string };
 }): string {
+  // 优先信任反代网关注入的真实对端 IP，防止客户端伪造 X-Forwarded-For 首位绕过限流。
+  const caddyRemote = readSingleHeader(req.headers, 'x-caddy-remote-ip');
+  if (caddyRemote) return caddyRemote;
+  const realIp = readSingleHeader(req.headers, 'x-real-ip');
+  if (realIp) return realIp;
   const forwarded = req.headers['x-forwarded-for'];
-  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  const fromHeader = raw?.split(',')[0]?.trim();
-  return fromHeader || req.socket?.remoteAddress || 'unknown';
+  const rawList = Array.isArray(forwarded) ? forwarded.join(',') : forwarded;
+  if (rawList) {
+    const parts = rawList.split(',').map((item) => item.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1]!;
+  }
+  return req.socket?.remoteAddress || 'unknown';
 }

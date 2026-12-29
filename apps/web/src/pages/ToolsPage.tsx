@@ -8,6 +8,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { AskNavigationState } from '../components/paper/AskPostcard';
 import { IntakeChatThread } from '../components/ui/intake/IntakeChatThread';
 import { IntakeComposer } from '../components/ui/intake/IntakeComposer';
+import { TurnstileWidget } from '../components/ui/intake/TurnstileWidget';
 import { useIntakeChat } from '../hooks/useIntakeChat';
 import { useI18n } from '../i18n/context';
 import { trackJourneyAct } from '../shared/journey-probe';
@@ -111,6 +112,14 @@ export function ToolsPage() {
   }, [reset, scheduleFocus]);
 
   const hasTurns = turns.length > 0;
+  const turnstileSlot = chat.turnstileSiteKey ? (
+    <TurnstileWidget
+      siteKey={chat.turnstileSiteKey}
+      action="intake"
+      resetNonce={chat.turnstileResetNonce}
+      onToken={chat.onTurnstileToken}
+    />
+  ) : null;
 
   return (
     <div className={`measure ask-page ${hasTurns ? 'is-active' : 'is-empty'}`}>
@@ -137,6 +146,8 @@ export function ToolsPage() {
             draft={chat.draft}
             draftOk={chat.draftOk}
             loading={loading}
+            externalNotice={chat.verifyNotice}
+            turnstileSlot={turnstileSlot}
             onDraftChange={onDraftChange}
             onSend={handleSend}
             onStop={handleStop}
@@ -171,6 +182,8 @@ export function ToolsPage() {
               draft={chat.draft}
               draftOk={chat.draftOk}
               loading={loading}
+              externalNotice={chat.verifyNotice}
+              turnstileSlot={turnstileSlot}
               onDraftChange={onDraftChange}
               onSend={handleSend}
               onStop={handleStop}

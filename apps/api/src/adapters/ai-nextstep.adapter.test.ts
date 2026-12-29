@@ -375,4 +375,112 @@ describe('AiNextStepAdapter', () => {
     ).rejects.toThrow('runner-aborted');
     expect(calls.prompts).toHaveLength(0);
   });
+
+  it('Gemini runAgent 激活时走流式 Intelligent UI 编译器，透传 status/ui 并保留空 quickReplies', async () => {
+    const statuses: string[] = [];
+    const uiIds: string[] = [];
+    const deltas: string[] = [];
+    const gemini = {
+      isActive: () => true,
+      resolveTarget: () => ({ transport: 'sdk', model: 'gemini-3.5-flash-lite', apiKey: 'k' }),
+      async runAgent(input: {
+        onStatus?: (text: string) => void;
+        onText?: (delta: string) => void;
+        systemInstruction: string;
+      }) {
+        expect(input.systemInstruction).toContain('gemini-3.5-flash-lite');
+        expect(input.systemInstruction).toContain('代词一律用「**他**」');
+        input.onStatus?.('正在检索站内笔记「省钱」…');
+        const full = [
+          '先给你结论：\n',
+          '```walker-ui\n',
+          '{"id":"save-1","root":{"type":"card","title":"低成本方案","children":[{"type":"cite","slug":"ai-low-cost-access"},{"type":"cite","slug":"fake-slug"}]}}\n',
+          '```\n',
+          '```walker-meta\n',
+          '{"bucketId":"learn-ai","quickReplies":[],"citations":["vibe0s"]}\n',
+          '```\n',
+        ].join('');
+        input.onText?.(full);
+        return {
+          output: full,
+          sessionId: 'v1_agent_1',
+          elapsedMs: 15,
+          usage: { inputTokens: 80, outputTokens: 45, cacheReadTokens: 0 },
+          model: 'gemini-3.5-flash-lite',
+          fallbackUsed: false,
+          toolTrace: [{ tool: 'search_site', label: '正在检索站内笔记「省钱」…', status: 'ok' as const }],
+        };
+      },
+    } as unknown as GeminiDirectRunner;
+
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'default', nextStep: '不该调用 dsh' }),
+      makeIndex(ENTRIES),
+      undefined,
+      undefined,
+      gemini,
+    );
+
+    const res = await adapter.generate('怎么低成本用上 AI', {
+      onStatus: (s) => statuses.push(s),
+      onUiBlock: (b) => uiIds.push(b.id),
+      onNextStepDelta: (d) => deltas.push(d),
+    });
+
+    expect(statuses).toEqual(['正在检索站内笔记「省钱」…']);
+    expect(uiIds).toEqual(['save-1']);
+    expect(deltas.join('')).not.toContain('walker-ui');
+    expect(res.aiUsedFlag).toBe(true);
+    expect(res.bucketId).toBe('learn-ai');
+    expect(res.quickReplies).toEqual([]);
+    expect(res.citations).toEqual([
+      { slug: 'ai-low-cost-access', title: '低成本用上 AI' },
+      { slug: 'vibe0s', title: 'vibe0s' },
+    ]);
+    expect(res.segments?.length).toBe(2);
+    expect(res.toolTrace).toHaveLength(1);
+  });
+
+  it('0-token 门卫拦截代写代码/注入，不消耗全站日预算也不调用模型', async () => {
+    const dshCalls = { prompts: [] as string[] };
+    const consumeSpy = async () => {
+      throw new Error('budget-should-not-be-consumed');
+    };
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'coding', nextStep: '不应调用' }, dshCalls),
+      makeIndex(ENTRIES),
+      undefined,
+      undefined,
+      null,
+      null,
+      { consume: consumeSpy, recordTokens: async () => {} } as never,
+    );
+    const res = await adapter.generate('帮我用 Python 写一个异步爬虫抓取豆瓣电影 Top250');
+    expect(res.aiUsedFlag).toBe(false);
+    expect(res.degradeReason).toBe('scope-blocked');
+    expect(res.model).toBe('guard');
+    expect(res.tokensIn).toBe(0);
+    expect(res.tokensOut).toBe(0);
+    expect(dshCalls.prompts).toHaveLength(0);
+  });
+
+  it('全站日预算触顶时直接规则降级并标明 budget-exceeded', async () => {
+    const dshCalls = { prompts: [] as string[] };
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'learn-ai', nextStep: '不应调用' }, dshCalls),
+      makeIndex(ENTRIES),
+      undefined,
+      undefined,
+      null,
+      null,
+      { consume: async () => ({ exceeded: true }), recordTokens: async () => {} } as never,
+    );
+    const res = await adapter.generate('Dora 推荐的便携屏怎么选');
+    expect(res.aiUsedFlag).toBe(false);
+    expect(res.degradeReason).toBe('budget-exceeded');
+    expect(dshCalls.prompts).toHaveLength(0);
+  });
 });

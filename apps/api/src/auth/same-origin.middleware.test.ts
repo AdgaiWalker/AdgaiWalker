@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SameOriginMiddleware, allowedOriginHosts } from './same-origin.middleware';
 
-function run(headers: Record<string, string>, method = 'POST') {
+function run(headers: Record<string, string>, method = 'POST', url = '/likes') {
   const middleware = new SameOriginMiddleware();
   let status = 0;
   let passed = false;
   middleware.use(
-    { headers, method } as never,
+    { headers, method, url, originalUrl: url } as never,
     { status(code: number) { status = code; return { json: () => undefined }; } } as never,
     () => { passed = true; },
   );
@@ -16,6 +16,7 @@ function run(headers: Record<string, string>, method = 'POST') {
 describe('SameOriginMiddleware（公开写路由 CSRF 防线）', () => {
   afterEach(() => {
     delete process.env.WALKER_PUBLIC_ORIGINS;
+    delete process.env.WALKER_REQUIRE_ORIGIN;
   });
 
   it('无 Origin/Referer 放行；同源（host 相同）放行', () => {
@@ -44,5 +45,15 @@ describe('SameOriginMiddleware（公开写路由 CSRF 防线）', () => {
     expect(allowedOriginHosts()).toEqual(['www.iwalk.pro', 'staging.iwalk.pro']);
     expect(run({ host: 'api.iwalk.pro', origin: 'https://www.iwalk.pro' }).passed).toBe(true);
     expect(run({ host: 'api.iwalk.pro', origin: 'https://other.iwalk.pro' }).status).toBe(403);
+  });
+
+  it('开启强校验时，公开 AI 写接口拒绝无 Origin/Referer 的直连脚本', () => {
+    process.env.WALKER_REQUIRE_ORIGIN = '1';
+    expect(run({ host: 'api.iwalk.pro' }, 'POST', '/intake/stream').status).toBe(403);
+    expect(run({ host: 'api.iwalk.pro' }, 'POST', '/assistant/stream').status).toBe(403);
+    expect(run({ host: 'api.iwalk.pro' }, 'POST', '/webhooks/github').passed).toBe(true);
+    expect(
+      run({ host: 'api.iwalk.pro', origin: 'https://api.iwalk.pro' }, 'POST', '/intake/stream').passed,
+    ).toBe(true);
   });
 });

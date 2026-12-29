@@ -7,6 +7,11 @@
 import type { GraphIssue } from './graph-issues.js';
 import { isRecord } from './guards.js';
 import type {
+  IntelligentUiBlock,
+  IntakeReplySegment,
+  IntakeToolTraceItem,
+} from './intelligent-ui.js';
+import type {
   AgentModelProviderView,
   ModelDirectoryModel,
   ModelPreset,
@@ -48,17 +53,34 @@ export interface IntakeResult {
   sessionId?: string | null;
   /** 启发式延伸/追问选项 */
   quickReplies?: string[];
+  /** 生成式 UI 交错段落（Markdown 与声明式组件块） */
+  segments?: IntakeReplySegment[];
+  /** 本轮 Agent 调用站内工具的简要轨迹 */
+  toolTrace?: IntakeToolTraceItem[];
 }
 
 export type IntakeStreamEvent =
+  | { type: 'status'; text: string }
   | { type: 'delta'; delta: string }
+  | { type: 'ui'; id: string; block: IntelligentUiBlock }
   | { type: 'done'; result: IntakeResult }
   | { type: 'error'; code: string; message: string };
 
 export function parseIntakeStreamEvent(raw: unknown): IntakeStreamEvent | null {
   if (!isRecord(raw) || typeof raw.type !== 'string') return null;
+  if (raw.type === 'status' && typeof raw.text === 'string') {
+    return { type: 'status', text: raw.text };
+  }
   if (raw.type === 'delta' && typeof raw.delta === 'string') {
     return { type: 'delta', delta: raw.delta };
+  }
+  if (
+    raw.type === 'ui' &&
+    typeof raw.id === 'string' &&
+    isRecord(raw.block) &&
+    isRecord(raw.block.root)
+  ) {
+    return { type: 'ui', id: raw.id, block: raw.block as unknown as IntelligentUiBlock };
   }
   if (
     raw.type === 'done' &&

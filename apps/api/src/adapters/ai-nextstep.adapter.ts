@@ -7,6 +7,8 @@
  */
 import { Injectable } from '@nestjs/common';
 import {
+  createIntelligentUiStreamCompiler,
+  evaluateIntakeGuard,
   extractStreamedAnswer,
   extractStreamedNextStep,
   parseAiNextStepOutput,
@@ -14,9 +16,11 @@ import {
 } from '@walker/shared/assistant';
 import type { AppConfigPort } from '../config/config.port';
 import { createIncrementalFieldEmitter } from '../runtime/harness-execution';
-import { buildSiteToolsPrompt } from './assistant-prompt';
+import { buildSiteAgentSystemInstruction, buildSiteToolsPrompt } from './assistant-prompt';
 import { DshAgentRunner } from './dsh-agent.runner';
+import { FsPublicSnapshotRepository } from './fs-public-snapshot.repository';
 import { GeminiDirectRunner, SITE_TOOLS_RESPONSE_SCHEMA } from './gemini-direct.runner';
+import { PrismaIntakeBudgetAdapter } from './prisma-intake-budget.adapter';
 import {
   type NextStepOptions,
   type NextStepResult,
@@ -24,6 +28,10 @@ import {
 } from '../ports/nextstep.port';
 import { FsSiteContentIndex, type SiteContentFullEntry } from './fs-site-content-index';
 import { RuleNextStepAdapter } from './rule-nextstep.adapter';
+import {
+  createSiteAgentToolExecutor,
+  SITE_AGENT_TOOL_DECLARATIONS,
+} from './site-agent.tools';
 
 /** 访客同步等待预算（默认 30s，支持环境变量 WALKER_ASSISTANT_ASK_TIMEOUT_MS 调整）。 */
 export const AI_NEXT_STEP_TIMEOUT_MS = (() => {
@@ -31,12 +39,39 @@ export const AI_NEXT_STEP_TIMEOUT_MS = (() => {
   return Number.isFinite(parsed) && parsed >= 1_000 ? parsed : 30_000;
 })();
 
+const VALID_BUCKETS = new Set(['learn-ai', 'writing', 'coding', 'form', 'productivity', 'default']);
+
 export function buildAiNextStepPrompt(
   body: string,
   entries: readonly SiteContentFullEntry[],
   history?: Array<{ role: 'user' | 'assistant'; text: string }>,
 ): string {
   return buildSiteToolsPrompt(entries, body, history);
+}
+
+function buildCatalogSummary(entries: readonly SiteContentFullEntry[]): string {
+  return entries
+    .slice(0, 40)
+    .map((entry) => `- ${entry.slug} | 《${entry.title}》 | ${entry.summary}`)
+    .join('\n');
+}
+
+function buildAgentUserPrompt(
+  question: string,
+  history: NextStepOptions['history'],
+  sessionId?: string,
+): string {
+  // 已续接 Gemini v1_* 会话时只发本轮问题
+  if (sessionId && sessionId.startsWith('v1_')) return question;
+  if (!history || history.length === 0) return question;
+  const lines = ['前序对话记录：'];
+  for (const item of history.slice(-6)) {
+    const roleName = item.role === 'user' ? '访客' : '助手';
+    const cleanText = (item.text || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+    if (cleanText) lines.push(`- ${roleName}：${cleanText}`);
+  }
+  if (lines.length === 1) return question;
+  return `${lines.join('\n')}\n\n访客当前问题：${question}`;
 }
 
 @Injectable()
@@ -48,6 +83,8 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     private readonly fallback: NextStepStrategyPort = new RuleNextStepAdapter(),
     private readonly timeoutMs: number = AI_NEXT_STEP_TIMEOUT_MS,
     private readonly gemini?: GeminiDirectRunner | null,
+    private readonly snapshotRepo?: FsPublicSnapshotRepository | null,
+    private readonly dailyBudget?: PrismaIntakeBudgetAdapter | null,
   ) {}
 
   private async fallbackWith(
@@ -78,6 +115,32 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     if (!this.config.isAiEnabled()) {
       return this.fallbackWith(body, options, 'ai-disabled', startedAt);
     }
+    // 0-Token 前置门卫：在消耗全站预算与调用模型前拦截代写代码/注入/做题代理请求
+    const guard = evaluateIntakeGuard(body);
+    if (!guard.allowed) {
+      return {
+        nextStep: guard.reply,
+        bucketId: 'default',
+        aiUsedFlag: false,
+        suggestedSlug: null,
+        suggestedTitle: null,
+        citations: [],
+        degradeReason: 'scope-blocked',
+        sessionId: options?.sessionId ?? null,
+        quickReplies: guard.quickReplies,
+        elapsedMs: Date.now() - startedAt,
+        firstChunkMs: null,
+        model: 'guard',
+        tokensIn: 0,
+        tokensOut: 0,
+      };
+    }
+    if (this.dailyBudget) {
+      const { exceeded } = await this.dailyBudget.consume();
+      if (exceeded) {
+        return this.fallbackWith(body, options, 'budget-exceeded', startedAt);
+      }
+    }
     // 索引不可用时带空包继续：通用建议仍可用，citations 自动置空
     let entries: SiteContentFullEntry[] = [];
     try {
@@ -96,15 +159,87 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
           options.onNextStepDelta!(delta);
         }
       : undefined;
-    const onText = onDeltaWithTiming
-      ? createIncrementalFieldEmitter(
-          (buf) => extractStreamedNextStep(buf) || extractStreamedAnswer(buf),
-          onDeltaWithTiming,
-        )
-      : undefined;
+
     try {
-      const prompt = buildSiteToolsPrompt(entries, body, options?.history);
       const useGemini = Boolean(this.gemini?.isActive());
+      if (useGemini && typeof this.gemini?.runAgent === 'function') {
+        const targetModel = this.gemini.resolveTarget?.()?.model ?? 'gemini-3.5-flash-lite';
+        const compiler = createIntelligentUiStreamCompiler({
+          citableTitles: titleBySlug,
+          onDelta: onDeltaWithTiming,
+          onUiBlock: options?.onUiBlock,
+        });
+        const executeTool = createSiteAgentToolExecutor({
+          entries,
+          citableTitles: titleBySlug,
+          snapshotRepo: this.snapshotRepo,
+        });
+        const run = await this.gemini.runAgent({
+          systemInstruction: buildSiteAgentSystemInstruction({
+            model: targetModel,
+            catalogSummary: buildCatalogSummary(entries),
+          }),
+          prompt: buildAgentUserPrompt(body, options?.history, options?.sessionId),
+          tools: SITE_AGENT_TOOL_DECLARATIONS,
+          executeTool,
+          citableTitles: titleBySlug,
+          maxToolHops: 3,
+          maxOutputTokens: 1024,
+          timeoutMs: Math.max(this.timeoutMs, 45_000),
+          sessionId: options?.sessionId,
+          ...(options?.signal ? { signal: options.signal } : {}),
+          onText: (chunk) => compiler.push(chunk),
+          onStatus: options?.onStatus,
+        });
+        if (options?.signal?.aborted) {
+          throw new Error('runner-aborted');
+        }
+        const compiled = compiler.finish();
+        const plainText = compiled.markdownText.trim();
+        const fallbackTitle = compiled.uiBlocks[0]?.title?.trim() || '';
+        const nextStep =
+          plainText.length >= 2
+            ? plainText
+            : compiled.uiBlocks.length > 0
+              ? fallbackTitle || '已为你生成可交互方案。'
+              : '';
+        if (!nextStep) return this.fallbackWith(body, options, 'bad-output', startedAt);
+
+        const bucketId =
+          compiled.meta.bucketId && VALID_BUCKETS.has(compiled.meta.bucketId)
+            ? compiled.meta.bucketId
+            : 'default';
+        const citations = compiled.citations.slice(0, 3);
+        const primary = citations[0] ?? null;
+        void this.dailyBudget?.recordTokens(run.usage.inputTokens, run.usage.outputTokens);
+
+        return {
+          nextStep,
+          bucketId,
+          aiUsedFlag: true,
+          suggestedSlug: primary?.slug ?? null,
+          suggestedTitle: primary?.title ?? null,
+          citations,
+          degradeReason: null,
+          sessionId: run.sessionId ?? options?.sessionId ?? null,
+          quickReplies: compiled.meta.quickReplies ?? [],
+          segments: compiled.segments,
+          toolTrace: run.toolTrace,
+          elapsedMs: Date.now() - startedAt,
+          firstChunkMs: firstChunkMs ?? run.firstChunkMs ?? null,
+          model: run.model,
+          tokensIn: run.usage.inputTokens,
+          tokensOut: run.usage.outputTokens,
+        };
+      }
+
+      const onText = onDeltaWithTiming
+        ? createIncrementalFieldEmitter(
+            (buf) => extractStreamedNextStep(buf) || extractStreamedAnswer(buf),
+            onDeltaWithTiming,
+          )
+        : undefined;
+      const prompt = buildSiteToolsPrompt(entries, body, options?.history);
       const run = useGemini
         ? await this.gemini!.run({
             prompt,

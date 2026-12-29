@@ -8,9 +8,15 @@ export type ClueSource = 'manual-self' | 'tools-visitor' | 'wechat' | 'live' | '
 export type CluePoolStatus = 'candidate' | 'in-pool' | 'discarded';
 
 export const CLUE_BODY_MIN_LENGTH = 1;
+export const CLUE_BODY_MAX_LENGTH = 400;
 export const CLUE_QUOTA_MIN_LENGTH = 4;
 
-export function consumesGuestQuota(body: string): boolean {
+export function consumesGuestQuota(
+  body: string,
+  options?: { sessionId?: string; historyLength?: number },
+): boolean {
+  if (options?.sessionId?.trim()) return true;
+  if ((options?.historyLength ?? 0) > 0) return true;
   return body.trim().length >= CLUE_QUOTA_MIN_LENGTH;
 }
 
@@ -21,11 +27,14 @@ const CLUE_SOURCES: readonly ClueSource[] = [
 export const isClueSource = isOneOf(CLUE_SOURCES);
 
 export function isValidClueBody(body: string): boolean {
-  return body.trim().length >= CLUE_BODY_MIN_LENGTH;
+  const len = body.trim().length;
+  return len >= CLUE_BODY_MIN_LENGTH && len <= CLUE_BODY_MAX_LENGTH;
 }
 
 export function assertClueBody(body: string): void {
-  if (!isValidClueBody(body)) throw new Error('validation-error:clue-body-too-short');
+  const len = body.trim().length;
+  if (len < CLUE_BODY_MIN_LENGTH) throw new Error('validation-error:clue-body-too-short');
+  if (len > CLUE_BODY_MAX_LENGTH) throw new Error('validation-error:clue-body-too-long');
 }
 
 const NEXT_STEP_BUCKET_IDS = ['learn-ai', 'writing', 'coding', 'form', 'productivity', 'default'] as const;

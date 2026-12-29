@@ -303,4 +303,142 @@ for (const e of events) process.stdout.write(JSON.stringify(e) + '\\n');
       slowRunner.run({ prompt: 'hi', responseSchema: ASSISTANT_RESPONSE_SCHEMA, signal: ac.signal }),
     ).rejects.toThrow('runner-aborted');
   });
+
+  it('runAgent：SDK 多跳工具调用累计 usage、最后一跳移除 tools 并回调 onStatus', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    const client: GeminiClientLike = {
+      interactions: {
+        async create(params) {
+          calls.push(params as unknown as Record<string, unknown>);
+          if (calls.length === 1) {
+            return streamOf([
+              { event_type: 'interaction.created', interaction: { id: 'v1_hop_1' } },
+              {
+                event_type: 'step.start',
+                index: 0,
+                step: { type: 'function_call', id: 'call_1', name: 'search_site', arguments: {} },
+              },
+              {
+                event_type: 'step.delta',
+                index: 0,
+                delta: { type: 'arguments_delta', arguments: '{"query":"便携屏"}' },
+              },
+              { event_type: 'step.stop', index: 0 },
+              {
+                event_type: 'interaction.completed',
+                interaction: {
+                  id: 'v1_hop_1',
+                  status: 'requires_action',
+                  usage: { total_input_tokens: 40, total_output_tokens: 15, total_cached_tokens: 0 },
+                },
+              },
+            ]);
+          }
+          return streamOf([
+            { event_type: 'step.delta', delta: { type: 'text', text: '京东 280 元便携屏是实测主力。' } },
+            {
+              event_type: 'interaction.completed',
+              interaction: {
+                id: 'v1_hop_2',
+                status: 'completed',
+                usage: { total_input_tokens: 60, total_output_tokens: 25, total_cached_tokens: 10 },
+              },
+            },
+          ]);
+        },
+      },
+    };
+    const runner = new GeminiDirectRunner(
+      makeDirectory({ credentials: 'GEMINI_API_KEY=g-secret\n' }),
+      (() => client) as GeminiClientFactory,
+    );
+    const statuses: string[] = [];
+    const deltas: string[] = [];
+    const res = await runner.runAgent({
+      systemInstruction: '你是 Walker 站内助手',
+      prompt: '便携屏买哪个？',
+      tools: [{ type: 'function', name: 'search_site', description: 'search', parameters: { type: 'object' } }],
+      executeTool: async (name, args) => {
+        expect(name).toBe('search_site');
+        expect(args).toEqual({ query: '便携屏' });
+        return { result: { hits: [{ slug: 'dora-gear', title: '我的生产力装备' }] } };
+      },
+      maxToolHops: 1,
+      onStatus: (s) => statuses.push(s),
+      onText: (t) => deltas.push(t),
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.tools).toBeDefined();
+    expect(calls[1]!.tools).toBeUndefined();
+    expect(calls[1]!.previous_interaction_id).toBe('v1_hop_1');
+    expect(calls[1]!.system_instruction).toBe('你是 Walker 站内助手');
+    expect(statuses).toEqual(['正在检索站内笔记「便携屏」…']);
+    expect(deltas.join('')).toBe('京东 280 元便携屏是实测主力。');
+    expect(res.sessionId).toBe('v1_hop_2');
+    expect(res.usage).toEqual({ inputTokens: 100, outputTokens: 40, cacheReadTokens: 10 });
+    expect(res.toolTrace).toHaveLength(1);
+  });
+
+  it('runAgent：CLI 续跳不传 --stdin 且通过 --body 传 function_result', async () => {
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walker-gemini-agent-cli-'));
+    tempDirs.push(dir);
+    const mockCli = path.join(dir, 'mock-agent-cli.mjs');
+    const logPath = path.join(dir, 'invocations.jsonl');
+    fs.writeFileSync(
+      mockCli,
+      `#!/usr/bin/env node
+import fs from 'node:fs';
+const args = process.argv.slice(2);
+const hasStdin = args.includes('--stdin');
+fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ hasStdin, args }) + '\\n');
+if (hasStdin) {
+  for (const e of [
+    { data: { event_type: 'interaction.created', interaction: { id: 'v1_c_1' } } },
+    { data: { event_type: 'step.start', index: 0, step: { type: 'function_call', id: 'call_x', name: 'get_profile', arguments: {} } } },
+    { data: { event_type: 'step.stop', index: 0 } },
+    { data: { event_type: 'interaction.completed', interaction: { id: 'v1_c_1', status: 'requires_action', usage: { total_input_tokens: 10, total_output_tokens: 5 } } } },
+  ]) process.stdout.write(JSON.stringify(e) + '\\n');
+} else {
+  for (const e of [
+    { data: { event_type: 'step.delta', delta: { type: 'text', text: 'Dora 是男生（他）。' } } },
+    { data: { event_type: 'interaction.completed', interaction: { id: 'v1_c_2', status: 'completed', usage: { total_input_tokens: 20, total_output_tokens: 8 } } } },
+  ]) process.stdout.write(JSON.stringify(e) + '\\n');
+}
+`,
+      { mode: 0o755 },
+    );
+
+    const runner = new GeminiDirectRunner(
+      makeDirectory({
+        settings: ['agent-default-model:', '  provider: google', '  model: gemini-3.5-flash-lite', ''].join('\n'),
+      }),
+      undefined,
+      mockCli,
+    );
+    const res = await runner.runAgent({
+      systemInstruction: 'sys',
+      prompt: 'dora 是男生吗',
+      tools: [{ type: 'function', name: 'get_profile', description: 'profile', parameters: { type: 'object' } }],
+      executeTool: async () => ({ result: { pronoun: '他', gender: '男' } }),
+    });
+
+    const lines = fs
+      .readFileSync(logPath, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { hasStdin: boolean; args: string[] });
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.hasStdin).toBe(true);
+    expect(lines[1]!.hasStdin).toBe(false);
+    const bodyArg = JSON.parse(lines[1]!.args[lines[1]!.args.indexOf('--body') + 1]!) as {
+      input?: Array<{ type: string; call_id: string }>;
+    };
+    expect(bodyArg.input?.[0]?.type).toBe('function_result');
+    expect(bodyArg.input?.[0]?.call_id).toBe('call_x');
+    expect(res.output).toBe('Dora 是男生（他）。');
+  });
 });

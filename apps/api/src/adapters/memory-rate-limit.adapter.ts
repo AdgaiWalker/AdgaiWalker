@@ -4,9 +4,10 @@ import { sha256Hex } from '../common/crypto';
 interface WindowState {
   count: number;
   windowStart: number;
+  windowMs: number;
 }
 
-/** 进程内滑动窗口限流：自带定额与过期主动清理，支撑万人并发防内存泄漏 */
+/** 进程内滑动窗口限流：按条目各自 windowMs 过期清理，支撑日窗口与高频防泄漏 */
 @Injectable()
 export class InMemoryRateLimiter {
   private readonly windows = new Map<string, WindowState>();
@@ -15,7 +16,7 @@ export class InMemoryRateLimiter {
 
   private cleanup(now: number): void {
     for (const [key, state] of this.windows.entries()) {
-      if (now - state.windowStart > 3600_000) {
+      if (now - state.windowStart >= state.windowMs) {
         this.windows.delete(key);
       }
     }
@@ -40,7 +41,7 @@ export class InMemoryRateLimiter {
     const state = this.windows.get(hashed);
     const windowMs = windowSec * 1000;
     if (!state || now - state.windowStart >= windowMs) {
-      this.windows.set(hashed, { count: 1, windowStart: now });
+      this.windows.set(hashed, { count: 1, windowStart: now, windowMs });
       return true;
     }
     if (state.count >= limit) return false;

@@ -25,7 +25,9 @@
       path /intake /intake/stream
     }
     handle @intake {
-      reverse_proxy 127.0.0.1:8788
+      reverse_proxy 127.0.0.1:8788 {
+        header_up X-Caddy-Remote-IP {remote_host}
+      }
     }
 
     @intakeConfig {
@@ -65,7 +67,9 @@
       path /assistant /assistant/stream /assistant/events /assistant/messages/*/ack
     }
     handle @assistant {
-      reverse_proxy 127.0.0.1:8788
+      reverse_proxy 127.0.0.1:8788 {
+        header_up X-Caddy-Remote-IP {remote_host}
+      }
     }
 
     @likes {

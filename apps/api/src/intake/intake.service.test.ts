@@ -268,4 +268,22 @@ describe('IntakeService', () => {
       }),
     ).rejects.toSatisfy((e: any) => e.getResponse?.()?.code === 'guest-quota-exceeded');
   });
+
+  it('超长正文（>400 字）直接拒绝；带 sessionId 的短句续聊同样计入配额', async () => {
+    await expect(
+      service.intake({
+        body: 'x'.repeat(401),
+        anonId: 'long-visitor',
+        ipKey: '127.0.0.1',
+      }),
+    ).rejects.toSatisfy((e: any) => e.getResponse?.()?.message === 'clue-body-too-long');
+
+    await service.intake({
+      body: '继续',
+      sessionId: 'v1_prev',
+      anonId: 'short-续聊',
+      ipKey: '127.0.0.1',
+    });
+    expect(guestQuota.consume).toHaveBeenCalledWith('short-续聊');
+  });
 });
