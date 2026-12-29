@@ -199,11 +199,20 @@ export function syncLiveContent(options?: { origin?: string; force?: boolean }):
   return run;
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
 /** 挂载在 App 顶层：首屏静默对齐 R2 实时快照，切回标签页时自动复查更新。 */
 export function LiveContentSync() {
   useEffect(() => {
-    if ((import.meta as { env?: { VITEST?: unknown } }).env?.VITEST) return;
+    const env = (import.meta as { env?: Record<string, string | boolean | undefined> }).env;
+    if (env?.VITEST) return;
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    const explicitOrigin = typeof env?.VITE_LIVE_CONTENT_ORIGIN === 'string'
+      ? env.VITE_LIVE_CONTENT_ORIGIN.trim()
+      : '';
+    if (!explicitOrigin && isLoopbackHostname(window.location.hostname)) return;
 
     void syncLiveContent({ force: true });
 

@@ -9,6 +9,7 @@
 import { isRecord } from './guards.js';
 import {
   collectCitationsFromUiBlock,
+  normalizeInlineLatexArrows,
   sanitizeIntelligentUiBlock,
   type IntelligentUiBlock,
   type IntakeReplySegment,
@@ -114,7 +115,13 @@ function sanitizeMeta(raw: unknown): IntelligentUiMeta {
   return meta;
 }
 
+const COMPLETE_LATEX_ARROW_END_RE = /\$\s*\\(?:rightarrow|to|Rightarrow|leftarrow|Leftarrow|leftrightarrow|Leftrightarrow)\s*\$$/;
+const PARTIAL_LATEX_ARROW_RE = /\$\s*(?:\\(?:r|ri|rig|righ|right|righta|rightar|rightarr|rightarro|rightarrow|t|to|R|Ri|Rig|Righ|Right|Righta|Rightar|Rightarr|Rightarro|Rightarrow|l|le|lef|left|lefta|leftar|leftarr|leftarro|leftarrow|leftr|leftri|leftrig|leftrigh|leftrightarrow|L|Le|Lef|Left|Lefta|Leftar|Leftarr|Leftarro|Leftarrow|Leftr|Leftri|Leftrig|Leftrigh|Leftrightarrow)?\s*)?$/;
+
 function safePartialFenceLength(buffer: string): number {
+  const arrowHold = COMPLETE_LATEX_ARROW_END_RE.test(buffer)
+    ? 0
+    : (buffer.match(PARTIAL_LATEX_ARROW_RE)?.[0].length ?? 0);
   const maxCheck = Math.min(buffer.length, MAX_FENCE_TAG_LEN + 1);
   for (let len = maxCheck; len >= 1; len -= 1) {
     const suffix = buffer.slice(buffer.length - len);
@@ -122,15 +129,15 @@ function safePartialFenceLength(buffer: string): number {
     const charBefore = buffer.length - len - 1 >= 0 ? buffer[buffer.length - len - 1] : '\n';
     if (charBefore !== '\n') continue;
     if (suffix === '`' || suffix === '``' || (suffix.startsWith('```') && !suffix.includes('\n'))) {
-      return len;
+      return Math.max(len, arrowHold);
     }
     for (const marker of FENCE_MARKERS) {
       if (marker.tag.startsWith(suffix) || (suffix.startsWith(marker.tag) && /^[\t ]*$/.test(suffix.slice(marker.tag.length)))) {
-        return len;
+        return Math.max(len, arrowHold);
       }
     }
   }
-  return 0;
+  return arrowHold;
 }
 
 function matchFenceOpen(buffer: string): { index: number; end: number; kind: 'ui' | 'meta' | 'code'; lang: string } | null {
@@ -187,7 +194,8 @@ export function createIntelligentUiStreamCompiler(options: IntelligentUiCompiler
   const uiBlocks: IntelligentUiBlock[] = [];
   let meta: IntelligentUiMeta = {};
 
-  const emitMarkdown = (text: string) => {
+  const emitMarkdown = (rawText: string) => {
+    const text = normalizeInlineLatexArrows(rawText);
     if (!text) return;
     const last = segments[segments.length - 1];
     if (

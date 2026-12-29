@@ -22,6 +22,7 @@ import {
   resolveOrSetAnonId,
 } from '../auth/anon-cookie';
 import { TurnstileVerifier } from '../auth/turnstile.verifier';
+import { ApiError } from '../common/http-error';
 import { extractHttpErrorMeta, openSseStream } from '../common/sse';
 import { IntakeService, type IntakeInput } from './intake.service';
 
@@ -128,7 +129,7 @@ export class IntakeController {
     return result;
   }
 
-  /** SSE 流式拆解下一步：delta* → done | error */
+  /** SSE 流式拆解下一步：先校验人机验证并返回真实 HTTP 状态码，通过后再开 SSE 流 */
   @Post('stream')
   async stream(
     @Body() body: IntakeRequestBody,
@@ -137,6 +138,22 @@ export class IntakeController {
     @Headers('cookie') cookieHeader?: string,
   ) {
     const clientIp = extractClientIpKey(req);
+    try {
+      await this.turnstile?.verify({
+        token: body['cf-turnstile-response'] ?? body.turnstileToken,
+        clientIp,
+        expectedAction: 'intake',
+      });
+    } catch (error) {
+      const status = error instanceof ApiError ? error.getStatus() : 403;
+      const { code, message } = extractHttpErrorMeta(
+        error,
+        'turnstile-failed',
+        '人机验证未通过，请刷新页面后重试',
+      );
+      res.status(status).json({ code, message });
+      return;
+    }
     const anonId = resolveOrSetAnonId(cookieHeader, res);
     const controller = new AbortController();
     const onClose = () => {
@@ -146,11 +163,6 @@ export class IntakeController {
 
     const sse = openSseStream(res);
     try {
-      await this.turnstile?.verify({
-        token: body['cf-turnstile-response'] ?? body.turnstileToken,
-        clientIp,
-        expectedAction: 'intake',
-      });
       const result = await this.intake.intake(
         toIntakeInput(body, anonId, clientIp, {
           signal: controller.signal,

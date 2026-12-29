@@ -28,7 +28,10 @@ registerRoutePreloaders({
   'post-history': loadPostHistoryPage,
   'post-version': loadPostVersionPage,
   graph: loadGraphPage,
-  tools: loadToolsPage,
+  tools: () => {
+    void import('./hooks/useIntakeChat').then((m) => m.prewarmIntakeConfig());
+    return loadToolsPage();
+  },
   me: loadMePage,
 });
 

@@ -5,8 +5,11 @@ import { isValidClueBody } from '@walker/shared/assistant';
 import type { SiteLocale } from '@walker/shared/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api/http';
-import { publicApi, type IntakeResult } from '../api/public-api';
-import type { TurnstileWidgetStatus } from '../components/ui/intake/TurnstileWidget';
+import { publicApi, type IntakeConfigResult, type IntakeResult } from '../api/public-api';
+import {
+  preloadTurnstileApi,
+  type TurnstileWidgetStatus,
+} from '../components/ui/intake/TurnstileWidget';
 import { getJourneyVisitId, trackJourneyAct } from '../shared/journey-probe';
 import { resolveSearchBackend } from '../shared/search-backend';
 import {
@@ -21,6 +24,40 @@ import {
 } from './intake-chat-storage';
 
 export type { IntakeChatTurn, IntakeRelatedPost };
+
+const TURNSTILE_WAIT_MS = 15_000;
+const TURNSTILE_INTERACTIVE_WAIT_MS = 120_000;
+/** Cloudflare Turnstile token 实际有效期 300s；超过 240s 主动丢弃并换新，防止后台静置后首次提交必败。 */
+const TURNSTILE_TOKEN_TTL_MS = 240_000;
+
+interface TurnstileWaiter {
+  done: (token: string | null) => void;
+  extend: (ms: number) => void;
+}
+
+let prewarmedConfigPromise: Promise<IntakeConfigResult | null> | null = null;
+
+/** 路由意图预取（悬停/聚焦「问」链接）：提前请求 /intake/config 并在需要时预加载 Turnstile 脚本。 */
+export function prewarmIntakeConfig(): void {
+  if ((import.meta as { env?: { VITEST?: unknown } }).env?.VITEST) return;
+  if (typeof window === 'undefined' || prewarmedConfigPromise) return;
+  prewarmedConfigPromise = publicApi
+    .intakeConfig?.()
+    ?.then((cfg) => {
+      if (cfg?.turnstileSiteKey) preloadTurnstileApi();
+      return cfg ?? null;
+    })
+    .catch(() => {
+      prewarmedConfigPromise = null;
+      return null;
+    }) ?? null;
+}
+
+function consumePrewarmedConfig(): Promise<IntakeConfigResult | null> | null {
+  const hit = prewarmedConfigPromise;
+  prewarmedConfigPromise = null;
+  return hit;
+}
 
 function extractIntakeErrorCode(err: unknown): string {
   if (err instanceof ApiError) return err.code;
@@ -51,6 +88,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const [turnstileForceVisible, setTurnstileForceVisible] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const turnsRef = useRef<IntakeChatTurn[]>(turns);
   turnsRef.current = turns;
@@ -60,8 +98,11 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   turnstileSiteKeyRef.current = turnstileSiteKey;
   const turnstileTokenRef = useRef<string | null>(turnstileToken);
   turnstileTokenRef.current = turnstileToken;
+  const turnstileIssuedAtRef = useRef(0);
   const turnstileStatusRef = useRef<'idle' | TurnstileWidgetStatus>('idle');
-  const turnstileWaitersRef = useRef<Array<(token: string | null) => void>>([]);
+  const turnstileWaitersRef = useRef<TurnstileWaiter[]>([]);
+  const configResolvedRef = useRef(false);
+  const configPromiseRef = useRef<Promise<string | null> | null>(null);
   const verifyingRef = useRef(false);
   const requestSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -70,12 +111,42 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
 
   const flushTurnstileWaiters = useCallback((token: string | null) => {
     const waiters = turnstileWaitersRef.current.splice(0);
-    for (const resolve of waiters) resolve(token);
+    for (const waiter of waiters) waiter.done(token);
+  }, []);
+
+  const ensureIntakeConfig = useCallback((): Promise<string | null> => {
+    if (configResolvedRef.current) return Promise.resolve(turnstileSiteKeyRef.current);
+    if (configPromiseRef.current) return configPromiseRef.current;
+
+    const prewarmed = consumePrewarmedConfig();
+    const request = prewarmed ?? publicApi.intakeConfig?.()?.catch(() => null);
+    if (!request) {
+      configResolvedRef.current = true;
+      return Promise.resolve(null);
+    }
+
+    const wrapped = request
+      .then((cfg) => {
+        if (!cfg) return null;
+        const key = cfg.turnstileSiteKey ?? null;
+        configResolvedRef.current = true;
+        turnstileSiteKeyRef.current = key;
+        if (mountedRef.current) setTurnstileSiteKey(key);
+        return key;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (configPromiseRef.current === wrapped) configPromiseRef.current = null;
+      });
+
+    configPromiseRef.current = wrapped;
+    return wrapped;
   }, []);
 
   const onTurnstileToken = useCallback(
     (token: string | null) => {
       turnstileTokenRef.current = token;
+      turnstileIssuedAtRef.current = token ? Date.now() : 0;
       setTurnstileToken(token);
       if (token) {
         setVerifyNotice(null);
@@ -88,60 +159,79 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const onTurnstileStatusChange = useCallback(
     (status: TurnstileWidgetStatus) => {
       turnstileStatusRef.current = status;
+      if (status === 'interactive') {
+        if (turnstileWaitersRef.current.length > 0) {
+          for (const waiter of turnstileWaitersRef.current) {
+            waiter.extend(TURNSTILE_INTERACTIVE_WAIT_MS);
+          }
+          setVerifyNotice(
+            locale === 'en'
+              ? 'Please complete the check below — your question will send automatically.'
+              : '请完成下方人机验证，通过后将自动发送。',
+          );
+        }
+        return;
+      }
       if (status === 'error') {
+        setTurnstileForceVisible(true);
         flushTurnstileWaiters(null);
       }
     },
-    [flushTurnstileWaiters],
+    [flushTurnstileWaiters, locale],
   );
 
-  const waitForTurnstileToken = useCallback((timeoutMs = 8_000): Promise<string | null> => {
+  const waitForTurnstileToken = useCallback((timeoutMs = TURNSTILE_WAIT_MS): Promise<string | null> => {
     if (!turnstileSiteKeyRef.current) return Promise.resolve(null);
     if (turnstileTokenRef.current) return Promise.resolve(turnstileTokenRef.current);
     if (turnstileStatusRef.current === 'error') {
       turnstileStatusRef.current = 'loading';
+      setTurnstileForceVisible(true);
       setTurnstileResetNonce((n) => n + 1);
     }
     return new Promise((resolve) => {
       let settled = false;
-      const done = (tok: string | null) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        const idx = turnstileWaitersRef.current.indexOf(done);
-        if (idx >= 0) turnstileWaitersRef.current.splice(idx, 1);
-        resolve(tok);
+      let timer: ReturnType<typeof setTimeout>;
+      const waiter: TurnstileWaiter = {
+        done: (tok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          const idx = turnstileWaitersRef.current.indexOf(waiter);
+          if (idx >= 0) turnstileWaitersRef.current.splice(idx, 1);
+          resolve(tok);
+        },
+        extend: (ms) => {
+          if (settled) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => waiter.done(null), ms);
+        },
       };
-      const timer = setTimeout(() => done(null), timeoutMs);
-      turnstileWaitersRef.current.push(done);
+      timer = setTimeout(() => waiter.done(null), timeoutMs);
+      turnstileWaitersRef.current.push(waiter);
     });
   }, []);
 
   const retryTurnstile = useCallback(() => {
     setVerifyNotice(null);
     turnstileTokenRef.current = null;
+    turnstileIssuedAtRef.current = 0;
     turnstileStatusRef.current = 'loading';
     setTurnstileToken(null);
+    setTurnstileForceVisible(true);
+    if (!turnstileSiteKeyRef.current) {
+      configResolvedRef.current = false;
+      void ensureIntakeConfig();
+    }
     setTurnstileResetNonce((n) => n + 1);
-  }, []);
+  }, [ensureIntakeConfig]);
 
   useEffect(() => {
     saveStoredTurns(turns);
   }, [turns]);
 
   useEffect(() => {
-    let active = true;
-    void publicApi
-      .intakeConfig?.()
-      ?.then((cfg) => {
-        if (!active || !cfg) return;
-        setTurnstileSiteKey(cfg.turnstileSiteKey ?? null);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+    void ensureIntakeConfig();
+  }, [ensureIntakeConfig]);
 
   const draftOk = useMemo(() => isValidClueBody(draft), [draft]);
 
@@ -176,25 +266,48 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
       if (!isValidClueBody(raw) || inFlightRef.current || verifyingRef.current) return;
 
       let usedToken: string | null = null;
+      if (!configResolvedRef.current) {
+        verifyingRef.current = true;
+        setVerifying(true);
+        setVerifyNotice(null);
+        try {
+          await ensureIntakeConfig();
+        } finally {
+          verifyingRef.current = false;
+          if (mountedRef.current) setVerifying(false);
+        }
+        if (!mountedRef.current) return;
+      }
+
       if (turnstileSiteKeyRef.current) {
         usedToken = turnstileTokenRef.current;
+        if (usedToken && Date.now() - turnstileIssuedAtRef.current >= TURNSTILE_TOKEN_TTL_MS) {
+          usedToken = null;
+          turnstileTokenRef.current = null;
+          turnstileIssuedAtRef.current = 0;
+          turnstileStatusRef.current = 'loading';
+          setTurnstileToken(null);
+          setTurnstileResetNonce((n) => n + 1);
+        }
         if (!usedToken) {
           verifyingRef.current = true;
           setVerifying(true);
           setVerifyNotice(null);
           try {
-            usedToken = await waitForTurnstileToken(8_000);
+            usedToken = await waitForTurnstileToken(TURNSTILE_WAIT_MS);
           } finally {
             verifyingRef.current = false;
             if (mountedRef.current) setVerifying(false);
           }
           if (!mountedRef.current) return;
           if (!usedToken) {
+            setTurnstileForceVisible(true);
+            setTurnstileResetNonce((n) => n + 1);
             setDraft((current) => (current.trim() ? current : raw));
             setVerifyNotice(
               locale === 'en'
-                ? 'Security check is not ready yet — please retry verification.'
-                : '安全验证尚未就绪（可能受网络或浏览器拦截影响），请稍等或点重试验证。',
+                ? 'Please complete the verification box below, or retry verification.'
+                : '安全验证尚未就绪，请在下方完成验证或点击重试。',
             );
             return;
           }
@@ -226,6 +339,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
       trackJourneyAct('ask_send', { surface: 'tools', clientRequestId });
       let result: IntakeResult | undefined;
       let errorCode: string | undefined;
+      let resetTriggeredInFinally = false;
 
       try {
         try {
@@ -289,7 +403,9 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             setLoading(false);
           }
           if (mountedRef.current && usedToken) {
+            resetTriggeredInFinally = true;
             turnstileTokenRef.current = null;
+            turnstileIssuedAtRef.current = 0;
             setTurnstileToken(null);
             setTurnstileResetNonce((n) => n + 1);
           }
@@ -310,10 +426,20 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           setTurns((prev) => prev.filter((turn) => turn.id !== id));
           setDraft((current) => (current.trim() ? current : raw));
           if (errorCode === 'turnstile-failed' || errorCode === 'origin-required') {
+            if (errorCode === 'turnstile-failed') {
+              if (!turnstileSiteKeyRef.current) {
+                configResolvedRef.current = false;
+                void ensureIntakeConfig();
+              }
+              setTurnstileForceVisible(true);
+              if (!resetTriggeredInFinally) {
+                setTurnstileResetNonce((n) => n + 1);
+              }
+            }
             setVerifyNotice(
               locale === 'en'
-                ? 'Verification did not pass — please try sending again in a moment.'
-                : '人机验证未通过，请稍等片刻后重新发送。',
+                ? 'Verification did not pass — please complete the check below and send again.'
+                : '人机验证未通过，请在下方完成验证后重新发送。',
             );
           } else if (errorCode === 'clue-body-too-long') {
             setVerifyNotice(
@@ -394,18 +520,21 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
         if (abortControllerRef.current === controller) abortControllerRef.current = null;
       }
     },
-    [draft, locale, waitForTurnstileToken],
+    [draft, ensureIntakeConfig, locale, waitForTurnstileToken],
   );
 
   const reset = useCallback(() => {
     inFlightRef.current = null;
+    verifyingRef.current = false;
+    setVerifying(false);
+    flushTurnstileWaiters(null);
     abortInFlight(false);
     setTurns([]);
     setDraft('');
     setVerifyNotice(null);
     setSessionId(null);
     clearStoredIntakeChat();
-  }, [abortInFlight]);
+  }, [abortInFlight, flushTurnstileWaiters]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -424,6 +553,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     turns,
     turnstileSiteKey,
     turnstileResetNonce,
+    turnstileForceVisible,
     verifyNotice,
     onTurnstileToken,
     onTurnstileStatusChange,

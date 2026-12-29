@@ -285,4 +285,28 @@ describe('POST /intake/stream SSE telemetry & client-abort integration', () => {
     const clueCount = await db.clue.count({ where: { anonId: testCookies[2] } });
     expect(clueCount).toBe(0);
   });
+
+  it('Turnstile 开启且缺少 token 时在开启 SSE 前直接返回 HTTP 403 JSON（非 HTTP 200）', async () => {
+    const prevSecret = process.env.TURNSTILE_SECRET;
+    const prevHosts = process.env.TURNSTILE_HOSTNAMES;
+    process.env.TURNSTILE_SECRET = 'test-secret-for-stream-precheck';
+    process.env.TURNSTILE_HOSTNAMES = 'www.iwalk.pro';
+    try {
+      const response = await fetch(`${baseUrl}/intake/stream`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ body: '测试未通过人机验证时的真实 HTTP 状态码' }),
+      });
+      expect(response.status).toBe(403);
+      expect(response.headers.get('content-type')).toContain('application/json');
+      const payload = (await response.json()) as { code?: string; message?: string };
+      expect(payload.code).toBe('turnstile-failed');
+      expect(typeof payload.message).toBe('string');
+    } finally {
+      if (prevSecret === undefined) delete process.env.TURNSTILE_SECRET;
+      else process.env.TURNSTILE_SECRET = prevSecret;
+      if (prevHosts === undefined) delete process.env.TURNSTILE_HOSTNAMES;
+      else process.env.TURNSTILE_HOSTNAMES = prevHosts;
+    }
+  });
 });

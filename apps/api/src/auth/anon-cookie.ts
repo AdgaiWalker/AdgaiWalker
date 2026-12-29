@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import type { Response } from 'express';
 import { sha256Hex } from '../common/crypto';
 
@@ -53,12 +54,33 @@ function readSingleHeader(
   return trimmed || undefined;
 }
 
+function extractValidIp(
+  raw: string | string[] | undefined,
+): string | undefined {
+  if (!raw) return undefined;
+  const rawList = Array.isArray(raw) ? raw.join(',') : raw;
+  const parts = rawList.split(',').map((item) => item.trim()).filter(Boolean);
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const candidate = parts[i]!;
+    if (isIP(candidate) !== 0) return candidate;
+  }
+  return undefined;
+}
+
 export function extractClientIpKey(req: {
   headers: Record<string, string | string[] | undefined>;
   socket?: { remoteAddress?: string };
 }): string {
-  // 优先信任反代网关注入的真实对端 IP，防止客户端伪造 X-Forwarded-For 首位绕过限流。
+  // 真实访客链路：访客 -> Vercel rewrite (x-vercel-id / x-vercel-forwarded-for) -> Cloudflare (cf-connecting-ip) -> Caddy (x-caddy-remote-ip)
+  // 仅当同时具备代理链路头时信任 x-vercel-forwarded-for，避免客户端伪造直连绕过限流或污染 Turnstile remoteip。
+  const hasVercel = Boolean(readSingleHeader(req.headers, 'x-vercel-id'));
+  const cfIp = extractValidIp(req.headers['cf-connecting-ip']);
   const caddyRemote = readSingleHeader(req.headers, 'x-caddy-remote-ip');
+  if (hasVercel && (cfIp || caddyRemote)) {
+    const vercelVisitorIp = extractValidIp(req.headers['x-vercel-forwarded-for']);
+    if (vercelVisitorIp) return vercelVisitorIp;
+  }
+  if (cfIp) return cfIp;
   if (caddyRemote) return caddyRemote;
   const realIp = readSingleHeader(req.headers, 'x-real-ip');
   if (realIp) return realIp;

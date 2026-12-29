@@ -463,4 +463,231 @@ describe('问（/tools）页面', () => {
       delete window.turnstile;
     }
   });
+
+  it('从首页切入 /tools 且 intakeConfig 尚未返回时按回车，先等配置与 token 就绪再发送，绝不发出空 token', async () => {
+    let resolveConfig!: (cfg: {
+      guestQuota: number;
+      quotaMinLength: number;
+      maxBodyLength: number;
+      rateLimit: number;
+      rateWindowMinutes: number;
+      turnstileSiteKey: string | null;
+    }) => void;
+    let emitToken!: (tok: string) => void;
+    const renderSpy = vi.fn((_el, opts) => {
+      emitToken = opts.callback;
+      return 'wid_race';
+    });
+    window.turnstile = { render: renderSpy, reset: vi.fn(), remove: vi.fn() };
+    intakeConfig.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveConfig = resolve; }),
+    );
+    intakeStream.mockResolvedValueOnce(OK_RESULT);
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await typeBody(user, '从首页切过来立刻提问');
+      fireEvent.keyDown(screen.getByLabelText('描述你的卡点'), { key: 'Enter' });
+
+      expect(await screen.findByRole('button', { name: '验证中…' })).toBeDisabled();
+      expect(intakeStream).not.toHaveBeenCalled();
+
+      resolveConfig({
+        guestQuota: 15,
+        quotaMinLength: 4,
+        maxBodyLength: 400,
+        rateLimit: 20,
+        rateWindowMinutes: 10,
+        turnstileSiteKey: '0x4AAAAAA_race',
+      });
+      await waitFor(() => expect(renderSpy).toHaveBeenCalledTimes(1));
+      expect(intakeStream).not.toHaveBeenCalled();
+
+      emitToken('tok_after_config');
+      await waitFor(() =>
+        expect(intakeStream).toHaveBeenCalledWith(
+          expect.objectContaining({ turnstileToken: 'tok_after_config' }),
+        ),
+      );
+    } finally {
+      delete window.turnstile;
+    }
+  });
+
+  it('Turnstile 触发 before-interactive-callback 时提示用户完成验证，完成后自动发送', async () => {
+    let beforeInteractive!: () => void;
+    let emitToken!: (tok: string) => void;
+    window.turnstile = {
+      render: (_el, opts) => {
+        beforeInteractive = opts['before-interactive-callback']!;
+        emitToken = opts.callback;
+        return 'wid_interactive';
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_interactive',
+    });
+    intakeStream.mockResolvedValueOnce(OK_RESULT);
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(intakeConfig).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(beforeInteractive).toBeDefined());
+      await typeBody(user, '触发人工勾选验证');
+      fireEvent.keyDown(screen.getByLabelText('描述你的卡点'), { key: 'Enter' });
+
+      expect(await screen.findByRole('button', { name: '验证中…' })).toBeDisabled();
+      beforeInteractive();
+      expect(await screen.findByText(/请完成下方人机验证/)).toBeInTheDocument();
+      expect(intakeStream).not.toHaveBeenCalled();
+
+      emitToken('tok_human');
+      await waitFor(() =>
+        expect(intakeStream).toHaveBeenCalledWith(
+          expect.objectContaining({ turnstileToken: 'tok_human' }),
+        ),
+      );
+    } finally {
+      delete window.turnstile;
+    }
+  });
+
+  it('后端返回 turnstile-failed 时自动切为 appearance=always 让验证框可见', async () => {
+    const appearances: Array<string | undefined> = [];
+    window.turnstile = {
+      render: (_el, opts) => {
+        appearances.push(opts.appearance);
+        if (appearances.length === 1) opts.callback('tok_bad');
+        return `wid_${appearances.length}`;
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_fail',
+    });
+    intakeStream.mockRejectedValueOnce(new ApiError('turnstile-failed', 'failed'));
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(appearances[0]).toBe('interaction-only'));
+      await typeBody(user, '触发验证失败显式展示');
+      await user.click(screen.getByRole('button', { name: '发送' }));
+
+      expect(await screen.findByText(/人机验证未通过，请在下方完成验证后重新发送/)).toBeInTheDocument();
+      await waitFor(() => expect(appearances).toContain('always'));
+      expect(appearances.filter((mode) => mode === 'always')).toHaveLength(1);
+    } finally {
+      delete window.turnstile;
+    }
+  });
+
+  it('Turnstile token 超过 4 分钟未提交时主动 reset 换新，不发送过期 token', async () => {
+    let now = 1_000_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    let emitToken!: (tok: string) => void;
+    const resetSpy = vi.fn();
+    window.turnstile = {
+      render: (_el, opts) => {
+        emitToken = opts.callback;
+        opts.callback('tok_stale');
+        return 'wid_ttl';
+      },
+      reset: resetSpy,
+      remove: vi.fn(),
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_ttl',
+    });
+    intakeStream.mockResolvedValueOnce(OK_RESULT);
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(emitToken).toBeDefined());
+      await typeBody(user, '放了五分钟再发送');
+      // 模拟静置 241 秒后才点击发送
+      now += 241_000;
+      await user.click(screen.getByRole('button', { name: '发送' }));
+
+      expect(await screen.findByRole('button', { name: '验证中…' })).toBeDisabled();
+      expect(resetSpy).toHaveBeenCalledWith('wid_ttl');
+      expect(intakeStream).not.toHaveBeenCalled();
+
+      emitToken('tok_fresh');
+      await waitFor(() =>
+        expect(intakeStream).toHaveBeenCalledWith(
+          expect.objectContaining({ turnstileToken: 'tok_fresh' }),
+        ),
+      );
+    } finally {
+      nowSpy.mockRestore();
+      delete window.turnstile;
+    }
+  });
+
+  it('等待验证期间点击重新开始可立即解除 verifying 锁定并恢复可发送状态', async () => {
+    let emitToken!: (tok: string) => void;
+    window.turnstile = {
+      render: (_el, opts) => {
+        emitToken = opts.callback;
+        return 'wid_reset_verify';
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_reset_verify',
+    });
+    intakeStream.mockResolvedValueOnce(OK_RESULT);
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(emitToken).toBeDefined());
+      // 先完成一轮让「重新开始」按钮显现
+      await typeBody(user, '第一轮正常问题');
+      const firstSend = user.click(screen.getByRole('button', { name: '发送' }));
+      await firstSend;
+      expect(await screen.findByRole('button', { name: '验证中…' })).toBeDisabled();
+      emitToken('tok_round1');
+      await waitFor(() => expect(screen.getByText(OK_RESULT.nextStep)).toBeInTheDocument());
+
+      // 第二轮进入 verifying 等待态后直接点「重新开始」
+      await typeBody(user, '第二轮卡在验证中');
+      await user.click(screen.getByRole('button', { name: '发送' }));
+      expect(await screen.findByRole('button', { name: '验证中…' })).toBeDisabled();
+
+      await user.click(screen.getByRole('button', { name: '重新开始' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).not.toBeDisabled());
+      expect(intakeStream).toHaveBeenCalledTimes(1);
+    } finally {
+      delete window.turnstile;
+    }
+  });
 });

@@ -1,6 +1,7 @@
 /**
  * 公开站 POST SSE 传输：统一 fetch、按空行切帧、严格校验事件类型与释放流锁。
  */
+import { parseJsonResponse, readApiErrorPayload } from '@walker/browser/http';
 import { ApiError } from './http';
 
 export interface PostSseOptions<TEvent extends { type: string }, TResult> {
@@ -35,7 +36,17 @@ export async function consumePostSse<TEvent extends { type: string }, TResult>({
     if (handled !== undefined) return handled;
   }
 
-  if (!res.ok || !res.body) throw new ApiError(`http-${res.status}`);
+  if (!res.ok || !res.body) {
+    let code = `http-${res.status}`;
+    let message: string | undefined;
+    if (!res.ok) {
+      const parsed = await parseJsonResponse(res).catch(() => null);
+      const payload = parsed && parsed.ok ? readApiErrorPayload(parsed.data) : null;
+      if (payload?.code) code = payload.code;
+      if (payload?.message) message = payload.message;
+    }
+    throw new ApiError(code, message);
+  }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

@@ -68,4 +68,51 @@ describe('匿名 cookie（V08）', () => {
       }),
     ).toBe('203.0.113.9');
   });
+
+  it('extractClientIpKey 正确解析 Vercel -> Cloudflare -> Caddy 链路真实访客 IP，并拒绝直连伪造', () => {
+    expect(
+      extractClientIpKey({
+        headers: {
+          'x-vercel-id': 'iad1::abc123',
+          'x-vercel-forwarded-for': '104.23.187.202',
+          'cf-connecting-ip': '98.84.156.214',
+          'x-caddy-remote-ip': '104.23.107.64',
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+      }),
+    ).toBe('104.23.187.202');
+
+    // 直连 api.iwalk.pro（无 Vercel 转发）时取 Cloudflare 边缘注入的 cf-connecting-ip
+    expect(
+      extractClientIpKey({
+        headers: {
+          'cf-connecting-ip': '198.51.100.42',
+          'x-caddy-remote-ip': '104.23.107.64',
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+      }),
+    ).toBe('198.51.100.42');
+
+    // 无代理上下文时拒绝伪造的 x-vercel-forwarded-for，也拒绝非法 IP 字符串
+    expect(
+      extractClientIpKey({
+        headers: {
+          'x-vercel-id': 'fake-id',
+          'x-vercel-forwarded-for': '1.1.1.1',
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+      }),
+    ).toBe('127.0.0.1');
+
+    expect(
+      extractClientIpKey({
+        headers: {
+          'x-vercel-id': 'iad1::abc123',
+          'x-vercel-forwarded-for': 'not-an-ip',
+          'cf-connecting-ip': '198.51.100.99',
+          'x-caddy-remote-ip': '104.23.107.64',
+        },
+      }),
+    ).toBe('198.51.100.99');
+  });
 });

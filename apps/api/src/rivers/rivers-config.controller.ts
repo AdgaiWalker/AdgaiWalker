@@ -25,7 +25,7 @@ function assertSafeRiverUrl(raw: string, label: string): string {
   return trimmed.replace(/\/+$/, '');
 }
 
-@Controller('api/admin/rivers')
+@Controller('admin/rivers')
 export class RiversConfigController {
   constructor(@Inject(FsRiversConfig) private readonly store: FsRiversConfig) {}
 

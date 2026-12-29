@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PATH_METADATA } from '@nestjs/common/constants';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_GOODLOOP_RIVER_CONFIG, FsRiversConfig } from '../adapters/fs-rivers-config';
 import { RiversConfigController } from './rivers-config.controller';
@@ -21,6 +22,10 @@ afterEach(() => {
 });
 
 describe('FsRiversConfig & RiversConfigController', () => {
+  it('Controller 路由前缀不含 api/，与代理层剥离规则一致', () => {
+    expect(Reflect.getMetadata(PATH_METADATA, RiversConfigController)).toBe('admin/rivers');
+  });
+
   it('未持久化时返回默认 Goodloop Studio 配置，写入后跨实例持久化读取', () => {
     const dir = makeTempDir();
     const store = new FsRiversConfig(dir);

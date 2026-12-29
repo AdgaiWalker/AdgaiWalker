@@ -186,6 +186,18 @@ describe('createIntelligentUiStreamCompiler', () => {
     assert.equal(result.markdownText.includes('import os'), false);
     assert.equal(result.markdownText.includes('不输出大段源码'), true);
   });
+
+  it('normalizes inline LaTeX arrows across chunk boundaries and inside UI text', () => {
+    const compiler = createIntelligentUiStreamCompiler({ citableTitles: CITABLE });
+    const full = '性能达标 $\\rightarrow$ 同性能最低价 $\\Rightarrow$ 售后当红利\n```walker-ui\n{"id":"a1","root":{"type":"text","text":"A $\\\\to$ B $\\\\leftrightarrow$ C"}}\n```';
+    for (let i = 0; i < full.length; i += 3) {
+      compiler.push(full.slice(i, i + 3));
+    }
+    const result = compiler.finish();
+    assert.equal(result.markdownText, '性能达标 → 同性能最低价 ⇒ 售后当红利');
+    assert.equal(result.uiBlocks.length, 1);
+    assert.deepEqual(result.uiBlocks[0]?.root, { type: 'text', text: 'A → B ↔ C' });
+  });
 });
 
 describe('parseIntakeStreamEvent', () => {

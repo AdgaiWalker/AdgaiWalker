@@ -117,9 +117,26 @@ const MAX_ID_LEN = 64;
 const SAFE_KEY_RE = /^[a-zA-Z0-9_.-]{1,48}$/;
 const UNSAFE_HTML_RE = /<\s*(?:script|svg|iframe|object|embed|style|link|meta)\b/i;
 
+const INLINE_LATEX_ARROW_RE = /\$\s*\\(rightarrow|to|Rightarrow|leftarrow|Leftarrow|leftrightarrow|Leftrightarrow)\s*\$/g;
+const LATEX_ARROW_MAP: Readonly<Record<string, string>> = {
+  rightarrow: '→',
+  to: '→',
+  Rightarrow: '⇒',
+  leftarrow: '←',
+  Leftarrow: '⇐',
+  leftrightarrow: '↔',
+  Leftrightarrow: '⇔',
+};
+
+/** 将模型偶尔吐出的行内 LaTeX 箭头（如 `$\rightarrow$`）归一化为纯文本 Unicode 箭头。 */
+export function normalizeInlineLatexArrows(text: string): string {
+  if (!text.includes('$\\') && !text.includes('$ \\')) return text;
+  return text.replace(INLINE_LATEX_ARROW_RE, (_match, name: string) => LATEX_ARROW_MAP[name] ?? '→');
+}
+
 function sanitizeText(raw: unknown, maxLen = MAX_STRING_LEN): string | null {
   if (typeof raw !== 'string') return null;
-  const cleaned = raw.trim();
+  const cleaned = normalizeInlineLatexArrows(raw.trim());
   if (!cleaned) return null;
   if (UNSAFE_HTML_RE.test(cleaned)) return null;
   if (/(?:javascript|vbscript|data):/i.test(cleaned)) return null;

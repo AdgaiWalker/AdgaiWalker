@@ -112,7 +112,9 @@ export function ToolsPage() {
   }, [reset, scheduleFocus]);
 
   const hasTurns = turns.length > 0;
-  const onRetryVerify = chat.turnstileSiteKey && chat.verifyNotice ? chat.retryTurnstile : undefined;
+  const onRetryVerify = (chat.turnstileSiteKey || chat.turnstileForceVisible) && chat.verifyNotice
+    ? chat.retryTurnstile
+    : undefined;
 
   return (
     <div className={`measure ask-page ${hasTurns ? 'is-active' : 'is-empty'}`}>
@@ -192,6 +194,7 @@ export function ToolsPage() {
             siteKey={chat.turnstileSiteKey}
             action="intake"
             resetNonce={chat.turnstileResetNonce}
+            forceVisible={chat.turnstileForceVisible}
             onToken={chat.onTurnstileToken}
             onStatusChange={chat.onTurnstileStatusChange}
           />
