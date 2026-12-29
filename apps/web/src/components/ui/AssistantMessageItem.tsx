@@ -4,9 +4,11 @@
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { AssistantInteractionFeedback } from '@walker/shared/assistant';
+import type { JourneySurface } from '@walker/shared/ops';
 import { getPostBySlug } from '../../content';
 import type { AssistantMessage } from '../../hooks/useAssistant';
 import { dualEntry } from '../../shared/dual-entry';
+import { trackJourneyAct } from '../../shared/journey-probe';
 import { SafeMarkdown } from './SafeMarkdown';
 
 export const HIDDEN_HISTORY_ANSWER = '这条历史回答对应的成员已不在当前公开位置，内容已隐藏。';
@@ -16,6 +18,8 @@ export function AssistantMessageItem({
   isLatest,
   streaming,
   inputDisabled,
+  surface = 'article',
+  scopeSlug,
   onAskExample,
   onCitationClick,
   onFeedback,
@@ -24,6 +28,8 @@ export function AssistantMessageItem({
   isLatest: boolean;
   streaming: boolean;
   inputDisabled: boolean;
+  surface?: JourneySurface;
+  scopeSlug?: string;
   onAskExample?: (text: string) => void;
   onCitationClick?: (messageId: string, targetSlug: string) => void;
   onFeedback?: (messageId: string, feedback: AssistantInteractionFeedback) => void;
@@ -51,11 +57,15 @@ export function AssistantMessageItem({
           相关：
           {message.citations.map((slug) => {
             const post = getPostBySlug(slug);
+            const target = `${dualEntry.browse.path}/${encodeURIComponent(slug)}`;
             return (
               <Link
                 key={slug}
-                to={`${dualEntry.browse.path}/${encodeURIComponent(slug)}`}
-                onClick={() => { if (message.id) onCitationClick?.(message.id, slug); }}
+                to={target}
+                onClick={() => {
+                  trackJourneyAct('citation_click', { surface, target, slug });
+                  if (message.id) onCitationClick?.(message.id, slug);
+                }}
               >
                 《{post?.title ?? slug}》
               </Link>
@@ -80,7 +90,17 @@ export function AssistantMessageItem({
           {message.nextStep.suggestedSlug ? (
             <p className="success-meta" style={{ marginTop: 4 }}>
               推荐参考：
-              <Link to={`${dualEntry.browse.path}/${encodeURIComponent(message.nextStep.suggestedSlug)}`}>
+              <Link
+                to={`${dualEntry.browse.path}/${encodeURIComponent(message.nextStep.suggestedSlug)}`}
+                onClick={() => {
+                  const suggestedSlug = message.nextStep!.suggestedSlug!;
+                  trackJourneyAct('citation_click', {
+                    surface,
+                    target: `${dualEntry.browse.path}/${encodeURIComponent(suggestedSlug)}`,
+                    slug: suggestedSlug,
+                  });
+                }}
+              >
                 《{message.nextStep.suggestedTitle ?? message.nextStep.suggestedSlug}》
               </Link>
             </p>
@@ -95,7 +115,14 @@ export function AssistantMessageItem({
               type="button"
               className="assistant-example-chip"
               disabled={inputDisabled}
-              onClick={() => onAskExample?.(reply)}
+              onClick={() => {
+                trackJourneyAct('ask_starter_pick', {
+                  surface,
+                  label: reply,
+                  ...(scopeSlug ? { slug: scopeSlug } : {}),
+                });
+                onAskExample?.(reply);
+              }}
             >
               {reply}
             </button>

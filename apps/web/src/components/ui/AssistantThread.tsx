@@ -4,8 +4,10 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AssistantInteractionFeedback } from '@walker/shared/assistant';
+import type { JourneySurface } from '@walker/shared/ops';
 import type { AssistantMessage } from '../../hooks/useAssistant';
 import { useAutoScrollPin, useImeEnterGuard } from '../../hooks/useUxGuard';
+import { trackJourneyAct } from '../../shared/journey-probe';
 import {
   AssistantMessageItem,
   HIDDEN_HISTORY_ANSWER,
@@ -37,6 +39,10 @@ export type AssistantThreadProps = {
   onStop?: () => void;
   /** 输入框 label/aria 前缀（整页与搜索面板区分） */
   idPrefix?: string;
+  /** 行为探针面标识 */
+  surface?: JourneySurface;
+  /** 文章位置 slug（仅文章助手面） */
+  scopeSlug?: string;
   /** 保留兼容 prop */
   compact?: boolean;
   /** 当前公开位置选中的成员名称。 */
@@ -62,9 +68,12 @@ export function AssistantThread({
   onFeedback,
   onStop,
   idPrefix = 'assistant',
+  surface,
+  scopeSlug,
   assistantName = 'Walker 助手',
   inputRef: externalInputRef,
 }: AssistantThreadProps) {
+  const resolvedSurface: JourneySurface = surface ?? (idPrefix.startsWith('omnibar') ? 'omnibar' : 'article');
   const internalInputRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = externalInputRef ?? internalInputRef;
   const logRef = useRef<HTMLDivElement>(null);
@@ -111,7 +120,14 @@ export function AssistantThread({
                   type="button"
                   className="assistant-example-chip"
                   disabled={inputDisabled}
-                  onClick={() => onAskExample?.(ex)}
+                  onClick={() => {
+                    trackJourneyAct('ask_starter_pick', {
+                      surface: resolvedSurface,
+                      label: ex,
+                      ...(scopeSlug ? { slug: scopeSlug } : {}),
+                    });
+                    onAskExample?.(ex);
+                  }}
                 >
                   {ex}
                 </button>
@@ -127,6 +143,8 @@ export function AssistantThread({
                 isLatest={i === messages.length - 1}
                 streaming={streaming}
                 inputDisabled={inputDisabled}
+                surface={resolvedSurface}
+                scopeSlug={scopeSlug}
                 onAskExample={onAskExample}
                 onCitationClick={onCitationClick}
                 onFeedback={onFeedback}
@@ -168,6 +186,12 @@ export function AssistantThread({
           aria-invalid={hint ? 'true' : undefined}
           aria-describedby={hint ? hintId : undefined}
           {...compositionProps}
+          onFocus={() =>
+            trackJourneyAct('ask_focus', {
+              surface: resolvedSurface,
+              ...(scopeSlug ? { slug: scopeSlug } : {}),
+            })
+          }
           onChange={(e) => {
             if (hint) setHint(null);
             onDraftChange(e.target.value);

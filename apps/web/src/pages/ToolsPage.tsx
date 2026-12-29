@@ -10,6 +10,7 @@ import { IntakeChatThread } from '../components/ui/intake/IntakeChatThread';
 import { IntakeComposer } from '../components/ui/intake/IntakeComposer';
 import { useIntakeChat } from '../hooks/useIntakeChat';
 import { useI18n } from '../i18n/context';
+import { trackJourneyAct } from '../shared/journey-probe';
 
 export function ToolsPage() {
   const [params] = useSearchParams();
@@ -92,6 +93,7 @@ export function ToolsPage() {
 
   const handlePickExample = useCallback(
     (example: string) => {
+      trackJourneyAct('ask_starter_pick', { surface: 'tools', label: example });
       onDraftChange(example);
       inputRef.current?.focus();
       scheduleFocus((el) => {
@@ -103,6 +105,7 @@ export function ToolsPage() {
   );
 
   const handleReset = useCallback(() => {
+    trackJourneyAct('ask_reset', { surface: 'tools' });
     reset();
     scheduleFocus();
   }, [reset, scheduleFocus]);

@@ -24,7 +24,18 @@ type IntakeRequestBody = {
   source?: string;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   sessionId?: string;
+  visitId?: string;
+  clientRequestId?: string;
 };
+
+const TELEMETRY_ID_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
+
+function sanitizeTelemetryId(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || !TELEMETRY_ID_RE.test(trimmed)) return undefined;
+  return trimmed;
+}
 
 function toIntakeInput(
   body: IntakeRequestBody,
@@ -32,6 +43,8 @@ function toIntakeInput(
   ipKey: string,
   extra?: { signal?: AbortSignal; onDelta?: (delta: string) => void },
 ): IntakeInput {
+  const visitId = sanitizeTelemetryId(body.visitId);
+  const clientRequestId = sanitizeTelemetryId(body.clientRequestId);
   return {
     body: body.body ?? '',
     source: body.source,
@@ -42,6 +55,8 @@ function toIntakeInput(
       typeof body.sessionId === 'string' && body.sessionId.trim()
         ? body.sessionId.trim()
         : undefined,
+    ...(visitId ? { visitId } : {}),
+    ...(clientRequestId ? { clientRequestId } : {}),
     ...extra,
   };
 }
@@ -87,9 +102,9 @@ export class IntakeController {
     const anonId = resolveOrSetAnonId(cookieHeader, res);
     const controller = new AbortController();
     const onClose = () => {
-      if (!res.writableFinished) controller.abort();
+      if (!res.writableFinished && !res.writableEnded) controller.abort();
     };
-    req.on('close', onClose);
+    res.once('close', onClose);
 
     const sse = openSseStream(res);
     try {
@@ -113,7 +128,7 @@ export class IntakeController {
       );
       sse.writeEvent('error', { type: 'error', code, message });
     } finally {
-      req.off('close', onClose);
+      res.off('close', onClose);
       sse.close();
     }
   }

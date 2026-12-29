@@ -46,6 +46,7 @@ const DB_SHARED_TEST_FILES = [
   'src/content-release/content-release-edge.kernel.integration.test.ts',
   'src/content-release/content-release.integration.test.ts',
   'src/content-sync/content-sync.integration.test.ts',
+  'src/intake/intake.stream.integration.test.ts',
   'src/kernel.integration.test.ts',
   'src/log-resources/conversation-deletion.kernel.integration.test.ts',
   'src/log-resources/conversation-deletion.restore.integration.test.ts',
@@ -56,6 +57,7 @@ const DB_SHARED_TEST_FILES = [
   'src/log-resources/log-retention-cleanup.integration.test.ts',
   'src/observability/runtime-monitor.integration.test.ts',
   'src/operations/activity.integration.test.ts',
+  'src/operations/analytics-raw.integration.test.ts',
   'src/operations/operations.kernel.integration.test.ts',
   'src/recovery-order.g02.kernel.integration.test.ts',
 ];

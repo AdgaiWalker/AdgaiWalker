@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import type { IntakeChatTurn, IntakeRelatedPost } from '../../../hooks/useIntakeChat';
 import { useCopyFeedback } from '../../../hooks/useCopyFeedback';
 import { dualEntry } from '../../../shared/dual-entry';
+import { trackJourneyAct } from '../../../shared/journey-probe';
 import { WEB_ROUTES } from '../../../shared/routes';
 import { BrowseLink, postHref } from '../../paper/EntryList';
 import { SafeMarkdown } from '../SafeMarkdown';
@@ -32,7 +33,7 @@ function AskReplyItem({
 }) {
   const answer = turn.answer!;
   const { isCopied, copy } = useCopyFeedback(COPY_RESET_MS);
-  const copied = isCopied();
+  const copied = isCopied('intake-answer');
 
   const relatedLinks = useMemo(() => {
     const items: IntakeRelatedPost[] = [];
@@ -65,8 +66,15 @@ function AskReplyItem({
       {relatedLinks.length > 0 ? (
         <ul className="ask-related" aria-label="站内相关阅读">
           {relatedLinks.map((item) => (
-            <li key={item.url}>
-              <BrowseLink to={item.url} fromBrowse={ASK_BROWSE_RETURN} className="ask-related-link">
+            <li
+              key={item.url}
+              onClick={() => trackJourneyAct('citation_click', { surface: 'tools', target: item.url })}
+            >
+              <BrowseLink
+                to={item.url}
+                fromBrowse={ASK_BROWSE_RETURN}
+                className="ask-related-link"
+              >
                 <ArrowUpRight size={14} aria-hidden />
                 <span className="ask-related-title">{item.title}</span>
               </BrowseLink>
@@ -83,7 +91,10 @@ function AskReplyItem({
               type="button"
               className="ask-followup-chip"
               disabled={loading}
-              onClick={() => onSendQuickReply?.(reply)}
+              onClick={() => {
+                trackJourneyAct('ask_starter_pick', { surface: 'tools', label: reply });
+                onSendQuickReply?.(reply);
+              }}
             >
               {reply}
             </button>
@@ -92,7 +103,7 @@ function AskReplyItem({
       ) : null}
 
       <div className="ask-reply-foot">
-        <button type="button" className="quiet-btn ask-copy-btn" onClick={() => void copy(answer.nextStep)}>
+        <button type="button" className="quiet-btn ask-copy-btn" onClick={() => void copy(answer.nextStep, 'intake-answer')}>
           {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
           <span>{copied ? '已复制' : '复制'}</span>
         </button>

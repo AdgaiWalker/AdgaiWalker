@@ -17,6 +17,7 @@ import { useAssistant } from '../../hooks/useAssistant';
 import { useContentSearch } from '../../hooks/useContentSearch';
 import { useImeEnterGuard } from '../../hooks/useUxGuard';
 import { useI18n } from '../../i18n/context';
+import { trackJourneyAct } from '../../shared/journey-probe';
 import { WEB_ROUTES } from '../../shared/routes';
 import { searchContentItems } from '../../shared/search-content';
 
@@ -75,6 +76,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
         if (typeof dialog.showModal === 'function') dialog.showModal();
         else dialog.setAttribute('open', '');
       }
+      trackJourneyAct('search_open', { surface: 'omnibar' });
       setSelectedIndex(-1);
       scheduleInputFocus();
       return () => {
@@ -180,7 +182,7 @@ export function OmniBarModal({ open, onClose }: { open: boolean; onClose: () => 
                 <ArrowLeft size={14} aria-hidden /> {t.omnibar.searchBack}
               </button>
               <div className="omnibar-bar-actions">
-                {messages.length > 0 ? <button type="button" className="quiet-btn" onClick={() => { reset(); setDraft(''); }}>{t.omnibar.clear}</button> : null}
+                {messages.length > 0 ? <button type="button" className="quiet-btn" onClick={() => { trackJourneyAct('ask_reset', { surface: 'omnibar' }); reset(); setDraft(''); }}>{t.omnibar.clear}</button> : null}
                 <button type="button" className="omnibar-close" aria-label={t.omnibar.close} onClick={onClose}><X size={16} aria-hidden /></button>
               </div>
             </div>

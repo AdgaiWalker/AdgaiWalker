@@ -8,3 +8,4 @@ export * from './runtime-log.js';
 export * from './runtime-monitor.js';
 export * from './api-contract.js';
 export * from './feature-contracts.js';
+export * from './journey.js';

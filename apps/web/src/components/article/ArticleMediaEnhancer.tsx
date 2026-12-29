@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { isSafeMediaUrl, parseExternalVideoUrl } from '@walker/shared/media';
 import { useI18n } from '../../i18n/context';
+import { isQrImageSrc, trackJourneyQrView } from '../../shared/journey-probe';
 
 interface LightboxItem {
   src: string;
@@ -57,6 +58,7 @@ export function ArticleMediaEnhancer({ containerRef, html }: Props) {
   const openFallbackDialog = useCallback((img: HTMLImageElement) => {
     const src = img.dataset.lightboxSrc || img.currentSrc || img.src;
     if (!src || !isSafeMediaUrl(src)) return;
+    if (isQrImageSrc(src)) trackJourneyQrView(src, 'article');
     triggerRef.current = img;
     setActive({
       src,
@@ -70,6 +72,7 @@ export function ArticleMediaEnhancer({ containerRef, html }: Props) {
       const root = containerRef.current;
       const clickedSrc = clickedImg.dataset.lightboxSrc || clickedImg.currentSrc || clickedImg.src;
       if (!root || !clickedSrc || !isSafeMediaUrl(clickedSrc)) return;
+      if (isQrImageSrc(clickedSrc)) trackJourneyQrView(clickedSrc, 'article');
 
       if (!canUsePhotoSwipe()) {
         openFallbackDialog(clickedImg);

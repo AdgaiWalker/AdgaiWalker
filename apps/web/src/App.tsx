@@ -8,6 +8,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LOCALE_META, SECONDARY_LOCALES } from '@walker/shared/i18n';
 import { AppShell } from './components/AppShell';
 import { RouteMetadata } from './components/RouteMetadata';
+import { JourneyProbeObserver } from './components/shell/JourneyProbeObserver';
 import { LiveContentSync } from './lib/live-content';
 import { registerRoutePreloaders } from './lib/prefetch-routes';
 import { HomePage } from './pages/HomePage';
@@ -59,6 +60,7 @@ export function App() {
     <BrowserRouter>
       <LiveContentSync />
       <RouteMetadata />
+      <JourneyProbeObserver />
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />

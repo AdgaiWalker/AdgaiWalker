@@ -12,6 +12,24 @@ import type {
   ModelPreset,
   WireProtocolInfo,
 } from './model-directory.js';
+export type {
+  JourneyEventType,
+  JourneyActName,
+  JourneySurface,
+  JourneyAtomicEventInput,
+  JourneyBatchRequest,
+  JourneyBatchResponse,
+  AnalyticsRawMeta,
+  AnalyticsRawJourneyEvent,
+  AnalyticsRawIntakeEvent,
+  AnalyticsRawCitation,
+  AnalyticsRawAssistantRun,
+  AnalyticsRawClue,
+  AnalyticsRawSearchMiss,
+  AnalyticsRawFeedback,
+  AnalyticsRawLike,
+  AnalyticsRawResponse,
+} from './journey.js';
 
 export interface IntakeResult {
   clueId: string;
@@ -158,6 +176,7 @@ export const PUBLIC_API_ROUTES = {
   likes: (path?: string) => (path === undefined ? '/likes' : `/likes?path=${encodeURIComponent(path)}`),
   contentFeedback: '/content-feedback',
   searchEvents: '/search-events',
+  journeyEvents: '/journey-events',
 } as const;
 
 export const ADMIN_API_ROUTES = {
@@ -210,6 +229,7 @@ export const ADMIN_API_ROUTES = {
   contentBackupDrafts: '/admin/content/sync/backup-drafts',
   activity: '/ops/activity',
   activityCounts: '/ops/activity/counts',
+  analyticsRaw: '/ops/analytics/raw',
   runtimeMetrics: '/ops/runtime/metrics',
   runtimeRequests: '/ops/runtime/requests',
   runtimeLogs: '/ops/runtime/logs',

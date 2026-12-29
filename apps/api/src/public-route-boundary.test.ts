@@ -25,6 +25,7 @@ const REQUIRED_PUBLIC_ROUTES = [
   'POST likes',
   'POST content-feedback',
   'POST search-events',
+  'POST journey-events',
   'POST webhooks/github',
 ];
 

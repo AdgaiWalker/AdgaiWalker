@@ -58,12 +58,12 @@ type Props = {
 function CopyLinkButton() {
   const { t } = useI18n();
   const { isCopied, copy } = useCopyFeedback(1800);
-  const copied = isCopied();
+  const copied = isCopied('article-link');
   return (
     <button
       type="button"
       className="quiet-btn"
-      onClick={() => void copy(window.location.href)}
+      onClick={() => void copy(window.location.href, 'article-link')}
     >
       {copied ? <Check size={15} aria-hidden /> : <Link2 size={15} aria-hidden />}
       {copied ? t.post.copied : t.post.copyLink}

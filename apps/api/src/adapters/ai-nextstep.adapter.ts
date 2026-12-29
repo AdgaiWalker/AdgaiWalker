@@ -54,6 +54,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     body: string,
     options: NextStepOptions | undefined,
     reason: DegradeReason,
+    startedAt: number,
   ): Promise<NextStepResult> {
     const base = await this.fallback.generate(body, options);
     return {
@@ -61,12 +62,21 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
       aiUsedFlag: false,
       citations: [],
       degradeReason: reason,
+      elapsedMs: Date.now() - startedAt,
+      firstChunkMs: null,
+      model: 'rule',
+      tokensIn: 0,
+      tokensOut: 0,
     };
   }
 
   async generate(body: string, options?: NextStepOptions): Promise<NextStepResult> {
+    const startedAt = Date.now();
+    if (options?.signal?.aborted) {
+      throw new Error('runner-aborted');
+    }
     if (!this.config.isAiEnabled()) {
-      return this.fallbackWith(body, options, 'ai-disabled');
+      return this.fallbackWith(body, options, 'ai-disabled', startedAt);
     }
     // 索引不可用时带空包继续：通用建议仍可用，citations 自动置空
     let entries: SiteContentFullEntry[] = [];
@@ -77,16 +87,26 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     }
     const citableSlugs = new Set(entries.map((e) => e.slug));
     const titleBySlug = new Map(entries.map((e) => [e.slug, e.title]));
-    const onText = options?.onNextStepDelta
+    let firstChunkMs: number | null = null;
+    const onDeltaWithTiming = options?.onNextStepDelta
+      ? (delta: string) => {
+          if (delta.length > 0 && firstChunkMs === null) {
+            firstChunkMs = Date.now() - startedAt;
+          }
+          options.onNextStepDelta!(delta);
+        }
+      : undefined;
+    const onText = onDeltaWithTiming
       ? createIncrementalFieldEmitter(
           (buf) => extractStreamedNextStep(buf) || extractStreamedAnswer(buf),
-          options.onNextStepDelta,
+          onDeltaWithTiming,
         )
       : undefined;
     try {
       const prompt = buildSiteToolsPrompt(entries, body, options?.history);
-      const run = this.gemini?.isActive()
-        ? await this.gemini.run({
+      const useGemini = Boolean(this.gemini?.isActive());
+      const run = useGemini
+        ? await this.gemini!.run({
             prompt,
             responseSchema: SITE_TOOLS_RESPONSE_SCHEMA,
             timeoutMs: this.timeoutMs,
@@ -102,13 +122,23 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
             ...(options?.signal ? { signal: options.signal } : {}),
             ...(onText ? { onText } : {}),
           });
+      if (options?.signal?.aborted) {
+        throw new Error('runner-aborted');
+      }
       const parsed = parseAiNextStepOutput(run.output, citableSlugs);
-      if (!parsed) return this.fallbackWith(body, options, 'bad-output');
+      if (!parsed) return this.fallbackWith(body, options, 'bad-output', startedAt);
       const citations = (parsed.citations ?? []).map(({ slug }) => ({
         slug,
         title: titleBySlug.get(slug) ?? slug,
       }));
       const primary = citations[0] ?? null;
+      const geminiRun = useGemini
+        ? (run as {
+            model?: string;
+            firstChunkMs?: number;
+            usage?: { inputTokens?: number; outputTokens?: number };
+          })
+        : null;
       return {
         nextStep: parsed.nextStep,
         bucketId: parsed.bucketId,
@@ -119,18 +149,22 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
         degradeReason: null,
         sessionId: run.sessionId ?? options?.sessionId ?? null,
         quickReplies: parsed.quickReplies ?? [],
+        elapsedMs: Date.now() - startedAt,
+        firstChunkMs: firstChunkMs ?? geminiRun?.firstChunkMs ?? null,
+        model: geminiRun?.model ?? null,
+        tokensIn: geminiRun?.usage?.inputTokens ?? 0,
+        tokensOut: geminiRun?.usage?.outputTokens ?? 0,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const reason: DegradeReason = options?.signal?.aborted
-        ? 'client-abort'
-        : /timeout|timed out|abort/i.test(message)
-          ? 'timeout'
-          : 'runtime-error';
-      if (!options?.signal?.aborted) {
-        console.error(`[nextstep] AI 降级(${reason})：`, message);
+      if (options?.signal?.aborted) {
+        throw error instanceof Error ? error : new Error('runner-aborted');
       }
-      return this.fallbackWith(body, options, reason);
+      const message = error instanceof Error ? error.message : String(error);
+      const reason: DegradeReason = /timeout|timed out|abort/i.test(message)
+        ? 'timeout'
+        : 'runtime-error';
+      console.error(`[nextstep] AI 降级(${reason})：`, message);
+      return this.fallbackWith(body, options, reason, startedAt);
     }
   }
 }

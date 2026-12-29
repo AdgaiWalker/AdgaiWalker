@@ -7,6 +7,7 @@ import { GraphEngine } from './obsidian/engine';
 import { DEFAULT_RENDER_PALETTE, type RenderPalette } from './obsidian/renderer';
 import type { GraphColorKey } from './obsidian/constants';
 import { dualEntry } from '../../shared/dual-entry';
+import { trackJourneyAct } from '../../shared/journey-probe';
 import { nodeHref, nodeLabel } from './graph-view-model';
 
 type Props = {
@@ -84,7 +85,14 @@ export function GraphCanvas({ nodes, edges, seed, height = 560, onActivate, onIs
       palette: readPalette(container),
       onActivate: (id) => {
         const node = latestNodeById.current.get(id);
-        if (node) latestOnActivate.current(node);
+        if (node) {
+          trackJourneyAct('graph_node', {
+            surface: 'graph',
+            target: nodeHref(node, dualEntry.browse.path) ?? undefined,
+            label: nodeLabel(node),
+          });
+          latestOnActivate.current(node);
+        }
       },
       onContext: (id, cssX, cssY) => {
         const node = latestNodeById.current.get(id);
@@ -126,7 +134,19 @@ export function GraphCanvas({ nodes, edges, seed, height = 560, onActivate, onIs
 
       {menu ? (
         <div ref={menuRef} className="graph-menu" style={{ left: menu.x, top: menu.y }} role="menu">
-          <button type="button" role="menuitem" onClick={() => { setMenu(null); onActivate(menu.node); }}>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(null);
+              trackJourneyAct('graph_node', {
+                surface: 'graph',
+                target: menuHref ?? undefined,
+                label: nodeLabel(menu.node),
+              });
+              onActivate(menu.node);
+            }}
+          >
             打开
           </button>
           {menuHref ? (
@@ -139,6 +159,11 @@ export function GraphCanvas({ nodes, edges, seed, height = 560, onActivate, onIs
               setMenu(null);
               const target = menuHref ? `${window.location.origin}${menuHref}` : copyText;
               void navigator.clipboard?.writeText(target);
+              trackJourneyAct('copy', {
+                surface: 'graph',
+                target: menuHref ?? undefined,
+                label: nodeLabel(menu.node),
+              });
             }}
           >
             复制链接

@@ -8,6 +8,7 @@ import {
   type PublicPlacementManifest,
 } from '@walker/shared/assistant';
 import { useAssistant } from '../../hooks/useAssistant';
+import { trackJourneyAct } from '../../shared/journey-probe';
 import { AssistantThread } from './AssistantThread';
 
 const PLACEMENT_KEY = 'post-detail';
@@ -105,7 +106,15 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; init
           <h2 id="article-assistant-title">围绕本文提问</h2>
         </div>
         {messages.length > 0 ? (
-          <button type="button" className="btn-ghost article-assistant-reset" disabled={loading || stopPending} onClick={reset}>
+          <button
+            type="button"
+            className="btn-ghost article-assistant-reset"
+            disabled={loading || stopPending}
+            onClick={() => {
+              trackJourneyAct('ask_reset', { surface: 'article', slug });
+              reset();
+            }}
+          >
             重新开始
           </button>
         ) : null}
@@ -125,6 +134,8 @@ export function ArticleAssistantPanel({ slug, initialAsk }: { slug: string; init
       {panelOpen ? <div id={`article-assistant-body-${slug}`}>
       <AssistantThread
         idPrefix={`article-assistant-${slug}`}
+        surface="article"
+        scopeSlug={slug}
         compact
         assistantName={manifest?.aiEnabled ? defaultMember?.name ?? '规则助手' : '规则助手'}
         disabled={manifestLoading || historyLoading}

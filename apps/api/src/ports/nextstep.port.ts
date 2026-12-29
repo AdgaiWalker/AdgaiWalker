@@ -32,6 +32,11 @@ export interface NextStepResult {
   sessionId?: string | null;
   /** 启发式延伸/追问选项 */
   quickReplies?: string[];
+  elapsedMs?: number;
+  firstChunkMs?: number | null;
+  model?: string | null;
+  tokensIn?: number;
+  tokensOut?: number;
 }
 
 export interface NextStepStrategyPort {
