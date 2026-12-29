@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashAnonId, resolveOrSetAnonId } from './anon-cookie';
+import { extractClientIpKey, hashAnonId, resolveOrSetAnonId } from './anon-cookie';
 
 function fakeRes() {
   const headers: Record<string, string> = {};
@@ -49,5 +49,23 @@ describe('匿名 cookie（V08）', () => {
     expect(hashAnonId('a'.repeat(64))).toBe(hashAnonId('a'.repeat(64)));
     expect(hashAnonId('a'.repeat(64))).not.toBe(hashAnonId('b'.repeat(64)));
     expect(hashAnonId('x')).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('extractClientIpKey 优先 x-caddy-remote-ip 并忽略客户端伪造的 XFF 首位', () => {
+    expect(
+      extractClientIpKey({
+        headers: {
+          'x-forwarded-for': '1.2.3.4, 203.0.113.9',
+          'x-caddy-remote-ip': '198.51.100.7',
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+      }),
+    ).toBe('198.51.100.7');
+
+    expect(
+      extractClientIpKey({
+        headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.9' },
+      }),
+    ).toBe('203.0.113.9');
   });
 });

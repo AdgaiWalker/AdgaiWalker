@@ -17,6 +17,7 @@ import {
   storageUnavailable,
   validationError,
   } from '../common/http-error';
+import { todayCN } from '../assistant/assistant-common';
 import { PrismaClueRepository } from '../adapters/prisma-clue.repository';
 import { PrismaFeatureEventAdapter } from '../adapters/prisma-feature-event.adapter';
 import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
@@ -43,6 +44,13 @@ export interface IntakeInput {
 }
 
 const CORRELATION_ID_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
+
+function resolveIntakeIpDailyLimit(): number {
+  const configured = Number(process.env.WALKER_INTAKE_IP_DAILY_LIMIT);
+  return Number.isFinite(configured) && configured > 0
+    ? Math.trunc(configured)
+    : RATE_LIMITS.intakeIpDaily;
+}
 
 function normalizeCorrelationId(raw: string | undefined): string | null {
   if (typeof raw !== 'string') return null;
@@ -81,7 +89,14 @@ export class IntakeService {
       throw storageUnavailable();
     }
 
-    if (!this.rateLimit.consume(`intake:${input.ipKey}`, RATE_LIMITS.guestPerWindow, RATE_LIMITS.windowSeconds)) {
+    if (
+      !this.rateLimit.consume(`intake:${input.ipKey}`, RATE_LIMITS.guestPerWindow, RATE_LIMITS.windowSeconds) ||
+      !this.rateLimit.consume(
+        `intake:ip-day:${todayCN()}:${input.ipKey}`,
+        resolveIntakeIpDailyLimit(),
+        RATE_LIMITS.dailyWindowSeconds,
+      )
+    ) {
       await this.recordEvent('fail', {
         failCode: FEATURE_FAIL_CODES.rateLimited,
         ...(hasCorrelationProps ? { props: correlationProps } : {}),
@@ -91,16 +106,33 @@ export class IntakeService {
 
     try {
       assertClueBody(input.body);
-    } catch {
+    } catch (err) {
+      const code =
+        err instanceof Error && err.message.includes('clue-body-too-long')
+          ? 'clue-body-too-long'
+          : 'clue-body-too-short';
       await this.recordEvent('fail', {
         failCode: FEATURE_FAIL_CODES.validationError,
         ...(hasCorrelationProps ? { props: correlationProps } : {}),
       });
-      throw validationError('clue-body-too-short');
+      throw validationError(code);
     }
 
-    // 少于 4 字视为轻量问候/试探，允许发送但不扣减访客 30 天完整体验配额
-    const shouldConsumeQuota = consumesGuestQuota(input.body);
+    // 仅首轮极短问候（<4 字且无会话/历史）可免扣 30 天配额，但仍受短句频控保护
+    const shouldConsumeQuota = consumesGuestQuota(input.body, {
+      sessionId: input.sessionId,
+      historyLength: input.history?.length,
+    });
+    if (
+      !shouldConsumeQuota &&
+      !this.rateLimit.consume(`intake:short:${input.ipKey}`, RATE_LIMITS.intakeShortPerWindow, RATE_LIMITS.windowSeconds)
+    ) {
+      await this.recordEvent('fail', {
+        failCode: FEATURE_FAIL_CODES.rateLimited,
+        ...(hasCorrelationProps ? { props: correlationProps } : {}),
+      });
+      throw rateLimited();
+    }
 
     if (shouldConsumeQuota && (await this.guestQuota.isExhausted(input.anonId))) {
       await this.recordEvent('fail', {

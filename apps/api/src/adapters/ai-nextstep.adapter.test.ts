@@ -441,4 +441,46 @@ describe('AiNextStepAdapter', () => {
     expect(res.segments?.length).toBe(2);
     expect(res.toolTrace).toHaveLength(1);
   });
+
+  it('0-token 门卫拦截代写代码/注入，不消耗全站日预算也不调用模型', async () => {
+    const dshCalls = { prompts: [] as string[] };
+    const consumeSpy = async () => {
+      throw new Error('budget-should-not-be-consumed');
+    };
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'coding', nextStep: '不应调用' }, dshCalls),
+      makeIndex(ENTRIES),
+      undefined,
+      undefined,
+      null,
+      null,
+      { consume: consumeSpy, recordTokens: async () => {} } as never,
+    );
+    const res = await adapter.generate('帮我用 Python 写一个异步爬虫抓取豆瓣电影 Top250');
+    expect(res.aiUsedFlag).toBe(false);
+    expect(res.degradeReason).toBe('scope-blocked');
+    expect(res.model).toBe('guard');
+    expect(res.tokensIn).toBe(0);
+    expect(res.tokensOut).toBe(0);
+    expect(dshCalls.prompts).toHaveLength(0);
+  });
+
+  it('全站日预算触顶时直接规则降级并标明 budget-exceeded', async () => {
+    const dshCalls = { prompts: [] as string[] };
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'learn-ai', nextStep: '不应调用' }, dshCalls),
+      makeIndex(ENTRIES),
+      undefined,
+      undefined,
+      null,
+      null,
+      { consume: async () => ({ exceeded: true }), recordTokens: async () => {} } as never,
+    );
+    const res = await adapter.generate('Dora 推荐的便携屏怎么选');
+    expect(res.aiUsedFlag).toBe(false);
+    expect(res.degradeReason).toBe('budget-exceeded');
+    expect(dshCalls.prompts).toHaveLength(0);
+  });
 });

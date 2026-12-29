@@ -113,6 +113,7 @@ export interface GeminiAgentRunInput {
   executeTool: (name: string, args: Record<string, unknown>) => Promise<{ result: unknown; isError?: boolean }>;
   citableTitles?: ReadonlyMap<string, string>;
   maxToolHops?: number;
+  maxOutputTokens?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
   sessionId?: string | null;
@@ -163,7 +164,7 @@ export interface GeminiClientLike {
         store: true;
         system_instruction?: string;
         tools?: readonly SiteAgentToolDeclaration[];
-        generation_config: { thinking_level: 'minimal' | 'low' };
+        generation_config: { thinking_level: 'minimal' | 'low'; max_output_tokens?: number };
         response_format?: {
           type: 'text';
           mime_type: 'application/json';
@@ -256,13 +257,17 @@ function streamFromCli(
     systemInstruction?: string;
     tools?: readonly SiteAgentToolDeclaration[];
     responseSchema?: Record<string, unknown>;
+    maxOutputTokens?: number;
     resumingId?: string;
     signal: AbortSignal;
   },
 ): AsyncIterable<GeminiInteractionStreamEvent> {
   const useStdin = !params.inputSteps;
   const body: Record<string, unknown> = {
-    generation_config: { thinking_level: thinkingLevelForGeminiModel(params.model) },
+    generation_config: {
+      thinking_level: thinkingLevelForGeminiModel(params.model),
+      ...(params.maxOutputTokens ? { max_output_tokens: params.maxOutputTokens } : {}),
+    },
     ...(params.systemInstruction ? { system_instruction: params.systemInstruction } : {}),
     ...(params.tools && params.tools.length > 0 ? { tools: params.tools } : {}),
     ...(params.responseSchema
@@ -602,6 +607,7 @@ export class GeminiDirectRunner {
     const startedAt = Date.now();
     const timeoutMs = input.timeoutMs ?? 45_000;
     const maxToolHops = Math.max(0, input.maxToolHops ?? 3);
+    const maxOutputTokens = input.maxOutputTokens ?? 1024;
     const sdkClient = target.transport === 'sdk' ? this.getClient(target) : null;
 
     let emittedAnyText = false;
@@ -646,7 +652,10 @@ export class GeminiDirectRunner {
                     store: true,
                     system_instruction: input.systemInstruction,
                     ...(allowTools ? { tools: input.tools } : {}),
-                    generation_config: { thinking_level: thinkingLevelForGeminiModel(model) },
+                    generation_config: {
+                      thinking_level: thinkingLevelForGeminiModel(model),
+                      max_output_tokens: maxOutputTokens,
+                    },
                     ...(resumingId ? { previous_interaction_id: resumingId } : {}),
                   },
                   { signal: controller.signal, timeout_ms: remainingMs },
@@ -656,6 +665,7 @@ export class GeminiDirectRunner {
                   ...(nextInputSteps ? { inputSteps: nextInputSteps } : { prompt: input.prompt }),
                   systemInstruction: input.systemInstruction,
                   ...(allowTools ? { tools: input.tools } : {}),
+                  maxOutputTokens,
                   resumingId,
                   signal: controller.signal,
                 });

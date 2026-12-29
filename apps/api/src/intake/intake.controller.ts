@@ -4,18 +4,24 @@ import {
   Get,
   Headers,
   Inject,
+  Optional,
   Post,
   Req,
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { CLUE_QUOTA_MIN_LENGTH, type IntelligentUiBlock } from '@walker/shared/assistant';
+import {
+  CLUE_BODY_MAX_LENGTH,
+  CLUE_QUOTA_MIN_LENGTH,
+  type IntelligentUiBlock,
+} from '@walker/shared/assistant';
 import { RATE_LIMITS, RATE_WINDOW_MINUTES } from '@walker/shared/ops';
 import { getGuestQuota } from '../adapters/prisma-guest-quota.adapter';
 import {
   extractClientIpKey,
   resolveOrSetAnonId,
 } from '../auth/anon-cookie';
+import { TurnstileVerifier } from '../auth/turnstile.verifier';
 import { extractHttpErrorMeta, openSseStream } from '../common/sse';
 import { IntakeService, type IntakeInput } from './intake.service';
 
@@ -26,7 +32,24 @@ type IntakeRequestBody = {
   sessionId?: string;
   visitId?: string;
   clientRequestId?: string;
+  turnstileToken?: string;
+  'cf-turnstile-response'?: string;
 };
+
+function sanitizeHistory(
+  raw: IntakeRequestBody['history'],
+): Array<{ role: 'user' | 'assistant'; text: string }> | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned = raw
+    .filter(
+      (item): item is { role: 'user' | 'assistant'; text: string } =>
+        Boolean(item && (item.role === 'user' || item.role === 'assistant') && typeof item.text === 'string'),
+    )
+    .slice(-6)
+    .map((item) => ({ role: item.role, text: item.text.trim().slice(0, 260) }))
+    .filter((item) => item.text.length > 0);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
 
 const TELEMETRY_ID_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
 
@@ -55,7 +78,7 @@ function toIntakeInput(
     source: body.source,
     anonId,
     ipKey,
-    history: Array.isArray(body.history) ? body.history : undefined,
+    history: sanitizeHistory(body.history),
     sessionId:
       typeof body.sessionId === 'string' && body.sessionId.trim()
         ? body.sessionId.trim()
@@ -71,6 +94,7 @@ function toIntakeInput(
 export class IntakeController {
   constructor(
     @Inject(IntakeService) private readonly intake: IntakeService,
+    @Optional() @Inject(TurnstileVerifier) private readonly turnstile?: TurnstileVerifier,
   ) {}
 
   @Get('config')
@@ -78,8 +102,10 @@ export class IntakeController {
     return {
       guestQuota: getGuestQuota(),
       quotaMinLength: CLUE_QUOTA_MIN_LENGTH,
+      maxBodyLength: CLUE_BODY_MAX_LENGTH,
       rateLimit: RATE_LIMITS.guestPerWindow,
       rateWindowMinutes: RATE_WINDOW_MINUTES,
+      turnstileSiteKey: this.turnstile?.siteKey() ?? null,
     };
   }
 
@@ -90,8 +116,14 @@ export class IntakeController {
     @Res({ passthrough: true }) res: Response,
     @Headers('cookie') cookieHeader?: string,
   ) {
+    const clientIp = extractClientIpKey(req);
+    await this.turnstile?.verify({
+      token: body['cf-turnstile-response'] ?? body.turnstileToken,
+      clientIp,
+      expectedAction: 'intake',
+    });
     const anonId = resolveOrSetAnonId(cookieHeader, res);
-    const result = await this.intake.intake(toIntakeInput(body, anonId, extractClientIpKey(req)));
+    const result = await this.intake.intake(toIntakeInput(body, anonId, clientIp));
     res.status(201);
     return result;
   }
@@ -104,6 +136,7 @@ export class IntakeController {
     @Res() res: Response,
     @Headers('cookie') cookieHeader?: string,
   ) {
+    const clientIp = extractClientIpKey(req);
     const anonId = resolveOrSetAnonId(cookieHeader, res);
     const controller = new AbortController();
     const onClose = () => {
@@ -113,8 +146,13 @@ export class IntakeController {
 
     const sse = openSseStream(res);
     try {
+      await this.turnstile?.verify({
+        token: body['cf-turnstile-response'] ?? body.turnstileToken,
+        clientIp,
+        expectedAction: 'intake',
+      });
       const result = await this.intake.intake(
-        toIntakeInput(body, anonId, extractClientIpKey(req), {
+        toIntakeInput(body, anonId, clientIp, {
           signal: controller.signal,
           onStatus: (text) => {
             if (text && !controller.signal.aborted && !sse.isClosed()) {

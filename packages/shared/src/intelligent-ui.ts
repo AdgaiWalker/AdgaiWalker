@@ -224,7 +224,7 @@ function sanitizeAction(
     return key && value !== undefined ? { kind: 'setState', key, value } : null;
   }
   if (raw.kind === 'copy') {
-    const text = sanitizeText(raw.text, 2_000);
+    const text = sanitizeText(raw.text, 400);
     return text ? { kind: 'copy', text } : null;
   }
   if (raw.kind === 'openPost') {
@@ -409,7 +409,7 @@ export function sanitizeIntelligentUiBlock(
       }
 
       case 'copy': {
-        const text = sanitizeText(input.text, 2_000);
+        const text = sanitizeText(input.text, 400);
         if (!text) return null;
         const label = sanitizeText(input.label, 80) ?? undefined;
         return withWhen({ type: 'copy', ...(label ? { label } : {}), text });

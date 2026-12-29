@@ -17,6 +17,7 @@ export interface AssistantTokenUsage {
 const DEGRADE_REASONS = [
   'ai-disabled',
   'budget-exceeded',
+  'scope-blocked',
   'timeout',
   'client-abort',
   'queue-full',

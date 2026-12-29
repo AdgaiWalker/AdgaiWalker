@@ -8,6 +8,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   createIntelligentUiStreamCompiler,
+  evaluateIntakeGuard,
   extractStreamedAnswer,
   extractStreamedNextStep,
   parseAiNextStepOutput,
@@ -19,6 +20,7 @@ import { buildSiteAgentSystemInstruction, buildSiteToolsPrompt } from './assista
 import { DshAgentRunner } from './dsh-agent.runner';
 import { FsPublicSnapshotRepository } from './fs-public-snapshot.repository';
 import { GeminiDirectRunner, SITE_TOOLS_RESPONSE_SCHEMA } from './gemini-direct.runner';
+import { PrismaIntakeBudgetAdapter } from './prisma-intake-budget.adapter';
 import {
   type NextStepOptions,
   type NextStepResult,
@@ -82,6 +84,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     private readonly timeoutMs: number = AI_NEXT_STEP_TIMEOUT_MS,
     private readonly gemini?: GeminiDirectRunner | null,
     private readonly snapshotRepo?: FsPublicSnapshotRepository | null,
+    private readonly dailyBudget?: PrismaIntakeBudgetAdapter | null,
   ) {}
 
   private async fallbackWith(
@@ -111,6 +114,32 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     }
     if (!this.config.isAiEnabled()) {
       return this.fallbackWith(body, options, 'ai-disabled', startedAt);
+    }
+    // 0-Token 前置门卫：在消耗全站预算与调用模型前拦截代写代码/注入/做题代理请求
+    const guard = evaluateIntakeGuard(body);
+    if (!guard.allowed) {
+      return {
+        nextStep: guard.reply,
+        bucketId: 'default',
+        aiUsedFlag: false,
+        suggestedSlug: null,
+        suggestedTitle: null,
+        citations: [],
+        degradeReason: 'scope-blocked',
+        sessionId: options?.sessionId ?? null,
+        quickReplies: guard.quickReplies,
+        elapsedMs: Date.now() - startedAt,
+        firstChunkMs: null,
+        model: 'guard',
+        tokensIn: 0,
+        tokensOut: 0,
+      };
+    }
+    if (this.dailyBudget) {
+      const { exceeded } = await this.dailyBudget.consume();
+      if (exceeded) {
+        return this.fallbackWith(body, options, 'budget-exceeded', startedAt);
+      }
     }
     // 索引不可用时带空包继续：通用建议仍可用，citations 自动置空
     let entries: SiteContentFullEntry[] = [];
@@ -155,6 +184,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
           executeTool,
           citableTitles: titleBySlug,
           maxToolHops: 3,
+          maxOutputTokens: 1024,
           timeoutMs: Math.max(this.timeoutMs, 45_000),
           sessionId: options?.sessionId,
           ...(options?.signal ? { signal: options.signal } : {}),
@@ -181,6 +211,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
             : 'default';
         const citations = compiled.citations.slice(0, 3);
         const primary = citations[0] ?? null;
+        void this.dailyBudget?.recordTokens(run.usage.inputTokens, run.usage.outputTokens);
 
         return {
           nextStep,

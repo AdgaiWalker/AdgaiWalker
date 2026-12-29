@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaClueRepository } from '../adapters/prisma-clue.repository';
+import { TurnstileVerifier } from '../auth/turnstile.verifier';
 import { EngagementController } from '../engagement/engagement.controller';
 import { EngagementService } from '../engagement/engagement.service';
 import { JourneyEventsController } from '../engagement/journey-events.controller';
@@ -18,6 +19,7 @@ import { AssistantRuntimeModule } from './assistant-runtime.module';
   ],
   providers: [
     PrismaClueRepository,
+    { provide: TurnstileVerifier, useFactory: () => new TurnstileVerifier() },
     IntakeService,
     EngagementService,
     JourneyEventsService,

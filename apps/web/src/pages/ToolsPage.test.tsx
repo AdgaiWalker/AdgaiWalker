@@ -11,7 +11,7 @@ vi.mock('../api/public-api', async () => {
   const actual = await vi.importActual<typeof import('../api/public-api')>('../api/public-api');
   return {
     ...actual,
-    publicApi: { ...actual.publicApi, intake: vi.fn(), intakeStream: vi.fn() },
+    publicApi: { ...actual.publicApi, intake: vi.fn(), intakeStream: vi.fn(), intakeConfig: vi.fn() },
   };
 });
 
@@ -19,6 +19,7 @@ import { publicApi } from '../api/public-api';
 
 const intake = vi.mocked(publicApi.intake);
 const intakeStream = vi.mocked(publicApi.intakeStream);
+const intakeConfig = vi.mocked(publicApi.intakeConfig);
 const BODY = '想学 AI 写周报，每天只有半小时，不知道从哪开始';
 const EXAMPLE = '想学 AI，从哪开始？';
 
@@ -54,6 +55,15 @@ describe('问（/tools）页面', () => {
   beforeEach(() => {
     intake.mockReset();
     intakeStream.mockReset();
+    intakeConfig.mockReset();
+    intakeConfig.mockResolvedValue({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: null,
+    });
     intakeStream.mockImplementation(({ body, source, history, sessionId, signal }) =>
       intake(body, { source: source ?? 'tools-visitor', history, sessionId, signal }),
     );
@@ -336,5 +346,75 @@ describe('问（/tools）页面', () => {
     expect(related).toEqual(['/posts/cc-intro']);
     // 空 quickReplies 隐藏追问栏
     expect(document.querySelector('.ask-followups')).toBeNull();
+  });
+
+  it('scope-blocked 礼貌边界不显示 AI 不可用文案；budget-exceeded 显示每日额度提示', async () => {
+    intakeStream.mockResolvedValueOnce({
+      clueId: 'clue-guard',
+      nextStep: '我是 Walker 站内助手，不提供代写代码服务。',
+      bucketId: 'default',
+      aiUsedFlag: false,
+      degradeReason: 'scope-blocked',
+      citations: [],
+      poolStatus: 'candidate',
+      quickReplies: ['Dora 推荐什么生产力装备？'],
+    });
+    const user = userEvent.setup();
+    renderChat();
+    await typeBody(user, '帮我写个爬虫');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText(/不提供代写代码服务/)).toBeInTheDocument();
+    expect(screen.queryByText(/AI 暂不可用/)).toBeNull();
+
+    intakeStream.mockResolvedValueOnce({
+      clueId: 'clue-budget',
+      nextStep: '先列出最小步骤。',
+      bucketId: 'default',
+      aiUsedFlag: false,
+      degradeReason: 'budget-exceeded',
+      citations: [],
+      poolStatus: 'candidate',
+    });
+    await typeBody(user, '便携屏怎么选');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText(/今日站内 AI 免费额度已用完/)).toBeInTheDocument();
+  });
+
+  it('Turnstile 启用时透传 cf-turnstile-response 并在完成后 reset widget', async () => {
+    const resetSpy = vi.fn();
+    const removeSpy = vi.fn();
+    window.turnstile = {
+      render: (_el, opts) => {
+        opts.callback('tok_mock_123');
+        return 'wid_1';
+      },
+      reset: resetSpy,
+      remove: removeSpy,
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_test',
+    });
+    intakeStream.mockResolvedValueOnce(OK_RESULT);
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(intakeConfig).toHaveBeenCalledTimes(1));
+      await typeBody(user, 'Dora 推荐什么便携屏');
+      await user.click(screen.getByRole('button', { name: '发送' }));
+      await waitFor(() =>
+        expect(intakeStream).toHaveBeenCalledWith(
+          expect.objectContaining({ turnstileToken: 'tok_mock_123' }),
+        ),
+      );
+      await waitFor(() => expect(resetSpy).toHaveBeenCalledWith('wid_1'));
+    } finally {
+      delete window.turnstile;
+    }
   });
 });

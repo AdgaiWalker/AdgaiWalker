@@ -14,7 +14,10 @@ export const RATE_LIMITS = {
   assistantAnonPerWindow: 30,
   assistantInteractionPerWindow: 120,
   journeyPerWindow: 120,
+  intakeIpDaily: 25,
+  intakeShortPerWindow: 5,
   windowSeconds: 600,
+  dailyWindowSeconds: 86_400,
 } as const;
 
 export const GUEST_INTAKE_QUOTA = 15;

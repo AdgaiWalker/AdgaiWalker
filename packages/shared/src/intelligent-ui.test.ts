@@ -72,7 +72,7 @@ describe('sanitizeIntelligentUiBlock', () => {
     ]);
   });
 
-  it('enforces maxDepth and maxNodes limits', () => {
+  it('enforces maxDepth, maxNodes, and 400-char copy clamp limits', () => {
     let deep: Record<string, unknown> = { type: 'text', text: 'leaf' };
     for (let i = 0; i < 10; i += 1) {
       deep = { type: 'stack', children: [deep] };
@@ -88,6 +88,16 @@ describe('sanitizeIntelligentUiBlock', () => {
     assert.equal(bounded.root.type, 'stack');
     if (bounded.root.type === 'stack') {
       assert.equal(bounded.root.children.length, 9);
+    }
+
+    const longCopy = sanitizeIntelligentUiBlock(
+      { root: { type: 'copy', label: 'snippet', text: 'x'.repeat(900) } },
+      { citableTitles: CITABLE },
+    );
+    assert.ok(longCopy);
+    assert.equal(longCopy.root.type, 'copy');
+    if (longCopy.root.type === 'copy') {
+      assert.equal(longCopy.root.text.length, 400);
     }
   });
 });
@@ -158,6 +168,23 @@ describe('createIntelligentUiStreamCompiler', () => {
     const badResult = badCompiler.finish();
     assert.equal(badResult.uiBlocks.length, 0);
     assert.equal(badResult.markdownText, '正文\n\n尾巴');
+  });
+
+  it('strips blocked code fences while keeping walker-ui blocks intact', () => {
+    const compiler = createIntelligentUiStreamCompiler({ citableTitles: CITABLE });
+    const full = [
+      '思路如下：\n',
+      '```python\nimport os\nprint("hello")\n```\n',
+      '```walker-ui\n{"id":"u1","root":{"type":"badge","text":"ok"}}\n```\n',
+      '结束。',
+    ].join('');
+    for (let i = 0; i < full.length; i += 5) {
+      compiler.push(full.slice(i, i + 5));
+    }
+    const result = compiler.finish();
+    assert.equal(result.uiBlocks.length, 1);
+    assert.equal(result.markdownText.includes('import os'), false);
+    assert.equal(result.markdownText.includes('不输出大段源码'), true);
   });
 });
 

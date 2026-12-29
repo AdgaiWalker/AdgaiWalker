@@ -7,6 +7,7 @@ import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { GeminiDirectRunner } from '../adapters/gemini-direct.runner';
 import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
 import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
+import { PrismaIntakeBudgetAdapter } from '../adapters/prisma-intake-budget.adapter';
 import { RuleAssistantAdapter } from '../adapters/rule-assistant.adapter';
 import { APP_CONFIG, type AppConfigPort } from '../config/config.port';
 import { ASSISTANT_RUNNER, RULE_ASSISTANT } from '../ports/assistant-runner.port';
@@ -33,6 +34,7 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
       inject: [FsModelDirectory],
       useFactory: (directory: FsModelDirectory) => new GeminiDirectRunner(directory),
     },
+    PrismaIntakeBudgetAdapter,
     {
       provide: NEXT_STEP_STRATEGY,
       inject: [
@@ -41,6 +43,7 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
         FsSiteContentIndex,
         GeminiDirectRunner,
         FsPublicSnapshotRepository,
+        PrismaIntakeBudgetAdapter,
       ],
       useFactory: (
         config: AppConfigPort,
@@ -48,7 +51,8 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
         index: FsSiteContentIndex,
         gemini: GeminiDirectRunner,
         snapshotRepo: FsPublicSnapshotRepository,
-      ) => new AiNextStepAdapter(config, runner, index, undefined, undefined, gemini, snapshotRepo),
+        dailyBudget: PrismaIntakeBudgetAdapter,
+      ) => new AiNextStepAdapter(config, runner, index, undefined, undefined, gemini, snapshotRepo, dailyBudget),
     },
     FsSiteContentIndex,
     { provide: RuleAssistantAdapter, useClass: RuleAssistantAdapter },
@@ -73,6 +77,7 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
       ) => new HarnessAssistantAdapter(config, index, rule, broker, undefined, directory, gemini),
     },
     PrismaGuestQuotaAdapter,
+    PrismaIntakeBudgetAdapter,
     ConversationAbortRegistry,
     { provide: CONVERSATION_ABORTER, useExisting: ConversationAbortRegistry },
   ],
@@ -86,6 +91,7 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
     RULE_ASSISTANT,
     ASSISTANT_RUNNER,
     PrismaGuestQuotaAdapter,
+    PrismaIntakeBudgetAdapter,
     ConversationAbortRegistry,
     CONVERSATION_ABORTER,
   ],

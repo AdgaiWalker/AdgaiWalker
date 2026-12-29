@@ -27,6 +27,15 @@ export type ContentFeedbackSignal = 'useful' | 'needs-more' | 'outdated';
 
 export type { ContentFeedbackResult, IntakeResult, LikeResult };
 
+export type IntakeConfigResult = {
+  guestQuota: number;
+  quotaMinLength: number;
+  maxBodyLength?: number;
+  rateLimit: number;
+  rateWindowMinutes: number;
+  turnstileSiteKey?: string | null;
+};
+
 export type IntakeStreamOptions = {
   body: string;
   source?: string;
@@ -34,6 +43,7 @@ export type IntakeStreamOptions = {
   sessionId?: string | null;
   visitId?: string | null;
   clientRequestId?: string | null;
+  turnstileToken?: string | null;
   signal?: AbortSignal;
   onDelta: (delta: string) => void;
   onStatus?: (text: string) => void;
@@ -96,6 +106,10 @@ export const publicApi = {
     );
   },
 
+  intakeConfig(): Promise<IntakeConfigResult> {
+    return publicRequest<IntakeConfigResult>(PUBLIC_API_ROUTES.intakeConfig);
+  },
+
   intake(
     body: string,
     options?: {
@@ -104,6 +118,7 @@ export const publicApi = {
       sessionId?: string | null;
       visitId?: string | null;
       clientRequestId?: string | null;
+      turnstileToken?: string | null;
       signal?: AbortSignal;
     },
   ): Promise<IntakeResult> {
@@ -117,6 +132,7 @@ export const publicApi = {
         ...(options?.sessionId ? { sessionId: options.sessionId } : {}),
         ...(options?.visitId ? { visitId: options.visitId } : {}),
         ...(options?.clientRequestId ? { clientRequestId: options.clientRequestId } : {}),
+        ...(options?.turnstileToken ? { 'cf-turnstile-response': options.turnstileToken } : {}),
       }),
       signal: options?.signal,
     });
@@ -129,6 +145,7 @@ export const publicApi = {
     sessionId,
     visitId,
     clientRequestId,
+    turnstileToken,
     signal,
     onDelta,
     onStatus,
@@ -143,13 +160,14 @@ export const publicApi = {
         ...(sessionId ? { sessionId } : {}),
         ...(visitId ? { visitId } : {}),
         ...(clientRequestId ? { clientRequestId } : {}),
+        ...(turnstileToken ? { 'cf-turnstile-response': turnstileToken } : {}),
       },
       signal,
       invalidFrameError: 'intake-stream-invalid-frame',
       parse: parseIntakeStreamEvent,
       onStatus: (status) =>
         status === 404
-          ? publicApi.intake(body, { source, history, sessionId, visitId, clientRequestId, signal })
+          ? publicApi.intake(body, { source, history, sessionId, visitId, clientRequestId, turnstileToken, signal })
           : undefined,
       onEvent: (event) => {
         if (event.type === 'status') {

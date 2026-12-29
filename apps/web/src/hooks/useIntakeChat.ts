@@ -27,12 +27,15 @@ function extractIntakeErrorCode(err: unknown): string {
   return 'request-failed';
 }
 
-function buildDegradedNotice(reason: string | null | undefined, locale: SiteLocale): string {
+function buildDegradedNotice(reason: string | null | undefined, locale: SiteLocale): string | null {
+  if (reason === 'scope-blocked') return null;
   if (locale === 'en') {
+    if (reason === 'budget-exceeded') return 'Daily free AI quota reached — showing local rule guidance';
     if (reason === 'ai-disabled') return 'Site AI is currently off — showing local rule guidance';
     if (reason === 'timeout') return 'AI timed out — showing local rule guidance';
     return 'AI is temporarily unavailable — showing local rule guidance';
   }
+  if (reason === 'budget-exceeded') return '今日站内 AI 免费额度已用完，以下为本地检索参考';
   if (reason === 'ai-disabled') return '站内 AI 当前未开启，以下为本地规则参考';
   if (reason === 'timeout') return 'AI 思考超时，以下为本地规则参考';
   return 'AI 暂不可用，以下为本地规则参考';
@@ -43,10 +46,16 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<IntakeChatTurn[]>(() => loadStoredTurns());
   const [sessionId, setSessionId] = useState<string | null>(() => loadStoredSessionId());
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const turnsRef = useRef<IntakeChatTurn[]>(turns);
   turnsRef.current = turns;
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
+  const turnstileTokenRef = useRef<string | null>(turnstileToken);
+  turnstileTokenRef.current = turnstileToken;
   const requestSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef<{ id: string; body: string; clientRequestId: string } | null>(null);
@@ -55,6 +64,20 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   useEffect(() => {
     saveStoredTurns(turns);
   }, [turns]);
+
+  useEffect(() => {
+    let active = true;
+    void publicApi
+      .intakeConfig?.()
+      ?.then((cfg) => {
+        if (!active || !cfg) return;
+        setTurnstileSiteKey(cfg.turnstileSiteKey ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const draftOk = useMemo(() => isValidClueBody(draft), [draft]);
 
@@ -102,6 +125,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
       const trimmedHistory = history.slice(-6);
 
       setDraft('');
+      setVerifyNotice(null);
       setTurns((prev) => [...prev, { id, body: raw, answer: null, error: null }]);
 
       const controller = new AbortController();
@@ -122,6 +146,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             sessionId: sessionIdRef.current,
             visitId: getJourneyVisitId(),
             clientRequestId,
+            turnstileToken: turnstileTokenRef.current,
             signal: controller.signal,
             onStatus: (statusText) => {
               if (!statusText || !mountedRef.current || requestSeqRef.current !== seq) return;
@@ -173,6 +198,9 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           if (mountedRef.current && requestSeqRef.current === seq) {
             setLoading(false);
           }
+          if (mountedRef.current && turnstileSiteKey) {
+            setTurnstileResetNonce((n) => n + 1);
+          }
         }
 
         if (!mountedRef.current || requestSeqRef.current !== seq) return;
@@ -182,10 +210,26 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           controller.signal.aborted ||
           errorCode === 'client-abort' ||
           errorCode === 'clue-body-too-short' ||
-          errorCode === 'validation-error'
+          errorCode === 'clue-body-too-long' ||
+          errorCode === 'validation-error' ||
+          errorCode === 'turnstile-failed' ||
+          errorCode === 'origin-required'
         ) {
           setTurns((prev) => prev.filter((turn) => turn.id !== id));
           setDraft((current) => (current.trim() ? current : raw));
+          if (errorCode === 'turnstile-failed' || errorCode === 'origin-required') {
+            setVerifyNotice(
+              locale === 'en'
+                ? 'Verification did not pass — please try sending again in a moment.'
+                : '人机验证未通过，请稍等片刻后重新发送。',
+            );
+          } else if (errorCode === 'clue-body-too-long') {
+            setVerifyNotice(
+              locale === 'en'
+                ? 'Please keep your question within 400 characters.'
+                : '问题请控制在 400 字以内。',
+            );
+          }
           return;
         }
 
@@ -212,7 +256,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             saveStoredSessionId(done.sessionId);
           }
           const hasCitations = Boolean(done.suggestedSlug || done.citations?.length);
-          if (!done.aiUsedFlag && !hasCitations) {
+          if (!done.aiUsedFlag && done.degradeReason !== 'scope-blocked' && !hasCitations) {
             void resolveSearchBackend()
               .then((backend) => backend.search(raw, 6))
               .then((hits) => {
@@ -258,7 +302,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
         if (abortControllerRef.current === controller) abortControllerRef.current = null;
       }
     },
-    [draft, locale],
+    [draft, locale, turnstileSiteKey],
   );
 
   const reset = useCallback(() => {
@@ -266,6 +310,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     abortInFlight(false);
     setTurns([]);
     setDraft('');
+    setVerifyNotice(null);
     setSessionId(null);
     clearStoredIntakeChat();
   }, [abortInFlight]);
@@ -278,5 +323,18 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     };
   }, [abortInFlight]);
 
-  return { draft, draftOk, loading, turns, onDraftChange: setDraft, send, stop, reset };
+  return {
+    draft,
+    draftOk,
+    loading,
+    turns,
+    turnstileSiteKey,
+    turnstileResetNonce,
+    verifyNotice,
+    onTurnstileToken: setTurnstileToken,
+    onDraftChange: setDraft,
+    send,
+    stop,
+    reset,
+  };
 }

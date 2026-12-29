@@ -39,7 +39,9 @@ const FENCE_MARKERS = [
   { kind: 'ui' as const, tag: '```walker-ui' },
   { kind: 'meta' as const, tag: '```walker-meta' },
 ];
-const MAX_FENCE_TAG_LEN = Math.max(...FENCE_MARKERS.map((m) => m.tag.length));
+const MAX_FENCE_TAG_LEN = Math.max(...FENCE_MARKERS.map((m) => m.tag.length), 18);
+const CODE_BLOCK_REDACTED_NOTICE = '\n（站内助手不输出大段源码，仅提供思路与简短命令）\n';
+const BLOCKED_CODE_LANG_RE = /^(?:python|py|javascript|js|typescript|ts|tsx|jsx|java|go|golang|rust|rs|c|cpp|cc|csharp|cs|php|ruby|rb|sql|html|css|scss|bash|sh|zsh|powershell|yaml|yml|xml|svg)$/i;
 
 function tryParseJsonWithRecovery(raw: string, allowAutoClose: boolean): unknown | null {
   const trimmed = raw.trim();
@@ -119,6 +121,9 @@ function safePartialFenceLength(buffer: string): number {
     // 只有行首或换行后出现的 ` 才可能是围栏起点
     const charBefore = buffer.length - len - 1 >= 0 ? buffer[buffer.length - len - 1] : '\n';
     if (charBefore !== '\n') continue;
+    if (suffix === '`' || suffix === '``' || (suffix.startsWith('```') && !suffix.includes('\n'))) {
+      return len;
+    }
     for (const marker of FENCE_MARKERS) {
       if (marker.tag.startsWith(suffix) || (suffix.startsWith(marker.tag) && /^[\t ]*$/.test(suffix.slice(marker.tag.length)))) {
         return len;
@@ -128,21 +133,21 @@ function safePartialFenceLength(buffer: string): number {
   return 0;
 }
 
-function matchFenceOpen(buffer: string): { index: number; end: number; kind: 'ui' | 'meta' } | null {
+function matchFenceOpen(buffer: string): { index: number; end: number; kind: 'ui' | 'meta' | 'code'; lang: string } | null {
   let pos = 0;
   while (pos < buffer.length) {
     const isLineStart = pos === 0 || buffer[pos - 1] === '\n';
-    if (isLineStart && buffer[pos] === '`') {
+    if (isLineStart && buffer.startsWith('```', pos)) {
+      const nlIdx = buffer.indexOf('\n', pos + 3);
+      if (nlIdx === -1) return null;
+      const header = buffer.slice(pos + 3, nlIdx).replace(/\r$/, '').trim();
       for (const marker of FENCE_MARKERS) {
-        if (buffer.startsWith(marker.tag, pos)) {
-          const afterTag = pos + marker.tag.length;
-          const nlIdx = buffer.indexOf('\n', afterTag);
-          if (nlIdx !== -1 && /^[\t ]*\r?$/.test(buffer.slice(afterTag, nlIdx))) {
-            return { index: pos, end: nlIdx + 1, kind: marker.kind };
-          }
-          // 围栏头尚未出现换行，等待后续分片
-          if (nlIdx === -1) return null;
+        if (header === marker.tag.slice(3)) {
+          return { index: pos, end: nlIdx + 1, kind: marker.kind, lang: header };
         }
+      }
+      if (/^[a-zA-Z0-9_+-]*$/.test(header)) {
+        return { index: pos, end: nlIdx + 1, kind: 'code', lang: header };
       }
     }
     const nextNl = buffer.indexOf('\n', pos);
@@ -173,7 +178,8 @@ function matchFenceClose(buffer: string): { index: number; end: number } | null 
 }
 
 export function createIntelligentUiStreamCompiler(options: IntelligentUiCompilerOptions) {
-  let mode: 'prose' | 'ui' | 'meta' = 'prose';
+  let mode: 'prose' | 'ui' | 'meta' | 'code' = 'prose';
+  let currentCodeLang = '';
   let buffer = '';
   let markdownText = '';
   let uiCounter = 0;
@@ -203,6 +209,22 @@ export function createIntelligentUiStreamCompiler(options: IntelligentUiCompiler
   };
 
   let hadDroppedUiBlock = false;
+  const finalizeCodeBlock = (lang: string, rawPayload: string) => {
+    const body = rawPayload.replace(/\r\n/g, '\n');
+    const lineCount = body.trim().split('\n').filter(Boolean).length;
+    const isBlocked =
+      BLOCKED_CODE_LANG_RE.test(lang) ||
+      body.trim().length > 240 ||
+      lineCount > 6;
+    if (isBlocked) {
+      hadDroppedUiBlock = true;
+      emitMarkdown(CODE_BLOCK_REDACTED_NOTICE.trim());
+      return;
+    }
+    const fenced = `\`\`\`${lang}\n${body.endsWith('\n') ? body : `${body}\n`}\`\`\`\n`;
+    emitMarkdown(fenced);
+  };
+
   const finalizeBlock = (kind: 'ui' | 'meta', rawPayload: string, allowAutoClose: boolean) => {
     const parsed = tryParseJsonWithRecovery(rawPayload, allowAutoClose);
     if (!parsed) {
@@ -235,6 +257,7 @@ export function createIntelligentUiStreamCompiler(options: IntelligentUiCompiler
           emitMarkdown(buffer.slice(0, open.index));
           buffer = buffer.slice(open.end);
           mode = open.kind;
+          currentCodeLang = open.kind === 'code' ? open.lang : '';
           continue;
         }
         if (isFinal) {
@@ -255,17 +278,23 @@ export function createIntelligentUiStreamCompiler(options: IntelligentUiCompiler
       if (close) {
         const payload = buffer.slice(0, close.index);
         const kind = mode;
+        const lang = currentCodeLang;
         buffer = buffer.slice(close.end);
         mode = 'prose';
-        finalizeBlock(kind, payload, isFinal);
+        currentCodeLang = '';
+        if (kind === 'code') finalizeCodeBlock(lang, payload);
+        else finalizeBlock(kind, payload, isFinal);
         continue;
       }
       if (isFinal) {
         const payload = buffer;
         const kind = mode;
+        const lang = currentCodeLang;
         buffer = '';
         mode = 'prose';
-        finalizeBlock(kind, payload, true);
+        currentCodeLang = '';
+        if (kind === 'code') finalizeCodeBlock(lang, payload);
+        else finalizeBlock(kind, payload, true);
         break;
       }
       break;
