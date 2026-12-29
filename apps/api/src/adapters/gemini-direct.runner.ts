@@ -21,8 +21,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { AssistantTokenUsage } from '@walker/shared/assistant';
+import type { AssistantTokenUsage, IntakeToolTraceItem } from '@walker/shared/assistant';
 import { FsModelDirectory } from './fs-model-directory';
+import { toolStatusLabel, type SiteAgentToolDeclaration } from './site-agent.tools';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
@@ -105,11 +106,37 @@ export interface GeminiDirectRunResult {
   fallbackUsed: boolean;
 }
 
+export interface GeminiAgentRunInput {
+  systemInstruction: string;
+  prompt: string;
+  tools: readonly SiteAgentToolDeclaration[];
+  executeTool: (name: string, args: Record<string, unknown>) => Promise<{ result: unknown; isError?: boolean }>;
+  citableTitles?: ReadonlyMap<string, string>;
+  maxToolHops?: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  sessionId?: string | null;
+  onText?: (delta: string) => void;
+  onStatus?: (text: string) => void;
+}
+
+export interface GeminiAgentRunResult extends GeminiDirectRunResult {
+  toolTrace: IntakeToolTraceItem[];
+}
+
 export interface GeminiInteractionStreamEvent {
   event_type: string;
-  delta?: { type?: string; text?: string };
+  index?: number;
+  step?: {
+    type?: string;
+    id?: string;
+    name?: string;
+    arguments?: Record<string, unknown>;
+  };
+  delta?: { type?: string; text?: string; arguments?: string };
   interaction?: {
     id?: string;
+    status?: string;
     usage?: {
       total_input_tokens?: number;
       total_output_tokens?: number;
@@ -118,16 +145,26 @@ export interface GeminiInteractionStreamEvent {
   };
 }
 
+export type GeminiFunctionResultInput = {
+  type: 'function_result';
+  call_id: string;
+  name: string;
+  result: string;
+  is_error?: boolean;
+};
+
 export interface GeminiClientLike {
   interactions: {
     create(
       params: {
         model: string;
-        input: string;
+        input: string | GeminiFunctionResultInput[];
         stream: true;
         store: true;
+        system_instruction?: string;
+        tools?: readonly SiteAgentToolDeclaration[];
         generation_config: { thinking_level: 'minimal' | 'low' };
-        response_format: {
+        response_format?: {
           type: 'text';
           mime_type: 'application/json';
           schema: Record<string, unknown>;
@@ -214,26 +251,37 @@ function streamFromCli(
   cliBin: string,
   params: {
     model: string;
-    prompt: string;
-    responseSchema: Record<string, unknown>;
+    prompt?: string;
+    inputSteps?: GeminiFunctionResultInput[];
+    systemInstruction?: string;
+    tools?: readonly SiteAgentToolDeclaration[];
+    responseSchema?: Record<string, unknown>;
     resumingId?: string;
     signal: AbortSignal;
   },
 ): AsyncIterable<GeminiInteractionStreamEvent> {
-  const body = {
+  const useStdin = !params.inputSteps;
+  const body: Record<string, unknown> = {
     generation_config: { thinking_level: thinkingLevelForGeminiModel(params.model) },
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: params.responseSchema,
-    },
+    ...(params.systemInstruction ? { system_instruction: params.systemInstruction } : {}),
+    ...(params.tools && params.tools.length > 0 ? { tools: params.tools } : {}),
+    ...(params.responseSchema
+      ? {
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: params.responseSchema,
+          },
+        }
+      : {}),
+    ...(params.inputSteps ? { input: params.inputSteps } : {}),
     store: true,
   };
   const args = [
     'generate',
     '-m',
     params.model,
-    '--stdin',
+    ...(useStdin ? ['--stdin'] : []),
     '-o',
     'json',
     '--body',
@@ -317,7 +365,11 @@ function streamFromCli(
       });
 
       child.stdin.on('error', () => {});
-      child.stdin.end(params.prompt, 'utf8');
+      if (useStdin) {
+        child.stdin.end(params.prompt ?? '', 'utf8');
+      } else {
+        child.stdin.end();
+      }
 
       try {
         while (true) {
@@ -511,6 +563,246 @@ export class GeminiDirectRunner {
           ...(firstChunkMs !== undefined ? { firstChunkMs } : {}),
           model,
           fallbackUsed,
+        };
+      } catch (error) {
+        if (timedOut) throw new Error('runner-timeout');
+        if (input.signal?.aborted) throw new Error('runner-aborted');
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        input.signal?.removeEventListener('abort', onCallerAbort);
+      }
+    };
+
+    try {
+      return await attempt(target.model, false);
+    } catch (error) {
+      if (
+        !emittedAnyText &&
+        !input.signal?.aborted &&
+        target.model !== FALLBACK_GEMINI_MODEL &&
+        isTransientHighDemandError(error)
+      ) {
+        return attempt(FALLBACK_GEMINI_MODEL, true);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * 多步工具调用 Agent 循环（支持 SDK 与 CLI 双传输，无固定 JSON schema 束缚）。
+   * - 最多执行 `maxToolHops` 轮工具调用，最后一跳省略 `tools` 强制模型收束为正文回答
+   * - 每跳重传 `system_instruction` 与 `generation_config`（Interactions API 作用域限定）
+   * - 累计各跳 token usage，并在尚未发出正文前遇 503 自动回退一次到 `FALLBACK_GEMINI_MODEL`
+   */
+  async runAgent(input: GeminiAgentRunInput): Promise<GeminiAgentRunResult> {
+    const target = this.resolveTarget();
+    if (!target) throw new Error('gemini-not-configured');
+
+    const startedAt = Date.now();
+    const timeoutMs = input.timeoutMs ?? 45_000;
+    const maxToolHops = Math.max(0, input.maxToolHops ?? 3);
+    const sdkClient = target.transport === 'sdk' ? this.getClient(target) : null;
+
+    let emittedAnyText = false;
+
+    const attempt = async (model: string, fallbackUsed: boolean): Promise<GeminiAgentRunResult> => {
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+      const onCallerAbort = () => controller.abort();
+      if (input.signal) {
+        if (input.signal.aborted) {
+          clearTimeout(timer);
+          throw new Error('runner-aborted');
+        }
+        input.signal.addEventListener('abort', onCallerAbort, { once: true });
+      }
+
+      const usage: AssistantTokenUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 };
+      const toolTrace: IntakeToolTraceItem[] = [];
+      let sessionId: string | null =
+        input.sessionId && input.sessionId.startsWith('v1_') ? input.sessionId : null;
+      let fullText = '';
+      let firstChunkMs: number | undefined;
+      let nextInputSteps: GeminiFunctionResultInput[] | null = null;
+
+      try {
+        for (let hop = 0; hop <= maxToolHops; hop += 1) {
+          const allowTools = hop < maxToolHops && input.tools.length > 0;
+          const remainingMs = Math.max(1, timeoutMs - (Date.now() - startedAt));
+          const resumingId = sessionId && sessionId.startsWith('v1_') ? sessionId : undefined;
+
+          const stream =
+            target.transport === 'sdk'
+              ? await sdkClient!.interactions.create(
+                  {
+                    model,
+                    input: nextInputSteps ?? input.prompt,
+                    stream: true,
+                    store: true,
+                    system_instruction: input.systemInstruction,
+                    ...(allowTools ? { tools: input.tools } : {}),
+                    generation_config: { thinking_level: thinkingLevelForGeminiModel(model) },
+                    ...(resumingId ? { previous_interaction_id: resumingId } : {}),
+                  },
+                  { signal: controller.signal, timeout_ms: remainingMs },
+                )
+              : streamFromCli(target.cliBin, {
+                  model,
+                  ...(nextInputSteps ? { inputSteps: nextInputSteps } : { prompt: input.prompt }),
+                  systemInstruction: input.systemInstruction,
+                  ...(allowTools ? { tools: input.tools } : {}),
+                  resumingId,
+                  signal: controller.signal,
+                });
+
+          const pendingCalls = new Map<
+            number,
+            { id: string; name: string; initialArgs?: Record<string, unknown>; rawArgs: string }
+          >();
+          const completedCalls: Array<{ id: string; name: string; args: Record<string, unknown> }> = [];
+          let interactionStatus = '';
+
+          for await (const event of stream) {
+            if (controller.signal.aborted) {
+              throw new Error(timedOut ? 'runner-timeout' : 'runner-aborted');
+            }
+            if (event.event_type === 'interaction.created' && event.interaction?.id) {
+              sessionId = event.interaction.id;
+            } else if (
+              event.event_type === 'step.start' &&
+              event.step?.type === 'function_call' &&
+              typeof event.index === 'number' &&
+              event.step.id &&
+              event.step.name
+            ) {
+              pendingCalls.set(event.index, {
+                id: event.step.id,
+                name: event.step.name,
+                initialArgs:
+                  event.step.arguments && typeof event.step.arguments === 'object'
+                    ? event.step.arguments
+                    : undefined,
+                rawArgs: '',
+              });
+            } else if (event.event_type === 'step.delta') {
+              if (
+                event.delta?.type === 'arguments_delta' &&
+                typeof event.index === 'number' &&
+                typeof event.delta.arguments === 'string'
+              ) {
+                const call = pendingCalls.get(event.index);
+                if (call) call.rawArgs += event.delta.arguments;
+              } else if (
+                event.delta?.type === 'text' &&
+                typeof event.delta.text === 'string' &&
+                event.delta.text.length > 0
+              ) {
+                if (firstChunkMs === undefined) firstChunkMs = Date.now() - startedAt;
+                emittedAnyText = true;
+                fullText += event.delta.text;
+                input.onText?.(event.delta.text);
+              }
+            } else if (event.event_type === 'step.stop' && typeof event.index === 'number') {
+              const call = pendingCalls.get(event.index);
+              if (call) {
+                pendingCalls.delete(event.index);
+                let parsedArgs: Record<string, unknown> = call.initialArgs ?? {};
+                if (call.rawArgs.trim()) {
+                  try {
+                    const obj = JSON.parse(call.rawArgs);
+                    if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                      parsedArgs = obj as Record<string, unknown>;
+                    }
+                  } catch {
+                    parsedArgs = call.initialArgs ?? {};
+                  }
+                }
+                completedCalls.push({ id: call.id, name: call.name, args: parsedArgs });
+              }
+            } else if (event.event_type === 'interaction.completed') {
+              if (event.interaction?.id) sessionId = event.interaction.id;
+              if (typeof event.interaction?.status === 'string') {
+                interactionStatus = event.interaction.status;
+              }
+              const rawUsage = event.interaction?.usage;
+              if (rawUsage) {
+                usage.inputTokens += rawUsage.total_input_tokens ?? 0;
+                usage.outputTokens += rawUsage.total_output_tokens ?? 0;
+                usage.cacheReadTokens =
+                  (usage.cacheReadTokens ?? 0) + (rawUsage.total_cached_tokens ?? 0);
+              }
+            }
+          }
+
+          // 若模型仍有未 stop 的 function_call，也按已收集参数兜底补齐
+          for (const [, call] of pendingCalls) {
+            let parsedArgs: Record<string, unknown> = call.initialArgs ?? {};
+            if (call.rawArgs.trim()) {
+              try {
+                const obj = JSON.parse(call.rawArgs);
+                if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                  parsedArgs = obj as Record<string, unknown>;
+                }
+              } catch {}
+            }
+            completedCalls.push({ id: call.id, name: call.name, args: parsedArgs });
+          }
+
+          if (!allowTools || (completedCalls.length === 0 && interactionStatus !== 'requires_action')) {
+            break;
+          }
+          if (completedCalls.length === 0) break;
+
+          const results: GeminiFunctionResultInput[] = [];
+          for (const call of completedCalls) {
+            if (controller.signal.aborted) {
+              throw new Error(timedOut ? 'runner-timeout' : 'runner-aborted');
+            }
+            const label = toolStatusLabel(call.name, call.args, input.citableTitles);
+            input.onStatus?.(label);
+            try {
+              const executed = await input.executeTool(call.name, call.args);
+              toolTrace.push({
+                tool: call.name,
+                label,
+                status: executed.isError ? 'error' : 'ok',
+              });
+              results.push({
+                type: 'function_result',
+                call_id: call.id,
+                name: call.name,
+                result: JSON.stringify(executed.result ?? null),
+                ...(executed.isError ? { is_error: true } : {}),
+              });
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err);
+              toolTrace.push({ tool: call.name, label, status: 'error', detail: message });
+              results.push({
+                type: 'function_result',
+                call_id: call.id,
+                name: call.name,
+                result: JSON.stringify({ error: message }),
+                is_error: true,
+              });
+            }
+          }
+          nextInputSteps = results;
+        }
+
+        return {
+          output: fullText,
+          sessionId,
+          elapsedMs: Date.now() - startedAt,
+          usage,
+          ...(firstChunkMs !== undefined ? { firstChunkMs } : {}),
+          model,
+          fallbackUsed,
+          toolTrace,
         };
       } catch (error) {
         if (timedOut) throw new Error('runner-timeout');

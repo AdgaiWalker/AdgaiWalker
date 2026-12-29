@@ -272,4 +272,69 @@ describe('问（/tools）页面', () => {
     expect(links.every((el) => el.getAttribute('href')?.startsWith('/posts/'))).toBe(true);
     expect(screen.getByText(/Walker 站内助手/)).toBeInTheDocument();
   });
+
+  it('流式 Intelligent UI 在 done 落定后保留本地交互状态，且内联 cite 不在底部重复展示', async () => {
+    const uiBlock = {
+      id: 'compare-block',
+      version: 1 as const,
+      title: '便携屏对比',
+      initialState: { budget: '3k' },
+      root: {
+        type: 'stack' as const,
+        children: [
+          {
+            type: 'choice' as const,
+            stateKey: 'budget',
+            options: [
+              { value: '3k', label: '3000 元' },
+              { value: 'low', label: '极省' },
+            ],
+          },
+          { type: 'text' as const, text: '已切到极省模式', when: { key: 'budget', eq: 'low' } },
+          { type: 'cite' as const, slug: 'dora-gear', title: '我的生产力装备' },
+        ],
+      },
+    };
+    let finish!: (res: typeof OK_RESULT & { segments: Array<{ type: 'markdown'; text: string } | { type: 'ui'; block: typeof uiBlock }>; quickReplies: string[] }) => void;
+    intakeStream.mockImplementationOnce(({ onStatus, onDelta, onUiBlock }) => new Promise((resolve) => {
+      onStatus?.('正在检索站内笔记「便携屏」…');
+      onDelta('给你整理了对比：');
+      onUiBlock?.(uiBlock);
+      finish = resolve;
+    }));
+
+    const user = userEvent.setup();
+    renderChat();
+    await typeBody(user, '便携屏选哪个');
+    await user.click(screen.getByRole('button', { name: '发送' }));
+
+    expect(await screen.findByText('便携屏对比')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '极省' }));
+    expect(screen.getByText('已切到极省模式')).toBeInTheDocument();
+
+    finish({
+      ...OK_RESULT,
+      nextStep: '给你整理了对比：',
+      citations: [
+        { slug: 'dora-gear', title: '我的生产力装备' },
+        { slug: 'cc-intro', title: 'CC 入门' },
+      ],
+      suggestedSlug: 'dora-gear',
+      suggestedTitle: '我的生产力装备',
+      quickReplies: [],
+      segments: [
+        { type: 'markdown', text: '给你整理了对比：' },
+        { type: 'ui', block: uiBlock },
+      ],
+    });
+
+    await waitFor(() => expect(document.querySelector('[data-streaming="true"]')).toBeNull());
+    // 落定后「极省」本地状态仍然保留
+    expect(screen.getByText('已切到极省模式')).toBeInTheDocument();
+    // 内联 cite（dora-gear）不在底部 ask-related 重复，只保留未内联的 cc-intro
+    const related = Array.from(document.querySelectorAll('.ask-related-link')).map((el) => el.getAttribute('href'));
+    expect(related).toEqual(['/posts/cc-intro']);
+    // 空 quickReplies 隐藏追问栏
+    expect(document.querySelector('.ask-followups')).toBeNull();
+  });
 });

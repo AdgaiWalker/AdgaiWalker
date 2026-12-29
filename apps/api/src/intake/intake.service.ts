@@ -7,6 +7,7 @@ import {
   consumesGuestQuota,
   isClueSource,
   type ClueSource,
+  type IntelligentUiBlock,
 } from '@walker/shared/assistant';
 import { FEATURE_FAIL_CODES, RATE_LIMITS } from '@walker/shared/ops';
 import { newId } from '../common/crypto';
@@ -37,6 +38,8 @@ export interface IntakeInput {
   clientRequestId?: string;
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
+  onStatus?: (text: string) => void;
+  onUiBlock?: (block: IntelligentUiBlock) => void;
 }
 
 const CORRELATION_ID_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
@@ -152,6 +155,8 @@ export class IntakeService {
         sessionId: input.sessionId,
         ...(input.signal ? { signal: input.signal } : {}),
         ...(onNextStepDelta ? { onNextStepDelta } : {}),
+        ...(input.onStatus ? { onStatus: input.onStatus } : {}),
+        ...(input.onUiBlock ? { onUiBlock: input.onUiBlock } : {}),
       });
       if (input.signal?.aborted) {
         throw new Error('intake-aborted');
@@ -221,6 +226,8 @@ export class IntakeService {
       poolStatus: clue.poolStatus,
       sessionId: step.sessionId ?? input.sessionId ?? null,
       quickReplies: step.quickReplies ?? [],
+      ...(step.segments && step.segments.length > 0 ? { segments: step.segments } : {}),
+      ...(step.toolTrace && step.toolTrace.length > 0 ? { toolTrace: step.toolTrace } : {}),
     };
   }
 

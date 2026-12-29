@@ -7,3 +7,6 @@ export * from './conversation.js';
 export * from './conversation-ops.js';
 export * from './model-directory.js';
 export * from './model-catalog-data.js';
+export * from './site-profile.js';
+export * from './intelligent-ui.js';
+export * from './intelligent-ui-compiler.js';

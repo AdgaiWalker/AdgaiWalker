@@ -7,6 +7,7 @@ import {
   type AssistantStreamAccepted,
   type AssistantStreamEvent,
   type AssistantStreamResult,
+  type IntelligentUiBlock,
   type PublicAssistantStopStatus,
   type PublicConversationHistory,
   type PublicPlacementManifest,
@@ -35,6 +36,8 @@ export type IntakeStreamOptions = {
   clientRequestId?: string | null;
   signal?: AbortSignal;
   onDelta: (delta: string) => void;
+  onStatus?: (text: string) => void;
+  onUiBlock?: (block: IntelligentUiBlock) => void;
 };
 
 export interface AssistantResult extends AssistantStreamResult {}
@@ -128,6 +131,8 @@ export const publicApi = {
     clientRequestId,
     signal,
     onDelta,
+    onStatus,
+    onUiBlock,
   }: IntakeStreamOptions): Promise<IntakeResult> {
     return consumePostSse<IntakeStreamEvent, IntakeResult>({
       path: PUBLIC_API_ROUTES.intakeStream,
@@ -147,6 +152,14 @@ export const publicApi = {
           ? publicApi.intake(body, { source, history, sessionId, visitId, clientRequestId, signal })
           : undefined,
       onEvent: (event) => {
+        if (event.type === 'status') {
+          onStatus?.(event.text);
+          return undefined;
+        }
+        if (event.type === 'ui') {
+          onUiBlock?.(event.block);
+          return undefined;
+        }
         if (event.type === 'delta') {
           onDelta(event.delta);
           return undefined;

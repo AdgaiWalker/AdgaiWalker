@@ -1,6 +1,7 @@
 import {
   DEFAULT_QUICK_REPLIES,
   ruleNextStep,
+  type IntakeReplySegment,
   type NextStepBucketId,
 } from '@walker/shared/assistant';
 import type { SiteLocale } from '@walker/shared/i18n';
@@ -21,8 +22,12 @@ export type IntakeChatTurn = {
   error: string | null;
   relatedPosts?: IntakeRelatedPost[];
   degradedNotice?: string | null;
+  /** 流式生成中的工具调用状态提示 */
+  statusText?: string | null;
   /** 流式生成中的增量原文，结束后切为正式步骤排版 */
   streamingText?: string;
+  /** 流式生成中的交错段落（Markdown 与已到达的 Intelligent UI 块） */
+  streamingSegments?: IntakeReplySegment[];
   /** 本轮已通过 SSE 流式呈现，落定后跳过重复打字机重播 */
   streamed?: boolean;
   /** 首屏从 sessionStorage 还原，跳过重播逐字动效 */
@@ -55,7 +60,16 @@ export function saveStoredTurns(turns: IntakeChatTurn[]): void {
   try {
     const completed = turns
       .filter((turn) => Boolean(turn.answer))
-      .map(({ restored: _restored, streamed: _streamed, streamingText: _streamingText, ...rest }) => rest);
+      .map(
+        ({
+          restored: _restored,
+          streamed: _streamed,
+          streamingText: _streamingText,
+          streamingSegments: _streamingSegments,
+          statusText: _statusText,
+          ...rest
+        }) => rest,
+      );
     if (completed.length === 0) {
       window.sessionStorage.removeItem(STORAGE_CHAT_KEY);
     } else {
@@ -102,7 +116,7 @@ const EN_FALLBACK_NEXT_STEPS: Record<NextStepBucketId, string> = {
   productivity:
     'Pick your most repetitive task this week, note its trigger and time cost, and automate or template just one step first.',
   default:
-    'Tell me which part of Dora’s work you want to explore, or one task you are stuck on, and I will search her notes and suggest a concrete next step.',
+    'Tell me which part of Dora’s work you want to explore, or one task you are stuck on, and I will search his notes and suggest a concrete next step.',
 };
 
 const EN_GREETING_RE = /^(?:hi|hello|hey|good morning|good evening|who are you|你好|您好|嗨)[\s!！?？。.~～]*$/i;

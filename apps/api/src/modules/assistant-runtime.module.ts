@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AiNextStepAdapter } from '../adapters/ai-nextstep.adapter';
 import { DshAgentRunner } from '../adapters/dsh-agent.runner';
 import { FsModelDirectory } from '../adapters/fs-model-directory';
+import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { GeminiDirectRunner } from '../adapters/gemini-direct.runner';
 import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
@@ -34,13 +35,20 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
     },
     {
       provide: NEXT_STEP_STRATEGY,
-      inject: [APP_CONFIG, DshAgentRunner, FsSiteContentIndex, GeminiDirectRunner],
+      inject: [
+        APP_CONFIG,
+        DshAgentRunner,
+        FsSiteContentIndex,
+        GeminiDirectRunner,
+        FsPublicSnapshotRepository,
+      ],
       useFactory: (
         config: AppConfigPort,
         runner: DshAgentRunner,
         index: FsSiteContentIndex,
         gemini: GeminiDirectRunner,
-      ) => new AiNextStepAdapter(config, runner, index, undefined, undefined, gemini),
+        snapshotRepo: FsPublicSnapshotRepository,
+      ) => new AiNextStepAdapter(config, runner, index, undefined, undefined, gemini, snapshotRepo),
     },
     FsSiteContentIndex,
     { provide: RuleAssistantAdapter, useClass: RuleAssistantAdapter },

@@ -9,7 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { CLUE_QUOTA_MIN_LENGTH } from '@walker/shared/assistant';
+import { CLUE_QUOTA_MIN_LENGTH, type IntelligentUiBlock } from '@walker/shared/assistant';
 import { RATE_LIMITS, RATE_WINDOW_MINUTES } from '@walker/shared/ops';
 import { getGuestQuota } from '../adapters/prisma-guest-quota.adapter';
 import {
@@ -41,7 +41,12 @@ function toIntakeInput(
   body: IntakeRequestBody,
   anonId: string,
   ipKey: string,
-  extra?: { signal?: AbortSignal; onDelta?: (delta: string) => void },
+  extra?: {
+    signal?: AbortSignal;
+    onDelta?: (delta: string) => void;
+    onStatus?: (text: string) => void;
+    onUiBlock?: (block: IntelligentUiBlock) => void;
+  },
 ): IntakeInput {
   const visitId = sanitizeTelemetryId(body.visitId);
   const clientRequestId = sanitizeTelemetryId(body.clientRequestId);
@@ -111,8 +116,20 @@ export class IntakeController {
       const result = await this.intake.intake(
         toIntakeInput(body, anonId, extractClientIpKey(req), {
           signal: controller.signal,
+          onStatus: (text) => {
+            if (text && !controller.signal.aborted && !sse.isClosed()) {
+              sse.writeEvent('status', { type: 'status', text });
+            }
+          },
           onDelta: (delta) => {
-            if (delta) sse.writeEvent('delta', { type: 'delta', delta });
+            if (delta && !controller.signal.aborted && !sse.isClosed()) {
+              sse.writeEvent('delta', { type: 'delta', delta });
+            }
+          },
+          onUiBlock: (block) => {
+            if (!controller.signal.aborted && !sse.isClosed()) {
+              sse.writeEvent('ui', { type: 'ui', id: block.id, block });
+            }
           },
         }),
       );

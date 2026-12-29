@@ -123,6 +123,24 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             visitId: getJourneyVisitId(),
             clientRequestId,
             signal: controller.signal,
+            onStatus: (statusText) => {
+              if (!statusText || !mountedRef.current || requestSeqRef.current !== seq) return;
+              setTurns((prev) =>
+                prev.map((turn) => (turn.id === id ? { ...turn, statusText } : turn)),
+              );
+            },
+            onUiBlock: (block) => {
+              if (!mountedRef.current || requestSeqRef.current !== seq) return;
+              setTurns((prev) =>
+                prev.map((turn) => {
+                  if (turn.id !== id) return turn;
+                  const segs = [...(turn.streamingSegments ?? [])];
+                  if (segs.some((s) => s.type === 'ui' && s.block.id === block.id)) return turn;
+                  segs.push({ type: 'ui', block });
+                  return { ...turn, statusText: null, streamingSegments: segs };
+                }),
+              );
+            },
             onDelta: (delta) => {
               if (!delta || !mountedRef.current || requestSeqRef.current !== seq) return;
               if (!firstChunkTracked) {
@@ -130,9 +148,22 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
                 trackJourneyAct('ask_first_chunk', { surface: 'tools', clientRequestId });
               }
               setTurns((prev) =>
-                prev.map((turn) =>
-                  turn.id === id ? { ...turn, streamingText: `${turn.streamingText ?? ''}${delta}` } : turn,
-                ),
+                prev.map((turn) => {
+                  if (turn.id !== id) return turn;
+                  const segs = [...(turn.streamingSegments ?? [])];
+                  const last = segs[segs.length - 1];
+                  if (last && last.type === 'markdown') {
+                    segs[segs.length - 1] = { type: 'markdown', text: `${last.text}${delta}` };
+                  } else {
+                    segs.push({ type: 'markdown', text: delta });
+                  }
+                  return {
+                    ...turn,
+                    statusText: null,
+                    streamingText: `${turn.streamingText ?? ''}${delta}`,
+                    streamingSegments: segs,
+                  };
+                }),
               );
             },
           });
@@ -164,7 +195,15 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           setTurns((prev) =>
             prev.map((turn) =>
               turn.id === id
-                ? { ...turn, answer: done, error: null, degradedNotice, streamingText: undefined }
+                ? {
+                    ...turn,
+                    answer: done,
+                    error: null,
+                    degradedNotice,
+                    statusText: null,
+                    streamingText: undefined,
+                    streamingSegments: undefined,
+                  }
                 : turn,
             ),
           );

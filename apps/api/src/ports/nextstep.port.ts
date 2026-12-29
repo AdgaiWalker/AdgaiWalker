@@ -1,4 +1,9 @@
-import type { DegradeReason } from '@walker/shared/assistant';
+import type {
+  DegradeReason,
+  IntelligentUiBlock,
+  IntakeReplySegment,
+  IntakeToolTraceItem,
+} from '@walker/shared/assistant';
 
 export interface NextStepHistoryItem {
   role: 'user' | 'assistant';
@@ -15,6 +20,8 @@ export interface NextStepOptions {
   sessionId?: string;
   signal?: AbortSignal;
   onNextStepDelta?: (delta: string) => void;
+  onStatus?: (text: string) => void;
+  onUiBlock?: (block: IntelligentUiBlock) => void;
 }
 
 export interface NextStepResult {
@@ -32,6 +39,10 @@ export interface NextStepResult {
   sessionId?: string | null;
   /** 启发式延伸/追问选项 */
   quickReplies?: string[];
+  /** 生成式 UI 交错段落（Markdown 与声明式组件块） */
+  segments?: IntakeReplySegment[];
+  /** 本轮 Agent 调用站内工具的轨迹 */
+  toolTrace?: IntakeToolTraceItem[];
   elapsedMs?: number;
   firstChunkMs?: number | null;
   model?: string | null;
