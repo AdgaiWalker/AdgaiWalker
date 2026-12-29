@@ -154,7 +154,6 @@ export function TurnstileWidget({
           },
           'before-interactive-callback': () => {
             onStatusRef.current?.('interactive');
-            containerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
           },
           'after-interactive-callback': () => {
             onStatusRef.current?.('loading');
@@ -176,9 +175,6 @@ export function TurnstileWidget({
             onTokenRef.current(null);
           },
         });
-        if (forceVisible) {
-          containerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        }
       } catch {
         onStatusRef.current?.('error');
         onTokenRef.current(null);

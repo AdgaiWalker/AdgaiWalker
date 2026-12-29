@@ -515,7 +515,7 @@ describe('问（/tools）页面', () => {
     }
   });
 
-  it('Turnstile 触发 before-interactive-callback 时提示用户完成验证，完成后自动发送', async () => {
+  it('Turnstile 触发 before-interactive-callback 时弹出居中验证浮层，通过后自动关闭并续发', async () => {
     let beforeInteractive!: () => void;
     let emitToken!: (tok: string) => void;
     window.turnstile = {
@@ -546,8 +546,10 @@ describe('问（/tools）页面', () => {
       fireEvent.keyDown(screen.getByLabelText('描述你的卡点'), { key: 'Enter' });
 
       expect(await screen.findByRole('button', { name: '验证中…' })).toBeDisabled();
+      expect(screen.queryByRole('dialog')).toBeNull();
       beforeInteractive();
-      expect(await screen.findByText(/请完成下方人机验证/)).toBeInTheDocument();
+      expect(await screen.findByRole('dialog', { name: '确认一下你是真人' })).toBeInTheDocument();
+      expect(screen.getByText(/完成验证后将自动发送/)).toBeInTheDocument();
       expect(intakeStream).not.toHaveBeenCalled();
 
       emitToken('tok_human');
@@ -556,16 +558,19 @@ describe('问（/tools）页面', () => {
           expect.objectContaining({ turnstileToken: 'tok_human' }),
         ),
       );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     } finally {
       delete window.turnstile;
     }
   });
 
-  it('后端返回 turnstile-failed 时自动切为 appearance=always 让验证框可见', async () => {
+  it('后端返回 turnstile-failed 时弹出居中验证浮层（仅 1 次 always 挂载），通过后自动重发且不死循环', async () => {
     const appearances: Array<string | undefined> = [];
+    let latestCallback: ((tok: string) => void) | null = null;
     window.turnstile = {
       render: (_el, opts) => {
         appearances.push(opts.appearance);
+        latestCallback = opts.callback;
         if (appearances.length === 1) opts.callback('tok_bad');
         return `wid_${appearances.length}`;
       },
@@ -580,7 +585,9 @@ describe('问（/tools）页面', () => {
       rateWindowMinutes: 10,
       turnstileSiteKey: '0x4AAAAAA_fail',
     });
-    intakeStream.mockRejectedValueOnce(new ApiError('turnstile-failed', 'failed'));
+    intakeStream
+      .mockRejectedValueOnce(new ApiError('turnstile-failed', 'failed'))
+      .mockResolvedValueOnce(OK_RESULT);
 
     try {
       const user = userEvent.setup();
@@ -589,9 +596,75 @@ describe('问（/tools）页面', () => {
       await typeBody(user, '触发验证失败显式展示');
       await user.click(screen.getByRole('button', { name: '发送' }));
 
-      expect(await screen.findByText(/人机验证未通过，请在下方完成验证后重新发送/)).toBeInTheDocument();
+      expect(await screen.findByRole('dialog', { name: '确认一下你是真人' })).toBeInTheDocument();
+      expect(screen.getByText(/验证未通过，完成后自动重发/)).toBeInTheDocument();
       await waitFor(() => expect(appearances).toContain('always'));
       expect(appearances.filter((mode) => mode === 'always')).toHaveLength(1);
+
+      // 模拟用户在浮层完成验证 -> 自动收起浮层并续发原问题
+      latestCallback!('tok_retry_ok');
+      await waitFor(() =>
+        expect(intakeStream).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            body: '触发验证失败显式展示',
+            turnstileToken: 'tok_retry_ok',
+          }),
+        ),
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(await screen.findByText(OK_RESULT.nextStep)).toBeInTheDocument();
+    } finally {
+      delete window.turnstile;
+    }
+  });
+
+  it('连续两次 turnstile-failed 时停止自动重发（防死循环），按 Esc 或点关闭可收起浮层并保留原话', async () => {
+    let latestCallback: ((tok: string) => void) | null = null;
+    window.turnstile = {
+      render: (_el, opts) => {
+        latestCallback = opts.callback;
+        return 'wid_cap';
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    };
+    intakeConfig.mockResolvedValueOnce({
+      guestQuota: 15,
+      quotaMinLength: 4,
+      maxBodyLength: 400,
+      rateLimit: 20,
+      rateWindowMinutes: 10,
+      turnstileSiteKey: '0x4AAAAAA_cap',
+    });
+    intakeStream
+      .mockRejectedValueOnce(new ApiError('turnstile-failed', 'failed-1'))
+      .mockRejectedValueOnce(new ApiError('turnstile-failed', 'failed-2'))
+      .mockRejectedValueOnce(new ApiError('turnstile-failed', 'failed-3'));
+
+    try {
+      const user = userEvent.setup();
+      renderChat();
+      await waitFor(() => expect(latestCallback).toBeTypeOf('function'));
+      latestCallback!('tok_1');
+      await typeBody(user, '防死循环与关闭测试');
+      await user.click(screen.getByRole('button', { name: '发送' }));
+
+      expect(await screen.findByRole('dialog', { name: '确认一下你是真人' })).toBeInTheDocument();
+      // 第一次通过后会自动重发第 2 次
+      latestCallback!('tok_2');
+      await waitFor(() => expect(intakeStream).toHaveBeenCalledTimes(2));
+      // 第 2 次也失败后，再次拿到新 token 不再自动重发
+      latestCallback!('tok_3');
+      await new Promise((r) => setTimeout(r, 30));
+      expect(intakeStream).toHaveBeenCalledTimes(2);
+
+      // 打开浮层后按 Esc 关闭，保留原话且不再发请求
+      await user.click(screen.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(intakeStream).toHaveBeenCalledTimes(3));
+      expect(await screen.findByRole('dialog', { name: '确认一下你是真人' })).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByLabelText('描述你的卡点')).toHaveValue('防死循环与关闭测试');
     } finally {
       delete window.turnstile;
     }

@@ -2,8 +2,8 @@
  * 问（/tools）— 暖纸提问台：空态只有标题、自适书写卡与四条可点场景卡；
  * 对话展开后按需显现停止、追问与重新开始，异常无声接管。
  */
-import { RotateCcw } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
+import { RotateCcw, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { AskNavigationState } from '../components/paper/AskPostcard';
 import { IntakeChatThread } from '../components/ui/intake/IntakeChatThread';
@@ -19,10 +19,11 @@ export function ToolsPage() {
   const navigate = useNavigate();
   const { locale, t } = useI18n();
   const chat = useIntakeChat(locale);
-  const { turns, loading, onDraftChange, send, stop, reset } = chat;
+  const { turns, loading, onDraftChange, send, stop, reset, turnstileModalOpen, dismissTurnstileModal } = chat;
   const consumedAskRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const focusRafRef = useRef<number | null>(null);
+  const verifyTitleId = useId();
 
   const scheduleFocus = useCallback((fn: (el: HTMLTextAreaElement) => void = (el) => el.focus()) => {
     if (focusRafRef.current !== null) window.cancelAnimationFrame(focusRafRef.current);
@@ -61,6 +62,20 @@ export function ToolsPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [carried, location.pathname, location.search, navigate, onDraftChange, send]);
+
+  // 验证浮层打开时按 Esc 收起并保留原话
+  useEffect(() => {
+    if (!turnstileModalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dismissTurnstileModal();
+        scheduleFocus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [turnstileModalOpen, dismissTurnstileModal, scheduleFocus]);
 
   // 生成期间任意位置按 Esc 均可立即收回当轮并还原原话
   useEffect(() => {
@@ -112,9 +127,14 @@ export function ToolsPage() {
   }, [reset, scheduleFocus]);
 
   const hasTurns = turns.length > 0;
-  const onRetryVerify = (chat.turnstileSiteKey || chat.turnstileForceVisible) && chat.verifyNotice
+  const composerNotice = turnstileModalOpen ? null : chat.verifyNotice;
+  const onRetryVerify = (chat.turnstileSiteKey || chat.turnstileForceVisible) && composerNotice
     ? chat.retryTurnstile
     : undefined;
+  const verifyModalTitle = locale === 'en' ? 'Quick human check' : '确认一下你是真人';
+  const verifyCloseLabel = locale === 'en' ? 'Close' : '关闭';
+  const verifyRetryLabel = locale === 'en' ? 'Retry check' : '重试验证';
+  const showTurnstileHost = Boolean(chat.turnstileSiteKey || turnstileModalOpen);
 
   return (
     <div className={`measure ask-page ${hasTurns ? 'is-active' : 'is-empty'}`}>
@@ -142,7 +162,7 @@ export function ToolsPage() {
             draftOk={chat.draftOk}
             loading={loading}
             verifying={chat.verifying}
-            externalNotice={chat.verifyNotice}
+            externalNotice={composerNotice}
             onRetryVerify={onRetryVerify}
             onDraftChange={onDraftChange}
             onSend={handleSend}
@@ -179,7 +199,7 @@ export function ToolsPage() {
               draftOk={chat.draftOk}
               loading={loading}
               verifying={chat.verifying}
-              externalNotice={chat.verifyNotice}
+              externalNotice={composerNotice}
               onRetryVerify={onRetryVerify}
               onDraftChange={onDraftChange}
               onSend={handleSend}
@@ -188,16 +208,57 @@ export function ToolsPage() {
           </div>
         </>
       )}
-      {chat.turnstileSiteKey ? (
-        <div className="ask-turnstile-host">
-          <TurnstileWidget
-            siteKey={chat.turnstileSiteKey}
-            action="intake"
-            resetNonce={chat.turnstileResetNonce}
-            forceVisible={chat.turnstileForceVisible}
-            onToken={chat.onTurnstileToken}
-            onStatusChange={chat.onTurnstileStatusChange}
-          />
+      {showTurnstileHost ? (
+        <div
+          className={`ask-turnstile-host${turnstileModalOpen ? ' is-modal' : ''}`}
+          role={turnstileModalOpen ? 'dialog' : undefined}
+          aria-modal={turnstileModalOpen || undefined}
+          aria-labelledby={turnstileModalOpen ? verifyTitleId : undefined}
+          onClick={turnstileModalOpen ? (event) => {
+            if (event.target === event.currentTarget) {
+              dismissTurnstileModal();
+              scheduleFocus();
+            }
+          } : undefined}
+        >
+          <div className="ask-turnstile-card">
+            <div className="ask-turnstile-card-head">
+              <p id={verifyTitleId} className="ask-turnstile-card-title">{verifyModalTitle}</p>
+              <button
+                type="button"
+                className="omnibar-close"
+                aria-label={verifyCloseLabel}
+                onClick={() => {
+                  dismissTurnstileModal();
+                  scheduleFocus();
+                }}
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
+            {chat.turnstileSiteKey ? (
+              <TurnstileWidget
+                siteKey={chat.turnstileSiteKey}
+                action="intake"
+                resetNonce={chat.turnstileResetNonce}
+                forceVisible={chat.turnstileForceVisible}
+                onToken={chat.onTurnstileToken}
+                onStatusChange={chat.onTurnstileStatusChange}
+              />
+            ) : null}
+            <div className="ask-turnstile-card-foot">
+              {chat.verifyNotice ? (
+                <p className="ask-turnstile-card-note" role="alert">{chat.verifyNotice}</p>
+              ) : null}
+              <button
+                type="button"
+                className="quiet-btn ask-verify-retry"
+                onClick={chat.retryTurnstile}
+              >
+                {verifyRetryLabel}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

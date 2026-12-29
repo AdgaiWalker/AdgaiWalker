@@ -89,6 +89,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
   const [turnstileForceVisible, setTurnstileForceVisible] = useState(false);
+  const [turnstileModalOpen, setTurnstileModalOpen] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const turnsRef = useRef<IntakeChatTurn[]>(turns);
   turnsRef.current = turns;
@@ -101,6 +102,12 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const turnstileIssuedAtRef = useRef(0);
   const turnstileStatusRef = useRef<'idle' | TurnstileWidgetStatus>('idle');
   const turnstileWaitersRef = useRef<TurnstileWaiter[]>([]);
+  const pendingSendTextRef = useRef<string | null>(null);
+  const turnstileAutoRetryCountRef = useRef(0);
+  const verifyDismissedRef = useRef(false);
+  const sendRef = useRef<(text?: string, options?: { autoRetry?: boolean }) => Promise<void>>(
+    async () => {},
+  );
   const configResolvedRef = useRef(false);
   const configPromiseRef = useRef<Promise<string | null> | null>(null);
   const verifyingRef = useRef(false);
@@ -150,7 +157,20 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
       setTurnstileToken(token);
       if (token) {
         setVerifyNotice(null);
-        flushTurnstileWaiters(token);
+        setTurnstileModalOpen(false);
+        if (turnstileWaitersRef.current.length > 0) {
+          flushTurnstileWaiters(token);
+          return;
+        }
+        const queued = pendingSendTextRef.current;
+        if (queued) {
+          pendingSendTextRef.current = null;
+          queueMicrotask(() => {
+            if (mountedRef.current) {
+              void sendRef.current(queued, { autoRetry: true });
+            }
+          });
+        }
       }
     },
     [flushTurnstileWaiters],
@@ -164,10 +184,11 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           for (const waiter of turnstileWaitersRef.current) {
             waiter.extend(TURNSTILE_INTERACTIVE_WAIT_MS);
           }
+          setTurnstileModalOpen(true);
           setVerifyNotice(
             locale === 'en'
-              ? 'Please complete the check below — your question will send automatically.'
-              : '请完成下方人机验证，通过后将自动发送。',
+              ? 'Complete the check above — sends automatically.'
+              : '完成验证后将自动发送。',
           );
         }
         return;
@@ -179,6 +200,17 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     },
     [flushTurnstileWaiters, locale],
   );
+
+  const dismissTurnstileModal = useCallback(() => {
+    verifyDismissedRef.current = true;
+    pendingSendTextRef.current = null;
+    turnstileAutoRetryCountRef.current = 0;
+    verifyingRef.current = false;
+    setVerifying(false);
+    setTurnstileModalOpen(false);
+    setVerifyNotice(null);
+    flushTurnstileWaiters(null);
+  }, [flushTurnstileWaiters]);
 
   const waitForTurnstileToken = useCallback((timeoutMs = TURNSTILE_WAIT_MS): Promise<string | null> => {
     if (!turnstileSiteKeyRef.current) return Promise.resolve(null);
@@ -212,12 +244,14 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   }, []);
 
   const retryTurnstile = useCallback(() => {
+    verifyDismissedRef.current = false;
     setVerifyNotice(null);
     turnstileTokenRef.current = null;
     turnstileIssuedAtRef.current = 0;
     turnstileStatusRef.current = 'loading';
     setTurnstileToken(null);
     setTurnstileForceVisible(true);
+    setTurnstileModalOpen(true);
     if (!turnstileSiteKeyRef.current) {
       configResolvedRef.current = false;
       void ensureIntakeConfig();
@@ -261,9 +295,15 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   }, [abortInFlight]);
 
   const send = useCallback(
-    async (text?: string) => {
+    async (text?: string, options?: { autoRetry?: boolean }) => {
       const raw = (text ?? draft).trim();
       if (!isValidClueBody(raw) || inFlightRef.current || verifyingRef.current) return;
+
+      if (!options?.autoRetry) {
+        turnstileAutoRetryCountRef.current = 0;
+        pendingSendTextRef.current = null;
+      }
+      verifyDismissedRef.current = false;
 
       let usedToken: string | null = null;
       if (!configResolvedRef.current) {
@@ -276,7 +316,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           verifyingRef.current = false;
           if (mountedRef.current) setVerifying(false);
         }
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || verifyDismissedRef.current) return;
       }
 
       if (turnstileSiteKeyRef.current) {
@@ -299,15 +339,20 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             verifyingRef.current = false;
             if (mountedRef.current) setVerifying(false);
           }
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || verifyDismissedRef.current) return;
           if (!usedToken) {
+            if (turnstileAutoRetryCountRef.current < 1) {
+              turnstileAutoRetryCountRef.current += 1;
+              pendingSendTextRef.current = raw;
+            }
             setTurnstileForceVisible(true);
+            setTurnstileModalOpen(true);
             setTurnstileResetNonce((n) => n + 1);
             setDraft((current) => (current.trim() ? current : raw));
             setVerifyNotice(
               locale === 'en'
-                ? 'Please complete the verification box below, or retry verification.'
-                : '安全验证尚未就绪，请在下方完成验证或点击重试。',
+                ? 'Check not ready yet — sends automatically once done.'
+                : '验证尚未就绪，完成后自动发送。',
             );
             return;
           }
@@ -431,15 +476,20 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
                 configResolvedRef.current = false;
                 void ensureIntakeConfig();
               }
+              if (turnstileAutoRetryCountRef.current < 1) {
+                turnstileAutoRetryCountRef.current += 1;
+                pendingSendTextRef.current = raw;
+              }
               setTurnstileForceVisible(true);
+              setTurnstileModalOpen(true);
               if (!resetTriggeredInFinally) {
                 setTurnstileResetNonce((n) => n + 1);
               }
             }
             setVerifyNotice(
               locale === 'en'
-                ? 'Verification did not pass — please complete the check below and send again.'
-                : '人机验证未通过，请在下方完成验证后重新发送。',
+                ? 'Verification did not pass — retry above.'
+                : '验证未通过，完成后自动重发。',
             );
           } else if (errorCode === 'clue-body-too-long') {
             setVerifyNotice(
@@ -452,6 +502,8 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
         }
 
         if (result) {
+          turnstileAutoRetryCountRef.current = 0;
+          pendingSendTextRef.current = null;
           const done = result;
           const degradedNotice = done.aiUsedFlag ? null : buildDegradedNotice(done.degradeReason, locale);
           setTurns((prev) =>
@@ -523,10 +575,16 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     [draft, ensureIntakeConfig, locale, waitForTurnstileToken],
   );
 
+  sendRef.current = send;
+
   const reset = useCallback(() => {
     inFlightRef.current = null;
+    pendingSendTextRef.current = null;
+    turnstileAutoRetryCountRef.current = 0;
+    verifyDismissedRef.current = false;
     verifyingRef.current = false;
     setVerifying(false);
+    setTurnstileModalOpen(false);
     flushTurnstileWaiters(null);
     abortInFlight(false);
     setTurns([]);
@@ -554,9 +612,11 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     turnstileSiteKey,
     turnstileResetNonce,
     turnstileForceVisible,
+    turnstileModalOpen,
     verifyNotice,
     onTurnstileToken,
     onTurnstileStatusChange,
+    dismissTurnstileModal,
     retryTurnstile,
     onDraftChange: setDraft,
     send,
