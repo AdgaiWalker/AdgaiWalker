@@ -264,7 +264,7 @@ describe('createIntelligentUiStreamCompiler', () => {
             {
               type: 'card',
               when: { key: 'budget', eq: '3k' },
-              children: [{ type: 'text', text: '推荐组合' }],
+              children: [{ type: 'stat', label: '主力组合', value: '¥3080' }],
             },
           ],
         },
@@ -272,6 +272,48 @@ describe('createIntelligentUiStreamCompiler', () => {
       { citableTitles: CITABLE },
     )!;
     assert.equal(isDecorativeProseUiBlock(interactive), false);
+
+    // 复现真实翻车：choice 假 Tab + 2x2 grid 卡片墙（里面全是普通文字与引用）
+    const fakeTabCardGridCompiler = createIntelligentUiStreamCompiler({ citableTitles: CITABLE });
+    fakeTabCardGridCompiler.push(
+      '```walker-ui\n' +
+        JSON.stringify({
+          id: 'fake-tab-grid',
+          initialState: { dir: 'core' },
+          root: {
+            type: 'stack',
+            children: [
+              {
+                type: 'choice',
+                stateKey: 'dir',
+                label: '查看方向',
+                options: [
+                  { value: 'core', label: '核心工具与应用' },
+                  { value: 'agent', label: '底层 Agent 与方法论' },
+                ],
+              },
+              {
+                type: 'grid',
+                cols: 2,
+                when: { key: 'dir', eq: 'core' },
+                children: [
+                  { type: 'card', title: 'Ferry', children: [{ type: 'text', text: '人机协作世界协议。' }, { type: 'cite', slug: 'dora-gear' }] },
+                  { type: 'card', title: 'Minimal UX', children: [{ type: 'text', text: '专治满屏塑料卡片。' }] },
+                  { type: 'card', title: '物理 Bot', children: [{ type: 'text', text: '运行在 Linux 主机上的矩阵。' }] },
+                  { type: 'card', title: 'Jevify', children: [{ type: 'text', text: '在大模型前加一道门卫。' }] },
+                ],
+              },
+            ],
+          },
+        }) +
+        '\n```',
+    );
+    const fakeRes = fakeTabCardGridCompiler.finish();
+    assert.equal(fakeRes.uiBlocks.length, 0);
+    assert.equal(fakeRes.markdownText.includes('Ferry'), true);
+    assert.equal(fakeRes.markdownText.includes('Minimal UX'), true);
+    assert.equal(fakeRes.markdownText.includes('Jevify'), true);
+    assert.deepEqual(fakeRes.citations, [{ slug: 'dora-gear', title: '我的生产力装备：选装备三步法与实测清单' }]);
 
     const comparison = sanitizeIntelligentUiBlock(
       {
@@ -297,6 +339,88 @@ describe('createIntelligentUiStreamCompiler', () => {
       { citableTitles: CITABLE },
     )!;
     assert.equal(isDecorativeProseUiBlock(citeOnly), false);
+  });
+
+  it('sanitizes all 5 comprehension primitives and collects verified citations', () => {
+    const block = sanitizeIntelligentUiBlock(
+      {
+        id: 'comp-all',
+        root: {
+          type: 'stack',
+          children: [
+            {
+              type: 'diagram',
+              layout: 'layers',
+              title: '系统分层',
+              nodes: [
+                { id: 'base', label: '底座', detail: '本地存储与密钥', slug: 'dora-gear', url: 'https://goodloop.si' },
+                { id: 'bad', label: '越权', detail: '应拦截恶意协议', slug: 'secret-draft', url: 'javascript:alert(1)' },
+              ],
+              edges: [
+                { from: 'base', to: 'bad', label: '驱动' },
+                { from: 'base', to: 'ghost', label: '无效边' },
+              ],
+            },
+            {
+              type: 'calculator',
+              title: '装备预算',
+              budget: { label: '预算', min: 1000, max: 5000, defaultValue: 3000 },
+              items: [
+                { id: 'mac', label: '二手 M1 Pro', price: 2800, defaultSelected: true, slug: 'used-macbook-guide' },
+                { id: 'scr', label: '便携屏', price: 280, defaultSelected: true },
+              ],
+              presets: [{ label: '极省', budget: 3200, selected: ['mac', 'ghost'] }],
+            },
+            {
+              type: 'compare',
+              options: [
+                { id: 'a', name: '方案 A', slug: 'dora-gear' },
+                { id: 'b', name: '方案 B' },
+              ],
+              criteria: [{ label: '成本', values: [{ text: '低', score: 9, highlight: true }, { text: '中', score: 3 }] }],
+            },
+            {
+              type: 'steps',
+              steps: [
+                { id: 's1', title: '第一步', summary: '选小痛点', command: 'echo hi', slug: 'dora-gear' },
+                { id: 's2', title: '第二步', summary: '跑通闭环' },
+              ],
+            },
+            {
+              type: 'bars',
+              items: [
+                { label: 'M1 Pro', value: 2800, tone: 'accent' },
+                { label: '便携屏', value: 280, tone: 'ok' },
+              ],
+            },
+          ],
+        },
+      },
+      { citableTitles: CITABLE },
+    );
+
+    assert.ok(block);
+    assert.equal(isDecorativeProseUiBlock(block), false);
+    if (block.root.type !== 'stack') return;
+    assert.equal(block.root.children.length, 5);
+    const diag = block.root.children[0]!;
+    if (diag.type === 'diagram') {
+      assert.equal(diag.nodes[1]?.slug, undefined);
+      assert.equal(diag.nodes[1]?.url, undefined);
+      assert.equal(diag.edges?.length, 1);
+    }
+    const calc = block.root.children[1]!;
+    if (calc.type === 'calculator') {
+      assert.deepEqual(calc.presets?.[0]?.selected, ['mac']);
+    }
+    const cmp = block.root.children[2]!;
+    if (cmp.type === 'compare') {
+      assert.equal(cmp.criteria[0]?.values[0]?.score, 5);
+    }
+    assert.deepEqual(collectCitationsFromUiBlock(block), [
+      { slug: 'dora-gear', title: '我的生产力装备：选装备三步法与实测清单' },
+      { slug: 'used-macbook-guide', title: '二手 MacBook 选购指南' },
+    ]);
   });
 
   it('strips blocked code fences while keeping walker-ui blocks intact', () => {

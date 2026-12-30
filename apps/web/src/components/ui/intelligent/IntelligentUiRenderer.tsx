@@ -23,6 +23,13 @@ import { dualEntry } from '../../../shared/dual-entry';
 import { trackJourneyAct } from '../../../shared/journey-probe';
 import { WEB_ROUTES } from '../../../shared/routes';
 import { BrowseLink, postHref } from '../../paper/EntryList';
+import {
+  BarsWidget,
+  CalculatorWidget,
+  CompareWidget,
+  DiagramWidget,
+  StepsWidget,
+} from './ComprehensionWidgets';
 
 export interface IntelligentUiRendererProps {
   block: IntelligentUiBlock;
@@ -475,6 +482,61 @@ function UiNodeView({
         </button>
       );
     }
+    case 'diagram':
+      return (
+        <DiagramWidget
+          node={node}
+          pathKey={pathKey}
+          renderText={renderText}
+          onAsk={onAsk}
+          disabled={disabled}
+          copyApi={copyApi}
+        />
+      );
+    case 'calculator':
+      return (
+        <CalculatorWidget
+          node={node}
+          pathKey={pathKey}
+          renderText={renderText}
+          onAsk={onAsk}
+          disabled={disabled}
+          copyApi={copyApi}
+        />
+      );
+    case 'compare':
+      return (
+        <CompareWidget
+          node={node}
+          pathKey={pathKey}
+          renderText={renderText}
+          onAsk={onAsk}
+          disabled={disabled}
+          copyApi={copyApi}
+        />
+      );
+    case 'steps':
+      return (
+        <StepsWidget
+          node={node}
+          pathKey={pathKey}
+          renderText={renderText}
+          onAsk={onAsk}
+          disabled={disabled}
+          copyApi={copyApi}
+        />
+      );
+    case 'bars':
+      return (
+        <BarsWidget
+          node={node}
+          pathKey={pathKey}
+          renderText={renderText}
+          onAsk={onAsk}
+          disabled={disabled}
+          copyApi={copyApi}
+        />
+      );
   }
 }
 

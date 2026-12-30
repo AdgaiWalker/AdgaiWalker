@@ -12,6 +12,7 @@ import {
   extractStreamedAnswer,
   extractStreamedNextStep,
   parseAiNextStepOutput,
+  SITE_OWNER_PROFILE,
   type DegradeReason,
 } from '@walker/shared/assistant';
 import type { AppConfigPort } from '../config/config.port';
@@ -57,6 +58,25 @@ function buildCatalogSummary(entries: readonly SiteContentFullEntry[]): string {
       return `- ${entry.slug} | ${dateTag}《${entry.title}》 | ${entry.summary}`;
     })
     .join('\n');
+}
+
+function buildCompactProfileSummary(): string {
+  const workLines = SITE_OWNER_PROFILE.work.map((w) => {
+    const ref = w.link ? ` (${w.link})` : '';
+    return `- ${w.name}${ref}：${w.story}`;
+  });
+  const projectLines = SITE_OWNER_PROFILE.projects.map((p) => {
+    if (p.isPrivate) return `- ${p.name}（私有开发中，禁挂外链）：${p.story}`;
+    const ref = p.slug ? ` (站内: ${p.slug}${p.link ? ` | ${p.link}` : ''})` : p.link ? ` (${p.link})` : '';
+    return `- ${p.name}${ref}：${p.story}`;
+  });
+  return [
+    `主线（2026-12）：数据留本地、控制权归用户；GitHub: https://github.com/AdgaiWalker；站点: https://www.iwalk.pro`,
+    '工作室与站点：',
+    ...workLines,
+    '代表工具与项目：',
+    ...projectLines,
+  ].join('\n');
 }
 
 function buildAgentUserPrompt(
@@ -182,13 +202,14 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
             model: targetModel,
             catalogSummary: buildCatalogSummary(entries),
             currentDate: new Date().toISOString().slice(0, 10),
+            profileSummary: buildCompactProfileSummary(),
           }),
           prompt: buildAgentUserPrompt(body, options?.history, options?.sessionId),
           tools: SITE_AGENT_TOOL_DECLARATIONS,
           executeTool,
           citableTitles: titleBySlug,
           maxToolHops: 3,
-          maxOutputTokens: 1024,
+          maxOutputTokens: 2048,
           timeoutMs: Math.max(this.timeoutMs, 45_000),
           sessionId: options?.sessionId,
           ...(options?.signal ? { signal: options.signal } : {}),

@@ -460,22 +460,40 @@ describe('AiNextStepAdapter', () => {
       resolveTarget: () => ({ transport: 'sdk', model: 'gemini-3.5-flash-lite', apiKey: 'k' }),
       async runAgent(input: { onText?: (delta: string) => void; systemInstruction: string }) {
         expect(input.systemInstruction).toContain('[2026-12-20]');
-        expect(input.systemInstruction).toContain('反例红线');
+        expect(input.systemInstruction).toContain('DoraVoice');
+        expect(input.systemInstruction).toContain('diagram');
+        expect(input.systemInstruction).toContain('calculator');
         const full = [
           '可以试试这几个方向：\n',
           '```walker-ui\n',
           JSON.stringify({
             id: 'static-ideas',
+            initialState: { dir: 'core' },
             root: {
               type: 'stack',
               children: [
-                { type: 'card', title: '方向一', children: [{ type: 'text', text: '先从身边小问题动手做最小工具。' }] },
                 {
-                  type: 'card',
-                  title: '方向二',
+                  type: 'choice',
+                  stateKey: 'dir',
+                  options: [
+                    { value: 'core', label: '核心工具' },
+                    { value: 'agent', label: '方法论' },
+                  ],
+                },
+                {
+                  type: 'grid',
+                  cols: 2,
+                  when: { key: 'dir', eq: 'core' },
                   children: [
-                    { type: 'text', text: '用免费额度低成本验证你的想法。' },
-                    { type: 'cite', slug: 'ai-low-cost-access' },
+                    { type: 'card', title: '方向一', children: [{ type: 'text', text: '先从身边小问题动手做最小工具。' }] },
+                    {
+                      type: 'card',
+                      title: '方向二',
+                      children: [
+                        { type: 'text', text: '用免费额度低成本验证你的想法。' },
+                        { type: 'cite', slug: 'ai-low-cost-access' },
+                      ],
+                    },
                   ],
                 },
               ],

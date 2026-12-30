@@ -189,9 +189,140 @@
 .iui-btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .iui-btn-quiet { background: transparent; border-color: transparent; color: var(--soft); padding-inline: 0.35rem; }
 
+/* ========== Intelligent UI 高体感理解型原语（diagram / calculator / compare / steps / bars） ========== */
+.iui-widget-title { font: 600 0.94rem/1.4 var(--serif); color: var(--ink); margin-bottom: 0.45rem; }
+.iui-widget-caption { margin: 0.45rem 0 0; font: 400 0.8rem/1.45 var(--sans); color: var(--muted); }
+.iui-inline-ref { display: inline-flex; align-items: center; gap: 0.25rem; font: 400 0.82rem/1.4 var(--serif); color: var(--ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--rule-strong); }
+.iui-inline-ref:hover { color: var(--accent); text-decoration-color: var(--accent); }
+.iui-diagram-badge { display: inline-flex; align-items: center; padding: 0.08rem 0.42rem; border-radius: 999px; border: 1px solid var(--rule); background: var(--ground); font: 500 0.72rem/1.3 var(--sans); color: var(--soft); white-space: nowrap; }
+
+/* Diagram */
+.iui-diagram { display: flex; flex-direction: column; gap: 0.5rem; }
+.iui-diagram-layers { display: flex; flex-direction: column; gap: 0; }
+.iui-diagram-band { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.65rem 0.85rem; border: 1px solid var(--rule); border-left: 3px solid var(--rule-strong); border-radius: var(--radius); background: var(--sheet); color: var(--ink); text-align: left; cursor: pointer; transition: border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
+.iui-diagram-band:hover { border-color: var(--rule-strong); background: var(--ground); }
+.iui-diagram-band.is-active { border-color: color-mix(in srgb, var(--accent) 40%, var(--rule)); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--card)); }
+.iui-diagram-index { flex-shrink: 0; font: 500 0.74rem/1 var(--mono); color: var(--muted); letter-spacing: 0.04em; }
+.iui-diagram-band.is-active .iui-diagram-index, .iui-diagram-node.is-active .iui-diagram-index { color: var(--accent); }
+.iui-diagram-band-body { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+.iui-diagram-node-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; font: 600 0.9rem/1.35 var(--sans); color: var(--ink); }
+.iui-diagram-sub { font: 400 0.78rem/1.4 var(--sans); color: var(--muted); }
+.iui-diagram-vconn { display: flex; align-items: center; justify-content: center; gap: 0.35rem; height: 22px; color: var(--rule-strong); }
+.iui-diagram-edge-label { font: 400 0.72rem/1 var(--sans); color: var(--muted); }
+
+.iui-diagram-chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.45rem 0.2rem; }
+.iui-diagram-node { flex: 1 1 8.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; padding: 0.65rem 0.75rem; border: 1px solid var(--rule); border-top: 2.5px solid var(--rule-strong); border-radius: var(--radius); background: var(--sheet); color: var(--ink); text-align: left; cursor: pointer; transition: border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
+.iui-diagram-node:hover { border-color: var(--rule-strong); background: var(--ground); }
+.iui-diagram-node.is-active { border-color: color-mix(in srgb, var(--accent) 40%, var(--rule)); border-top-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--card)); }
+.iui-diagram-node-label { font: 600 0.88rem/1.35 var(--sans); color: var(--ink); }
+.iui-diagram-hconn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; color: var(--rule-strong); padding: 0 0.1rem; }
+.iui-diagram-loop-note { width: 100%; display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.15rem; font: 400 0.78rem/1.3 var(--sans); color: var(--muted); }
+
+.iui-diagram-inspector { margin-top: 0.2rem; padding: 0.75rem 0.9rem; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--rule)); border-radius: var(--radius); background: var(--ground); display: flex; flex-direction: column; gap: 0.4rem; }
+.iui-diagram-inspector-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.iui-diagram-inspector-title { font: 600 0.92rem/1.4 var(--serif); color: var(--ink); }
+.iui-diagram-inspector-detail { margin: 0; font: 400 0.88rem/1.6 var(--sans); color: var(--soft); }
+.iui-diagram-inspector-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.85rem; }
+.iui-diagram-ask-btn { font-size: 0.78rem; }
+
+/* Calculator */
+.iui-calc { display: flex; flex-direction: column; gap: 0.7rem; }
+.iui-calc-presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.iui-calc-preset { padding: 0.28rem 0.68rem; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--soft); font: 400 0.8rem/1.35 var(--sans); cursor: pointer; transition: all var(--t-micro) var(--ease); }
+.iui-calc-preset:hover { border-color: var(--rule-strong); color: var(--ink); }
+.iui-calc-preset.is-active { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+.iui-calc-summary { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.75rem 0.9rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); }
+.iui-calc-metrics { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.iui-calc-metric { display: flex; align-items: baseline; gap: 0.45rem; }
+.iui-calc-metric-label { font: 400 0.8rem/1.3 var(--sans); color: var(--muted); }
+.iui-calc-total { font: 600 1.3rem/1.2 var(--serif); color: var(--ink); font-variant-numeric: tabular-nums; }
+.iui-calc-total.is-over { color: var(--accent); }
+.iui-calc-delta { font: 500 0.8rem/1.3 var(--mono); padding: 0.16rem 0.5rem; border-radius: 999px; }
+.iui-calc-delta.is-ok { color: #1f5c3a; background: color-mix(in srgb, #1f5c3a 10%, var(--card)); }
+.iui-calc-delta.is-over { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+.iui-calc-bar-track { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
+.iui-calc-bar-fill { height: 100%; border-radius: 999px; transition: width 180ms var(--ease), background-color 180ms var(--ease); }
+.iui-calc-bar-fill.is-ok { background: #2c6e49; }
+.iui-calc-bar-fill.is-over { background: var(--accent); }
+.iui-calc-slider-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.65rem; }
+.iui-calc-slider-label { font: 400 0.8rem/1.3 var(--sans); color: var(--soft); white-space: nowrap; }
+.iui-calc-range { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.iui-calc-slider-val { font: 500 0.84rem/1.3 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; min-width: 4.5rem; text-align: right; }
+.iui-calc-items { display: flex; flex-direction: column; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.iui-calc-item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0.7rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card); transition: border-color var(--t-micro) var(--ease), background var(--t-micro) var(--ease); }
+.iui-calc-item.is-selected { border-color: var(--rule-strong); background: var(--sheet); }
+.iui-calc-item-label { display: flex; flex: 1; align-items: flex-start; gap: 0.5rem; cursor: pointer; min-width: 0; }
+.iui-calc-item-label input { margin-top: 0.22rem; accent-color: var(--accent); }
+.iui-calc-item-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.iui-calc-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.4rem; font: 500 0.88rem/1.4 var(--sans); color: var(--ink); }
+.iui-calc-item-note { font: 400 0.78rem/1.4 var(--sans); color: var(--muted); }
+.iui-calc-item-right { display: flex; flex-direction: column; align-items: flex-end; gap: 0.18rem; flex-shrink: 0; }
+.iui-calc-price { font: 500 0.86rem/1.3 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Compare Matrix */
+.iui-compare { display: flex; flex-direction: column; gap: 0.4rem; }
+.iui-compare-table { width: 100%; border-collapse: collapse; font: 400 0.85rem/1.5 var(--sans); text-align: left; }
+.iui-compare-table caption { padding: 0.45rem 0.65rem; font-size: 0.8rem; color: var(--muted); text-align: left; caption-side: top; border-bottom: 1px solid var(--rule); background: var(--sheet); }
+.iui-compare-table th, .iui-compare-table td { padding: 0.58rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.iui-compare-table thead th { background: var(--sheet); }
+.iui-compare-table tbody tr:last-child th, .iui-compare-table tbody tr:last-child td { border-bottom: 0; }
+.iui-compare-dim-col { width: 20%; font-weight: 500; color: var(--muted); }
+.iui-compare-dim-cell { font-weight: 500; color: var(--soft); white-space: nowrap; }
+.iui-compare-opt-head { display: flex; flex-direction: column; gap: 0.18rem; }
+.iui-compare-opt-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font: 600 0.9rem/1.35 var(--serif); color: var(--ink); }
+.iui-compare-opt-tag { font: 400 0.76rem/1.35 var(--sans); color: var(--muted); }
+.iui-compare-cell.is-highlight { background: color-mix(in srgb, var(--accent) 5%, var(--card)); }
+.iui-compare-val-text { display: block; color: var(--ink); }
+.iui-compare-score { display: inline-flex; gap: 3px; margin-top: 0.3rem; }
+.iui-score-seg { width: 12px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.iui-score-seg.is-filled { background: var(--ink); }
+.iui-compare-cell.is-highlight .iui-score-seg.is-filled { background: var(--accent); }
+
+/* Steps */
+.iui-steps { display: flex; flex-direction: column; gap: 0.65rem; }
+.iui-steps-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.iui-steps-progress { font: 500 0.78rem/1.3 var(--mono); color: var(--muted); white-space: nowrap; }
+.iui-steps-rail { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.iui-step-tab { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.38rem 0.68rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--sheet); color: var(--soft); font: 400 0.82rem/1.35 var(--sans); cursor: pointer; transition: all var(--t-micro) var(--ease); }
+.iui-step-tab:hover { border-color: var(--rule-strong); color: var(--ink); }
+.iui-step-tab.is-active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--card)); color: var(--ink); font-weight: 500; }
+.iui-step-tab.is-done .iui-step-num { background: #2c6e49; color: #fff; border-color: #2c6e49; }
+.iui-step-num { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; border: 1px solid var(--rule-strong); font: 500 0.7rem/1 var(--mono); color: var(--muted); flex-shrink: 0; }
+.iui-step-tab.is-active .iui-step-num { border-color: var(--accent); color: var(--accent); }
+.iui-step-stage { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem 0.95rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--ground); }
+.iui-step-stage-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45rem; }
+.iui-step-badge { font: 500 0.74rem/1 var(--mono); color: var(--accent); }
+.iui-step-stage-title { margin: 0; font: 600 0.96rem/1.4 var(--serif); color: var(--ink); }
+.iui-step-summary { margin: 0; font: 400 0.9rem/1.6 var(--sans); color: var(--ink); }
+.iui-step-detail { margin: 0; font: 400 0.84rem/1.6 var(--sans); color: var(--soft); }
+.iui-step-pitfall { display: flex; align-items: flex-start; gap: 0.4rem; padding: 0.48rem 0.65rem; border-left: 2.5px solid #a15212; border-radius: 0 var(--radius) var(--radius) 0; background: color-mix(in srgb, #a15212 7%, var(--card)); font: 400 0.82rem/1.5 var(--sans); color: #7a3e0d; }
+.iui-step-pitfall svg { flex-shrink: 0; margin-top: 0.16rem; }
+.iui-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem 0.9rem; margin-top: 0.15rem; }
+
+/* Bars */
+.iui-bars { display: flex; flex-direction: column; gap: 0.55rem; }
+.iui-bars-list { display: flex; flex-direction: column; gap: 0.6rem; }
+.iui-bar-row { display: flex; flex-direction: column; gap: 0.22rem; }
+.iui-bar-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.iui-bar-label { font: 500 0.86rem/1.35 var(--sans); color: var(--ink); }
+.iui-bar-val { font: 500 0.82rem/1.3 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.iui-bar-track { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 7%, transparent); overflow: hidden; }
+.iui-bar-fill { height: 100%; border-radius: 999px; transition: width 240ms var(--ease); }
+.iui-bar-default { background: color-mix(in srgb, var(--ink) 62%, var(--ground)); }
+.iui-bar-accent { background: var(--accent); }
+.iui-bar-ok { background: #2c6e49; }
+.iui-bar-warn { background: #b5651d; }
+.iui-bar-note { font: 400 0.78rem/1.35 var(--sans); color: var(--muted); }
+
 @media (max-width: 36rem) {
   .iui-root { padding: 0.75rem 0.8rem; }
   .iui-cols-2, .iui-cols-3 { grid-template-columns: minmax(0, 1fr); }
   .iui-checklist-item { flex-direction: column; align-items: stretch; }
   .iui-help-btn { align-self: flex-end; }
+  .iui-diagram-chain { flex-direction: column; }
+  .iui-diagram-hconn { transform: rotate(90deg); height: 22px; }
+  .iui-calc-slider-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .iui-calc-slider-label { grid-column: 1 / -1; }
+  .iui-calc-item { flex-direction: column; align-items: stretch; }
+  .iui-calc-item-right { flex-direction: row; align-items: center; justify-content: space-between; }
 }

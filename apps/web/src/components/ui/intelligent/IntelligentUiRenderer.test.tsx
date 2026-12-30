@@ -113,4 +113,105 @@ describe('IntelligentUiRenderer', () => {
     fireEvent.click(screen.getByRole('button', { name: '复制' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('请问这台便携屏单线供电功率是多少瓦？'));
   });
+
+  it('renders comprehension widgets: diagram, calculator, compare, steps, and bars', async () => {
+    const onAsk = vi.fn();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    const compBlock: IntelligentUiBlock = {
+      id: 'comp-widgets',
+      version: 1,
+      root: {
+        type: 'stack',
+        gap: 'md',
+        children: [
+          {
+            type: 'diagram',
+            layout: 'layers',
+            title: '个人 Bot 三层栈',
+            nodes: [
+              { id: 'base', label: '底座', sublabel: '本地数据与密钥', detail: '所有资产留在自己电脑。', slug: 'dora-gear', title: '我的生产力装备' },
+              { id: 'core', label: '内核', sublabel: '模型 + Harness', detail: '负责调度与执行。', askPrompt: '内核怎么搭？' },
+            ],
+            edges: [{ from: 'base', to: 'core', label: '支撑' }],
+          },
+          {
+            type: 'calculator',
+            title: '3000 元装备预算器',
+            unit: '¥',
+            budget: { label: '预算上限', min: 1000, max: 5000, step: 100, defaultValue: 3000 },
+            items: [
+              { id: 'mac', label: '二手 M1 Pro', price: 2800, defaultSelected: true },
+              { id: 'scr', label: '便携屏', price: 280, defaultSelected: true },
+            ],
+            presets: [{ label: '只要主机', budget: 3000, selected: ['mac'] }],
+          },
+          {
+            type: 'compare',
+            title: '路线对比',
+            options: [
+              { id: 'a', name: '方案 A', badge: '推荐' },
+              { id: 'b', name: '方案 B' },
+            ],
+            criteria: [
+              { label: '成本', values: [{ text: '低', score: 5, highlight: true }, { text: '高', score: 2 }] },
+            ],
+          },
+          {
+            type: 'steps',
+            title: '入门路线',
+            steps: [
+              { id: 's1', title: '选小场景', summary: '先挑一个高频小痛点。', command: 'echo start', pitfall: '别一上来做大系统' },
+              { id: 's2', title: '留底复盘', summary: '把验证过的步骤存成 Skill。' },
+            ],
+          },
+          {
+            type: 'bars',
+            title: '月开销对比',
+            unit: '元',
+            items: [
+              { label: '原价订阅', value: 150, tone: 'warn' },
+              { label: '优化后', value: 45, tone: 'ok' },
+            ],
+          },
+        ],
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <IntelligentUiRenderer block={compBlock} onAsk={onAsk} />
+      </MemoryRouter>,
+    );
+
+    // diagram 点击切换详情并支持追问
+    expect(screen.getByText('所有资产留在自己电脑。')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /02.*内核/ }));
+    expect(screen.getByText('负责调度与执行。')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '展开追问' }));
+    expect(onAsk).toHaveBeenCalledWith('内核怎么搭？');
+
+    // calculator 初始 ¥3,080 超出 ¥80，切换预设后变为余量 ¥200
+    expect(screen.getByText('超出 ¥80')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '只要主机' }));
+    expect(screen.getByText('余量 ¥200')).toBeInTheDocument();
+
+    // compare 渲染
+    expect(screen.getByText('方案 A')).toBeInTheDocument();
+    expect(screen.getByText('方案 B')).toBeInTheDocument();
+
+    // steps 复制命令 + 完成下一步
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('echo start'));
+    expect(screen.getByText(/别一上来做大系统/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '完成并看下一步' }));
+    expect(screen.getByText('已完成 1/2')).toBeInTheDocument();
+    expect(screen.getByText('把验证过的步骤存成 Skill。')).toBeInTheDocument();
+
+    // bars 渲染
+    expect(screen.getByText('150元')).toBeInTheDocument();
+    expect(screen.getByText('45元')).toBeInTheDocument();
+  });
 });

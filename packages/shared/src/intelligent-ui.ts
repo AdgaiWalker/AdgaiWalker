@@ -1,7 +1,9 @@
 /**
  * Intelligent UI 声明式原语契约与安全校验（参考 OpenAI Intelligent UI 架构）。
  *
- * 17 个暖纸设计系统原语（零任意 HTML / eval / SVG），支持：
+ * 22 个暖纸设计系统原语（零任意 HTML / eval / SVG），包含 5 个高体感理解型原语：
+ * - diagram（可点击分层/流程/闭环图）、calculator（预算滑块与配件实时计算器）、
+ *   compare（带强度条的高亮对比矩阵）、steps（编号步骤导览）、bars（横向对比柱图）
  * - 局部响应状态（`initialState` + `when` 条件显隐 + `{{key}}` 模板插值）
  * - 服务端 fail-closed 消毒（核验 citableTitles、拦截危险协议、限制树深度与节点数）
  * - 流式渲染期间的稳定 `block.id` 状态保持
@@ -79,6 +81,101 @@ export type UiNode =
       label: string;
       variant?: 'primary' | 'secondary' | 'quiet';
       action: UiAction;
+    })
+  // Comprehension-first visual / interactive primitives (5)
+  | (UiBaseNode & {
+      type: 'diagram';
+      layout: 'layers' | 'flow' | 'cycle';
+      title?: string;
+      caption?: string;
+      nodes: Array<{
+        id: string;
+        label: string;
+        sublabel?: string;
+        detail: string;
+        badge?: string;
+        slug?: string;
+        title?: string;
+        url?: string;
+        askPrompt?: string;
+      }>;
+      edges?: Array<{ from: string; to: string; label?: string }>;
+    })
+  | (UiBaseNode & {
+      type: 'calculator';
+      title?: string;
+      unit?: string;
+      budget: {
+        label: string;
+        min: number;
+        max: number;
+        step?: number;
+        defaultValue: number;
+      };
+      items: Array<{
+        id: string;
+        label: string;
+        price: number;
+        note?: string;
+        category?: string;
+        defaultSelected?: boolean;
+        slug?: string;
+        title?: string;
+      }>;
+      presets?: Array<{
+        label: string;
+        budget: number;
+        selected: string[];
+      }>;
+    })
+  | (UiBaseNode & {
+      type: 'compare';
+      title?: string;
+      caption?: string;
+      options: Array<{
+        id: string;
+        name: string;
+        tagline?: string;
+        badge?: string;
+        slug?: string;
+        title?: string;
+      }>;
+      criteria: Array<{
+        label: string;
+        values: Array<{
+          text: string;
+          score?: number;
+          highlight?: boolean;
+        }>;
+      }>;
+    })
+  | (UiBaseNode & {
+      type: 'steps';
+      title?: string;
+      steps: Array<{
+        id: string;
+        title: string;
+        summary: string;
+        detail?: string;
+        command?: string;
+        pitfall?: string;
+        slug?: string;
+        titleRef?: string;
+        helpPrompt?: string;
+      }>;
+    })
+  | (UiBaseNode & {
+      type: 'bars';
+      title?: string;
+      subtitle?: string;
+      unit?: string;
+      items: Array<{
+        label: string;
+        value: number;
+        displayValue?: string;
+        note?: string;
+        tone?: 'default' | 'accent' | 'ok' | 'warn';
+      }>;
     });
 
 export interface IntelligentUiBlock {
@@ -515,6 +612,275 @@ export function sanitizeIntelligentUiBlock(
           action,
         });
       }
+      case 'diagram': {
+        if (!Array.isArray(input.nodes)) return null;
+        const layout =
+          input.layout === 'layers' || input.layout === 'flow' || input.layout === 'cycle'
+            ? input.layout
+            : 'flow';
+        const nodes: Extract<UiNode, { type: 'diagram' }>['nodes'] = [];
+        const seenIds = new Set<string>();
+        for (const rawNode of input.nodes.slice(0, 8)) {
+          if (!isRecord(rawNode)) continue;
+          const id = sanitizeKey(rawNode.id) ?? `n-${nodes.length + 1}`;
+          if (seenIds.has(id)) continue;
+          const label = sanitizeText(rawNode.label, 64);
+          const detail = sanitizeText(rawNode.detail, 400);
+          if (!label || !detail) continue;
+          seenIds.add(id);
+          const sublabel = sanitizeText(rawNode.sublabel, 80) ?? undefined;
+          const badge = sanitizeText(rawNode.badge, 32) ?? undefined;
+          const askPrompt = sanitizeText(rawNode.askPrompt, 180) ?? undefined;
+          const rawSlug = typeof rawNode.slug === 'string' ? rawNode.slug.trim() : '';
+          const authTitle = rawSlug ? options.citableTitles.get(rawSlug) : undefined;
+          const url = sanitizeSafeHttpUrl(rawNode.url) ?? undefined;
+          nodes.push({
+            id,
+            label,
+            detail,
+            ...(sublabel ? { sublabel } : {}),
+            ...(badge ? { badge } : {}),
+            ...(authTitle ? { slug: rawSlug, title: authTitle } : {}),
+            ...(url ? { url } : {}),
+            ...(askPrompt ? { askPrompt } : {}),
+          });
+        }
+        if (nodes.length < 2) return null;
+        const edges: NonNullable<Extract<UiNode, { type: 'diagram' }>['edges']> = [];
+        if (Array.isArray(input.edges)) {
+          for (const rawEdge of input.edges.slice(0, 12)) {
+            if (!isRecord(rawEdge)) continue;
+            const from = sanitizeKey(rawEdge.from);
+            const to = sanitizeKey(rawEdge.to);
+            if (!from || !to || !seenIds.has(from) || !seenIds.has(to) || from === to) continue;
+            const label = sanitizeText(rawEdge.label, 48) ?? undefined;
+            edges.push({ from, to, ...(label ? { label } : {}) });
+          }
+        }
+        const title = sanitizeText(input.title, 120) ?? undefined;
+        const caption = sanitizeText(input.caption, 200) ?? undefined;
+        return withWhen({
+          type: 'diagram',
+          layout,
+          ...(title ? { title } : {}),
+          ...(caption ? { caption } : {}),
+          nodes,
+          ...(edges.length > 0 ? { edges } : {}),
+        });
+      }
+      case 'calculator': {
+        if (!isRecord(input.budget) || !Array.isArray(input.items)) return null;
+        const rawMin = Number(input.budget.min);
+        const rawMax = Number(input.budget.max);
+        if (!Number.isFinite(rawMin) || !Number.isFinite(rawMax) || rawMin < 0 || rawMax <= rawMin) {
+          return null;
+        }
+        const min = Math.round(rawMin);
+        const max = Math.round(rawMax);
+        const rawStep = Number(input.budget.step);
+        const defaultStep = max - min >= 2000 ? 100 : max - min >= 400 ? 50 : 10;
+        const step = Number.isFinite(rawStep) && rawStep > 0 ? Math.min(rawStep, max - min) : defaultStep;
+        const rawDef = Number(input.budget.defaultValue);
+        const defaultValue = Number.isFinite(rawDef)
+          ? Math.max(min, Math.min(max, Math.round(rawDef)))
+          : Math.round((min + max) / 2);
+        const budgetLabel = sanitizeText(input.budget.label, 64) ?? '预算上限';
+
+        const items: Extract<UiNode, { type: 'calculator' }>['items'] = [];
+        const seenIds = new Set<string>();
+        for (const rawItem of input.items.slice(0, 12)) {
+          if (!isRecord(rawItem)) continue;
+          const id = sanitizeKey(rawItem.id) ?? `item-${items.length + 1}`;
+          if (seenIds.has(id)) continue;
+          const label = sanitizeText(rawItem.label, 80);
+          const price = Number(rawItem.price);
+          if (!label || !Number.isFinite(price) || price < 0) continue;
+          seenIds.add(id);
+          const note = sanitizeText(rawItem.note, 140) ?? undefined;
+          const category = sanitizeText(rawItem.category, 32) ?? undefined;
+          const defaultSelected = rawItem.defaultSelected === true ? true : undefined;
+          const rawSlug = typeof rawItem.slug === 'string' ? rawItem.slug.trim() : '';
+          const authTitle = rawSlug ? options.citableTitles.get(rawSlug) : undefined;
+          items.push({
+            id,
+            label,
+            price: Math.round(price),
+            ...(note ? { note } : {}),
+            ...(category ? { category } : {}),
+            ...(defaultSelected ? { defaultSelected } : {}),
+            ...(authTitle ? { slug: rawSlug, title: authTitle } : {}),
+          });
+        }
+        if (items.length < 2) return null;
+
+        const presets: NonNullable<Extract<UiNode, { type: 'calculator' }>['presets']> = [];
+        if (Array.isArray(input.presets)) {
+          for (const rawPreset of input.presets.slice(0, 4)) {
+            if (!isRecord(rawPreset)) continue;
+            const label = sanitizeText(rawPreset.label, 48);
+            const rawBudget = Number(rawPreset.budget);
+            if (!label || !Number.isFinite(rawBudget)) continue;
+            const selected = Array.isArray(rawPreset.selected)
+              ? rawPreset.selected
+                  .map((v) => sanitizeKey(v))
+                  .filter((v): v is string => v !== null && seenIds.has(v))
+              : [];
+            presets.push({
+              label,
+              budget: Math.max(min, Math.min(max, Math.round(rawBudget))),
+              selected,
+            });
+          }
+        }
+        const title = sanitizeText(input.title, 120) ?? undefined;
+        const unit = sanitizeText(input.unit, 16) ?? '¥';
+        return withWhen({
+          type: 'calculator',
+          ...(title ? { title } : {}),
+          unit,
+          budget: { label: budgetLabel, min, max, step, defaultValue },
+          items,
+          ...(presets.length > 0 ? { presets } : {}),
+        });
+      }
+      case 'compare': {
+        if (!Array.isArray(input.options) || !Array.isArray(input.criteria)) return null;
+        const compOptions: Extract<UiNode, { type: 'compare' }>['options'] = [];
+        const seenIds = new Set<string>();
+        for (const rawOpt of input.options.slice(0, 4)) {
+          if (!isRecord(rawOpt)) continue;
+          const id = sanitizeKey(rawOpt.id) ?? `opt-${compOptions.length + 1}`;
+          if (seenIds.has(id)) continue;
+          const name = sanitizeText(rawOpt.name, 64);
+          if (!name) continue;
+          seenIds.add(id);
+          const tagline = sanitizeText(rawOpt.tagline, 100) ?? undefined;
+          const badge = sanitizeText(rawOpt.badge, 32) ?? undefined;
+          const rawSlug = typeof rawOpt.slug === 'string' ? rawOpt.slug.trim() : '';
+          const authTitle = rawSlug ? options.citableTitles.get(rawSlug) : undefined;
+          compOptions.push({
+            id,
+            name,
+            ...(tagline ? { tagline } : {}),
+            ...(badge ? { badge } : {}),
+            ...(authTitle ? { slug: rawSlug, title: authTitle } : {}),
+          });
+        }
+        if (compOptions.length < 2) return null;
+        const criteria: Extract<UiNode, { type: 'compare' }>['criteria'] = [];
+        for (const rawCrit of input.criteria.slice(0, 8)) {
+          if (!isRecord(rawCrit) || !Array.isArray(rawCrit.values)) continue;
+          const rawValues = rawCrit.values;
+          const label = sanitizeText(rawCrit.label, 64);
+          if (!label) continue;
+          const values = compOptions.map((_, idx) => {
+            const rawVal = rawValues[idx];
+            if (typeof rawVal === 'string') {
+              return { text: sanitizeText(rawVal, 160) ?? '—' };
+            }
+            if (isRecord(rawVal)) {
+              const text = sanitizeText(rawVal.text, 160) ?? '—';
+              const rawScore = Number(rawVal.score);
+              const score =
+                Number.isFinite(rawScore) && rawScore >= 1
+                  ? Math.max(1, Math.min(5, Math.round(rawScore)))
+                  : undefined;
+              const highlight = rawVal.highlight === true ? true : undefined;
+              return {
+                text,
+                ...(score !== undefined ? { score } : {}),
+                ...(highlight ? { highlight } : {}),
+              };
+            }
+            return { text: '—' };
+          });
+          criteria.push({ label, values });
+        }
+        if (criteria.length === 0) return null;
+        const title = sanitizeText(input.title, 120) ?? undefined;
+        const caption = sanitizeText(input.caption, 180) ?? undefined;
+        return withWhen({
+          type: 'compare',
+          ...(title ? { title } : {}),
+          ...(caption ? { caption } : {}),
+          options: compOptions,
+          criteria,
+        });
+      }
+      case 'steps': {
+        if (!Array.isArray(input.steps)) return null;
+        const steps: Extract<UiNode, { type: 'steps' }>['steps'] = [];
+        const seenIds = new Set<string>();
+        for (const rawStep of input.steps.slice(0, 7)) {
+          if (!isRecord(rawStep)) continue;
+          const id = sanitizeKey(rawStep.id) ?? `step-${steps.length + 1}`;
+          if (seenIds.has(id)) continue;
+          const stepTitle = sanitizeText(rawStep.title, 80);
+          const summary = sanitizeText(rawStep.summary, 220);
+          if (!stepTitle || !summary) continue;
+          seenIds.add(id);
+          const detail = sanitizeText(rawStep.detail, 400) ?? undefined;
+          const command = sanitizeText(rawStep.command, 400) ?? undefined;
+          const pitfall = sanitizeText(rawStep.pitfall, 220) ?? undefined;
+          const helpPrompt = sanitizeText(rawStep.helpPrompt, 180) ?? undefined;
+          const rawSlug = typeof rawStep.slug === 'string' ? rawStep.slug.trim() : '';
+          const authTitle = rawSlug ? options.citableTitles.get(rawSlug) : undefined;
+          steps.push({
+            id,
+            title: stepTitle,
+            summary,
+            ...(detail ? { detail } : {}),
+            ...(command ? { command } : {}),
+            ...(pitfall ? { pitfall } : {}),
+            ...(authTitle ? { slug: rawSlug, titleRef: authTitle } : {}),
+            ...(helpPrompt ? { helpPrompt } : {}),
+          });
+        }
+        if (steps.length < 2) return null;
+        const title = sanitizeText(input.title, 120) ?? undefined;
+        return withWhen({
+          type: 'steps',
+          ...(title ? { title } : {}),
+          steps,
+        });
+      }
+      case 'bars': {
+        if (!Array.isArray(input.items)) return null;
+        const items: Extract<UiNode, { type: 'bars' }>['items'] = [];
+        for (const rawItem of input.items.slice(0, 8)) {
+          if (!isRecord(rawItem)) continue;
+          const label = sanitizeText(rawItem.label, 64);
+          const value = Number(rawItem.value);
+          if (!label || !Number.isFinite(value) || value < 0) continue;
+          const displayValue = sanitizeText(rawItem.displayValue, 40) ?? undefined;
+          const note = sanitizeText(rawItem.note, 140) ?? undefined;
+          const tone =
+            rawItem.tone === 'default' ||
+            rawItem.tone === 'accent' ||
+            rawItem.tone === 'ok' ||
+            rawItem.tone === 'warn'
+              ? rawItem.tone
+              : undefined;
+          items.push({
+            label,
+            value,
+            ...(displayValue ? { displayValue } : {}),
+            ...(note ? { note } : {}),
+            ...(tone ? { tone } : {}),
+          });
+        }
+        if (items.length < 2) return null;
+        const title = sanitizeText(input.title, 120) ?? undefined;
+        const subtitle = sanitizeText(input.subtitle, 180) ?? undefined;
+        const unit = sanitizeText(input.unit, 16) ?? undefined;
+        return withWhen({
+          type: 'bars',
+          ...(title ? { title } : {}),
+          ...(subtitle ? { subtitle } : {}),
+          ...(unit ? { unit } : {}),
+          items,
+        });
+      }
       default:
         return null;
     }
@@ -599,6 +965,30 @@ export function collectCitationsFromUiBlock(
       push(node.action.slug, node.action.title);
       return;
     }
+    if (node.type === 'diagram') {
+      for (const item of node.nodes) {
+        if (item.slug) push(item.slug, item.title);
+      }
+      return;
+    }
+    if (node.type === 'calculator') {
+      for (const item of node.items) {
+        if (item.slug) push(item.slug, item.title);
+      }
+      return;
+    }
+    if (node.type === 'compare') {
+      for (const opt of node.options) {
+        if (opt.slug) push(opt.slug, opt.title);
+      }
+      return;
+    }
+    if (node.type === 'steps') {
+      for (const step of node.steps) {
+        if (step.slug) push(step.slug, step.titleRef);
+      }
+      return;
+    }
     if (node.type === 'stack' || node.type === 'grid' || node.type === 'card' || node.type === 'section') {
       for (const child of node.children) walk(child);
       return;
@@ -613,21 +1003,24 @@ export function collectCitationsFromUiBlock(
   return out;
 }
 
-const SUBSTANTIVE_UI_TYPES = new Set<UiNode['type']>([
-  'choice',
-  'toggle',
-  'checklist',
-  'tabs',
-  'copy',
-  'button',
+const TRUE_COMPREHENSION_UI_TYPES = new Set<UiNode['type']>([
+  'diagram',
+  'calculator',
+  'compare',
+  'steps',
+  'bars',
   'table',
+  'checklist',
+  'copy',
   'stat',
-  'grid',
+  'toggle',
+  'button',
 ]);
 
 /**
- * 识别“纯文字套壳卡片”反模式：
- * 无任何条件联动/交互/高密度对比原语，却用 card/section 容器包装多段普通文本或长段落。
+ * 识别“纯文字套壳卡片”反模式（含假 Tab / choice + 2x2 card 网格伪装）：
+ * 若整块树中不包含任何真正的可视化/计算/对比/步骤/清单/数值原语，
+ * 却用 card/section 容器包装多段普通文本或长段落，则判定为装饰性套壳并自动展平为 Markdown。
  */
 export function isDecorativeProseUiBlock(block: IntelligentUiBlock): boolean {
   let hasSubstantiveUi = false;
@@ -637,11 +1030,7 @@ export function isDecorativeProseUiBlock(block: IntelligentUiBlock): boolean {
 
   const walk = (node: UiNode) => {
     if (hasSubstantiveUi) return;
-    if (node.when !== undefined) {
-      hasSubstantiveUi = true;
-      return;
-    }
-    if (SUBSTANTIVE_UI_TYPES.has(node.type)) {
+    if (TRUE_COMPREHENSION_UI_TYPES.has(node.type)) {
       hasSubstantiveUi = true;
       return;
     }
@@ -659,8 +1048,14 @@ export function isDecorativeProseUiBlock(block: IntelligentUiBlock): boolean {
       for (const child of node.children) walk(child);
       return;
     }
-    if (node.type === 'stack') {
+    if (node.type === 'stack' || node.type === 'grid') {
       for (const child of node.children) walk(child);
+      return;
+    }
+    if (node.type === 'tabs') {
+      for (const tab of node.tabs) {
+        for (const child of tab.children) walk(child);
+      }
       return;
     }
     if (node.type === 'text') {
@@ -678,14 +1073,22 @@ export function isDecorativeProseUiBlock(block: IntelligentUiBlock): boolean {
   );
 }
 
-/** 将纯装饰性文字卡片块展平为干净的 Markdown（不泄露内部 slug；引用保留在 citations 中）。 */
+/** 将纯装饰性文字卡片块（含假 Tab / choice + grid）展平为干净的 Markdown（不泄露内部 slug）。 */
 export function flattenDecorativeUiBlockToMarkdown(block: IntelligentUiBlock): string {
   const lines: string[] = [];
 
   const renderNode = (node: UiNode, nested = false): void => {
     switch (node.type) {
-      case 'stack': {
+      case 'stack':
+      case 'grid': {
         for (const child of node.children) renderNode(child, nested);
+        return;
+      }
+      case 'tabs': {
+        for (const tab of node.tabs) {
+          lines.push(`### ${tab.label}`);
+          for (const child of tab.children) renderNode(child, false);
+        }
         return;
       }
       case 'card': {
