@@ -612,3 +612,127 @@ export function collectCitationsFromUiBlock(
   walk(block.root);
   return out;
 }
+
+const SUBSTANTIVE_UI_TYPES = new Set<UiNode['type']>([
+  'choice',
+  'toggle',
+  'checklist',
+  'tabs',
+  'copy',
+  'button',
+  'table',
+  'stat',
+  'grid',
+]);
+
+/**
+ * 识别“纯文字套壳卡片”反模式：
+ * 无任何条件联动/交互/高密度对比原语，却用 card/section 容器包装多段普通文本或长段落。
+ */
+export function isDecorativeProseUiBlock(block: IntelligentUiBlock): boolean {
+  let hasSubstantiveUi = false;
+  let containerCount = 0;
+  let textCount = 0;
+  let totalTextChars = 0;
+
+  const walk = (node: UiNode) => {
+    if (hasSubstantiveUi) return;
+    if (node.when !== undefined) {
+      hasSubstantiveUi = true;
+      return;
+    }
+    if (SUBSTANTIVE_UI_TYPES.has(node.type)) {
+      hasSubstantiveUi = true;
+      return;
+    }
+    if (node.type === 'section') {
+      if (node.collapsible === true) {
+        hasSubstantiveUi = true;
+        return;
+      }
+      containerCount += 1;
+      for (const child of node.children) walk(child);
+      return;
+    }
+    if (node.type === 'card') {
+      containerCount += 1;
+      for (const child of node.children) walk(child);
+      return;
+    }
+    if (node.type === 'stack') {
+      for (const child of node.children) walk(child);
+      return;
+    }
+    if (node.type === 'text') {
+      textCount += 1;
+      totalTextChars += node.text.length;
+    }
+  };
+
+  walk(block.root);
+  return (
+    !hasSubstantiveUi &&
+    containerCount >= 1 &&
+    textCount >= 1 &&
+    (containerCount >= 2 || textCount >= 2 || totalTextChars >= 40)
+  );
+}
+
+/** 将纯装饰性文字卡片块展平为干净的 Markdown（不泄露内部 slug；引用保留在 citations 中）。 */
+export function flattenDecorativeUiBlockToMarkdown(block: IntelligentUiBlock): string {
+  const lines: string[] = [];
+
+  const renderNode = (node: UiNode, nested = false): void => {
+    switch (node.type) {
+      case 'stack': {
+        for (const child of node.children) renderNode(child, nested);
+        return;
+      }
+      case 'card': {
+        const textChildren = node.children.filter((c) => c.type !== 'divider');
+        if (node.title) {
+          if (textChildren.length === 1 && textChildren[0]?.type === 'text') {
+            lines.push(`- **${node.title}**：${textChildren[0].text}`);
+            return;
+          }
+          lines.push(`- **${node.title}**`);
+          for (const child of textChildren) renderNode(child, true);
+          return;
+        }
+        for (const child of textChildren) renderNode(child, nested);
+        return;
+      }
+      case 'section': {
+        lines.push(`### ${node.title}`);
+        if (node.subtitle) lines.push(node.subtitle);
+        for (const child of node.children) renderNode(child, false);
+        return;
+      }
+      case 'heading': {
+        lines.push(`### ${node.text}`);
+        return;
+      }
+      case 'text': {
+        lines.push(nested ? `  ${node.text}` : node.text);
+        return;
+      }
+      case 'badge': {
+        lines.push(nested ? `  「${node.text}」` : `「${node.text}」`);
+        return;
+      }
+      case 'cite': {
+        const title = node.title || '';
+        const note = node.note?.trim() || '';
+        if (title && note && note !== title) {
+          lines.push(nested ? `  参考：《${title}》（${note}）` : `参考：《${title}》（${note}）`);
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  };
+
+  renderNode(block.root);
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}

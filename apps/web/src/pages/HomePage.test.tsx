@@ -92,7 +92,11 @@ describe('HomePage 一张纸', () => {
     );
     expect(within(workSection).queryByRole('link', { name: '未然界域' })).toBeNull();
     expect(within(workSection).queryByText('github.com/AdgaiWalker/dsh-id')).toBeNull();
-    expect(within(workSection).getByText('更多作品（8）')).toBeInTheDocument();
+    expect(within(workSection).getByText('更多作品（9）')).toBeInTheDocument();
+    expect(within(workSection).getByRole('link', { name: 'DoraVoice' })).toHaveAttribute(
+      'href',
+      'https://github.com/AdgaiWalker/Doravoice',
+    );
     expect(within(workSection).getByRole('link', { name: '今日新词' })).toHaveAttribute(
       'href',
       'https://usd.goodloop.si',

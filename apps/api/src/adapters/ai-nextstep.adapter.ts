@@ -52,7 +52,10 @@ export function buildAiNextStepPrompt(
 function buildCatalogSummary(entries: readonly SiteContentFullEntry[]): string {
   return entries
     .slice(0, 40)
-    .map((entry) => `- ${entry.slug} | 《${entry.title}》 | ${entry.summary}`)
+    .map((entry) => {
+      const dateTag = entry.updated ? `[${entry.updated.slice(0, 10)}] ` : '';
+      return `- ${entry.slug} | ${dateTag}《${entry.title}》 | ${entry.summary}`;
+    })
     .join('\n');
 }
 
@@ -178,6 +181,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
           systemInstruction: buildSiteAgentSystemInstruction({
             model: targetModel,
             catalogSummary: buildCatalogSummary(entries),
+            currentDate: new Date().toISOString().slice(0, 10),
           }),
           prompt: buildAgentUserPrompt(body, options?.history, options?.sessionId),
           tools: SITE_AGENT_TOOL_DECLARATIONS,

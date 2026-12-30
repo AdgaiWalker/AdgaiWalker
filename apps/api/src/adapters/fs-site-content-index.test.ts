@@ -121,4 +121,54 @@ describe('FsSiteContentIndex 公开内容撤销（deny.json）', () => {
     expect(updatedPack).not.toBe(firstPack);
     expect(updatedPack.entries.map((e) => e.slug)).toEqual(['keep-me']);
   });
+
+  it('按 updated 倒序排列并保留 updated 字段，超预算时优先保留最新文章而非按 slug 字母序截断', async () => {
+    const items: PublicSnapshotSource[] = [
+      {
+        slug: 'aaa-old',
+        title: '最旧文章',
+        updated: '2026-05-01',
+        summary: 'old',
+        body: 'o'.repeat(35_000),
+        tags: [],
+        type: 'log',
+        visibility: 'public',
+        published: true,
+        aiUsePolicy: { readable: true, citable: true },
+      },
+      {
+        slug: 'zzz-newest',
+        title: '最新文章',
+        updated: '2026-12-26',
+        summary: 'new',
+        body: 'n'.repeat(35_000),
+        tags: [],
+        type: 'log',
+        visibility: 'public',
+        published: true,
+        aiUsePolicy: { readable: true, citable: true },
+      },
+      {
+        slug: 'mmm-mid',
+        title: '中等日期文章',
+        updated: '2026-11-01',
+        summary: 'mid',
+        body: 'm'.repeat(1_000),
+        tags: [],
+        type: 'log',
+        visibility: 'public',
+        published: true,
+        aiUsePolicy: { readable: true, citable: true },
+      },
+    ];
+    await new FsPublicSnapshotRepository(root).publish(publicManifest(items, sha));
+    const index = new FsSiteContentIndex();
+
+    const list = await index.loadCitable();
+    expect(list.map((e) => e.slug)).toEqual(['zzz-newest', 'mmm-mid', 'aaa-old']);
+    expect(list[0]?.updated).toBe('2026-12-26');
+
+    const full = await index.loadCitableFull();
+    expect(full.map((e) => e.slug)).toEqual(['zzz-newest', 'mmm-mid']);
+  });
 });

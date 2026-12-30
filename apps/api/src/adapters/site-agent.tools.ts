@@ -72,6 +72,15 @@ export const SITE_AGENT_TOOL_DECLARATIONS: readonly SiteAgentToolDeclaration[] =
 
 const MAX_ARTICLE_BODY_CHARS = 8_000;
 const EMPTY_DENY: PublicDenyState = new Set<string>();
+const MS_PER_DAY = 86_400_000;
+
+function parseUpdatedMs(updated?: string): number | null {
+  if (!updated) return null;
+  const trimmed = updated.trim();
+  if (!trimmed) return null;
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) ? ms : null;
+}
 
 function tokenizeQuery(query: string): string[] {
   const cleaned = query.trim().toLowerCase();
@@ -157,6 +166,13 @@ export function createSiteAgentToolExecutor(ctx: SiteAgentToolContext) {
           ? Math.max(1, Math.min(8, Math.trunc(rawLimit)))
           : 5;
         const terms = tokenizeQuery(query);
+        let newestMs: number | null = null;
+        for (const entry of ctx.entries) {
+          const ms = parseUpdatedMs(entry.updated);
+          if (ms !== null && (newestMs === null || ms > newestMs)) {
+            newestMs = ms;
+          }
+        }
         const scored = ctx.entries
           .map((entry) => {
             const titleLower = entry.title.toLowerCase();
@@ -170,10 +186,19 @@ export function createSiteAgentToolExecutor(ctx: SiteAgentToolContext) {
               if (summaryLower.includes(term)) score += 3;
               if (bodyLower.includes(term)) score += 1;
             }
-            return { entry, score };
+            const entryMs = parseUpdatedMs(entry.updated);
+            const recencyBonus =
+              newestMs !== null && entryMs !== null
+                ? Math.max(0, 2 - Math.max(0, (newestMs - entryMs) / MS_PER_DAY) / 120)
+                : 0;
+            return { entry, score, recencyBonus };
           })
           .filter((item) => item.score > 0)
-          .sort((a, b) => b.score - a.score)
+          .sort((a, b) => {
+            const diff = b.score + b.recencyBonus - (a.score + a.recencyBonus);
+            if (diff !== 0) return diff;
+            return (b.entry.updated ?? '').localeCompare(a.entry.updated ?? '');
+          })
           .slice(0, limit);
 
         return {
@@ -183,6 +208,7 @@ export function createSiteAgentToolExecutor(ctx: SiteAgentToolContext) {
             hits: scored.map(({ entry }) => ({
               slug: entry.slug,
               title: entry.title,
+              updated: entry.updated ?? '',
               summary: entry.summary,
               tags: entry.tags,
               snippet: buildSnippet(entry.body, terms),
@@ -205,6 +231,7 @@ export function createSiteAgentToolExecutor(ctx: SiteAgentToolContext) {
           result: {
             slug: entry.slug,
             title: entry.title,
+            updated: entry.updated ?? '',
             summary: entry.summary,
             tags: entry.tags,
             truncated,

@@ -99,6 +99,13 @@ export const SITE_OWNER_PROFILE: SiteOwnerProfile = {
       story: '在屏幕上画个圈，AI 就懂你指哪儿，还能顺着本地记录接上你的进度——别再截图粘贴、打半屏字补前情了。',
     },
     {
+      id: 'doravoice',
+      name: 'DoraVoice',
+      years: '2026',
+      link: 'https://github.com/AdgaiWalker/Doravoice',
+      story: '按住一个键直接边说边上屏，原声波形一并留在本地随时重听重算，把桌面语音输入和随身录音全握在自己手里。',
+    },
+    {
       id: 'dsh-id',
       name: 'dsh-id',
       years: '2026',

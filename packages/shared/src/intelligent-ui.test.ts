@@ -5,7 +5,9 @@ import {
   collectCitationsFromUiBlock,
   createIntelligentUiStreamCompiler,
   evaluateUiCondition,
+  flattenDecorativeUiBlockToMarkdown,
   interpolateUiText,
+  isDecorativeProseUiBlock,
   sanitizeIntelligentUiBlock,
   SITE_OWNER_PROFILE,
 } from './entry-assistant.js';
@@ -24,6 +26,9 @@ describe('SITE_OWNER_PROFILE', () => {
     assert.equal(dshMail.isPrivate, true);
     assert.equal(dshMail.link, undefined);
     assert.equal(dshMail.slug, undefined);
+    const doravoice = SITE_OWNER_PROFILE.projects.find((p) => p.id === 'doravoice');
+    assert.ok(doravoice);
+    assert.equal(doravoice.link, 'https://github.com/AdgaiWalker/Doravoice');
     assert.ok(SITE_OWNER_PROFILE.online.some((c) => c.handle.includes('18938448161')));
   });
 });
@@ -168,6 +173,130 @@ describe('createIntelligentUiStreamCompiler', () => {
     const badResult = badCompiler.finish();
     assert.equal(badResult.uiBlocks.length, 0);
     assert.equal(badResult.markdownText, '正文\n\n尾巴');
+  });
+
+  it('downgrades decorative prose card stacks to clean Markdown while keeping citations', () => {
+    const blocks: string[] = [];
+    const compiler = createIntelligentUiStreamCompiler({
+      citableTitles: CITABLE,
+      onUiBlock: (b) => blocks.push(b.id),
+    });
+    const full = [
+      '你可以从这几个方向寻找灵感：\n',
+      '```walker-ui\n',
+      JSON.stringify({
+        id: 'idea-cards',
+        root: {
+          type: 'stack',
+          children: [
+            {
+              type: 'card',
+              title: '身边触手可及的小事',
+              children: [{ type: 'text', text: '做一个以前不敢想、但自己一直想要的小工具。' }],
+            },
+            {
+              type: 'card',
+              title: '交互与卡牌隐喻',
+              children: [
+                { type: 'text', text: '把枯燥的功能模块化，像玩卡牌一样加载技能。' },
+                { type: 'cite', slug: 'dora-gear', note: '装备实测' },
+              ],
+            },
+            {
+              type: 'card',
+              title: '验证一个想法',
+              children: [
+                { type: 'text', text: '现在验证想法的成本很低，先跑通最小闭环。' },
+                { type: 'cite', slug: 'used-macbook-guide' },
+              ],
+            },
+          ],
+        },
+      }),
+      '\n```\n',
+    ].join('');
+    compiler.push(full);
+    const result = compiler.finish();
+
+    assert.deepEqual(blocks, []);
+    assert.equal(result.uiBlocks.length, 0);
+    assert.equal(result.markdownText.includes('身边触手可及的小事'), true);
+    assert.equal(result.markdownText.includes('交互与卡牌隐喻'), true);
+    assert.equal(result.markdownText.includes('验证一个想法'), true);
+    assert.equal(result.markdownText.includes('dora-gear'), false);
+    assert.equal(result.markdownText.includes('used-macbook-guide'), false);
+    assert.deepEqual(result.citations, [
+      { slug: 'dora-gear', title: '我的生产力装备：选装备三步法与实测清单' },
+      { slug: 'used-macbook-guide', title: '二手 MacBook 选购指南' },
+    ]);
+  });
+
+  it('classifies single long-prose card as decorative while keeping interactive and comparison blocks', () => {
+    const longSingleCard = sanitizeIntelligentUiBlock(
+      {
+        id: 'single-prose',
+        root: {
+          type: 'card',
+          title: '普通说明',
+          children: [{ type: 'text', text: '这是一段很长的普通说明文字，去掉卡片边框之后信息完全等价，没有任何筛选、对比或交互动作需要展示。' }],
+        },
+      },
+      { citableTitles: CITABLE },
+    )!;
+    assert.equal(isDecorativeProseUiBlock(longSingleCard), true);
+    assert.equal(flattenDecorativeUiBlockToMarkdown(longSingleCard).includes('**普通说明**：'), true);
+
+    const interactive = sanitizeIntelligentUiBlock(
+      {
+        id: 'interactive-choice',
+        initialState: { budget: '3k' },
+        root: {
+          type: 'stack',
+          children: [
+            {
+              type: 'choice',
+              stateKey: 'budget',
+              options: [
+                { value: '3k', label: '3000 元' },
+                { value: 'low', label: '极省' },
+              ],
+            },
+            {
+              type: 'card',
+              when: { key: 'budget', eq: '3k' },
+              children: [{ type: 'text', text: '推荐组合' }],
+            },
+          ],
+        },
+      },
+      { citableTitles: CITABLE },
+    )!;
+    assert.equal(isDecorativeProseUiBlock(interactive), false);
+
+    const comparison = sanitizeIntelligentUiBlock(
+      {
+        id: 'compare-grid',
+        root: {
+          type: 'grid',
+          cols: 2,
+          children: [
+            { type: 'stat', label: 'MacBook', value: '¥2800' },
+            { type: 'stat', label: '便携屏', value: '¥280' },
+          ],
+        },
+      },
+      { citableTitles: CITABLE },
+    )!;
+    assert.equal(isDecorativeProseUiBlock(comparison), false);
+
+    const citeOnly = sanitizeIntelligentUiBlock(
+      {
+        id: 'save-1',
+        root: { type: 'card', title: '引用', children: [{ type: 'cite', slug: 'dora-gear' }] },
+      },
+      { citableTitles: CITABLE },
+    )!;
+    assert.equal(isDecorativeProseUiBlock(citeOnly), false);
   });
 
   it('strips blocked code fences while keeping walker-ui blocks intact', () => {

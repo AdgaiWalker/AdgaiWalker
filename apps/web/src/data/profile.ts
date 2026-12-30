@@ -7,6 +7,7 @@ export type WorkId =
   | 'daily-words'
   | 'xyzidea'
   | 'dorazoom'
+  | 'doravoice'
   | 'dsh-id'
   | 'dsh-mail'
   | 'ownline'
@@ -107,6 +108,14 @@ export const PROFILE = {
       slug: 'dorazoom',
       link: 'https://dorazoom.goodloop.si/',
       story: '在屏幕上画个圈，AI 就懂你指哪儿，还能顺着本地记录接上你的进度——别再截图粘贴、打半屏字补前情了。',
+    },
+    {
+      id: 'doravoice',
+      name: 'DoraVoice',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/Doravoice',
+      story: '按住一个键直接边说边上屏，原声波形一并留在本地随时重听重算，把桌面语音输入和随身录音全握在自己手里。',
     },
     {
       id: 'dsh-id',
@@ -250,6 +259,14 @@ export const PROFILE_EN: typeof PROFILE = {
       story: 'Circle anything on screen so AI sees what you mean and picks up from your local history—stop screenshotting, pasting, and typing half a page of context.',
     },
     {
+      id: 'doravoice',
+      name: 'DoraVoice',
+      years: '2026',
+      devOnly: true,
+      link: 'https://github.com/AdgaiWalker/Doravoice',
+      story: 'Hold one key to dictate live into any app while keeping the raw audio archive on your own machine—replacing closed cloud voice recorders with hardware you already own.',
+    },
+    {
       id: 'dsh-id',
       name: 'dsh-id',
       years: '2026',
@@ -342,6 +359,7 @@ export const HOME_FEATURED_WORK_IDS = [
 ] as const satisfies readonly WorkId[];
 
 export const HOME_MORE_WORK_IDS = [
+  'doravoice',
   'daily-words',
   'xyzidea',
   'dsh-id',

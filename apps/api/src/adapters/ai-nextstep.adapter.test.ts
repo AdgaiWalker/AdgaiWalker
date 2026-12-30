@@ -442,6 +442,80 @@ describe('AiNextStepAdapter', () => {
     expect(res.toolTrace).toHaveLength(1);
   });
 
+  it('系统提示词包含 [YYYY-MM-DD] 目录日期与反刻意红线，并将套壳文字卡片降级为 Markdown + 引用', async () => {
+    const datedEntries: SiteContentFullEntry[] = [
+      {
+        slug: 'ai-low-cost-access',
+        title: '低成本用上 AI',
+        updated: '2026-12-20',
+        summary: '订阅与免费额度组合。',
+        tags: ['ai'],
+        actionable: false,
+        body: '用免费额度。',
+      },
+    ];
+    const uiIds: string[] = [];
+    const gemini = {
+      isActive: () => true,
+      resolveTarget: () => ({ transport: 'sdk', model: 'gemini-3.5-flash-lite', apiKey: 'k' }),
+      async runAgent(input: { onText?: (delta: string) => void; systemInstruction: string }) {
+        expect(input.systemInstruction).toContain('[2026-12-20]');
+        expect(input.systemInstruction).toContain('反例红线');
+        const full = [
+          '可以试试这几个方向：\n',
+          '```walker-ui\n',
+          JSON.stringify({
+            id: 'static-ideas',
+            root: {
+              type: 'stack',
+              children: [
+                { type: 'card', title: '方向一', children: [{ type: 'text', text: '先从身边小问题动手做最小工具。' }] },
+                {
+                  type: 'card',
+                  title: '方向二',
+                  children: [
+                    { type: 'text', text: '用免费额度低成本验证你的想法。' },
+                    { type: 'cite', slug: 'ai-low-cost-access' },
+                  ],
+                },
+              ],
+            },
+          }),
+          '\n```\n',
+        ].join('');
+        input.onText?.(full);
+        return {
+          output: full,
+          sessionId: 'v1_agent_date',
+          elapsedMs: 10,
+          usage: { inputTokens: 50, outputTokens: 30, cacheReadTokens: 0 },
+          model: 'gemini-3.5-flash-lite',
+          fallbackUsed: false,
+          toolTrace: [],
+        };
+      },
+    } as unknown as GeminiDirectRunner;
+
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'default', nextStep: '不该调用 dsh' }),
+      makeIndex(datedEntries),
+      undefined,
+      undefined,
+      gemini,
+    );
+
+    const res = await adapter.generate('给我一些 idea。', {
+      onUiBlock: (b) => uiIds.push(b.id),
+    });
+
+    expect(uiIds).toEqual([]);
+    expect(res.nextStep).toContain('方向一');
+    expect(res.nextStep).toContain('方向二');
+    expect(res.citations).toEqual([{ slug: 'ai-low-cost-access', title: '低成本用上 AI' }]);
+    expect(res.segments?.every((s) => s.type === 'markdown')).toBe(true);
+  });
+
   it('0-token 门卫拦截代写代码/注入，不消耗全站日预算也不调用模型', async () => {
     const dshCalls = { prompts: [] as string[] };
     const consumeSpy = async () => {

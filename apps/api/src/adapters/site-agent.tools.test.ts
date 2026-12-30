@@ -165,4 +165,40 @@ describe('site-agent tools (fail-closed)', () => {
     const deniedSource = await exec('get_graph_neighbors', { slug: 'denied-note' });
     expect(deniedSource.isError).toBe(true);
   });
+
+  it('search_site 与 read_article 透出 updated 日期，同等相关度时近期文章靠前', async () => {
+    const datedEntries: SiteContentFullEntry[] = [
+      {
+        slug: 'old-idea',
+        title: '工具点子笔记',
+        updated: '2026-05-01',
+        summary: '早期想法记录',
+        tags: ['idea'],
+        actionable: true,
+        body: '一些早期关于工具的想法。',
+      },
+      {
+        slug: 'new-idea',
+        title: '工具点子实践',
+        updated: '2026-12-26',
+        summary: '最新想法记录',
+        tags: ['idea'],
+        actionable: true,
+        body: '近期关于工具的实操想法。',
+      },
+    ];
+    const exec = createSiteAgentToolExecutor({
+      entries: datedEntries,
+      citableTitles: new Map(datedEntries.map((e) => [e.slug, e.title])),
+    });
+
+    const search = await exec('search_site', { query: '工具', limit: 5 });
+    const hits = (search.result as { hits: Array<{ slug: string; updated: string }> }).hits;
+    expect(hits.map((h) => h.slug)).toEqual(['new-idea', 'old-idea']);
+    expect(hits[0]?.updated).toBe('2026-12-26');
+    expect(hits[1]?.updated).toBe('2026-05-01');
+
+    const article = await exec('read_article', { slug: 'new-idea' });
+    expect((article.result as { updated: string }).updated).toBe('2026-12-26');
+  });
 });

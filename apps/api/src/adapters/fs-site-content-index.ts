@@ -11,6 +11,7 @@ import {
 export interface SiteContentIndexEntry {
   slug: string;
   title: string;
+  updated?: string;
   summary: string;
   tags: string[];
   actionable: boolean;
@@ -59,12 +60,23 @@ export class FsSiteContentIndex {
       return this.cached;
     }
 
-    const items = snapshot.items.filter(
-      (item) => item.readable && item.citable && !isPublicSlugDenied(denied, item.slug),
-    );
+    const items = snapshot.items
+      .filter((item) => item.readable && item.citable && !isPublicSlugDenied(denied, item.slug))
+      .slice()
+      .sort((a, b) => {
+        const da = (a.updated || '').slice(0, 10);
+        const db = (b.updated || '').slice(0, 10);
+        if (da !== db) {
+          if (!da) return 1;
+          if (!db) return -1;
+          return db.localeCompare(da);
+        }
+        return a.slug.localeCompare(b.slug);
+      });
     const entries: SiteContentFullEntry[] = items.slice(0, MAX_ENTRIES).map((item) => ({
       slug: item.slug,
       title: item.title,
+      updated: item.updated,
       summary: item.summary.slice(0, MAX_SUMMARY_CHARS),
       tags: item.tags.slice(0, 5),
       actionable: false,
@@ -77,7 +89,7 @@ export class FsSiteContentIndex {
     };
     const citableIndex: SiteContentIndexEntry[] = entries.map(({ body: _body, ...rest }) => rest);
 
-    // items 按日期倒序（构建产物保证）：超预算时从最旧的一端丢弃
+    // entries 在本索引内按 updated 倒序排列：超预算时优先保留最新文章，丢弃最旧一端
     const packEntries: SiteContentFullEntry[] = [];
     let used = 0;
     for (const item of entries) {

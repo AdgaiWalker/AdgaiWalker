@@ -9,6 +9,8 @@
 import { isRecord } from './guards.js';
 import {
   collectCitationsFromUiBlock,
+  flattenDecorativeUiBlockToMarkdown,
+  isDecorativeProseUiBlock,
   normalizeInlineLatexArrows,
   sanitizeIntelligentUiBlock,
   type IntelligentUiBlock,
@@ -192,6 +194,7 @@ export function createIntelligentUiStreamCompiler(options: IntelligentUiCompiler
   let uiCounter = 0;
   const segments: IntakeReplySegment[] = [];
   const uiBlocks: IntelligentUiBlock[] = [];
+  const flattenedCitations: Array<{ slug: string; title: string }> = [];
   let meta: IntelligentUiMeta = {};
 
   const emitMarkdown = (rawText: string) => {
@@ -250,6 +253,13 @@ export function createIntelligentUiStreamCompiler(options: IntelligentUiCompiler
     });
     if (!block) {
       hadDroppedUiBlock = true;
+      return;
+    }
+    if (isDecorativeProseUiBlock(block)) {
+      flattenedCitations.push(...collectCitationsFromUiBlock(block));
+      const md = flattenDecorativeUiBlockToMarkdown(block);
+      hadDroppedUiBlock = true;
+      if (md) emitMarkdown(md);
       return;
     }
     uiBlocks.push(block);
@@ -331,6 +341,9 @@ export function createIntelligentUiStreamCompiler(options: IntelligentUiCompiler
         for (const cite of collectCitationsFromUiBlock(block)) {
           pushCite(cite.slug, cite.title);
         }
+      }
+      for (const cite of flattenedCitations) {
+        pushCite(cite.slug, cite.title);
       }
       for (const slug of meta.citations ?? []) {
         pushCite(slug);
