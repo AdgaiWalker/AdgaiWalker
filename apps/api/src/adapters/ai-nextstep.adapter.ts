@@ -21,6 +21,7 @@ import { buildSiteAgentSystemInstruction, buildSiteToolsPrompt } from './assista
 import { DshAgentRunner } from './dsh-agent.runner';
 import { FsPublicSnapshotRepository } from './fs-public-snapshot.repository';
 import { GeminiDirectRunner, SITE_TOOLS_RESPONSE_SCHEMA } from './gemini-direct.runner';
+import { OpenAiDirectRunner } from './openai-direct.runner';
 import { PrismaIntakeBudgetAdapter } from './prisma-intake-budget.adapter';
 import {
   type NextStepOptions,
@@ -108,6 +109,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
     private readonly gemini?: GeminiDirectRunner | null,
     private readonly snapshotRepo?: FsPublicSnapshotRepository | null,
     private readonly dailyBudget?: PrismaIntakeBudgetAdapter | null,
+    private readonly openai?: OpenAiDirectRunner | null,
   ) {}
 
   private async fallbackWith(
@@ -185,8 +187,14 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
 
     try {
       const useGemini = Boolean(this.gemini?.isActive());
-      if (useGemini && typeof this.gemini?.runAgent === 'function') {
-        const targetModel = this.gemini.resolveTarget?.()?.model ?? 'gemini-3.5-flash-lite';
+      const activeAgent =
+        useGemini && typeof this.gemini?.runAgent === 'function'
+          ? this.gemini
+          : this.openai?.isActive() && typeof this.openai?.runAgent === 'function'
+            ? this.openai
+            : null;
+      if (activeAgent) {
+        const targetModel = activeAgent.resolveTarget?.()?.model ?? 'gemini-3.5-flash-lite';
         const compiler = createIntelligentUiStreamCompiler({
           citableTitles: titleBySlug,
           onDelta: onDeltaWithTiming,
@@ -197,7 +205,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
           citableTitles: titleBySlug,
           snapshotRepo: this.snapshotRepo,
         });
-        const run = await this.gemini.runAgent({
+        const run = await activeAgent.runAgent({
           systemInstruction: buildSiteAgentSystemInstruction({
             model: targetModel,
             catalogSummary: buildCatalogSummary(entries),

@@ -575,4 +575,52 @@ describe('AiNextStepAdapter', () => {
     expect(res.degradeReason).toBe('budget-exceeded');
     expect(dshCalls.prompts).toHaveLength(0);
   });
+
+  it('Gemini 未激活而 OpenAI 激活时，走 OpenAiDirectRunner 流式 Intelligent UI 编译', async () => {
+    const uiIds: string[] = [];
+    const inactiveGemini = { isActive: () => false } as unknown as GeminiDirectRunner;
+    const openai = {
+      isActive: () => true,
+      resolveTarget: () => ({
+        providerId: 'openai',
+        baseURL: 'https://token.iwalk.pro/v1',
+        apiKey: 'sk',
+        model: 'cn:glm-5.4',
+      }),
+      async runAgent(input: { onText?: (delta: string) => void; systemInstruction: string }) {
+        expect(input.systemInstruction).toContain('cn:glm-5.4');
+        input.onText?.(
+          '给你分层图：\n```walker-ui\n{"id":"oai-diag","root":{"type":"diagram","layout":"layers","nodes":[{"id":"a","label":"底座","detail":"本地存储"},{"id":"b","label":"应用","detail":"按需调用"}]}}\n```\n',
+        );
+        return {
+          output: 'ok',
+          sessionId: null,
+          elapsedMs: 120,
+          firstChunkMs: 60,
+          usage: { inputTokens: 100, outputTokens: 80, cacheReadTokens: 0 },
+          model: 'cn:glm-5.4',
+          fallbackUsed: false,
+          toolTrace: [],
+        };
+      },
+    };
+    const adapter = new AiNextStepAdapter(
+      makeConfig(true),
+      makeRunner({ bucketId: 'default', nextStep: '不应调用 dsh' }),
+      makeIndex(ENTRIES),
+      undefined,
+      undefined,
+      inactiveGemini,
+      null,
+      null,
+      openai as never,
+    );
+    const res = await adapter.generate('Dora 最近在做什么项目？', {
+      onUiBlock: (b) => uiIds.push(b.id),
+    });
+    expect(res.aiUsedFlag).toBe(true);
+    expect(res.model).toBe('cn:glm-5.4');
+    expect(uiIds).toEqual(['oai-diag']);
+    expect(res.segments?.some((s) => s.type === 'ui')).toBe(true);
+  });
 });

@@ -5,6 +5,7 @@ import { FsModelDirectory } from '../adapters/fs-model-directory';
 import { FsPublicSnapshotRepository } from '../adapters/fs-public-snapshot.repository';
 import { FsSiteContentIndex } from '../adapters/fs-site-content-index';
 import { GeminiDirectRunner } from '../adapters/gemini-direct.runner';
+import { OpenAiDirectRunner } from '../adapters/openai-direct.runner';
 import { HarnessAssistantAdapter } from '../adapters/harness-assistant.adapter';
 import { PrismaGuestQuotaAdapter } from '../adapters/prisma-guest-quota.adapter';
 import { PrismaIntakeBudgetAdapter } from '../adapters/prisma-intake-budget.adapter';
@@ -34,6 +35,11 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
       inject: [FsModelDirectory],
       useFactory: (directory: FsModelDirectory) => new GeminiDirectRunner(directory),
     },
+    {
+      provide: OpenAiDirectRunner,
+      inject: [FsModelDirectory],
+      useFactory: (directory: FsModelDirectory) => new OpenAiDirectRunner(directory),
+    },
     PrismaIntakeBudgetAdapter,
     {
       provide: NEXT_STEP_STRATEGY,
@@ -44,6 +50,7 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
         GeminiDirectRunner,
         FsPublicSnapshotRepository,
         PrismaIntakeBudgetAdapter,
+        OpenAiDirectRunner,
       ],
       useFactory: (
         config: AppConfigPort,
@@ -52,7 +59,8 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
         gemini: GeminiDirectRunner,
         snapshotRepo: FsPublicSnapshotRepository,
         dailyBudget: PrismaIntakeBudgetAdapter,
-      ) => new AiNextStepAdapter(config, runner, index, undefined, undefined, gemini, snapshotRepo, dailyBudget),
+        openai: OpenAiDirectRunner,
+      ) => new AiNextStepAdapter(config, runner, index, undefined, undefined, gemini, snapshotRepo, dailyBudget, openai),
     },
     FsSiteContentIndex,
     { provide: RuleAssistantAdapter, useClass: RuleAssistantAdapter },
@@ -85,6 +93,7 @@ import { ResidentDshBroker } from '../runtime/resident-dsh-broker';
     ResidentDshBroker,
     DshAgentRunner,
     GeminiDirectRunner,
+    OpenAiDirectRunner,
     NEXT_STEP_STRATEGY,
     FsSiteContentIndex,
     RuleAssistantAdapter,
