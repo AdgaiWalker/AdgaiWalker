@@ -10,6 +10,13 @@ import {
   preloadTurnstileApi,
   type TurnstileWidgetStatus,
 } from '../components/ui/intake/TurnstileWidget';
+import {
+  clearCuspnowToolsSession,
+  completeCuspnowToolsCallbackIfPresent,
+  loadCuspnowToolsSession,
+  startCuspnowToolsLogin,
+  type CuspnowToolsSession,
+} from '../shared/cuspnow-auth';
 import { getJourneyVisitId, trackJourneyAct } from '../shared/journey-probe';
 import { resolveSearchBackend } from '../shared/search-backend';
 import {
@@ -91,6 +98,13 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   const [turnstileForceVisible, setTurnstileForceVisible] = useState(false);
   const [turnstileModalOpen, setTurnstileModalOpen] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [cuspnowIssuer, setCuspnowIssuer] = useState<string | null>(null);
+  const [cuspnowClientId, setCuspnowClientId] = useState<string | null>(null);
+  const [clubOrigin, setClubOrigin] = useState<string | null>(null);
+  const [cuspnowSession, setCuspnowSession] = useState<CuspnowToolsSession | null>(() => loadCuspnowToolsSession());
+  const [quotaPromptVisible, setQuotaPromptVisible] = useState(false);
+  const cuspnowSessionRef = useRef<CuspnowToolsSession | null>(cuspnowSession);
+  cuspnowSessionRef.current = cuspnowSession;
   const turnsRef = useRef<IntakeChatTurn[]>(turns);
   turnsRef.current = turns;
   const sessionIdRef = useRef(sessionId);
@@ -138,7 +152,28 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
         const key = cfg.turnstileSiteKey ?? null;
         configResolvedRef.current = true;
         turnstileSiteKeyRef.current = key;
-        if (mountedRef.current) setTurnstileSiteKey(key);
+        if (mountedRef.current) {
+          setTurnstileSiteKey(key);
+          setCuspnowIssuer(cfg.cuspnowIssuer ?? null);
+          setCuspnowClientId(cfg.cuspnowClientId ?? null);
+          setClubOrigin(cfg.clubOrigin ?? null);
+        }
+        if (cfg.cuspnowIssuer && cfg.cuspnowClientId) {
+          void completeCuspnowToolsCallbackIfPresent({
+            issuer: cfg.cuspnowIssuer,
+            clientId: cfg.cuspnowClientId,
+          }).then(({ session, restoredDraft }) => {
+            if (!mountedRef.current) return;
+            if (session) {
+              cuspnowSessionRef.current = session;
+              setCuspnowSession(session);
+              setQuotaPromptVisible(false);
+            }
+            if (restoredDraft && restoredDraft.trim()) {
+              setDraft((current) => (current.trim() ? current : restoredDraft));
+            }
+          });
+        }
         return key;
       })
       .catch(() => null)
@@ -319,7 +354,12 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
         if (!mountedRef.current || verifyDismissedRef.current) return;
       }
 
-      if (turnstileSiteKeyRef.current) {
+      const activeAuthToken =
+        cuspnowSessionRef.current && cuspnowSessionRef.current.expiresAtMs > Date.now()
+          ? cuspnowSessionRef.current.accessToken
+          : null;
+
+      if (turnstileSiteKeyRef.current && !activeAuthToken) {
         usedToken = turnstileTokenRef.current;
         if (usedToken && Date.now() - turnstileIssuedAtRef.current >= TURNSTILE_TOKEN_TTL_MS) {
           usedToken = null;
@@ -396,6 +436,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             visitId: getJourneyVisitId(),
             clientRequestId,
             turnstileToken: usedToken,
+            accessToken: activeAuthToken,
             signal: controller.signal,
             onStatus: (statusText) => {
               if (!statusText || !mountedRef.current || requestSeqRef.current !== seq) return;
@@ -466,10 +507,24 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
           errorCode === 'clue-body-too-long' ||
           errorCode === 'validation-error' ||
           errorCode === 'turnstile-failed' ||
-          errorCode === 'origin-required'
+          errorCode === 'origin-required' ||
+          errorCode === 'auth-token-expired' ||
+          errorCode === 'invalid-auth-token' ||
+          (errorCode === 'guest-quota-exceeded' && Boolean(cuspnowIssuer) && !activeAuthToken)
         ) {
           setTurns((prev) => prev.filter((turn) => turn.id !== id));
           setDraft((current) => (current.trim() ? current : raw));
+          if (errorCode === 'auth-token-expired' || errorCode === 'invalid-auth-token') {
+            clearCuspnowToolsSession();
+            cuspnowSessionRef.current = null;
+            setCuspnowSession(null);
+            setQuotaPromptVisible(true);
+            return;
+          }
+          if (errorCode === 'guest-quota-exceeded') {
+            setQuotaPromptVisible(true);
+            return;
+          }
           if (errorCode === 'turnstile-failed' || errorCode === 'origin-required') {
             if (errorCode === 'turnstile-failed') {
               if (!turnstileSiteKeyRef.current) {
@@ -603,6 +658,15 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     };
   }, [abortInFlight, flushTurnstileWaiters]);
 
+  const loginWithCuspnow = useCallback(() => {
+    if (!cuspnowIssuer || !cuspnowClientId) return;
+    void startCuspnowToolsLogin({
+      issuer: cuspnowIssuer,
+      clientId: cuspnowClientId,
+      pendingDraft: draft,
+    });
+  }, [cuspnowClientId, cuspnowIssuer, draft]);
+
   return {
     draft,
     draftOk,
@@ -614,6 +678,11 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
     turnstileForceVisible,
     turnstileModalOpen,
     verifyNotice,
+    cuspnowIssuer,
+    clubOrigin,
+    cuspnowUser: cuspnowSession ? { handle: cuspnowSession.handle } : null,
+    quotaPromptVisible,
+    loginWithCuspnow,
     onTurnstileToken,
     onTurnstileStatusChange,
     dismissTurnstileModal,

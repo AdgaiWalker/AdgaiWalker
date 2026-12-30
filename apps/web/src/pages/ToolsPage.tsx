@@ -141,16 +141,23 @@ export function ToolsPage() {
       <header className="ask-head">
         <div className="page-head-row">
           <h1 className="page-title">{t.ask.title}</h1>
-          {hasTurns ? (
-            <button
-              type="button"
-              className="quiet-btn ask-reset-btn"
-              onClick={handleReset}
-            >
-              <RotateCcw size={13} aria-hidden />
-              <span>{t.ask.restart}</span>
-            </button>
-          ) : null}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            {chat.cuspnowUser ? (
+              <span className="meta" data-testid="tools-cuspnow-handle">
+                @{chat.cuspnowUser.handle}
+              </span>
+            ) : null}
+            {hasTurns ? (
+              <button
+                type="button"
+                className="quiet-btn ask-reset-btn"
+                onClick={handleReset}
+              >
+                <RotateCcw size={13} aria-hidden />
+                <span>{t.ask.restart}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </header>
 
@@ -168,6 +175,21 @@ export function ToolsPage() {
             onSend={handleSend}
             onStop={handleStop}
           />
+          {chat.quotaPromptVisible && chat.cuspnowIssuer ? (
+            <div className="ask-quota-login" role="status" style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <span className="meta">
+                未登录访客免费提问次数已用完。使用未然账号登录可继续提问，并可将问题保存到社区讨论。
+              </span>
+              <button
+                type="button"
+                className="quiet-btn"
+                data-testid="tools-cuspnow-login-btn"
+                onClick={chat.loginWithCuspnow}
+              >
+                使用未然账号登录
+              </button>
+            </div>
+          ) : null}
           <div className="ask-starters" role="group" aria-label={t.ask.startersAria}>
             {t.ask.examples.map((example) => (
               <button
@@ -189,6 +211,7 @@ export function ToolsPage() {
               turns={turns}
               onSendQuickReply={handleQuickReply}
               loading={loading}
+              clubOrigin={chat.clubOrigin}
             />
           </div>
           <div className="ask-dock">
@@ -205,6 +228,21 @@ export function ToolsPage() {
               onSend={handleSend}
               onStop={handleStop}
             />
+            {chat.quotaPromptVisible && chat.cuspnowIssuer ? (
+              <div className="ask-quota-login" role="status" style={{ marginTop: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <span className="meta">
+                  未登录访客免费提问次数已用完。使用未然账号登录可继续提问，并可将问题保存到社区讨论。
+                </span>
+                <button
+                  type="button"
+                  className="quiet-btn"
+                  data-testid="tools-cuspnow-login-btn"
+                  onClick={chat.loginWithCuspnow}
+                >
+                  使用未然账号登录
+                </button>
+              </div>
+            ) : null}
           </div>
         </>
       )}

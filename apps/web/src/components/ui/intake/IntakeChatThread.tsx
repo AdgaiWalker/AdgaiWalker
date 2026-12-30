@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { useMemo } from 'react';
 import type { IntakeChatTurn, IntakeRelatedPost } from '../../../hooks/useIntakeChat';
 import { useCopyFeedback } from '../../../hooks/useCopyFeedback';
+import { buildClubDiscussUrl } from '../../../shared/cuspnow-auth';
 import { dualEntry } from '../../../shared/dual-entry';
 import { trackJourneyAct } from '../../../shared/journey-probe';
 import { WEB_ROUTES } from '../../../shared/routes';
@@ -17,6 +18,7 @@ export type IntakeChatThreadProps = {
   turns: readonly IntakeChatTurn[];
   onSendQuickReply?: (text: string) => void;
   loading?: boolean;
+  clubOrigin?: string | null;
 };
 
 const COPY_RESET_MS = 2200;
@@ -50,11 +52,13 @@ function AskReplyItem({
   isLatest,
   loading,
   onSendQuickReply,
+  clubOrigin,
 }: {
   turn: IntakeChatTurn;
   isLatest: boolean;
   loading: boolean;
   onSendQuickReply?: (text: string) => void;
+  clubOrigin?: string | null;
 }) {
   const answer = turn.answer;
   const streaming = !answer;
@@ -164,6 +168,15 @@ function AskReplyItem({
             {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
             <span>{copied ? '已复制' : '复制'}</span>
           </button>
+          {clubOrigin ? (
+            <a
+              className="quiet-btn ask-club-btn"
+              href={buildClubDiscussUrl(clubOrigin, turn.body, answer.nextStep)}
+            >
+              <ArrowUpRight size={13} aria-hidden />
+              <span>发到社区继续讨论</span>
+            </a>
+          ) : null}
           {turn.degradedNotice ? <span className="meta ask-degraded-note">{turn.degradedNotice}</span> : null}
         </div>
       ) : null}
@@ -171,7 +184,7 @@ function AskReplyItem({
   );
 }
 
-export function IntakeChatThread({ turns, onSendQuickReply, loading = false }: IntakeChatThreadProps) {
+export function IntakeChatThread({ turns, onSendQuickReply, loading = false, clubOrigin }: IntakeChatThreadProps) {
   return (
     <div className="ask-thread assistant-thread">
       {turns.map((turn, index) => {
@@ -187,7 +200,13 @@ export function IntakeChatThread({ turns, onSendQuickReply, loading = false }: I
             {turn.error ? (
               <p className="alert-fail" role="alert">{turn.error}</p>
             ) : hasReply ? (
-              <AskReplyItem turn={turn} isLatest={isLast} loading={loading} onSendQuickReply={onSendQuickReply} />
+              <AskReplyItem
+                turn={turn}
+                isLatest={isLast}
+                loading={loading}
+                onSendQuickReply={onSendQuickReply}
+                clubOrigin={clubOrigin}
+              />
             ) : (
               <p className="ask-pending" aria-live="polite">
                 <span className="ask-pending-dot" aria-hidden />

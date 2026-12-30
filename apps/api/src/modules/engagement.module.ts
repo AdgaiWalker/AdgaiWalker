@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaClueRepository } from '../adapters/prisma-clue.repository';
+import { CuspnowJwtVerifier } from '../auth/cuspnow-jwt.verifier';
 import { TurnstileVerifier } from '../auth/turnstile.verifier';
 import { EngagementController } from '../engagement/engagement.controller';
 import { EngagementService } from '../engagement/engagement.service';
@@ -20,6 +21,7 @@ import { AssistantRuntimeModule } from './assistant-runtime.module';
   providers: [
     PrismaClueRepository,
     { provide: TurnstileVerifier, useFactory: () => new TurnstileVerifier() },
+    { provide: CuspnowJwtVerifier, useFactory: () => new CuspnowJwtVerifier() },
     IntakeService,
     EngagementService,
     JourneyEventsService,

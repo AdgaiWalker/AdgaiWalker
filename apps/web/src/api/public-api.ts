@@ -29,11 +29,15 @@ export type { ContentFeedbackResult, IntakeResult, LikeResult };
 
 export type IntakeConfigResult = {
   guestQuota: number;
+  authenticatedQuota?: number;
   quotaMinLength: number;
   maxBodyLength?: number;
   rateLimit: number;
   rateWindowMinutes: number;
   turnstileSiteKey?: string | null;
+  cuspnowIssuer?: string | null;
+  cuspnowClientId?: string | null;
+  clubOrigin?: string | null;
 };
 
 export type IntakeStreamOptions = {
@@ -44,6 +48,7 @@ export type IntakeStreamOptions = {
   visitId?: string | null;
   clientRequestId?: string | null;
   turnstileToken?: string | null;
+  accessToken?: string | null;
   signal?: AbortSignal;
   onDelta: (delta: string) => void;
   onStatus?: (text: string) => void;
@@ -119,12 +124,14 @@ export const publicApi = {
       visitId?: string | null;
       clientRequestId?: string | null;
       turnstileToken?: string | null;
+      accessToken?: string | null;
       signal?: AbortSignal;
     },
   ): Promise<IntakeResult> {
     const source = options?.source ?? 'tools-visitor';
     return publicRequest<IntakeResult>(PUBLIC_API_ROUTES.intake, {
       method: 'POST',
+      headers: options?.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : undefined,
       body: JSON.stringify({
         body,
         source,
@@ -146,6 +153,7 @@ export const publicApi = {
     visitId,
     clientRequestId,
     turnstileToken,
+    accessToken,
     signal,
     onDelta,
     onStatus,
@@ -153,6 +161,7 @@ export const publicApi = {
   }: IntakeStreamOptions): Promise<IntakeResult> {
     return consumePostSse<IntakeStreamEvent, IntakeResult>({
       path: PUBLIC_API_ROUTES.intakeStream,
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
       body: {
         body,
         source,
@@ -167,7 +176,7 @@ export const publicApi = {
       parse: parseIntakeStreamEvent,
       onStatus: (status) =>
         status === 404
-          ? publicApi.intake(body, { source, history, sessionId, visitId, clientRequestId, turnstileToken, signal })
+          ? publicApi.intake(body, { source, history, sessionId, visitId, clientRequestId, turnstileToken, accessToken, signal })
           : undefined,
       onEvent: (event) => {
         if (event.type === 'status') {

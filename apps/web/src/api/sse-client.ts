@@ -7,6 +7,7 @@ import { ApiError } from './http';
 export interface PostSseOptions<TEvent extends { type: string }, TResult> {
   path: string;
   body: unknown;
+  headers?: Record<string, string>;
   signal?: AbortSignal;
   invalidFrameError: string;
   parse: (raw: unknown) => TEvent | null;
@@ -17,6 +18,7 @@ export interface PostSseOptions<TEvent extends { type: string }, TResult> {
 export async function consumePostSse<TEvent extends { type: string }, TResult>({
   path,
   body,
+  headers,
   signal,
   invalidFrameError,
   parse,
@@ -25,7 +27,7 @@ export async function consumePostSse<TEvent extends { type: string }, TResult>({
 }: PostSseOptions<TEvent, TResult>): Promise<TResult> {
   const res = await fetch(`/api${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(headers ?? {}) },
     credentials: 'include',
     body: JSON.stringify(body),
     signal,

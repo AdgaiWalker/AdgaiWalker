@@ -27,12 +27,14 @@ import {
 } from '../ports/nextstep.port';
 import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { InMemoryRateLimiter } from '../adapters/memory-rate-limit.adapter';
+import type { VerifiedCuspnowUser } from '../auth/cuspnow-jwt.verifier';
 
 export interface IntakeInput {
   body: string;
   source?: string;
   anonId: string;
   ipKey: string;
+  authenticatedUser?: VerifiedCuspnowUser | null;
   history?: Array<{ role: 'user' | 'assistant'; text: string }>;
   sessionId?: string;
   visitId?: string;
@@ -50,6 +52,11 @@ function resolveIntakeIpDailyLimit(): number {
   return Number.isFinite(configured) && configured > 0
     ? Math.trunc(configured)
     : RATE_LIMITS.intakeIpDaily;
+}
+
+export function resolveAuthenticatedDailyLimit(): number {
+  const configured = Number(process.env.WALKER_INTAKE_USER_DAILY_LIMIT);
+  return Number.isFinite(configured) && configured > 0 ? Math.trunc(configured) : 30;
 }
 
 function normalizeCorrelationId(raw: string | undefined): string | null {
@@ -79,28 +86,51 @@ export class IntakeService {
     };
     const hasCorrelationProps = Object.keys(correlationProps).length > 0;
 
-    await this.recordEvent('attempt', hasCorrelationProps ? { props: correlationProps } : {});
+    const isAuthenticated = Boolean(input.authenticatedUser);
+    const actorType: 'guest' | 'user' = isAuthenticated ? 'user' : 'guest';
+    await this.recordEvent('attempt', hasCorrelationProps ? { props: correlationProps } : {}, actorType);
 
     if (!this.prisma.isWritable()) {
-      await this.recordEvent('fail', {
-        failCode: FEATURE_FAIL_CODES.storageUnavailable,
-        ...(hasCorrelationProps ? { props: correlationProps } : {}),
-      });
+      await this.recordEvent(
+        'fail',
+        {
+          failCode: FEATURE_FAIL_CODES.storageUnavailable,
+          ...(hasCorrelationProps ? { props: correlationProps } : {}),
+        },
+        actorType,
+      );
       throw storageUnavailable();
     }
 
-    if (
-      !this.rateLimit.consume(`intake:${input.ipKey}`, RATE_LIMITS.guestPerWindow, RATE_LIMITS.windowSeconds) ||
-      !this.rateLimit.consume(
-        `intake:ip-day:${todayCN()}:${input.ipKey}`,
-        resolveIntakeIpDailyLimit(),
-        RATE_LIMITS.dailyWindowSeconds,
-      )
-    ) {
-      await this.recordEvent('fail', {
-        failCode: FEATURE_FAIL_CODES.rateLimited,
-        ...(hasCorrelationProps ? { props: correlationProps } : {}),
-      });
+    // P0-7: Signed-in CuspNow users use per-user sliding window & daily quota keys
+    // so campus/office shared NAT IPs never block authenticated users.
+    const rateOk = isAuthenticated
+      ? this.rateLimit.consume(
+          `intake:user:${input.authenticatedUser!.sub}`,
+          Math.max(RATE_LIMITS.guestPerWindow * 2, 12),
+          RATE_LIMITS.windowSeconds,
+        ) &&
+        this.rateLimit.consume(
+          `intake:user-day:${todayCN()}:${input.authenticatedUser!.sub}`,
+          resolveAuthenticatedDailyLimit(),
+          RATE_LIMITS.dailyWindowSeconds,
+        )
+      : this.rateLimit.consume(`intake:${input.ipKey}`, RATE_LIMITS.guestPerWindow, RATE_LIMITS.windowSeconds) &&
+        this.rateLimit.consume(
+          `intake:ip-day:${todayCN()}:${input.ipKey}`,
+          resolveIntakeIpDailyLimit(),
+          RATE_LIMITS.dailyWindowSeconds,
+        );
+
+    if (!rateOk) {
+      await this.recordEvent(
+        'fail',
+        {
+          failCode: FEATURE_FAIL_CODES.rateLimited,
+          ...(hasCorrelationProps ? { props: correlationProps } : {}),
+        },
+        actorType,
+      );
       throw rateLimited();
     }
 
@@ -111,53 +141,76 @@ export class IntakeService {
         err instanceof Error && err.message.includes('clue-body-too-long')
           ? 'clue-body-too-long'
           : 'clue-body-too-short';
-      await this.recordEvent('fail', {
-        failCode: FEATURE_FAIL_CODES.validationError,
-        ...(hasCorrelationProps ? { props: correlationProps } : {}),
-      });
+      await this.recordEvent(
+        'fail',
+        {
+          failCode: FEATURE_FAIL_CODES.validationError,
+          ...(hasCorrelationProps ? { props: correlationProps } : {}),
+        },
+        actorType,
+      );
       throw validationError(code);
     }
 
     // 仅首轮极短问候（<4 字且无会话/历史）可免扣 30 天配额，但仍受短句频控保护
-    const shouldConsumeQuota = consumesGuestQuota(input.body, {
-      sessionId: input.sessionId,
-      historyLength: input.history?.length,
-    });
+    const shouldConsumeGuestQuota =
+      !isAuthenticated &&
+      consumesGuestQuota(input.body, {
+        sessionId: input.sessionId,
+        historyLength: input.history?.length,
+      });
     if (
-      !shouldConsumeQuota &&
+      !isAuthenticated &&
+      !shouldConsumeGuestQuota &&
       !this.rateLimit.consume(`intake:short:${input.ipKey}`, RATE_LIMITS.intakeShortPerWindow, RATE_LIMITS.windowSeconds)
     ) {
-      await this.recordEvent('fail', {
-        failCode: FEATURE_FAIL_CODES.rateLimited,
-        ...(hasCorrelationProps ? { props: correlationProps } : {}),
-      });
+      await this.recordEvent(
+        'fail',
+        {
+          failCode: FEATURE_FAIL_CODES.rateLimited,
+          ...(hasCorrelationProps ? { props: correlationProps } : {}),
+        },
+        actorType,
+      );
       throw rateLimited();
     }
 
-    if (shouldConsumeQuota && (await this.guestQuota.isExhausted(input.anonId))) {
-      await this.recordEvent('fail', {
-        failCode: FEATURE_FAIL_CODES.guestQuotaExceeded,
-        ...(hasCorrelationProps ? { props: correlationProps } : {}),
-      });
+    if (shouldConsumeGuestQuota && (await this.guestQuota.isExhausted(input.anonId))) {
+      await this.recordEvent(
+        'fail',
+        {
+          failCode: FEATURE_FAIL_CODES.guestQuotaExceeded,
+          ...(hasCorrelationProps ? { props: correlationProps } : {}),
+        },
+        actorType,
+      );
       throw guestQuotaExceeded();
     }
 
     const sourceRaw = input.source ?? 'tools-visitor';
     if (!isClueSource(sourceRaw)) {
-      await this.recordEvent('fail', {
-        failCode: FEATURE_FAIL_CODES.validationError,
-        ...(hasCorrelationProps ? { props: correlationProps } : {}),
-      });
+      await this.recordEvent(
+        'fail',
+        {
+          failCode: FEATURE_FAIL_CODES.validationError,
+          ...(hasCorrelationProps ? { props: correlationProps } : {}),
+        },
+        actorType,
+      );
       throw validationError('invalid-source');
     }
     const source = sourceRaw as ClueSource;
 
     // 预留/释放语义：先原子扣配额；nextStep、abort 或建线索任一失败均补偿释放。
-    if (shouldConsumeQuota && !(await this.guestQuota.consume(input.anonId))) {
-      await this.recordEvent('fail', {
-        failCode: FEATURE_FAIL_CODES.guestQuotaExceeded,
-        ...(hasCorrelationProps ? { props: correlationProps } : {}),
-      });
+    if (shouldConsumeGuestQuota && !(await this.guestQuota.consume(input.anonId))) {
+      await this.recordEvent(
+        'fail',
+        {
+          failCode: FEATURE_FAIL_CODES.guestQuotaExceeded,
+          ...(hasCorrelationProps ? { props: correlationProps } : {}),
+        },
+        actorType,
+      );
       throw guestQuotaExceeded();
     }
 
@@ -201,50 +254,58 @@ export class IntakeService {
         anonId: input.anonId,
       });
     } catch (error) {
-      await this.releaseQuotaIfNeeded(shouldConsumeQuota, input.anonId);
+      await this.releaseQuotaIfNeeded(shouldConsumeGuestQuota, input.anonId);
       if (input.signal?.aborted) {
         const elapsedMs = Date.now() - startedAt;
-        await this.recordEvent('fail', {
-          failCode: 'client-abort',
-          props: {
-            visitId,
-            clientRequestId,
-            waitMs: elapsedMs,
-            firstChunkMs,
-            elapsedMs,
-            interrupted: true,
-            degradeReason: 'client-abort',
-            bucketId: null,
-            aiUsedFlag: false,
-            model: null,
-            tokensIn: 0,
-            tokensOut: 0,
-            citations: [],
-            answer: streamedAnswer.length > 0 ? streamedAnswer : null,
+        await this.recordEvent(
+          'fail',
+          {
+            failCode: 'client-abort',
+            props: {
+              visitId,
+              clientRequestId,
+              waitMs: elapsedMs,
+              firstChunkMs,
+              elapsedMs,
+              interrupted: true,
+              degradeReason: 'client-abort',
+              bucketId: null,
+              aiUsedFlag: false,
+              model: null,
+              tokensIn: 0,
+              tokensOut: 0,
+              citations: [],
+              answer: streamedAnswer.length > 0 ? streamedAnswer : null,
+            },
           },
-        });
+          actorType,
+        );
       }
       throw error;
     }
 
-    await this.recordEvent('success', {
-      props: {
-        clueId: clue.id,
-        visitId,
-        clientRequestId,
-        bucketId: step.bucketId,
-        aiUsedFlag: step.aiUsedFlag,
-        degradeReason: step.degradeReason ?? null,
-        elapsedMs: step.elapsedMs ?? (Date.now() - startedAt),
-        firstChunkMs: step.firstChunkMs ?? firstChunkMs,
-        model: step.model ?? null,
-        tokensIn: step.tokensIn ?? 0,
-        tokensOut: step.tokensOut ?? 0,
-        citations: step.citations ?? [],
-        answer: step.nextStep,
-        interrupted: false,
+    await this.recordEvent(
+      'success',
+      {
+        props: {
+          clueId: clue.id,
+          visitId,
+          clientRequestId,
+          bucketId: step.bucketId,
+          aiUsedFlag: step.aiUsedFlag,
+          degradeReason: step.degradeReason ?? null,
+          elapsedMs: step.elapsedMs ?? (Date.now() - startedAt),
+          firstChunkMs: step.firstChunkMs ?? firstChunkMs,
+          model: step.model ?? null,
+          tokensIn: step.tokensIn ?? 0,
+          tokensOut: step.tokensOut ?? 0,
+          citations: step.citations ?? [],
+          answer: step.nextStep,
+          interrupted: false,
+        },
       },
-    });
+      actorType,
+    );
 
     return {
       clueId: clue.id,
@@ -266,12 +327,13 @@ export class IntakeService {
   private recordEvent(
     event: 'attempt' | 'success' | 'fail',
     extra: { failCode?: string; props?: Record<string, unknown> } = {},
+    actorType: 'guest' | 'user' = 'guest',
   ) {
     return this.events.record({
       id: newId(),
       featureKey: 'match.intake',
       event,
-      actorType: 'guest',
+      actorType,
       ...(extra.failCode ? { failCode: extra.failCode } : {}),
       ...(extra.props ? { props: extra.props } : {}),
     });

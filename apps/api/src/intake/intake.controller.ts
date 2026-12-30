@@ -21,10 +21,11 @@ import {
   extractClientIpKey,
   resolveOrSetAnonId,
 } from '../auth/anon-cookie';
+import { CuspnowJwtVerifier, type VerifiedCuspnowUser } from '../auth/cuspnow-jwt.verifier';
 import { TurnstileVerifier } from '../auth/turnstile.verifier';
 import { ApiError } from '../common/http-error';
 import { extractHttpErrorMeta, openSseStream } from '../common/sse';
-import { IntakeService, type IntakeInput } from './intake.service';
+import { IntakeService, resolveAuthenticatedDailyLimit, type IntakeInput } from './intake.service';
 
 type IntakeRequestBody = {
   body?: string;
@@ -66,6 +67,7 @@ function toIntakeInput(
   anonId: string,
   ipKey: string,
   extra?: {
+    authenticatedUser?: VerifiedCuspnowUser | null;
     signal?: AbortSignal;
     onDelta?: (delta: string) => void;
     onStatus?: (text: string) => void;
@@ -96,17 +98,22 @@ export class IntakeController {
   constructor(
     @Inject(IntakeService) private readonly intake: IntakeService,
     @Optional() @Inject(TurnstileVerifier) private readonly turnstile?: TurnstileVerifier,
+    @Optional() @Inject(CuspnowJwtVerifier) private readonly cuspnowAuth?: CuspnowJwtVerifier,
   ) {}
 
   @Get('config')
   config() {
     return {
       guestQuota: getGuestQuota(),
+      authenticatedQuota: resolveAuthenticatedDailyLimit(),
       quotaMinLength: CLUE_QUOTA_MIN_LENGTH,
       maxBodyLength: CLUE_BODY_MAX_LENGTH,
       rateLimit: RATE_LIMITS.guestPerWindow,
       rateWindowMinutes: RATE_WINDOW_MINUTES,
       turnstileSiteKey: this.turnstile?.siteKey() ?? null,
+      cuspnowIssuer: this.cuspnowAuth?.issuer() ?? null,
+      cuspnowClientId: this.cuspnowAuth?.clientId() ?? null,
+      clubOrigin: this.cuspnowAuth?.clubOrigin() ?? null,
     };
   }
 
@@ -116,34 +123,53 @@ export class IntakeController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
     @Headers('cookie') cookieHeader?: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-bot-approval-token') botApprovalHeader?: string,
   ) {
     const clientIp = extractClientIpKey(req);
-    await this.turnstile?.verify({
-      token: body['cf-turnstile-response'] ?? body.turnstileToken,
-      clientIp,
-      expectedAction: 'intake',
-    });
-    const anonId = resolveOrSetAnonId(cookieHeader, res);
-    const result = await this.intake.intake(toIntakeInput(body, anonId, clientIp));
+    const authenticatedUser = await this.cuspnowAuth?.verifyAuthorizationHeader(
+      authHeader,
+      botApprovalHeader,
+    );
+    if (!authenticatedUser) {
+      await this.turnstile?.verify({
+        token: body['cf-turnstile-response'] ?? body.turnstileToken,
+        clientIp,
+        expectedAction: 'intake',
+      });
+    }
+    const anonId = authenticatedUser
+      ? `cuspnow:${authenticatedUser.sub}`
+      : resolveOrSetAnonId(cookieHeader, res);
+    const result = await this.intake.intake(
+      toIntakeInput(body, anonId, clientIp, { authenticatedUser }),
+    );
     res.status(201);
     return result;
   }
 
-  /** SSE 流式拆解下一步：先校验人机验证并返回真实 HTTP 状态码，通过后再开 SSE 流 */
+  /** SSE 流式拆解下一步：先校验身份/人机验证并返回真实 HTTP 状态码，通过后再开 SSE 流 */
   @Post('stream')
   async stream(
     @Body() body: IntakeRequestBody,
     @Req() req: Request,
     @Res() res: Response,
     @Headers('cookie') cookieHeader?: string,
+    @Headers('authorization') authHeader?: string,
+    @Headers('x-bot-approval-token') botApprovalHeader?: string,
   ) {
     const clientIp = extractClientIpKey(req);
+    let authenticatedUser: VerifiedCuspnowUser | null = null;
     try {
-      await this.turnstile?.verify({
-        token: body['cf-turnstile-response'] ?? body.turnstileToken,
-        clientIp,
-        expectedAction: 'intake',
-      });
+      authenticatedUser =
+        (await this.cuspnowAuth?.verifyAuthorizationHeader(authHeader, botApprovalHeader)) ?? null;
+      if (!authenticatedUser) {
+        await this.turnstile?.verify({
+          token: body['cf-turnstile-response'] ?? body.turnstileToken,
+          clientIp,
+          expectedAction: 'intake',
+        });
+      }
     } catch (error) {
       const status = error instanceof ApiError ? error.getStatus() : 403;
       const { code, message } = extractHttpErrorMeta(
@@ -154,7 +180,9 @@ export class IntakeController {
       res.status(status).json({ code, message });
       return;
     }
-    const anonId = resolveOrSetAnonId(cookieHeader, res);
+    const anonId = authenticatedUser
+      ? `cuspnow:${authenticatedUser.sub}`
+      : resolveOrSetAnonId(cookieHeader, res);
     const controller = new AbortController();
     const onClose = () => {
       if (!res.writableFinished && !res.writableEnded) controller.abort();
@@ -165,6 +193,7 @@ export class IntakeController {
     try {
       const result = await this.intake.intake(
         toIntakeInput(body, anonId, clientIp, {
+          authenticatedUser,
           signal: controller.signal,
           onStatus: (text) => {
             if (text && !controller.signal.aborted && !sse.isClosed()) {
