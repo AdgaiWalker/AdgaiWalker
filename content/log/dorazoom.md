@@ -24,7 +24,7 @@ aiUsePolicy:
   reason: 项目已发布经 Developer ID 签名与 Apple 公证的 Universal 正式版（当前 v1.0.0），并提供官方网站、源码仓库与 Homebrew Cask 安装入口。
 resources:
   - name: 访问 DoraZoom 官网
-    url: https://dorazoom.goodloop.si/
+    url: https://dorazoom.goodloop.si/?utm_source=iwalk&utm_medium=post-dorazoom&utm_campaign=eco-link-2026q4
     type: website
     description: 产品介绍、3 档场景演示视频、30 秒完整宣传片与一键下载
   - name: 下载最新稳定版（GitHub Releases）
@@ -41,7 +41,7 @@ resources:
 
 DoraZoom 是哆啦个人版的 macOS 截图、圈画与 AI 视觉上下文工具，基于 Microsoft Sysinternals ZoomIt for Mac 官方源码持续改造。除了把流畅的屏幕缩放、圈画和录屏体验带到 Mac，它更聚焦“截完之后去哪”：发给朋友 1 秒生成自动打码的 7 天短链，连截多屏免贴图直接给 AI 按顺序看，平时随手截下的画面全部留在本机方便月底复盘。
 
-**[访问官网与 30 秒演示 ↗](https://dorazoom.goodloop.si/)**
+**[访问官网与 30 秒演示 ↗](https://dorazoom.goodloop.si/?utm_source=iwalk&utm_medium=post-dorazoom&utm_campaign=eco-link-2026q4)**
 
 ## 当前状态
 
