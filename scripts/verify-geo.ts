@@ -602,6 +602,68 @@ async function verifyBotWorkflowNode(): Promise<number> {
     'vercel.json missing CORS header for /workflows/:slug/index.md',
   );
 
+  // 4.2) Content-Signal 必须位于 User-agent 分组内并在每个分组重复（RFC 9309 具名组只读本组规则），不能孤悬在组外
+  type RobotsGroup = { agents: string[]; signals: string[]; hasRules: boolean };
+  const robotsGroups: RobotsGroup[] = [];
+  let currentGroup: RobotsGroup | null = null;
+  for (const rawLine of robots.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const colon = line.indexOf(':');
+    if (colon < 0) continue;
+    const field = line.slice(0, colon).trim().toLowerCase();
+    const value = line.slice(colon + 1).trim();
+    if (field === 'user-agent') {
+      if (!currentGroup || currentGroup.hasRules) {
+        currentGroup = { agents: [value], signals: [], hasRules: false };
+        robotsGroups.push(currentGroup);
+      } else {
+        currentGroup.agents.push(value);
+      }
+      continue;
+    }
+    if (field === 'sitemap') {
+      currentGroup = null;
+      continue;
+    }
+    assert(currentGroup !== null || field !== 'content-signal', `robots.txt Content-Signal outside a User-agent group: ${value}`);
+    if (!currentGroup) continue;
+    if (field === 'content-signal') currentGroup.signals.push(value);
+    currentGroup.hasRules = true;
+  }
+  assert(robotsGroups.length > 0, 'robots.txt has no User-agent groups');
+  for (const group of robotsGroups) {
+    assert(
+      group.signals.length > 0,
+      `robots.txt group [${group.agents.join(', ')}] is missing Content-Signal inside the group`,
+    );
+    for (const signal of group.signals) {
+      assert(
+        /search=(yes|no)(?:,|$)/.test(signal) && /ai-input=(yes|no)(?:,|$)/.test(signal),
+        `robots.txt Content-Signal uses non-standard tokens: ${signal}`,
+      );
+    }
+  }
+
+  // 4.3) CSP 安全收口（不限制 script-src 以免破坏内联引导脚本，但禁止插件对象与 base 标签劫持）与首页 Markdown 版本
+  const csp = findHeader('/(.*)', 'Content-Security-Policy') ?? '';
+  for (const directive of ["frame-ancestors 'self'", "object-src 'none'", "base-uri 'self'"]) {
+    assert(csp.includes(directive), `vercel.json CSP missing "${directive}"`);
+  }
+  assert(
+    findHeader('/index.md', 'Content-Type') === 'text/markdown; charset=utf-8',
+    'vercel.json missing UTF-8 Content-Type for /index.md',
+  );
+  assert(
+    findHeader('/index.md', 'Access-Control-Allow-Origin') === '*',
+    'vercel.json missing CORS header for /index.md',
+  );
+  const homeMarkdownLink = `<link rel="alternate" type="text/markdown" href="${absoluteUrl('/index.md')}" />`;
+  assert(read('index.html').includes(homeMarkdownLink), 'homepage index.html is missing text/markdown alternate link to /index.md');
+  assert(!read('404.html').includes(homeMarkdownLink), '404.html must not advertise homepage /index.md as its alternate');
+  const homeMd = read('index.md');
+  assert(homeMd.startsWith('# ') && homeMd.includes(absoluteUrl('/posts/')), 'dist/index.md homepage markdown is incomplete');
+
   return botNode.workflows.length;
 }
 

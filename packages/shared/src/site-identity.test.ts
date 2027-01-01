@@ -232,6 +232,12 @@ describe('site-identity 单一真相源与 JSON-LD 构图', () => {
     expect(enFallback.markdownPath).toBe('');
   });
 
+  it('resolvePageHead 仅为中文首页声明 /index.md Markdown alternate', () => {
+    expect(resolvePageHead({ kind: 'static', basePath: '/', locale: 'zh-CN' }).markdownPath).toBe('/index.md');
+    expect(resolvePageHead({ kind: 'static', basePath: '/', locale: 'en' }).markdownPath).toBe('');
+    expect(resolvePageHead({ kind: 'static', basePath: '/posts', locale: 'zh-CN' }).markdownPath).toBe('');
+  });
+
   it('resolvePageHead 正确区分 history/version 的 selfPath JSON-LD 与 canonicalPath 及 not-found', () => {
     const activeHistory = resolvePageHead({
       kind: 'history',
