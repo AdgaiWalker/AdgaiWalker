@@ -482,11 +482,49 @@ async function verifyBotWorkflowNode(): Promise<number> {
   // 4) 校验 vercel.json 为 bot-node.json 与 workflows 提供 UTF-8 Content-Type 与 CORS 头
   const vercelConfig = JSON.parse(
     fs.readFileSync(path.join(repoRoot, 'vercel.json'), 'utf8'),
-  ) as { headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }> };
+  ) as {
+    headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+    redirects?: Array<{ source: string; destination?: string; permanent?: boolean }>;
+    rewrites?: Array<{ source: string; destination: string }>;
+  };
   const findHeader = (source: string, key: string): string | undefined =>
     vercelConfig.headers
       ?.find((rule) => rule.source === source)
       ?.headers.find((h) => h.key.toLowerCase() === key.toLowerCase())?.value;
+
+  // 4.1) 重定向源匹配的是百分号编码后的 pathname：vercel.json 的 redirects 里出现裸非 ASCII 字符永远不会命中
+  //（曾导致 /posts/卡牌桌 等中文旧链接 200 返回首页软 404）。统一要求 redirects 的 source/destination 为 ASCII。
+  const redirectRules = vercelConfig.redirects ?? [];
+  const nonAsciiRedirect = redirectRules.find(
+    (rule) => /[^\x20-\x7E]/.test(rule.source) || /[^\x20-\x7E]/.test(rule.destination ?? ''),
+  );
+  assert(
+    !nonAsciiRedirect,
+    `vercel.json redirect contains raw non-ASCII characters (must be percent-encoded): ${nonAsciiRedirect?.source}`,
+  );
+  const duplicateRedirects = redirectRules
+    .map((rule) => rule.source)
+    .filter((source, index, all) => all.indexOf(source) !== index);
+  assert(
+    duplicateRedirects.length === 0,
+    `vercel.json has duplicate redirect sources: ${duplicateRedirects.join(', ')}`,
+  );
+  assert(
+    redirectRules.some(
+      (rule) => rule.source === '/en/posts/:slug/history' && rule.destination === '/posts/:slug/history',
+    ),
+    'vercel.json must redirect /en/posts/:slug/history to the canonical zh archive',
+  );
+  assert(
+    redirectRules.some(
+      (rule) => rule.source === '/en/posts/:slug/v/:version' && rule.destination === '/posts/:slug/v/:version',
+    ),
+    'vercel.json must redirect /en/posts/:slug/v/:version to the canonical zh archive',
+  );
+  assert(
+    !(vercelConfig.rewrites ?? []).some((rule) => /^\/en\/posts\/:slug\/(?:history|v\/)/.test(rule.source)),
+    'en history/version routes must not be rewritten to the SPA shell (would serve the homepage HTML)',
+  );
 
   assert(
     findHeader('/.well-known/bot-node.json', 'Content-Type') === 'application/json; charset=utf-8',
