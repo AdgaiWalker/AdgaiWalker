@@ -1,10 +1,10 @@
 # Walker (iwalk.pro) robots.txt
 # 公开正文欢迎搜索引擎与 AI 搜索/问答入口抓取、索引与引用；引用请保留作者 Dora 与原文链接。
-# 每篇文章的 AI 使用边界见正文标注与 /llms.txt；机器可读稿见 /posts/<slug>/index.md。
-# Content-Signal: search=可用于搜索，ai-input=可用于 AI 问答与检索；ai-train 未声明（沿用 CC BY-NC-SA 4.0 与站点政策）。
-Content-Signal: search=yes, ai-input=yes
+# 每篇文章的 AI 使用边界见正文标注与 /llms.txt；机器可读稿见 /posts/<slug>/index.md（首页为 /index.md）。
+# Content-Signal 必须放在各 User-agent 分组内（RFC 9309 分组只读本组规则）：search=搜索，ai-input=AI 问答与检索；ai-train 未声明（沿用 CC BY-NC-SA 4.0 与站点政策）。
 
 User-agent: *
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 Disallow: /api/
 # /tools 不在这里屏蔽：它靠页面 <meta name="robots" content="noindex, follow"> 退索引，
@@ -12,28 +12,36 @@ Disallow: /api/
 
 # 传统搜索引擎
 User-agent: Googlebot
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 User-agent: Bingbot
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 # AI 搜索 / 问答类爬虫：显式允许，与公开的 llms.txt 和文章 Markdown 版本保持一致
 User-agent: OAI-SearchBot
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 User-agent: ChatGPT-User
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 User-agent: Claude-SearchBot
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 User-agent: Claude-User
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 User-agent: PerplexityBot
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 User-agent: Perplexity-User
+Content-Signal: search=yes, ai-input=yes
 Allow: /
 
 Sitemap: https://www.iwalk.pro/sitemap.xml

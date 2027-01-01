@@ -460,7 +460,7 @@ export function resolvePageHead(input: ResolvePageHeadInput): ResolvedPageHead {
       image,
       locale: input.locale,
       alternates: buildAlternateLinks(cleanBase),
-      markdownPath: '',
+      markdownPath: cleanBase === '/' && input.locale === DEFAULT_LOCALE ? '/index.md' : '',
       contentLanguage: htmlLang,
       schema: wrapJsonLdGraph(nodes),
     };

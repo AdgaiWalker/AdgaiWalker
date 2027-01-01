@@ -235,9 +235,36 @@ if (fs.existsSync(rootIndexPath)) {
   const notFoundHtml = indexHtml
     .replace(/\s+data-pagefind-body(?:="[^"]*")?/gi, '')
     .replace(/<title>[\s\S]*?<\/title>/i, '<title>页面未找到 · Walker</title>')
+    .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*>/gi, '')
     .replace(/<head>/i, '<head>\n    <meta name="robots" content="noindex" />');
   fs.writeFileSync(path.join(webDistDir, '404.html'), notFoundHtml, 'utf8');
 }
+
+// 首页 Markdown 版本（/index.md），与首页 <link rel="alternate" type="text/markdown"> 配套
+const mdLinkText = (text: string) => text.replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+const homeMarkdown = [
+  `# ${SITE_NAME}`,
+  '',
+  `> ${SITE_DESCRIPTION}`,
+  '',
+  `作者：${AUTHOR.name}（[个人介绍](${absoluteUrl('/me')})）。公开正文欢迎引用，引用请保留作者与原文链接。`,
+  '',
+  '## 导航',
+  '',
+  `- [文章目录](${absoluteUrl('/posts')})`,
+  `- [llms.txt（AI 使用说明与文章索引）](${absoluteUrl('/llms.txt')})`,
+  `- [llms-full.txt（全文合集）](${absoluteUrl('/llms-full.txt')})`,
+  `- [RSS](${absoluteUrl('/rss.xml')})`,
+  '',
+  '## 全部公开文章',
+  '',
+  ...browseItems.flatMap((item) => {
+    const summary = item.aiUsePolicy.readable && item.summary ? ` — ${item.summary}` : '';
+    return [`- [${mdLinkText(item.title)}](${absoluteUrl(articlePath(item))})${summary}`];
+  }),
+  '',
+];
+fs.writeFileSync(path.join(webDistDir, 'index.md'), homeMarkdown.join('\n'), 'utf8');
 
 const titlesBySlug = new Map(browseItems.map((entry) => [entry.slug, entry.title]));
 const publicSlugs = new Set(browseItems.map((entry) => entry.slug));
