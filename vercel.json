@@ -380,6 +380,36 @@
       "permanent": true
     },
     {
+      "source": "/posts/codex-history-versions",
+      "destination": "/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/posts/codex-history-versions/",
+      "destination": "/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/codex-history-versions",
+      "destination": "/en/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/posts/codex-history-versions/history",
+      "destination": "/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/posts/codex-history-versions/v/:version",
+      "destination": "/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/codex-history-versions/history",
+      "destination": "/en/posts/codex-intro",
+      "permanent": true
+    },
+    {
       "source": "/posts/post-2026-12-01",
       "destination": "/posts/2026-11-19",
       "permanent": true
