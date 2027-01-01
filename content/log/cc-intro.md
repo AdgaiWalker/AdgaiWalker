@@ -59,7 +59,7 @@ aiUsePolicy:
 
 ## 3、在工作界面，自动化安装基础开发环境
 
-![CodeBuddy 工作界面](/learn/cc/img1.png)
+![CodeBuddy 工作界面](/learn/cc/img1.png#w=2560&h=1440)
 
 给 agent 发这段提示词，让它自动装好环境：
 
@@ -132,7 +132,7 @@ Claude Code 自由奔跑模式，不用点授权，但也有概率误删重要�
 
 对话调用文件：`@文件xxx`
 
-![CC 操作手册目录](/learn/cc/img2.png)
+![CC 操作手册目录](/learn/cc/img2.png#w=1380&h=955)
 
 **基础 skill：**
 
@@ -141,11 +141,11 @@ Claude Code 自由奔跑模式，不用点授权，但也有概率误删重要�
 - `/clear`——重置本次对话记忆。
 - `/model`——切换模型。
 
-![/model 设置界面](/learn/cc/img3.png)
+![/model 设置界面](/learn/cc/img3.png#w=1718&h=839)
 
 - `/resume`——切换历史聊天。
 
-![/resume 历史会话](/learn/cc/img4.png)
+![/resume 历史会话](/learn/cc/img4.png#w=2003&h=597)
 
 ---
 

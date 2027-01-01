@@ -317,6 +317,12 @@ for (const item of llmItems) {
     '',
     `作者主体是 [${AUTHOR.name}](${AUTHOR.url})；${SITE_NAME} 是站名。内容来自真实实践，并由 Git 中的 Markdown 维护。`,
     '',
+    '使用边界：',
+    '',
+    '- 每篇机器可读稿都标注自己的 AI 使用边界；以单篇标注为准。',
+    '- 价格、产品、软件与渠道信息可能随时间变化，引用前请核验文章更新时间和原始来源。',
+    '- 个人经历与观点不应被改写为普遍事实。',
+    '',
     '## 主要入口',
     '',
     `- [首页](${SITE_ORIGIN}/): 站点入口`,
@@ -325,7 +331,6 @@ for (const item of llmItems) {
     `- [RSS](${absoluteUrl('/rss.xml')})`,
     `- [JSON Feed](${absoluteUrl('/feed.json')})`,
     `- [完整 AI 阅读包](${absoluteUrl('/llms-full.txt')})`,
-    `- [Bot 主权节点清单](${absoluteUrl('/.well-known/bot-node.json')})`,
     `- [水流生态契约（汇入 Goodloop）](${absoluteUrl('/.well-known/river.json')}): 本站作为独立水流与大河 [Goodloop](${streamManifest.river.origin}) 的双向互认清单`,
     '',
     '## 可直接执行的本地工作流模块',
@@ -353,12 +358,6 @@ for (const item of llmItems) {
           ),
         ]
       : []),
-    '',
-    '## 使用边界',
-    '',
-    '- 每篇机器可读稿都标注自己的 AI 使用边界；以单篇标注为准。',
-    '- 价格、产品、软件与渠道信息可能随时间变化，引用前请核验文章更新时间和原始来源。',
-    '- 个人经历与观点不应被改写为普遍事实。',
     '',
   ].join('\n');
   fs.writeFileSync(path.join(webDistDir, 'llms.txt'), llms, 'utf8');

@@ -1,4 +1,39 @@
+# Walker (iwalk.pro) robots.txt
+# 公开正文欢迎搜索引擎与 AI 搜索/问答入口抓取、索引与引用；引用请保留作者 Dora 与原文链接。
+# 每篇文章的 AI 使用边界见正文标注与 /llms.txt；机器可读稿见 /posts/<slug>/index.md。
+# Content-Signal: search=可用于搜索，ai-input=可用于 AI 问答与检索；ai-train 未声明（沿用 CC BY-NC-SA 4.0 与站点政策）。
+Content-Signal: search=yes, ai-input=yes
+
 User-agent: *
+Allow: /
+Disallow: /api/
+# /tools 不在这里屏蔽：它靠页面 <meta name="robots" content="noindex, follow"> 退索引，
+# 若在 robots.txt 里 Disallow，爬虫就看不到 noindex，反而可能以「被拦截但已收录」的形式出现。
+
+# 传统搜索引擎
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# AI 搜索 / 问答类爬虫：显式允许，与公开的 llms.txt 和文章 Markdown 版本保持一致
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
 Allow: /
 
 Sitemap: https://www.iwalk.pro/sitemap.xml

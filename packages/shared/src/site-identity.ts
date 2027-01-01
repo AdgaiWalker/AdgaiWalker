@@ -25,9 +25,17 @@ export const SITE_DESCRIPTIONS: Readonly<Record<SiteLocale, string>> = {
 
 export const SITE_AUTHOR = {
   name: 'Dora',
+  alternateName: ['哆啦'],
+  description: 'AI 实践主义者：05 年生，黑河学院 24 级艺术生，用 AI 解决真实问题，把走过的路留成公开笔记本。',
+  knowsAbout: ['AI 基建', 'AI 工具', 'Agent', '个人 Bot', '人机协作'],
   url: `${SITE_ORIGIN}/me`,
   image: `${SITE_ORIGIN}/images/dora.jpg`,
+  sameAs: ['https://github.com/AdgaiWalker'],
 } as const;
+
+/** 与站名区分：首页 <title> 在品牌名后补一句站点主题，提升搜索摘要可读性。 */
+export const SITE_HOME_TITLE = 'Walker · Dora — 普通人用得上的 AI 基建、工具与实践';
+const SITE_HOME_TITLE_EN = 'Walker · Dora — Practical AI tools, workflows & field notes';
 
 export const SITE_DEFAULT_IMAGE = `${SITE_ORIGIN}/images/hero-bg.png`;
 export const SITE_WEBSITE_ID = `${SITE_ORIGIN}/#website`;
@@ -44,19 +52,19 @@ export interface SiteRouteMetadata {
 /** 公开静态页与独立 SPA 壳层路由唯一元数据字典（SSR 预渲染与浏览器客户端水合共用）。 */
 export const SITE_ROUTE_METADATA: Readonly<Record<string, SiteRouteMetadata>> = {
   '/': {
-    title: SITE_TITLE,
+    title: SITE_HOME_TITLE,
     description: SITE_DESCRIPTION,
   },
   '/posts': {
-    title: '文章 · Walker',
+    title: '文章 · Walker — Dora 的 AI 工具与实践笔记',
     description: 'Dora 公开的思考与实践记录，按「看见 · 用好 · 造物」三章归档，沿时间持续生长。',
   },
   '/graph': {
-    title: '脉络 · Walker',
+    title: '脉络 · Walker — 文章之间的引用关系图',
     description: 'Walker 公开内容的互引结构：谁引用了谁、哪些文章还没有互相引用。只由正文内链构成，不含模型推断。',
   },
   '/me': {
-    title: `${SITE_AUTHOR.name} · 关于我`,
+    title: `${SITE_AUTHOR.name} · 关于我 — AI 实践者与公开笔记本`,
     description: 'Dora，05 年生，黑河学院 24 级艺术生，AI 实践主义者：用 AI 解决真实问题，把走过的路留成公开笔记本。',
     type: 'profile',
   },
@@ -71,19 +79,19 @@ export const SITE_ROUTE_METADATA: Readonly<Record<string, SiteRouteMetadata>> = 
 /** 英文站固定页元数据字典（与中文 SITE_ROUTE_METADATA 路径一一对应）。 */
 export const SITE_ROUTE_METADATA_EN: Readonly<Record<string, SiteRouteMetadata>> = {
   '/': {
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTIONS.en,
+    title: SITE_HOME_TITLE_EN,
+    description: 'Attention is a person\'s scarcest asset. I build accessible AI infrastructure, tools, and workflows so people spend less attention on busywork.',
   },
   '/posts': {
-    title: 'Essays · Walker',
+    title: 'Essays · Walker — Dora\'s notes on AI tools and practice',
     description: 'Dora’s public notes and experiments on seeing AI clearly, using it well, and building small tools.',
   },
   '/graph': {
-    title: 'Graph · Walker',
+    title: 'Content Graph · Walker — how Dora\'s essays cite each other',
     description: 'How Walker’s public notes cite each other — built strictly from in-body links, never model inference.',
   },
   '/me': {
-    title: `${SITE_AUTHOR.name} · About`,
+    title: 'About Dora · Walker — AI practitioner & public notebook',
     description: 'Dora — art student turned AI practitioner, building small tools and keeping a public notebook.',
     type: 'profile',
   },
@@ -166,8 +174,12 @@ export function buildCommonJsonLdNodes(
       '@type': 'Person',
       '@id': SITE_PERSON_ID,
       name: SITE_AUTHOR.name,
+      alternateName: [...SITE_AUTHOR.alternateName],
+      description: SITE_AUTHOR.description,
+      knowsAbout: [...SITE_AUTHOR.knowsAbout],
       url: SITE_AUTHOR.url,
       image: SITE_AUTHOR.image,
+      sameAs: [...SITE_AUTHOR.sameAs],
     },
     {
       '@type': 'WebPage',

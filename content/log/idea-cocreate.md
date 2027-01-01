@@ -28,7 +28,7 @@ qrCode: /images/qr/diybot-explore.png
 
 **免费加入，不收费，不为任何人带货。**
 
-![DIYBOT 探索群二维码](/images/qr/diybot-explore.png)
+![DIYBOT 探索群二维码](/images/qr/diybot-explore.png#w=360&h=544)
 
 > 二维码 7 天内（1 月 2 日前）有效；若过期，可加微信 `wrjy2049` 备注「DIYBOT」拉群。
 
