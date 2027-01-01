@@ -34,6 +34,7 @@ import {
   displayDate,
   escapeHtml,
   renderHtmlPage,
+  renderLocaleSwitchLink,
   renderMetaTags,
   safeDate,
   writeHtmlRoute,
@@ -103,7 +104,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
       ? `<aside aria-label="AI 使用说明"><p>AI 使用：可读取${doc.aiUsePolicy.citable ? ' · 可引用' : ' · 不可引用'}${doc.aiUsePolicy.actionable ? ' · 可转为行动步骤' : ''}。${doc.aiUsePolicy.reason ? ` ${escapeHtml(doc.aiUsePolicy.reason)}` : ''}</p></aside>`
       : '';
     const articleBody = `<main data-pagefind-body>
-    <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">文章</a></nav>
+    <nav aria-label="面包屑"><a href="/">Walker</a> / <a href="/posts">文章</a> · ${renderLocaleSwitchLink(pathname, DEFAULT_LOCALE)}</nav>
     <article>
       <header data-content-hash="${escapeHtml(contentHash)}">
         ${seriesKicker}
@@ -177,7 +178,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
         : `<aside class="translation-fallback" aria-label="Language notice"><p>This essay has not been translated into English yet. Showing the original Chinese below.</p></aside>`;
       const proseAttr = hasTranslation ? 'class="prose-md"' : `class="prose-md" lang="${LOCALE_META[DEFAULT_LOCALE].htmlLang}"`;
       const locBody = `<main${hasTranslation ? ' data-pagefind-body' : ''}>
-    <nav aria-label="Breadcrumb"><a href="${localizePath('/', secLocale)}">Walker</a> / <a href="${locBrowse}">Essays</a></nav>
+    <nav aria-label="Breadcrumb"><a href="${localizePath('/', secLocale)}">Walker</a> / <a href="${locBrowse}">Essays</a> · ${renderLocaleSwitchLink(pathname, secLocale)}</nav>
     <article>
       <header data-content-hash="${escapeHtml(contentHash)}">
         <h1>${escapeHtml(locTitle)}</h1>

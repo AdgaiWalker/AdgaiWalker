@@ -12,6 +12,7 @@ import {
   DEFAULT_LOCALE,
   LOCALE_META,
   localizePath,
+  SECONDARY_LOCALES,
   SITE_AUTHOR,
   SITE_DEFAULT_IMAGE,
   SITE_LANGUAGE,
@@ -23,6 +24,7 @@ import {
   type SiteLocale,
 } from '@walker/shared/i18n';
 import { enhanceArticleMediaHtml } from '@walker/shared/media';
+import { demoteBodyHeadings } from '../../apps/web/src/shared/article-outline';
 import { fromRoot } from './paths';
 
 type HtmlToken = { text: string };
@@ -64,6 +66,17 @@ export function escapeHtml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * 静态正文里的语言切换链接：无 JS 的爬虫也能从一个语言的页面发现另一语言的对应页
+ * （客户端 SiteHeader 的语言切换是按钮，静态 HTML 里没有可抓取的 <a>）。
+ */
+export function renderLocaleSwitchLink(basePath: string, locale: SiteLocale): string {
+  const target: SiteLocale = locale === DEFAULT_LOCALE ? SECONDARY_LOCALES[0]! : DEFAULT_LOCALE;
+  const { htmlLang, nativeLabel } = LOCALE_META[target];
+  const href = localizePath(basePath, target);
+  return `<a href="${escapeHtml(href)}" hreflang="${escapeHtml(htmlLang)}" lang="${escapeHtml(htmlLang)}">${escapeHtml(nativeLabel)}</a>`;
 }
 
 export function escapeJsonForHtml(value: unknown): string {
@@ -139,7 +152,8 @@ export function createMarkdownRenderer(
     for (let i = 0; i < unresolvedPlaceholders.length; i += 1) {
       html = html.replace(`WALKERUNRESOLVED${nonce}N${i}END`, () => unresolvedPlaceholders[i]!);
     }
-    return enhanceArticleMediaHtml(html, { locale });
+    // 页面 <h1> 已由文章主标题占据：正文里的 Markdown 一级标题统一降为 h2，静态 HTML 保持单 H1（与客户端 renderArticleHtml 同语义）。
+    return enhanceArticleMediaHtml(demoteBodyHeadings(html), { locale });
   };
 }
 

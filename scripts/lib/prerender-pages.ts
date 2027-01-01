@@ -31,6 +31,7 @@ import {
   displayDate,
   escapeHtml,
   renderHtmlPage,
+  renderLocaleSwitchLink,
   renderMetaTags,
   safeDate,
   writeHtmlRoute,
@@ -96,12 +97,13 @@ function renderHomepage(ctx: PrerenderContext, locale: SiteLocale): void {
   const profile = getProfile(locale);
   const translations = getTranslationMap(ctx, locale);
   const isEn = locale === 'en';
+  const localeSwitch = renderLocaleSwitchLink('/', locale);
   const navHtml = isEn
     ? `<nav aria-label="Site">
-      <a href="${localizePath('/me', locale)}">About</a> · <a href="${STUDIO_SITE_URL}">My studio</a> · <a href="${localizePath('/#work', locale)}">Work</a> · <a href="${localizePath('/posts', locale)}">Essays</a> · <a href="${localizePath(WEB_ROUTES.graph, locale)}">Graph</a> · <a href="${localizePath('/tools', locale)}">Ask</a>
+      <a href="${localizePath('/me', locale)}">About</a> · <a href="${STUDIO_SITE_URL}">My studio</a> · <a href="${localizePath('/#work', locale)}">Work</a> · <a href="${localizePath('/posts', locale)}">Essays</a> · <a href="${localizePath(WEB_ROUTES.graph, locale)}">Graph</a> · <a href="${localizePath('/tools', locale)}">Ask</a> · ${localeSwitch}
     </nav>`
     : `<nav aria-label="站点">
-      <a href="/me">关于</a> · <a href="${STUDIO_SITE_URL}">我的工作室</a> · <a href="/#work">作品</a> · <a href="/posts">文章</a> · <a href="${WEB_ROUTES.graph}">脉络</a> · <a href="/tools">问</a>
+      <a href="/me">关于</a> · <a href="${STUDIO_SITE_URL}">我的工作室</a> · <a href="/#work">作品</a> · <a href="/posts">文章</a> · <a href="${WEB_ROUTES.graph}">脉络</a> · <a href="/tools">问</a> · ${localeSwitch}
     </nav>`;
 
   const readableSlugs = collectReadablePublicSlugs(docs);
@@ -153,8 +155,11 @@ function renderPostsIndex(ctx: PrerenderContext, locale: SiteLocale): void {
   const meta = getSiteRouteMetadata('/posts', locale)!;
   const translations = getTranslationMap(ctx, locale);
   const isEn = locale === 'en';
+  const navHtml = `<nav aria-label="${isEn ? 'Site' : '站点'}">
+    <a href="${localizePath('/', locale)}">${isEn ? 'Home' : '首页'}</a> · <a href="${localizePath('/me', locale)}">${isEn ? 'About' : '关于'}</a> · ${renderLocaleSwitchLink('/posts', locale)}
+  </nav>`;
   const body = `<main${isEn ? '' : ' data-pagefind-body'}>
-  <header><h1>${isEn ? 'Essays' : '文章'}</h1><p>${escapeHtml(meta.description)}</p></header>
+  <header><h1>${isEn ? 'Essays' : '文章'}</h1><p>${escapeHtml(meta.description)}</p>${navHtml}</header>
   ${chapterLists(docs, true, locale, translations)}
   <p><a href="${localizePath(WEB_ROUTES.graph, locale)}">${isEn ? 'Explore how these essays connect (Graph)' : '看文章之间怎么连在一起（脉络）'}</a></p>
 </main>`;
@@ -218,7 +223,7 @@ function renderGraph(ctx: PrerenderContext, locale: SiteLocale): void {
     <h2>${isEn ? `Unconnected (${outline.isolated.length})` : `还没连上（${outline.isolated.length} 篇）`}</h2>
     <ul>${outline.isolated.map((entry) => `<li><a href="${postHref(entry.slug, locale)}">${escapeHtml(localizedTitle(entry, translations))}</a></li>`).join('')}</ul>
   </section>
-  <p><a href="${localizePath('/posts', locale)}">${isEn ? 'Browse all essays' : '查看全部文章'}</a></p>
+  <p><a href="${localizePath('/', locale)}">${isEn ? 'Home' : '首页'}</a> · <a href="${localizePath('/posts', locale)}">${isEn ? 'Browse all essays' : '查看全部文章'}</a> · ${renderLocaleSwitchLink(WEB_ROUTES.graph, locale)}</p>
 </main>`;
   const head = resolvePageHead({
     kind: 'static',
@@ -277,8 +282,8 @@ function renderMe(ctx: PrerenderContext, locale: SiteLocale): void {
         .join('')}</ul>`
     : '';
   const body = isEn
-    ? `<main><article><h1>About</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>Latest notes on human-AI division of labor and physical setups: ${aboutLinkHtml}.</p><section aria-labelledby="me-work"><h2 id="me-work">What I'm working on</h2><p>Studio: ${studioHtml}</p>${coreListHtml}${sideListHtml}</section><p><a href="${localizePath('/posts', locale)}">Browse all essays</a> · <a href="${localizePath('/tools', locale)}">Ask a question</a></p></article></main>`
-    : `<main data-pagefind-body><article><h1>关于我</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>关于人机分工与物理载体的最新想法，记在《${aboutLinkHtml}》里。</p><section aria-labelledby="me-work"><h2 id="me-work">我做的事</h2><p>工作室：${studioHtml}</p>${coreListHtml}${sideListHtml}</section><p><a href="${localizePath('/posts', locale)}">全部文章</a> · <a href="${localizePath('/tools', locale)}">问一步</a></p></article></main>`;
+    ? `<main><article><h1>About Dora</h1><p>I'm Dora, an AI practitioner and art student, building small tools and keeping this public notebook of what I learn along the way.</p>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>Latest notes on human-AI division of labor and physical setups: ${aboutLinkHtml}.</p><section aria-labelledby="me-work"><h2 id="me-work">What I'm working on</h2><p>Studio: ${studioHtml}</p>${coreListHtml}${sideListHtml}</section><p><a href="${localizePath('/posts', locale)}">Browse all essays</a> · <a href="${localizePath('/tools', locale)}">Ask a question</a> · ${renderLocaleSwitchLink('/me', locale)}</p></article></main>`
+    : `<main data-pagefind-body><article><h1>关于我</h1>${profile.aboutLead.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<p>关于人机分工与物理载体的最新想法，记在《${aboutLinkHtml}》里。</p><section aria-labelledby="me-work"><h2 id="me-work">我做的事</h2><p>工作室：${studioHtml}</p>${coreListHtml}${sideListHtml}</section><p><a href="${localizePath('/posts', locale)}">全部文章</a> · <a href="${localizePath('/tools', locale)}">问一步</a> · ${renderLocaleSwitchLink('/me', locale)}</p></article></main>`;
 
   const head = resolvePageHead({
     kind: 'static',

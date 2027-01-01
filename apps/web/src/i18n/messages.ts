@@ -478,7 +478,7 @@ const EN_MESSAGES: WebMessages = {
     homeLabel: 'Home',
   },
   me: {
-    title: 'About',
+    title: 'About Dora',
     practicePrefix: "I'm an AI practitioner who uses AI to solve real problems. The hardware and channels I use daily live in ",
     gearLink: 'Productivity Gear',
     practiceMid: ', and you are welcome to join the ',

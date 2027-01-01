@@ -48,7 +48,7 @@ OpenClaw（龙虾架构）的价值核心，不在「壳」，而在连接四面
 - **横向**：承接人类意图——交互面板，以及微信、钉钉等聊天入口  
 - **贯穿**：AI 状态、记忆、容错与约束
 
-![OpenClaw 本地系统架构图：Gateway 居中路由，串联 Agent 与本地资源](/images/openclaw-gateway.jpg)
+![OpenClaw 本地系统架构图：Gateway 居中路由，串联 Agent 与本地资源](/images/openclaw-gateway.jpg#w=750&h=409)
 
 ---
 

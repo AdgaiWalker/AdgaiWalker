@@ -46,7 +46,7 @@ describe('RouteMetadata', () => {
     renderAt('/posts');
 
     await waitFor(() => {
-      expect(document.title).toBe('文章 · Walker');
+      expect(document.title).toBe('文章 · Walker — Dora 的 AI 工具与实践笔记');
     });
     expect(document.querySelector('meta[property^="article:"]')).toBeNull();
     expect(
@@ -78,7 +78,7 @@ describe('RouteMetadata', () => {
     renderAt('/');
 
     await waitFor(() => {
-      expect(document.title).toBe('Walker · Dora');
+      expect(document.title).toBe('Walker · Dora — 普通人用得上的 AI 基建、工具与实践');
     });
     expect(
       document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
@@ -90,7 +90,7 @@ describe('RouteMetadata', () => {
     renderAt('/graph');
 
     await waitFor(() => {
-      expect(document.title).toBe('脉络 · Walker');
+      expect(document.title).toBe('脉络 · Walker — 文章之间的引用关系图');
     });
     expect(
       document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
@@ -118,7 +118,7 @@ describe('RouteMetadata', () => {
     renderAt('/me');
 
     await waitFor(() => {
-      expect(document.title).toBe('Dora · 关于我');
+      expect(document.title).toBe('Dora · 关于我 — AI 实践者与公开笔记本');
     });
     expect(document.querySelector('meta[name="author"]')?.getAttribute('content')).toBe(
       'Dora',
