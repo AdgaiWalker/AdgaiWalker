@@ -8,7 +8,7 @@ hall: lab
 series: 站志
 seriesOrder: 1
 published: true
-summary: 行过万里水路，记录每一次停靠。这是 Walker 的第一篇日志。
+summary: "Walker 站志第一篇《Walker 启航》：夜雨行舟中的开站自白——为什么出发、为什么写公开笔记本，以及差距驱动行动的 Ferry 理念起点。"
 form: article
 domain: philosophy
 intent: record

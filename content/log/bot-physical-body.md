@@ -6,7 +6,7 @@ tags: [Bot, Agent, 人机协作, 具身智能, 随想]
 type: wise
 hall: lab
 published: true
-summary: 一台不关机的物理 Bot，人揣着手机走在路上随想随做；人只定方向和做整体结果的验证。
+summary: "为什么 Bot 的精华在物理环境而不在管理方式：不关机、随身手机随想随做的 Bot 与只能对话的 agent 有何区别，以及人与 Bot 的分工边界。"
 form: note
 domain: ai
 intent: think
