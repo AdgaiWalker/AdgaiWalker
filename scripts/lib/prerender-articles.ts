@@ -19,8 +19,10 @@ import {
   DEFAULT_LOCALE,
   LOCALE_META,
   localizePath,
+  resolveFollowCta,
   resolvePageHead,
   SECONDARY_LOCALES,
+  type FollowCtaModel,
   type SiteLocale,
 } from '@walker/shared/i18n';
 import type {
@@ -40,6 +42,25 @@ import {
   writeHtmlRoute,
   type PrerenderContext,
 } from './prerender-html';
+
+/** 预渲染关注/私域 CTA：链接与微信号在无 JS 的静态 HTML 中同样可见、可抓取。 */
+export function renderFollowCtaHtml(cta: FollowCtaModel): string {
+  const isZh = cta.variant !== 'en';
+  const actions = cta.channels.map((channel) => {
+    if (channel.kind === 'copy') {
+      return `<span class="article-follow-wechat">微信号 <code>${escapeHtml(channel.displayValue?.replace(/^微信号\s*/, '') ?? '')}</code></span>`;
+    }
+    const attrs = channel.kind === 'external' ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return `<a class="article-follow-link" href="${escapeHtml(channel.href ?? '')}"${attrs}>${escapeHtml(channel.label)}</a>`;
+  }).join('\n      ');
+  return `<aside class="article-follow" aria-label="${isZh ? '关注与订阅' : 'Follow and subscribe'}" data-cta-variant="${escapeHtml(cta.variant)}">
+    <p class="article-follow-headline">${escapeHtml(cta.headline)}</p>
+    <p class="article-follow-body">${escapeHtml(cta.body)}</p>
+    <div class="article-follow-actions">
+      ${actions}
+    </div>
+  </aside>`;
+}
 
 function resolveVersionTitle(version: ProjectedArticleVersion, fallbackSlug: string): string {
   const maybeTitle = version.title;
@@ -114,6 +135,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
         ${doc.tags.length ? `<p>标签：${doc.tags.map(escapeHtml).join('、')}</p>` : ''}
       </header>
       <div class="prose-md">${articleHtml}</div>
+      ${renderFollowCtaHtml(resolveFollowCta({ slug: doc.slug, domain: doc.domain, series: doc.series, tags: doc.tags, locale: DEFAULT_LOCALE }))}
       ${visiblePolicy}
       ${resources.length ? `<section><h2>来源与延伸资源</h2><ul>${resources.map((resource) => `<li><a href="${escapeHtml(resource.url)}">${escapeHtml(resource.name)}</a>${resource.description ? ` — ${escapeHtml(resource.description)}` : ''}</li>`).join('')}</ul></section>` : ''}
       ${related.length ? `<section><h2>相关内容</h2><ul>${related.map((item) => `<li><a href="/posts/${encodeURIComponent(item.slug)}">${escapeHtml(item.title)}</a></li>`).join('')}</ul></section>` : ''}
@@ -187,6 +209,7 @@ export function prerenderArticlePages(ctx: PrerenderContext): void {
       </header>
       ${fallbackBanner}
       <div ${proseAttr}>${locArticleHtml}</div>
+      ${renderFollowCtaHtml(resolveFollowCta({ slug: doc.slug, domain: doc.domain, series: doc.series, tags: doc.tags, locale: secLocale }))}
       ${related.length ? `<section><h2>Related</h2><ul>${related.map((item) => `<li><a href="${localizePath(`/posts/${encodeURIComponent(item.slug)}`, secLocale)}">${escapeHtml(trMap?.get(item.slug)?.title || item.title)}</a></li>`).join('')}</ul></section>` : ''}
     </article>
   </main>`;

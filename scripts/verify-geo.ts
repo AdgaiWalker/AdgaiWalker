@@ -380,6 +380,10 @@ for (const entry of manifest.items) {
     observedHash === entry.hash,
     `${entry.slug} HTML content-hash (${observedHash ?? 'none'}) diverges from manifest (${entry.hash})`,
   );
+  assert(
+    html.includes('class="article-follow"') && html.includes('https://x.com/praxiswalker'),
+    `${entry.slug} prerendered HTML is missing the server-rendered follow/subscribe CTA`,
+  );
 }
 
 // 文章版本基线与归档静态页门禁：

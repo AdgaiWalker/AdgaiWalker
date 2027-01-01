@@ -24,6 +24,7 @@ import {
 } from '../content';
 import { useBodiesRevision } from '../lib/content-events';
 import { ArticleEnd } from '../components/article/ArticleEnd';
+import { ArticleFollowCta } from '../components/article/ArticleFollowCta';
 import { ArticleMediaEnhancer } from '../components/article/ArticleMediaEnhancer';
 import { ArticleStrip } from '../components/article/ArticleStrip';
 import type { BrowseLocationState } from '../components/paper/EntryList';
@@ -365,6 +366,14 @@ function PostDetailBody({ post }: { post: ContentItem }) {
                 dangerouslySetInnerHTML={{ __html: html }}
               />
               <ArticleMediaEnhancer containerRef={bodyRef} html={html} />
+
+              <ArticleFollowCta
+                slug={post.slug}
+                domain={post.domain}
+                series={post.series}
+                tags={post.tags}
+                locale={locale}
+              />
 
               {post.resources?.length ? (
                 <section className="article-resources" aria-labelledby="res-label">

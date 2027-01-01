@@ -185,3 +185,12 @@
 .article-local-graph { margin-top: 1.75rem; border-top: 1px solid var(--rule); padding-top: 0.35rem; }
 .article-local-graph-body { padding: 0.75rem 0 0.25rem; }
 .article-local-graph-more { margin: 0.5rem 0 0; }
+.article-follow { margin: 2.25rem 0 0; padding: 1.05rem 1.15rem; border: 1px solid var(--rule); border-radius: var(--radius); }
+.article-follow-headline { margin: 0; font: 500 0.95rem/1.5 var(--sans); color: var(--ink); }
+.article-follow-body { margin: 0.4rem 0 0.85rem; font: 400 0.85rem/1.65 var(--sans); color: var(--muted); }
+.article-follow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 1.1rem; font: 400 0.83rem/1.6 var(--mono); }
+.article-follow-actions a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.article-follow-actions a:hover { text-decoration-color: var(--accent); }
+.article-follow-wechat { color: var(--soft); }
+.article-follow-wechat code { font: inherit; color: var(--ink); }
+.article-follow-copy { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
