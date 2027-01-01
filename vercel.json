@@ -228,146 +228,6 @@
       "permanent": true
     },
     {
-      "source": "/posts/Walker启航",
-      "destination": "/posts/walker-launch",
-      "permanent": true
-    },
-    {
-      "source": "/posts/Walker启航/",
-      "destination": "/posts/walker-launch",
-      "permanent": true
-    },
-    {
-      "source": "/posts/我的畏惧也是动力",
-      "destination": "/posts/fear-as-fuel",
-      "permanent": true
-    },
-    {
-      "source": "/posts/我的畏惧也是动力/",
-      "destination": "/posts/fear-as-fuel",
-      "permanent": true
-    },
-    {
-      "source": "/posts/点子超越时间",
-      "destination": "/posts/ideas-beyond-time",
-      "permanent": true
-    },
-    {
-      "source": "/posts/点子超越时间/",
-      "destination": "/posts/ideas-beyond-time",
-      "permanent": true
-    },
-    {
-      "source": "/posts/未来已经在来了",
-      "destination": "/posts/future-already-here",
-      "permanent": true
-    },
-    {
-      "source": "/posts/未来已经在来了/",
-      "destination": "/posts/future-already-here",
-      "permanent": true
-    },
-    {
-      "source": "/posts/渡论构建",
-      "destination": "/posts/ferry-theory",
-      "permanent": true
-    },
-    {
-      "source": "/posts/渡论构建/",
-      "destination": "/posts/ferry-theory",
-      "permanent": true
-    },
-    {
-      "source": "/posts/Ferry渡轮",
-      "destination": "/posts/ferry-spec",
-      "permanent": true
-    },
-    {
-      "source": "/posts/Ferry渡轮/",
-      "destination": "/posts/ferry-spec",
-      "permanent": true
-    },
-    {
-      "source": "/posts/减法对话",
-      "destination": "/posts/subtraction-dialogue",
-      "permanent": true
-    },
-    {
-      "source": "/posts/减法对话/",
-      "destination": "/posts/subtraction-dialogue",
-      "permanent": true
-    },
-    {
-      "source": "/posts/设计为人与内容搭桥",
-      "destination": "/posts/design-for-people",
-      "permanent": true
-    },
-    {
-      "source": "/posts/设计为人与内容搭桥/",
-      "destination": "/posts/design-for-people",
-      "permanent": true
-    },
-    {
-      "source": "/posts/卡牌桌",
-      "destination": "/posts/card-table",
-      "permanent": true
-    },
-    {
-      "source": "/posts/卡牌桌/",
-      "destination": "/posts/card-table",
-      "permanent": true
-    },
-    {
-      "source": "/posts/CLI命令面板",
-      "destination": "/posts/cli-command-palette",
-      "permanent": true
-    },
-    {
-      "source": "/posts/CLI命令面板/",
-      "destination": "/posts/cli-command-palette",
-      "permanent": true
-    },
-    {
-      "source": "/posts/CC入门",
-      "destination": "/posts/cc-intro",
-      "permanent": true
-    },
-    {
-      "source": "/posts/CC入门/",
-      "destination": "/posts/cc-intro",
-      "permanent": true
-    },
-    {
-      "source": "/posts/Codex入门",
-      "destination": "/posts/codex-intro",
-      "permanent": true
-    },
-    {
-      "source": "/posts/Codex入门/",
-      "destination": "/posts/codex-intro",
-      "permanent": true
-    },
-    {
-      "source": "/posts/点子共促",
-      "destination": "/posts/idea-cocreate",
-      "permanent": true
-    },
-    {
-      "source": "/posts/点子共促/",
-      "destination": "/posts/idea-cocreate",
-      "permanent": true
-    },
-    {
-      "source": "/posts/平价AI社区",
-      "destination": "/posts/ai-20dc86",
-      "permanent": true
-    },
-    {
-      "source": "/posts/平价AI社区/",
-      "destination": "/posts/ai-20dc86",
-      "permanent": true
-    },
-    {
       "source": "/posts/affordable-ai-community",
       "destination": "/posts/ai-20dc86",
       "permanent": true
@@ -375,16 +235,6 @@
     {
       "source": "/posts/affordable-ai-community/",
       "destination": "/posts/ai-20dc86",
-      "permanent": true
-    },
-    {
-      "source": "/posts/无题-关于人与skill",
-      "destination": "/posts/on-people-and-skill",
-      "permanent": true
-    },
-    {
-      "source": "/posts/无题-关于人与skill/",
-      "destination": "/posts/on-people-and-skill",
       "permanent": true
     },
     {
@@ -501,20 +351,387 @@
       "source": "/learn/:path*",
       "destination": "/posts?c=use",
       "permanent": true
+    },
+    {
+      "source": "/posts/ai-compare-sources-check",
+      "destination": "/posts",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/ai-compare-sources-check",
+      "destination": "/en/posts",
+      "permanent": true
+    },
+    {
+      "source": "/posts/post-2026-12-01",
+      "destination": "/posts/2026-11-19",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/post-2026-12-01",
+      "destination": "/en/posts/2026-11-19",
+      "permanent": true
+    },
+    {
+      "source": "/posts/codex-5a70cd",
+      "destination": "/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/codex-5a70cd",
+      "destination": "/en/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/codex-5a70cd/history",
+      "destination": "/posts/codex-intro/history",
+      "permanent": true
+    },
+    {
+      "source": "/posts/stream-river-e2e-test",
+      "destination": "/posts",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/stream-river-e2e-test",
+      "destination": "/en/posts",
+      "permanent": true
+    },
+    {
+      "source": "/posts/draft-2026-12-14",
+      "destination": "/posts",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/draft-2026-12-14",
+      "destination": "/en/posts",
+      "permanent": true
+    },
+    {
+      "source": "/posts/diary-2026-11-23",
+      "destination": "/posts/diary-2026-11-23/history",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/diary-2026-11-23",
+      "destination": "/posts/diary-2026-11-23/history",
+      "permanent": true
+    },
+    {
+      "source": "/posts/Walker%E5%90%AF%E8%88%AA",
+      "destination": "/posts/walker-launch",
+      "permanent": true
+    },
+    {
+      "source": "/posts/Walker%E5%90%AF%E8%88%AA/",
+      "destination": "/posts/walker-launch",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/Walker%E5%90%AF%E8%88%AA",
+      "destination": "/en/posts/walker-launch",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/Walker%E5%90%AF%E8%88%AA/",
+      "destination": "/en/posts/walker-launch",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%88%91%E7%9A%84%E7%95%8F%E6%83%A7%E4%B9%9F%E6%98%AF%E5%8A%A8%E5%8A%9B",
+      "destination": "/posts/fear-as-fuel",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%88%91%E7%9A%84%E7%95%8F%E6%83%A7%E4%B9%9F%E6%98%AF%E5%8A%A8%E5%8A%9B/",
+      "destination": "/posts/fear-as-fuel",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%88%91%E7%9A%84%E7%95%8F%E6%83%A7%E4%B9%9F%E6%98%AF%E5%8A%A8%E5%8A%9B",
+      "destination": "/en/posts/fear-as-fuel",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%88%91%E7%9A%84%E7%95%8F%E6%83%A7%E4%B9%9F%E6%98%AF%E5%8A%A8%E5%8A%9B/",
+      "destination": "/en/posts/fear-as-fuel",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E7%82%B9%E5%AD%90%E8%B6%85%E8%B6%8A%E6%97%B6%E9%97%B4",
+      "destination": "/posts/ideas-beyond-time",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E7%82%B9%E5%AD%90%E8%B6%85%E8%B6%8A%E6%97%B6%E9%97%B4/",
+      "destination": "/posts/ideas-beyond-time",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E7%82%B9%E5%AD%90%E8%B6%85%E8%B6%8A%E6%97%B6%E9%97%B4",
+      "destination": "/en/posts/ideas-beyond-time",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E7%82%B9%E5%AD%90%E8%B6%85%E8%B6%8A%E6%97%B6%E9%97%B4/",
+      "destination": "/en/posts/ideas-beyond-time",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%9C%AA%E6%9D%A5%E5%B7%B2%E7%BB%8F%E5%9C%A8%E6%9D%A5%E4%BA%86",
+      "destination": "/posts/future-already-here",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%9C%AA%E6%9D%A5%E5%B7%B2%E7%BB%8F%E5%9C%A8%E6%9D%A5%E4%BA%86/",
+      "destination": "/posts/future-already-here",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%9C%AA%E6%9D%A5%E5%B7%B2%E7%BB%8F%E5%9C%A8%E6%9D%A5%E4%BA%86",
+      "destination": "/en/posts/future-already-here",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%9C%AA%E6%9D%A5%E5%B7%B2%E7%BB%8F%E5%9C%A8%E6%9D%A5%E4%BA%86/",
+      "destination": "/en/posts/future-already-here",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%B8%A1%E8%AE%BA%E6%9E%84%E5%BB%BA",
+      "destination": "/posts/ferry-theory",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%B8%A1%E8%AE%BA%E6%9E%84%E5%BB%BA/",
+      "destination": "/posts/ferry-theory",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%B8%A1%E8%AE%BA%E6%9E%84%E5%BB%BA",
+      "destination": "/en/posts/ferry-theory",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%B8%A1%E8%AE%BA%E6%9E%84%E5%BB%BA/",
+      "destination": "/en/posts/ferry-theory",
+      "permanent": true
+    },
+    {
+      "source": "/posts/Ferry%E6%B8%A1%E8%BD%AE",
+      "destination": "/posts/ferry-spec",
+      "permanent": true
+    },
+    {
+      "source": "/posts/Ferry%E6%B8%A1%E8%BD%AE/",
+      "destination": "/posts/ferry-spec",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/Ferry%E6%B8%A1%E8%BD%AE",
+      "destination": "/en/posts/ferry-spec",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/Ferry%E6%B8%A1%E8%BD%AE/",
+      "destination": "/en/posts/ferry-spec",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E5%87%8F%E6%B3%95%E5%AF%B9%E8%AF%9D",
+      "destination": "/posts/subtraction-dialogue",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E5%87%8F%E6%B3%95%E5%AF%B9%E8%AF%9D/",
+      "destination": "/posts/subtraction-dialogue",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E5%87%8F%E6%B3%95%E5%AF%B9%E8%AF%9D",
+      "destination": "/en/posts/subtraction-dialogue",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E5%87%8F%E6%B3%95%E5%AF%B9%E8%AF%9D/",
+      "destination": "/en/posts/subtraction-dialogue",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E8%AE%BE%E8%AE%A1%E4%B8%BA%E4%BA%BA%E4%B8%8E%E5%86%85%E5%AE%B9%E6%90%AD%E6%A1%A5",
+      "destination": "/posts/design-for-people",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E8%AE%BE%E8%AE%A1%E4%B8%BA%E4%BA%BA%E4%B8%8E%E5%86%85%E5%AE%B9%E6%90%AD%E6%A1%A5/",
+      "destination": "/posts/design-for-people",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E8%AE%BE%E8%AE%A1%E4%B8%BA%E4%BA%BA%E4%B8%8E%E5%86%85%E5%AE%B9%E6%90%AD%E6%A1%A5",
+      "destination": "/en/posts/design-for-people",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E8%AE%BE%E8%AE%A1%E4%B8%BA%E4%BA%BA%E4%B8%8E%E5%86%85%E5%AE%B9%E6%90%AD%E6%A1%A5/",
+      "destination": "/en/posts/design-for-people",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E5%8D%A1%E7%89%8C%E6%A1%8C",
+      "destination": "/posts/card-table",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E5%8D%A1%E7%89%8C%E6%A1%8C/",
+      "destination": "/posts/card-table",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E5%8D%A1%E7%89%8C%E6%A1%8C",
+      "destination": "/en/posts/card-table",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E5%8D%A1%E7%89%8C%E6%A1%8C/",
+      "destination": "/en/posts/card-table",
+      "permanent": true
+    },
+    {
+      "source": "/posts/CLI%E5%91%BD%E4%BB%A4%E9%9D%A2%E6%9D%BF",
+      "destination": "/posts/cli-command-palette",
+      "permanent": true
+    },
+    {
+      "source": "/posts/CLI%E5%91%BD%E4%BB%A4%E9%9D%A2%E6%9D%BF/",
+      "destination": "/posts/cli-command-palette",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/CLI%E5%91%BD%E4%BB%A4%E9%9D%A2%E6%9D%BF",
+      "destination": "/en/posts/cli-command-palette",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/CLI%E5%91%BD%E4%BB%A4%E9%9D%A2%E6%9D%BF/",
+      "destination": "/en/posts/cli-command-palette",
+      "permanent": true
+    },
+    {
+      "source": "/posts/CC%E5%85%A5%E9%97%A8",
+      "destination": "/posts/cc-intro",
+      "permanent": true
+    },
+    {
+      "source": "/posts/CC%E5%85%A5%E9%97%A8/",
+      "destination": "/posts/cc-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/CC%E5%85%A5%E9%97%A8",
+      "destination": "/en/posts/cc-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/CC%E5%85%A5%E9%97%A8/",
+      "destination": "/en/posts/cc-intro",
+      "permanent": true
+    },
+    {
+      "source": "/posts/Codex%E5%85%A5%E9%97%A8",
+      "destination": "/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/posts/Codex%E5%85%A5%E9%97%A8/",
+      "destination": "/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/Codex%E5%85%A5%E9%97%A8",
+      "destination": "/en/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/Codex%E5%85%A5%E9%97%A8/",
+      "destination": "/en/posts/codex-intro",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E7%82%B9%E5%AD%90%E5%85%B1%E4%BF%83",
+      "destination": "/posts/idea-cocreate",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E7%82%B9%E5%AD%90%E5%85%B1%E4%BF%83/",
+      "destination": "/posts/idea-cocreate",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E7%82%B9%E5%AD%90%E5%85%B1%E4%BF%83",
+      "destination": "/en/posts/idea-cocreate",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E7%82%B9%E5%AD%90%E5%85%B1%E4%BF%83/",
+      "destination": "/en/posts/idea-cocreate",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E5%B9%B3%E4%BB%B7AI%E7%A4%BE%E5%8C%BA",
+      "destination": "/posts/ai-20dc86",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E5%B9%B3%E4%BB%B7AI%E7%A4%BE%E5%8C%BA/",
+      "destination": "/posts/ai-20dc86",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E5%B9%B3%E4%BB%B7AI%E7%A4%BE%E5%8C%BA",
+      "destination": "/en/posts/ai-20dc86",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E5%B9%B3%E4%BB%B7AI%E7%A4%BE%E5%8C%BA/",
+      "destination": "/en/posts/ai-20dc86",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%97%A0%E9%A2%98-%E5%85%B3%E4%BA%8E%E4%BA%BA%E4%B8%8Eskill",
+      "destination": "/posts/on-people-and-skill",
+      "permanent": true
+    },
+    {
+      "source": "/posts/%E6%97%A0%E9%A2%98-%E5%85%B3%E4%BA%8E%E4%BA%BA%E4%B8%8Eskill/",
+      "destination": "/posts/on-people-and-skill",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%97%A0%E9%A2%98-%E5%85%B3%E4%BA%8E%E4%BA%BA%E4%B8%8Eskill",
+      "destination": "/en/posts/on-people-and-skill",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/%E6%97%A0%E9%A2%98-%E5%85%B3%E4%BA%8E%E4%BA%BA%E4%B8%8Eskill/",
+      "destination": "/en/posts/on-people-and-skill",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/:slug/history",
+      "destination": "/posts/:slug/history",
+      "permanent": true
+    },
+    {
+      "source": "/en/posts/:slug/v/:version",
+      "destination": "/posts/:slug/v/:version",
+      "permanent": true
     }
   ],
   "rewrites": [
     {
       "source": "/api/:path*",
       "destination": "https://api.iwalk.pro/:path*"
-    },
-    {
-      "source": "/en/posts/:slug/history",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/en/posts/:slug/v/:version",
-      "destination": "/index.html"
     },
     {
       "source": "/posts/:slug",
