@@ -89,7 +89,7 @@ export class CuspnowJwtVerifier {
     const sub = typeof payload.sub === 'string' ? payload.sub : '';
     const handle = typeof payload.handle === 'string' ? payload.handle : sub;
     if (!sub) {
-      throw new ApiError('invalid-auth-token', 401, '未然账号访问令牌缺少用户标识');
+      throw new ApiError('invalid-auth-token', 401, '未然界域访问令牌缺少用户标识');
     }
 
     const actorType = payload.actor_type === 'bot' ? 'bot' : 'human';
@@ -136,7 +136,7 @@ export class CuspnowJwtVerifier {
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
-      throw new ApiError('jwks-unavailable', 502, '暂时无法校验未然账号签名公钥');
+      throw new ApiError('jwks-unavailable', 502, '暂时无法校验未然界域签名公钥');
     }
     const data = (await res.json()) as { keys?: Ed25519Jwk[] };
     this.cachedKeys = Array.isArray(data.keys)
@@ -153,7 +153,7 @@ export class CuspnowJwtVerifier {
   ): Promise<Record<string, unknown>> {
     const parts = token.split('.');
     if (parts.length !== 3) {
-      throw new ApiError('invalid-auth-token', 401, '未然账号令牌格式错误');
+      throw new ApiError('invalid-auth-token', 401, '未然界域令牌格式错误');
     }
     const [rawHeader, rawPayload, rawSig] = parts as [string, string, string];
     let header: Record<string, unknown>;
@@ -162,7 +162,7 @@ export class CuspnowJwtVerifier {
       header = JSON.parse(base64UrlToBuffer(rawHeader).toString('utf8')) as Record<string, unknown>;
       payload = JSON.parse(base64UrlToBuffer(rawPayload).toString('utf8')) as Record<string, unknown>;
     } catch {
-      throw new ApiError('invalid-auth-token', 401, '未然账号令牌解码失败');
+      throw new ApiError('invalid-auth-token', 401, '未然界域令牌解码失败');
     }
 
     if (header.alg !== 'EdDSA' || typeof header.kid !== 'string') {
@@ -193,7 +193,7 @@ export class CuspnowJwtVerifier {
       base64UrlToBuffer(rawSig),
     );
     if (!valid) {
-      throw new ApiError('invalid-auth-token', 401, '未然账号令牌签名校验失败');
+      throw new ApiError('invalid-auth-token', 401, '未然界域令牌签名校验失败');
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
@@ -204,7 +204,7 @@ export class CuspnowJwtVerifier {
       throw new ApiError('invalid-auth-token', 401, '令牌目标受众不匹配');
     }
     if (typeof payload.exp !== 'number' || payload.exp + 30 <= nowSec) {
-      throw new ApiError('auth-token-expired', 401, '登录令牌已过期，请重新登录未然账号');
+      throw new ApiError('auth-token-expired', 401, '登录令牌已过期，请重新登录未然界域');
     }
     if (typeof payload.nbf === 'number' && payload.nbf - 30 > nowSec) {
       throw new ApiError('invalid-auth-token', 401, '令牌尚未生效');

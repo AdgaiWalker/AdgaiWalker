@@ -178,7 +178,7 @@ export function ToolsPage() {
           {chat.quotaPromptVisible && chat.cuspnowIssuer ? (
             <div className="ask-quota-login" role="status" style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
               <span className="meta">
-                未登录访客免费提问次数已用完。使用未然账号登录可继续提问，并可将问题保存到社区讨论。
+                未登录访客免费提问次数已用完。使用未然界域登录可继续提问，并可将问题保存到社区讨论。
               </span>
               <button
                 type="button"
@@ -186,7 +186,7 @@ export function ToolsPage() {
                 data-testid="tools-cuspnow-login-btn"
                 onClick={chat.loginWithCuspnow}
               >
-                使用未然账号登录
+                使用未然界域登录
               </button>
             </div>
           ) : null}
@@ -231,7 +231,7 @@ export function ToolsPage() {
             {chat.quotaPromptVisible && chat.cuspnowIssuer ? (
               <div className="ask-quota-login" role="status" style={{ marginTop: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <span className="meta">
-                  未登录访客免费提问次数已用完。使用未然账号登录可继续提问，并可将问题保存到社区讨论。
+                  未登录访客免费提问次数已用完。使用未然界域登录可继续提问，并可将问题保存到社区讨论。
                 </span>
                 <button
                   type="button"
@@ -239,7 +239,7 @@ export function ToolsPage() {
                   data-testid="tools-cuspnow-login-btn"
                   onClick={chat.loginWithCuspnow}
                 >
-                  使用未然账号登录
+                  使用未然界域登录
                 </button>
               </div>
             ) : null}
