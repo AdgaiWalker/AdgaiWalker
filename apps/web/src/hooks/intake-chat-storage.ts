@@ -1,7 +1,9 @@
 import {
   DEFAULT_QUICK_REPLIES,
+  isValidIntelligentJsxProgram,
   ruleNextStep,
   type IntakeReplySegment,
+  type IntakeToolTraceItem,
   type NextStepBucketId,
 } from '@walker/shared/assistant';
 import type { SiteLocale } from '@walker/shared/i18n';
@@ -24,6 +26,8 @@ export type IntakeChatTurn = {
   degradedNotice?: string | null;
   /** 流式生成中的工具调用状态提示 */
   statusText?: string | null;
+  /** 流式工具执行轨迹（Codex 风格实时列表） */
+  streamingTrace?: IntakeToolTraceItem[];
   /** 流式生成中的增量原文，结束后切为正式步骤排版 */
   streamingText?: string;
   /** 流式生成中的交错段落（Markdown 与已到达的 Intelligent UI 块） */
@@ -49,7 +53,22 @@ export function loadStoredTurns(): IntakeChatTurn[] {
         (turn): turn is IntakeChatTurn =>
           Boolean(turn && typeof turn === 'object' && turn.answer),
       )
-      .map((turn) => ({ ...turn, restored: true }));
+      .map((turn) => {
+        const segs = turn.answer?.segments;
+        if (!segs || segs.length === 0) return { ...turn, restored: true };
+        const safeSegs = segs.filter((seg) => {
+          if (seg.type !== 'ui') return true;
+          if (seg.block.version === 2) {
+            return isValidIntelligentJsxProgram(seg.block.program);
+          }
+          return true;
+        });
+        return {
+          ...turn,
+          restored: true,
+          answer: { ...turn.answer!, segments: safeSegs },
+        };
+      });
   } catch {
     return [];
   }
@@ -66,6 +85,7 @@ export function saveStoredTurns(turns: IntakeChatTurn[]): void {
           streamed: _streamed,
           streamingText: _streamingText,
           streamingSegments: _streamingSegments,
+          streamingTrace: _streamingTrace,
           statusText: _statusText,
           ...rest
         }) => rest,

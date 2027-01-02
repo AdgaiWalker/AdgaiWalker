@@ -147,7 +147,7 @@ describe('createIntelligentUiStreamCompiler', () => {
     assert.equal(deltas.join('').includes('walker-ui'), false);
     assert.equal(deltas.join('').includes('walker-meta'), false);
     assert.equal(result.markdownText, '先给你结论：\n\n补充一句。');
-    assert.deepEqual(blocks, ['kit-1']);
+    assert.deepEqual(blocks, ['iui-1']);
     assert.equal(result.segments.length, 3);
     assert.equal(result.segments[0]?.type, 'markdown');
     assert.equal(result.segments[1]?.type, 'ui');
@@ -166,7 +166,7 @@ describe('createIntelligentUiStreamCompiler', () => {
     const result = compiler.finish();
     assert.equal(result.markdownText, '开头');
     assert.equal(result.uiBlocks.length, 1);
-    assert.equal(result.uiBlocks[0]?.id, 'auto');
+    assert.equal(result.uiBlocks[0]?.id, 'iui-1');
 
     const badCompiler = createIntelligentUiStreamCompiler({ citableTitles: CITABLE });
     badCompiler.push('正文\n```walker-ui\n{{{broken\n```\n尾巴');
@@ -449,7 +449,10 @@ describe('createIntelligentUiStreamCompiler', () => {
     const result = compiler.finish();
     assert.equal(result.markdownText, '性能达标 → 同性能最低价 ⇒ 售后当红利');
     assert.equal(result.uiBlocks.length, 1);
-    assert.deepEqual(result.uiBlocks[0]?.root, { type: 'text', text: 'A → B ↔ C' });
+    assert.equal(result.uiBlocks[0]?.version, 1);
+    if (result.uiBlocks[0]?.version === 1) {
+      assert.deepEqual(result.uiBlocks[0].root, { type: 'text', text: 'A → B ↔ C' });
+    }
   });
 });
 

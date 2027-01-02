@@ -72,6 +72,7 @@ function toIntakeInput(
     onDelta?: (delta: string) => void;
     onStatus?: (text: string) => void;
     onUiBlock?: (block: IntelligentUiBlock) => void;
+    onUiRetract?: (id: string) => void;
   },
 ): IntakeInput {
   const visitId = sanitizeTelemetryId(body.visitId);
@@ -208,6 +209,11 @@ export class IntakeController {
           onUiBlock: (block) => {
             if (!controller.signal.aborted && !sse.isClosed()) {
               sse.writeEvent('ui', { type: 'ui', id: block.id, block });
+            }
+          },
+          onUiRetract: (id) => {
+            if (!controller.signal.aborted && !sse.isClosed()) {
+              sse.writeEvent('ui-retract', { type: 'ui-retract', id });
             }
           },
         }),

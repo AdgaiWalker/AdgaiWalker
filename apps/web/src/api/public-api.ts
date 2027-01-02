@@ -53,6 +53,7 @@ export type IntakeStreamOptions = {
   onDelta: (delta: string) => void;
   onStatus?: (text: string) => void;
   onUiBlock?: (block: IntelligentUiBlock) => void;
+  onUiRetract?: (id: string) => void;
 };
 
 export interface AssistantResult extends AssistantStreamResult {}
@@ -158,6 +159,7 @@ export const publicApi = {
     onDelta,
     onStatus,
     onUiBlock,
+    onUiRetract,
   }: IntakeStreamOptions): Promise<IntakeResult> {
     return consumePostSse<IntakeStreamEvent, IntakeResult>({
       path: PUBLIC_API_ROUTES.intakeStream,
@@ -185,6 +187,10 @@ export const publicApi = {
         }
         if (event.type === 'ui') {
           onUiBlock?.(event.block);
+          return undefined;
+        }
+        if (event.type === 'ui-retract') {
+          onUiRetract?.(event.id);
           return undefined;
         }
         if (event.type === 'delta') {

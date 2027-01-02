@@ -421,6 +421,7 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
       inFlightRef.current = { id, body: raw, clientRequestId };
       setLoading(true);
       let firstChunkTracked = false;
+      const uiBlockVersions = new Map<string, { revision: number; streaming: boolean; retracted: boolean }>();
       trackJourneyAct('ask_send', { surface: 'tools', clientRequestId });
       let result: IntakeResult | undefined;
       let errorCode: string | undefined;
@@ -441,18 +442,88 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
             onStatus: (statusText) => {
               if (!statusText || !mountedRef.current || requestSeqRef.current !== seq) return;
               setTurns((prev) =>
-                prev.map((turn) => (turn.id === id ? { ...turn, statusText } : turn)),
+                prev.map((turn) => {
+                  if (turn.id !== id) return turn;
+                  const trace = [...(turn.streamingTrace ?? [])].map((item) =>
+                    item.status === 'running' ? { ...item, status: 'ok' as const } : item,
+                  );
+                  if (!trace.some((item) => item.label === statusText)) {
+                    trace.push({
+                      id: `trace-${trace.length + 1}`,
+                      tool: 'site',
+                      label: statusText,
+                      status: 'running',
+                    });
+                  }
+                  return { ...turn, statusText, streamingTrace: trace };
+                }),
               );
             },
             onUiBlock: (block) => {
               if (!mountedRef.current || requestSeqRef.current !== seq) return;
+              const tracked = uiBlockVersions.get(block.id);
+              if (tracked?.retracted) return;
+              if (block.version === 2) {
+                if (tracked) {
+                  if (block.revision <= tracked.revision) return;
+                  if (!tracked.streaming && block.streaming) return;
+                }
+                uiBlockVersions.set(block.id, {
+                  revision: block.revision,
+                  streaming: Boolean(block.streaming),
+                  retracted: false,
+                });
+              } else {
+                uiBlockVersions.set(block.id, { revision: 1, streaming: false, retracted: false });
+              }
               setTurns((prev) =>
                 prev.map((turn) => {
                   if (turn.id !== id) return turn;
                   const segs = [...(turn.streamingSegments ?? [])];
-                  if (segs.some((s) => s.type === 'ui' && s.block.id === block.id)) return turn;
-                  segs.push({ type: 'ui', block });
-                  return { ...turn, statusText: null, streamingSegments: segs };
+                  const existingIdx = segs.findIndex(
+                    (s) => s.type === 'ui' && s.block.id === block.id,
+                  );
+                  if (existingIdx !== -1) {
+                    const prevSeg = segs[existingIdx]!;
+                    if (
+                      prevSeg.type === 'ui' &&
+                      prevSeg.block.version === 2 &&
+                      block.version === 2 &&
+                      (block.revision <= prevSeg.block.revision ||
+                        (!prevSeg.block.streaming && block.streaming))
+                    ) {
+                      return turn;
+                    }
+                    segs[existingIdx] = { type: 'ui', block };
+                  } else {
+                    segs.push({ type: 'ui', block });
+                  }
+                  const trace = (turn.streamingTrace ?? []).map((item) =>
+                    item.status === 'running' ? { ...item, status: 'ok' as const } : item,
+                  );
+                  return {
+                    ...turn,
+                    statusText: null,
+                    streamingTrace: trace.length > 0 ? trace : turn.streamingTrace,
+                    streamingSegments: segs,
+                  };
+                }),
+              );
+            },
+            onUiRetract: (retractId) => {
+              if (!retractId || !mountedRef.current || requestSeqRef.current !== seq) return;
+              uiBlockVersions.set(retractId, {
+                revision: Number.POSITIVE_INFINITY,
+                streaming: false,
+                retracted: true,
+              });
+              setTurns((prev) =>
+                prev.map((turn) => {
+                  if (turn.id !== id) return turn;
+                  const segs = (turn.streamingSegments ?? []).filter(
+                    (s) => !(s.type === 'ui' && s.block.id === retractId),
+                  );
+                  return { ...turn, streamingSegments: segs };
                 }),
               );
             },
@@ -472,9 +543,13 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
                   } else {
                     segs.push({ type: 'markdown', text: delta });
                   }
+                  const trace = (turn.streamingTrace ?? []).map((item) =>
+                    item.status === 'running' ? { ...item, status: 'ok' as const } : item,
+                  );
                   return {
                     ...turn,
                     statusText: null,
+                    streamingTrace: trace.length > 0 ? trace : turn.streamingTrace,
                     streamingText: `${turn.streamingText ?? ''}${delta}`,
                     streamingSegments: segs,
                   };
@@ -602,11 +677,20 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
 
         const fallback = buildLocalIntakeFallback(raw, errorCode, locale);
         setTurns((prev) =>
-          prev.map((turn) =>
-            turn.id === id
-              ? { ...turn, answer: fallback.answer, error: null, relatedPosts: fallback.relatedPosts, degradedNotice: fallback.degradedNotice }
-              : turn,
-          ),
+          prev.map((turn) => {
+            if (turn.id !== id) return turn;
+            const nextTrace = (turn.streamingTrace ?? []).map((item) =>
+              item.status === 'running' ? { ...item, status: 'error' as const } : item,
+            );
+            return {
+              ...turn,
+              answer: fallback.answer,
+              error: null,
+              relatedPosts: fallback.relatedPosts,
+              degradedNotice: fallback.degradedNotice,
+              streamingTrace: nextTrace.length > 0 ? nextTrace : turn.streamingTrace,
+            };
+          }),
         );
 
         void resolveSearchBackend()

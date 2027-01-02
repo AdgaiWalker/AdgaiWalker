@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { IntelligentUiBlock } from '@walker/shared/assistant';
+import {
+  compileIntelligentJsx,
+  type IntelligentUiBlock,
+  type IntelligentUiBlockV2,
+} from '@walker/shared/assistant';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { IntelligentUiRenderer } from './IntelligentUiRenderer';
@@ -213,5 +217,69 @@ describe('IntelligentUiRenderer', () => {
     // bars 渲染
     expect(screen.getByText('150元')).toBeInTheDocument();
     expect(screen.getByText('45元')).toBeInTheDocument();
+  });
+
+  it('renders IntelligentJsxRuntime v2, preserves user state across streaming revisions, and gates host actions while streaming', async () => {
+    const onAsk = vi.fn();
+    const user = userEvent.setup();
+    const citable = new Map([['dora-gear', '我的生产力装备']]);
+
+    const partialSrc = [
+      'const [budget, setBudget] = useState(3000)',
+      'const [withScreen, setWithScreen] = useState(true)',
+      'const total = 2800 + (withScreen ? 280 : 0)',
+      'const remain = budget - total',
+      '<Stack gap="md">',
+      '  <Metric label="差额" value={remain >= 0 ? `余量 ¥${fmt(remain)}` : `超出 ¥${fmt(abs(remain))}`} />',
+      '  <Slider label="预算" min={2000} max={5000} step={100} value={budget} unit="¥" onChange={setBudget} />',
+      '  <Checkbox label="便携屏" checked={withScreen} onChange={setWithScreen} />',
+      '  <Button label="追问方案" onClick={() => ask("怎么选？")} />',
+      '  <Cite slug="dora-gear" />',
+      '</Stack>',
+    ].join('\n');
+
+    const compiledV2 = compileIntelligentJsx(partialSrc, { citableTitles: citable })!;
+    const streamingBlock: IntelligentUiBlockV2 = {
+      id: 'iui-1',
+      version: 2,
+      revision: 1,
+      streaming: true,
+      program: compiledV2.program,
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <IntelligentUiRenderer block={streamingBlock} onAsk={onAsk} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('实时生成 · 已可交互')).toBeInTheDocument();
+    expect(screen.getByText('超出 ¥80')).toBeInTheDocument();
+    // 流式期间 host 副作用禁用，本地状态立即可用
+    expect(screen.getByRole('button', { name: '追问方案' })).toBeDisabled();
+    await user.click(screen.getByLabelText('便携屏'));
+    expect(screen.getByText('余量 ¥200')).toBeInTheDocument();
+
+    // 模拟流式到达新 revision 且最终 done（streaming: false）：用户状态绝不重置
+    const settledBlock: IntelligentUiBlockV2 = {
+      id: 'iui-1',
+      version: 2,
+      revision: 2,
+      streaming: false,
+      program: compiledV2.program,
+    };
+    rerender(
+      <MemoryRouter>
+        <IntelligentUiRenderer block={settledBlock} onAsk={onAsk} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('实时生成 · 已可交互')).toBeNull();
+    expect(screen.getByText('余量 ¥200')).toBeInTheDocument();
+    const askBtn = screen.getByRole('button', { name: '追问方案' });
+    expect(askBtn).not.toBeDisabled();
+    await user.click(askBtn);
+    expect(onAsk).toHaveBeenCalledWith('怎么选？');
+    expect(screen.getByRole('link', { name: '我的生产力装备' })).toHaveAttribute('href', '/posts/dora-gear');
   });
 });

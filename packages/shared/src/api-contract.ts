@@ -6,6 +6,7 @@
  */
 import type { GraphIssue } from './graph-issues.js';
 import { isRecord } from './guards.js';
+import { isValidIntelligentJsxProgram } from './intelligent-jsx.js';
 import type {
   IntelligentUiBlock,
   IntakeReplySegment,
@@ -60,27 +61,51 @@ export interface IntakeResult {
 }
 
 export type IntakeStreamEvent =
-  | { type: 'status'; text: string }
+  | { type: 'status'; text: string; id?: string; tool?: string; phase?: 'running' | 'ok' | 'error' }
   | { type: 'delta'; delta: string }
   | { type: 'ui'; id: string; block: IntelligentUiBlock }
+  | { type: 'ui-retract'; id: string }
   | { type: 'done'; result: IntakeResult }
   | { type: 'error'; code: string; message: string };
 
 export function parseIntakeStreamEvent(raw: unknown): IntakeStreamEvent | null {
   if (!isRecord(raw) || typeof raw.type !== 'string') return null;
   if (raw.type === 'status' && typeof raw.text === 'string') {
-    return { type: 'status', text: raw.text };
+    const id = typeof raw.id === 'string' && raw.id ? raw.id : undefined;
+    const tool = typeof raw.tool === 'string' && raw.tool ? raw.tool : undefined;
+    const phase =
+      raw.phase === 'running' || raw.phase === 'ok' || raw.phase === 'error'
+        ? raw.phase
+        : undefined;
+    return {
+      type: 'status',
+      text: raw.text,
+      ...(id ? { id } : {}),
+      ...(tool ? { tool } : {}),
+      ...(phase ? { phase } : {}),
+    };
   }
   if (raw.type === 'delta' && typeof raw.delta === 'string') {
     return { type: 'delta', delta: raw.delta };
   }
-  if (
-    raw.type === 'ui' &&
-    typeof raw.id === 'string' &&
-    isRecord(raw.block) &&
-    isRecord(raw.block.root)
-  ) {
-    return { type: 'ui', id: raw.id, block: raw.block as unknown as IntelligentUiBlock };
+  if (raw.type === 'ui-retract' && typeof raw.id === 'string' && raw.id.length > 0) {
+    return { type: 'ui-retract', id: raw.id };
+  }
+  if (raw.type === 'ui' && typeof raw.id === 'string' && isRecord(raw.block)) {
+    const version = raw.block.version;
+    if (version === 2) {
+      if (
+        typeof raw.block.revision === 'number' &&
+        isValidIntelligentJsxProgram(raw.block.program)
+      ) {
+        return { type: 'ui', id: raw.id, block: raw.block as unknown as IntelligentUiBlock };
+      }
+      return null;
+    }
+    if ((version === 1 || version === undefined) && isRecord(raw.block.root)) {
+      return { type: 'ui', id: raw.id, block: raw.block as unknown as IntelligentUiBlock };
+    }
+    return null;
   }
   if (
     raw.type === 'done' &&

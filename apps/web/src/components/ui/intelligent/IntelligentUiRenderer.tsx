@@ -11,6 +11,7 @@ import {
   evaluateUiCondition,
   interpolateUiText,
   type IntelligentUiBlock,
+  type IntelligentUiBlockV1,
   type UiAction,
   type UiNode,
   type UiPrimitiveValue,
@@ -30,6 +31,7 @@ import {
   DiagramWidget,
   StepsWidget,
 } from './ComprehensionWidgets';
+import { IntelligentJsxRuntime } from './IntelligentJsxRuntime';
 
 export interface IntelligentUiRendererProps {
   block: IntelligentUiBlock;
@@ -73,7 +75,7 @@ class UiErrorBoundary extends Component<
   }
 }
 
-function collectInitialState(block: IntelligentUiBlock): UiState {
+function collectInitialState(block: IntelligentUiBlockV1): UiState {
   const next: UiState = { ...(block.initialState ?? {}) };
   const walk = (node: UiNode) => {
     if (node.type === 'toggle' && next[node.stateKey] === undefined) {
@@ -540,11 +542,15 @@ function UiNodeView({
   }
 }
 
-export function IntelligentUiRenderer({
+function IntelligentUiV1Renderer({
   block,
   onAsk,
   disabled = false,
-}: IntelligentUiRendererProps) {
+}: {
+  block: IntelligentUiBlockV1;
+  onAsk?: (prompt: string) => void;
+  disabled?: boolean;
+}) {
   const initial = useMemo(() => collectInitialState(block), [block]);
   const [state, setState] = useState<UiState>(initial);
   const copyApi = useCopyFeedback(COPY_RESET_MS);
@@ -565,7 +571,7 @@ export function IntelligentUiRenderer({
 
   return (
     <UiErrorBoundary fallbackTitle={block.title}>
-      <div className="iui-root" data-iui-block={block.id}>
+      <div className="iui-root" data-iui-block={block.id} data-iui-version="1">
         {block.title ? <div className="iui-block-title">{interpolateUiText(block.title, state)}</div> : null}
         <UiNodeView
           node={block.root}
@@ -580,4 +586,15 @@ export function IntelligentUiRenderer({
       </div>
     </UiErrorBoundary>
   );
+}
+
+export function IntelligentUiRenderer({
+  block,
+  onAsk,
+  disabled = false,
+}: IntelligentUiRendererProps) {
+  if (block.version === 2) {
+    return <IntelligentJsxRuntime block={block} onAsk={onAsk} disabled={disabled} />;
+  }
+  return <IntelligentUiV1Renderer block={block} onAsk={onAsk} disabled={disabled} />;
 }

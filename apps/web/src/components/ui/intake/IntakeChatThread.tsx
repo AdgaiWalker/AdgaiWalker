@@ -1,9 +1,13 @@
 /**
- * IntakeChatThread — 问（/tools）对话流：实时 SSE 流式渲染 + Intelligent UI 交错段落 + 站内延伸与追问建议。
+ * IntakeChatThread — 问（/tools）对话流：Codex 风格实时工具轨迹 + 流式渲染 + Intelligent UI v1/v2 交错段落。
  */
-import { collectCitationsFromUiBlock, type IntakeReplySegment } from '@walker/shared/assistant';
-import { ArrowUpRight, Check, Copy } from 'lucide-react';
-import { useMemo } from 'react';
+import {
+  collectCitationsFromUiBlock,
+  type IntakeReplySegment,
+  type IntakeToolTraceItem,
+} from '@walker/shared/assistant';
+import { AlertCircle, ArrowUpRight, Check, ChevronDown, Copy } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { IntakeChatTurn, IntakeRelatedPost } from '../../../hooks/useIntakeChat';
 import { useCopyFeedback } from '../../../hooks/useCopyFeedback';
 import { buildClubDiscussUrl } from '../../../shared/cuspnow-auth';
@@ -23,6 +27,92 @@ export type IntakeChatThreadProps = {
 
 const COPY_RESET_MS = 2200;
 const ASK_BROWSE_RETURN = { href: WEB_ROUTES.ask, label: dualEntry.ask.label } as const;
+
+function ToolTraceTimeline({
+  items,
+  streaming,
+}: {
+  items: readonly IntakeToolTraceItem[];
+  streaming: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (items.length === 0) return null;
+
+  if (streaming) {
+    return (
+      <div className="ask-trace is-live" aria-live="polite">
+        <ul className="ask-trace-list">
+          {items.map((item, idx) => (
+            <li key={item.id ?? `${item.tool}-${idx}`} className={`ask-trace-item is-${item.status}`}>
+              <span className="ask-trace-icon" aria-hidden>
+                {item.status === 'running' ? (
+                  <span className="ask-pending-dot" />
+                ) : item.status === 'error' ? (
+                  <AlertCircle size={12} />
+                ) : (
+                  <Check size={12} />
+                )}
+              </span>
+              <span className="ask-trace-label">{item.label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  const okCount = items.filter((item) => item.status === 'ok').length;
+  const errorCount = items.filter((item) => item.status === 'error').length;
+  const settledSummary =
+    okCount > 0 && errorCount === 0
+      ? `已查证 ${okCount} 项站内资料`
+      : okCount > 0 && errorCount > 0
+        ? `已查证 ${okCount} 项站内资料（${errorCount} 项未完成）`
+        : errorCount > 0
+          ? `${errorCount} 项检索未完成`
+          : `已记录 ${items.length} 条状态`;
+
+  return (
+    <div className="ask-trace is-settled">
+      <button
+        type="button"
+        className="ask-trace-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+      >
+        {okCount > 0 && errorCount === 0 ? (
+          <Check size={12} aria-hidden className="ask-trace-check" />
+        ) : (
+          <AlertCircle size={12} aria-hidden className="ask-trace-error-icon" />
+        )}
+        <span>{settledSummary}</span>
+        <ChevronDown
+          size={13}
+          aria-hidden
+          className={`iui-chevron${expanded ? ' is-open' : ''}`}
+        />
+      </button>
+      {expanded ? (
+        <ul className="ask-trace-list is-collapsed-body">
+          {items.map((item, idx) => (
+            <li key={item.id ?? `${item.tool}-${idx}`} className={`ask-trace-item is-${item.status}`}>
+              <span className="ask-trace-icon" aria-hidden>
+                {item.status === 'ok' ? (
+                  <Check size={12} />
+                ) : item.status === 'error' ? (
+                  <AlertCircle size={12} />
+                ) : (
+                  <span className="ask-pending-dot" />
+                )}
+              </span>
+              <span className="ask-trace-label">{item.label}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 function renderReplySegments(
   turnId: string,
@@ -64,6 +154,10 @@ function AskReplyItem({
   const streaming = !answer;
   const { isCopied, copy } = useCopyFeedback(COPY_RESET_MS);
   const copied = isCopied('intake-answer');
+
+  const traceItems: readonly IntakeToolTraceItem[] = answer
+    ? (answer.toolTrace ?? [])
+    : (turn.streamingTrace ?? []);
 
   const segments: readonly IntakeReplySegment[] = answer
     ? answer.segments && answer.segments.length > 0
@@ -114,9 +208,13 @@ function AskReplyItem({
 
   return (
     <div className="ask-reply chat-answer">
+      {traceItems.length > 0 ? (
+        <ToolTraceTimeline items={traceItems} streaming={streaming} />
+      ) : null}
+
       {renderReplySegments(turn.id, segments, { streaming, loading, onSendQuickReply })}
 
-      {streaming && turn.statusText ? (
+      {streaming && turn.statusText && traceItems.length === 0 ? (
         <p className="ask-pending" aria-live="polite">
           <span className="ask-pending-dot" aria-hidden />
           <span>{turn.statusText}</span>
@@ -192,7 +290,8 @@ export function IntakeChatThread({ turns, onSendQuickReply, loading = false, clu
         const hasReply = Boolean(
           turn.answer ||
           (turn.streamingSegments && turn.streamingSegments.length > 0) ||
-          turn.streamingText,
+          turn.streamingText ||
+          (turn.streamingTrace && turn.streamingTrace.length > 0),
         );
         return (
           <article key={turn.id} className="ask-turn">

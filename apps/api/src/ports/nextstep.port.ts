@@ -22,6 +22,7 @@ export interface NextStepOptions {
   onNextStepDelta?: (delta: string) => void;
   onStatus?: (text: string) => void;
   onUiBlock?: (block: IntelligentUiBlock) => void;
+  onUiRetract?: (id: string) => void;
 }
 
 export interface NextStepResult {

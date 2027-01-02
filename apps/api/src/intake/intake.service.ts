@@ -43,6 +43,7 @@ export interface IntakeInput {
   onDelta?: (delta: string) => void;
   onStatus?: (text: string) => void;
   onUiBlock?: (block: IntelligentUiBlock) => void;
+  onUiRetract?: (id: string) => void;
 }
 
 const CORRELATION_ID_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
@@ -242,6 +243,7 @@ export class IntakeService {
         ...(onNextStepDelta ? { onNextStepDelta } : {}),
         ...(input.onStatus ? { onStatus: input.onStatus } : {}),
         ...(input.onUiBlock ? { onUiBlock: input.onUiBlock } : {}),
+        ...(input.onUiRetract ? { onUiRetract: input.onUiRetract } : {}),
       });
       if (input.signal?.aborted) {
         throw new Error('intake-aborted');

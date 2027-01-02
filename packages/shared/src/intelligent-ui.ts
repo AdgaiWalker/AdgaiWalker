@@ -9,6 +9,10 @@
  * - 流式渲染期间的稳定 `block.id` 状态保持
  */
 import { isRecord } from './guards.js';
+import {
+  collectCitationsFromJsxProgram,
+  type IntelligentJsxProgram,
+} from './intelligent-jsx.js';
 
 export type UiPrimitiveValue = string | number | boolean;
 export type UiStateValue = UiPrimitiveValue | string[];
@@ -178,7 +182,7 @@ export type UiNode =
       }>;
     });
 
-export interface IntelligentUiBlock {
+export interface IntelligentUiBlockV1 {
   id: string;
   version: 1;
   title?: string;
@@ -186,14 +190,26 @@ export interface IntelligentUiBlock {
   root: UiNode;
 }
 
+export interface IntelligentUiBlockV2 {
+  id: string;
+  version: 2;
+  revision: number;
+  streaming?: boolean;
+  title?: string;
+  program: IntelligentJsxProgram;
+}
+
+export type IntelligentUiBlock = IntelligentUiBlockV1 | IntelligentUiBlockV2;
+
 export type IntakeReplySegment =
   | { type: 'markdown'; text: string }
   | { type: 'ui'; block: IntelligentUiBlock };
 
 export interface IntakeToolTraceItem {
+  id?: string;
   tool: string;
   label: string;
-  status: 'ok' | 'error';
+  status: 'running' | 'ok' | 'error';
   detail?: string;
 }
 
@@ -357,7 +373,7 @@ function sanitizeAction(
 export function sanitizeIntelligentUiBlock(
   raw: unknown,
   options: SanitizeUiOptions,
-): IntelligentUiBlock | null {
+): IntelligentUiBlockV1 | null {
   if (!isRecord(raw)) return null;
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
   const maxNodes = options.maxNodes ?? DEFAULT_MAX_NODES;
@@ -949,6 +965,9 @@ export function interpolateUiText(text: string, state: UiState): string {
 export function collectCitationsFromUiBlock(
   block: IntelligentUiBlock,
 ): Array<{ slug: string; title: string }> {
+  if (block.version === 2) {
+    return collectCitationsFromJsxProgram(block.program);
+  }
   const seen = new Set<string>();
   const out: Array<{ slug: string; title: string }> = [];
   const push = (slug: string, title?: string) => {
@@ -1022,7 +1041,7 @@ const TRUE_COMPREHENSION_UI_TYPES = new Set<UiNode['type']>([
  * 若整块树中不包含任何真正的可视化/计算/对比/步骤/清单/数值原语，
  * 却用 card/section 容器包装多段普通文本或长段落，则判定为装饰性套壳并自动展平为 Markdown。
  */
-export function isDecorativeProseUiBlock(block: IntelligentUiBlock): boolean {
+export function isDecorativeProseUiBlock(block: IntelligentUiBlockV1): boolean {
   let hasSubstantiveUi = false;
   let containerCount = 0;
   let textCount = 0;
@@ -1074,7 +1093,7 @@ export function isDecorativeProseUiBlock(block: IntelligentUiBlock): boolean {
 }
 
 /** 将纯装饰性文字卡片块（含假 Tab / choice + grid）展平为干净的 Markdown（不泄露内部 slug）。 */
-export function flattenDecorativeUiBlockToMarkdown(block: IntelligentUiBlock): string {
+export function flattenDecorativeUiBlockToMarkdown(block: IntelligentUiBlockV1): string {
   const lines: string[] = [];
 
   const renderNode = (node: UiNode, nested = false): void => {

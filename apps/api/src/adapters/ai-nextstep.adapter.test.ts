@@ -6,7 +6,9 @@ import {
   describe,
   expect,
   it } from 'vitest';
+import { compileIntelligentJsx } from '@walker/shared/assistant';
 import type { AppConfigPort } from '../config/config.port';
+import { buildSiteAgentSystemInstruction } from './assistant-prompt';
 import type { AgentRunInput, DshAgentRunner } from './dsh-agent.runner';
 import type { GeminiDirectRunInput, GeminiDirectRunner } from './gemini-direct.runner';
 import type { SiteContentFullEntry, FsSiteContentIndex } from './fs-site-content-index';
@@ -429,7 +431,7 @@ describe('AiNextStepAdapter', () => {
     });
 
     expect(statuses).toEqual(['正在检索站内笔记「省钱」…']);
-    expect(uiIds).toEqual(['save-1']);
+    expect(uiIds).toEqual(['iui-1']);
     expect(deltas.join('')).not.toContain('walker-ui');
     expect(res.aiUsedFlag).toBe(true);
     expect(res.bucketId).toBe('learn-ai');
@@ -461,8 +463,8 @@ describe('AiNextStepAdapter', () => {
       async runAgent(input: { onText?: (delta: string) => void; systemInstruction: string }) {
         expect(input.systemInstruction).toContain('[2026-12-20]');
         expect(input.systemInstruction).toContain('DoraVoice');
-        expect(input.systemInstruction).toContain('diagram');
-        expect(input.systemInstruction).toContain('calculator');
+        expect(input.systemInstruction).toContain('walker-jsx');
+        expect(input.systemInstruction).toContain('useState');
         const full = [
           '可以试试这几个方向：\n',
           '```walker-ui\n',
@@ -620,7 +622,32 @@ describe('AiNextStepAdapter', () => {
     });
     expect(res.aiUsedFlag).toBe(true);
     expect(res.model).toBe('cn:glm-5.4');
-    expect(uiIds).toEqual(['oai-diag']);
+    expect(uiIds).toEqual(['iui-1']);
     expect(res.segments?.some((s) => s.type === 'ui')).toBe(true);
+  });
+
+  it('系统提示词中的所有 walker-jsx 标准模板均通过严格编译校验', () => {
+    const prompt = buildSiteAgentSystemInstruction({
+      model: 'cn:minimax-m4-highspeed',
+      catalogSummary: '- dorazoom | [2026-12-26] 《DoraZoom》 | 屏幕标注',
+      currentDate: '2027-01-02',
+      profileSummary: 'DoraVoice',
+    });
+    const matches = [...prompt.matchAll(/```walker-jsx\n([\s\S]*?)\n```/g)];
+    expect(matches.length).toBe(3);
+    const citable = new Map<string, string>([
+      ['dora-gear', '我的生产力装备'],
+      ['dorazoom', 'DoraZoom'],
+      ['ai-low-cost-access', '低成本用上 AI'],
+      ['design-principles', '设计原则'],
+    ]);
+    for (const match of matches) {
+      const compiled = compileIntelligentJsx(match[1]!, {
+        citableTitles: citable,
+        allowPartial: false,
+      });
+      expect(compiled, `Failed template:\n${match[1]}`).not.toBeNull();
+      expect(compiled?.partial).toBe(false);
+    }
   });
 });

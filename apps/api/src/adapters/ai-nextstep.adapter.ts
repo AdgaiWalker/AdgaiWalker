@@ -199,6 +199,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
           citableTitles: titleBySlug,
           onDelta: onDeltaWithTiming,
           onUiBlock: options?.onUiBlock,
+          onUiRetract: options?.onUiRetract,
         });
         const executeTool = createSiteAgentToolExecutor({
           entries,
