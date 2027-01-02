@@ -218,7 +218,7 @@ export class AiNextStepAdapter implements NextStepStrategyPort {
           executeTool,
           citableTitles: titleBySlug,
           maxToolHops: 3,
-          maxOutputTokens: 2048,
+          maxOutputTokens: 3072,
           timeoutMs: Math.max(this.timeoutMs, 45_000),
           sessionId: options?.sessionId,
           ...(options?.signal ? { signal: options.signal } : {}),
