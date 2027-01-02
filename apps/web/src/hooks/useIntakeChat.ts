@@ -15,6 +15,7 @@ import {
   completeCuspnowToolsCallbackIfPresent,
   loadCuspnowToolsSession,
   startCuspnowToolsLogin,
+  subscribeCuspnowSession,
   type CuspnowToolsSession,
 } from '../shared/cuspnow-auth';
 import { getJourneyVisitId, trackJourneyAct } from '../shared/journey-probe';
@@ -301,6 +302,14 @@ export function useIntakeChat(locale: SiteLocale = 'zh-CN') {
   useEffect(() => {
     void ensureIntakeConfig();
   }, [ensureIntakeConfig]);
+
+  useEffect(() => {
+    return subscribeCuspnowSession((next) => {
+      cuspnowSessionRef.current = next;
+      setCuspnowSession(next);
+      if (next) setQuotaPromptVisible(false);
+    });
+  }, []);
 
   const draftOk = useMemo(() => isValidClueBody(draft), [draft]);
 

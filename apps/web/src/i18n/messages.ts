@@ -25,6 +25,10 @@ export interface WebMessages {
       dark: string;
     };
     switchLocaleAria: (targetNativeLabel: string) => string;
+    signIn: string;
+    accountSettings: string;
+    signOut: string;
+    accountMenuLabel: string;
   };
   home: {
     moreAboutMe: string;
@@ -239,6 +243,10 @@ const ZH_MESSAGES: WebMessages = {
       dark: '配色：深色',
     },
     switchLocaleAria: (target) => `切换到 ${target}`,
+    signIn: '登录',
+    accountSettings: '账号设置',
+    signOut: '退出',
+    accountMenuLabel: '账号菜单',
   },
   home: {
     moreAboutMe: '更多关于我',
@@ -465,6 +473,10 @@ const EN_MESSAGES: WebMessages = {
       dark: 'Theme: Dark',
     },
     switchLocaleAria: (target) => `Switch language to ${target}`,
+    signIn: 'Sign in',
+    accountSettings: 'Account settings',
+    signOut: 'Sign out',
+    accountMenuLabel: 'Account menu',
   },
   home: {
     moreAboutMe: 'More about me',
